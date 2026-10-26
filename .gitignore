@@ -12,6 +12,9 @@
 # observability data, never a gate input, never committed.
 /.hotdocs/
 
+# Local editor and agent config — not a spec-driven artifact.
+/.claude/
+
 # Dependency + build dirs (per-prototype; refine later)
 node_modules/
 __pycache__/
