@@ -11,8 +11,12 @@ Given fakedrv.json's versions becoming {"fakedrv": "2.1"}
 When check_provenance("comp-foo", "H", {}, repo_root) is called
 Then hit is false and reason is "environment differs"
 
-Given a comment line appended to driver_fake.py, and separately a
-  manifest with no drivers field
+Given a comment line appended to driver_fake.py
+When check_provenance is called
+Then reason is "environment differs": the driver's adapter changed,
+  its name and definition did not
+
+Given a manifest with no drivers field
 When check_provenance is called
 Then reason is "drivers differ"
 
