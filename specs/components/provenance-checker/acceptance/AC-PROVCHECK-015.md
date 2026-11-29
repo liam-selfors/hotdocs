@@ -18,9 +18,15 @@ Then hit is false and reason is "environment differs"
 Given python's versions become {"python": "3.12.5", "packages": PK}
   and, separately: the definition file changes; the manifest's assets
   is [P]; is E reversed; has E's second entry appended; its fake entry
-  has adapter_sha256 X; its fake entry lacks definition_sha256
+  lacks definition_sha256
 When check_provenance is called
 Then reason is "assets differ"
+
+Given python's versions become {"python": "3.12.5", "packages": PK}
+  and the manifest's fake entry has adapter_sha256 X, its kind, path
+  and definition_sha256 unchanged
+When check_provenance is called
+Then reason is "environment differs"
 
 Given that version change and the manifest's gate_versions
   {"verifier": "v@0"}, and separately {"generator": "g@0"}
