@@ -5,5 +5,8 @@
   (`D345`) exactly when, for each of `assets` and `drivers`, the
   manifest's list is as long as the current value and each entry is an
   object with the current entry's keys, equal to it in every key but
-  `versions` and `lockfile_sha256`. Any other difference keeps its
-  reason.
+  `versions`, `lockfile_sha256` and `adapter_sha256`. A changed adapter
+  is `hotdocs`' own machinery for running the asset or driver, like a new
+  verifier, so its committed code is re-run under it, not regenerated;
+  its `kind`, `path` or `name` and `definition_sha256` still match
+  (`D395`). Any other difference keeps its reason.

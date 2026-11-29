@@ -14,8 +14,7 @@ Given a manifest with spec_bundle_hash H and assets E
 When check_provenance("comp-foo", "H", {}, repo_root) is called
 Then hit is true and reason is null
 
-Given that manifest, and separately: the definition file's bytes
-  changed; a comment line appended to kind_fake.py, both after the
+Given that manifest, and the definition file's bytes changed after the
   manifest was written
 Then hit is false and reason is "assets differ"
 
