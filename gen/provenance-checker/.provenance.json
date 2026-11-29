@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:523c1f4ce790a10930016d306ed4c49eeec6c23ad516162027923b8090fa2e8a",
+  "spec_bundle_hash": "sha256:47fa9196b6d6bc7b0d6ab12458877376b8e4c49993b47867fbbe55ad24ce59b1",
   "spec_bundle_parts": {
-    "spec": "sha256:8ebe073d2aacbfceab7e606f9668c35c17209b1ed1e42b6e7a5de77ef704a705",
+    "spec": "sha256:249d99227b0431dafaae76e756c82678496e48965fc3a055b51d44267f6eff5e",
     "dependency_code": "sha256:b5860fd92d39c3ea2b43eb9e2f55006331f2e1e3f5e1d213cc6f96802e3d86c4"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-28T21:08:01Z",
+  "generated_at": "2026-11-29T14:25:46Z",
   "verification_run_id": "provenance-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-checker",
@@ -114,7 +114,13 @@
         "id": "AC-PROVCHECK-014",
         "covers": "R-PROVCHECK-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PROVCHECK-015",
@@ -123,7 +129,7 @@
         "result": "pass",
         "test_authoring": {
           "model": "claude-opus-5-5",
-          "seed": 2,
+          "seed": 1,
           "prompt_version": "v1",
           "cache_hit": false
         }
@@ -138,7 +144,13 @@
         "id": "AC-PROVCHECK-017",
         "covers": "R-PROVCHECK-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PROVCHECK-018",
@@ -169,7 +181,7 @@
       "R-PROVCHECK-013": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.896551724137931,
+    "mutation_score": 0.9044117647058824,
     "mutation_error": null,
     "assets": [
       {
