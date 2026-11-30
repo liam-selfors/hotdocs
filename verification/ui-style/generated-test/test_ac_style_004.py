@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6823d56dc57ed1a9c7f36af0428329efdc1b5ae3d99ceef12bf647e998606d99
+# hotdocs-criterion: sha256:0a7f17bec6118f1cd6da10aa47a1352d4270dc17ee089515fe3dcb7112720de9
 """AC-STYLE-004: each rule of R-STYLE-004's table has exactly its declarations, in order."""
 
 import pytest

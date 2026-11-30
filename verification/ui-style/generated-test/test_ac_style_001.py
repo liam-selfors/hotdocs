@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b6b1ad2a785c773411dacd0a37aad0954c410805549fdf341eafebb7376c234c
+# hotdocs-criterion: sha256:c0089b081727cb403d9f000481e0e45315ac955f320684bb0eac8a108ae873ba
 from pathlib import Path
 
 import ui_style
