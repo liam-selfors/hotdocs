@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3695f08e13f223227912e1522eeb94c5ce5ff17a45514d66a84328da90cccd7a
+# hotdocs-criterion: sha256:7e873b0dde1959e2e53f8271a0ebf5e6aff2f9963ce94c637e3b755026b62b46
 import re
 from pathlib import Path
 
@@ -7,20 +7,22 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
-    ok = result["ok"] if isinstance(result, dict) else getattr(result, "ok")
-    if not ok:
-        reason = result["reason"] if isinstance(result, dict) else getattr(result, "reason")
-        pytest.fail("browser provisioning failed: " + str(reason))
+    result = driver_browser.provision(ENV_ROOT)
+    if not field(result, "ok"):
+        pytest.fail("provision failed: " + str(field(result, "reason")))
     return result
 
 
-PAGE = (
+PAGE_HTML = (
     "<!DOCTYPE html>\n"
     "<html>\n"
     "<head><meta charset=\"utf-8\"><title>AC-DRV-006</title></head>\n"
@@ -35,11 +37,11 @@ PAGE = (
 )
 
 
-def test_ac_drv_006_reads_values_attributes_box_nth_and_scoped_find(provisioned, tmp_path):
+def test_ac_drv_006_element_reads(provisioned, tmp_path):
     page_path = tmp_path / "index.html"
-    page_path.write_text(PAGE, encoding="utf-8")
+    page_path.write_text(PAGE_HTML, encoding="utf-8")
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(ENV_ROOT, tmp_path)
     try:
         page = session.open(page_path, width=400, height=300)
 
@@ -51,15 +53,19 @@ def test_ac_drv_006_reads_values_attributes_box_nth_and_scoped_find(provisioned,
 
         assert page.find(css="#c").checked() is True
 
-        assert page.find(css="#box").box() == {"x": 10, "y": 20, "width": 30, "height": 40}
+        assert page.find(css="#box").box() == {
+            "x": 10,
+            "y": 20,
+            "width": 30,
+            "height": 40,
+        }
 
         assert page.find(css="li").nth(1).text() == "two"
 
         assert page.find(css="ul").find(text="three").text() == "three"
 
-        with pytest.raises(Exception, match="^" + re.escape("3 elements match css=li") + "$") as excinfo:
+        with pytest.raises(driver_browser.BrowserError, match=re.escape("3 elements match css=li")) as excinfo:
             page.find(css="li").text()
-        assert isinstance(excinfo.value, driver_browser.BrowserError)
         assert str(excinfo.value) == "3 elements match css=li"
     finally:
         session.close()

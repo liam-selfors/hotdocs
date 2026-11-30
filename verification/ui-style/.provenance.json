@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:62b2381b569a9d25c77b1bbeacfaed8790ccb95dda15f30e2cd806d9f2fc570d",
+  "spec_bundle_hash": "sha256:7caa8fdd9d18fbd5875ba8b3b8c70d77e8a271dcad4190ebece3b94ad7cf8e79",
   "spec_bundle_parts": {
     "spec": "sha256:d91104d214cfbf5b2a6c02dcb67173ab7ff88fdcdd2f7c48f0b79506ea71b647",
-    "dependency_code": "sha256:0c41a86df52e97428dc1c98351b6673b96a70a47ee65a752ea47e9785fb51b1a"
+    "dependency_code": "sha256:ee9c1c7aa4b86da8f7840197dfba32d4c768f4edcb80888cd63fb93ecfa73843"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T04:36:55Z",
+  "generated_at": "2026-11-30T10:40:54Z",
   "verification_run_id": "ui-style-attempt-1",
   "verification_report": {
     "component_id": "comp-ui-style",
@@ -126,8 +126,8 @@
     "drivers": [
       {
         "name": "browser",
-        "definition_sha256": "sha256:bdc281858dc434014d3acf7c230518a6c6fc4d528715b6ec1e06762b5e092530",
-        "adapter_sha256": "sha256:e637abb1361340ac809245c898f8a3e449e0dcea0ee58883823290397d439e4f",
+        "definition_sha256": "sha256:22bb80b094c8a3587b08fd3a9d2891003910e9be05dfc2f1d719e3752d7aa5d6",
+        "adapter_sha256": "sha256:a2519ca26fdfcca71207d270b13169ea4c00f4122825d0a4f092760dbc247a7a",
         "versions": {
           "playwright": "1.64.1",
           "chromium": "156.0.8078.4"
@@ -153,15 +153,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
-        "line": 38
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -433,8 +426,8 @@
   "drivers": [
     {
       "name": "browser",
-      "definition_sha256": "sha256:bdc281858dc434014d3acf7c230518a6c6fc4d528715b6ec1e06762b5e092530",
-      "adapter_sha256": "sha256:e637abb1361340ac809245c898f8a3e449e0dcea0ee58883823290397d439e4f",
+      "definition_sha256": "sha256:22bb80b094c8a3587b08fd3a9d2891003910e9be05dfc2f1d719e3752d7aa5d6",
+      "adapter_sha256": "sha256:a2519ca26fdfcca71207d270b13169ea4c00f4122825d0a4f092760dbc247a7a",
       "versions": {
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4"
