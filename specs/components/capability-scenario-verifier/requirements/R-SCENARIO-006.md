@@ -27,5 +27,7 @@
   (sorted ids), `capability_scenario_report` (this capability's report),
   `model` (string or `null`), and `seed`. Only `run_capability_gates`
   writes it, on a miss. `gate_version` is the module constant
-  `GATE_VERSION`, `"capability_scenario_verifier@3.0.0"`; any change to
-  `R-SCENARIO-005`'s execution or this hash MUST raise it here.
+  `GATE_VERSION`, `"capability_scenario_verifier@4.0.0"` (`D403`); any
+  change to what a recorded report means (how a scenario is authored,
+  run or judged, `R-SCENARIO-001`, `005`, `007`, `008`) or to this hash
+  MUST raise it here.
