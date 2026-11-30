@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:625f0abc134a0f99d3f89b28902bae81a89d3c6893554f4f6cc35260ce443b4d",
+  "spec_bundle_hash": "sha256:3965bce78a64705d2e7a88225e5017b968decd2a45825ff8df81e9ce5872aa69",
   "spec_bundle_parts": {
     "spec": "sha256:6cfd2ba0fc19e172ba1aae3c3fa6fa462b49dbc11137ff6496d58ab27e32f942",
-    "dependency_code": "sha256:3e9b9d72364b8e0c45c5f0c973ca153f303d7a9f92036bd5887997f5cec93292"
+    "dependency_code": "sha256:c5efb2dbeac20fe0e244a5aaee4543575daab07f80806c59f2369c5e1856b8e2"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T02:47:07Z",
+  "generated_at": "2026-11-30T09:31:32Z",
   "verification_run_id": "provenance-writer-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-writer",
