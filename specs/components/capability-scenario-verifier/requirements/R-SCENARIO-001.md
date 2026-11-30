@@ -30,7 +30,10 @@
   (`D402`): `<category>: <message>` of a `model_call_error`, the compile
   error's message, the rejected path, the environment's
   `failure_message`, `timed out`, or pytest's last non-blank stdout
-  line. It is keyed by `P-id`,
+  line. A `fail` entry whose cause is the environment, not the spec or
+  the code, also carries `"environment": true` (`D403`): its
+  `test_author` or judge returned a `model_call_error`, the
+  environment's `ok` was false, or its test run timed out. It is keyed by `P-id`,
   never by component, so `provenance-tracker` can report it separately
   (`R-TRACK-010`). A capability's `overall` is `"fail"` if any scenario
   failed, else `"skipped"` if it has scenarios and all were skipped,

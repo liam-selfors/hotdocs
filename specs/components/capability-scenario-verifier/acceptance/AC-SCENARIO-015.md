@@ -13,9 +13,17 @@ Given a capability whose frontmatter declares drivers: [zeta, alpha],
 When run_capability_scenarios runs
 Then the recorded bundle's testing is exactly
   "\n## Test driver: alpha\n\nUse the alpha fixture.\n## Test driver: zeta\n\nUse zeta."
-  and the written test's first line is "# hotdocs-criterion: sha256:"
-  followed by the SHA-256 of the canonical JSON of criterion_text,
-  requirement_text, interface, glossary and that testing
+
+Given the same capability and a committed test at the scenario's path
+  whose first line is "# hotdocs-criterion: sha256:" followed by the
+  SHA-256 of the canonical JSON of criterion_text, requirement_text,
+  interface, glossary and that testing
+When run_capability_scenarios runs
+Then the author backend is never called
+
+Given the same committed test but its header hashes testing ""
+When run_capability_scenarios runs
+Then the author backend is called once
 
 Given the same capability declaring drivers: [nosuch] and no adapter
   for it in the project or the tool root

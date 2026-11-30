@@ -1,17 +1,12 @@
-# hotdocs-criterion: sha256:5aec2a92f1707c414435efe58c84a11a452c7afa94ec14a4533873514cbd7aab
+# hotdocs-criterion: sha256:9134df123eceeaa9e829dc82c63f96fe10d565bf5e8283e6da38b95b9e681392
 """AC-SCENARIO-003: per-scenario report entries, rationale only on llm-judge,
-and the overall aggregation rules (fail when no scenarios, skipped when all
-skipped, fail when any failed)."""
+overall aggregation, empty-scenario capability fails, judge-less llm-judge skips."""
 
 import sys
 from pathlib import Path
 
 import capability_scenario_verifier
 
-
-# ---------------------------------------------------------------------------
-# helpers
-# ---------------------------------------------------------------------------
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
@@ -20,67 +15,84 @@ def field(value, name):
 def has_field(value, name):
     if isinstance(value, dict):
         return name in value
-    return hasattr(value, name) and getattr(value, name) is not None
+    return getattr(value, name, None) is not None
+
+
+def capability_entry(report, capability_id):
+    try:
+        return report[capability_id]
+    except (TypeError, KeyError):
+        return getattr(report, capability_id)
 
 
 def write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-    return path
 
 
-FAKE_AUTHOR_SOURCE = (
-    "import os\n"
-    "\n"
-    "\n"
-    "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-    "    log = os.environ.get('CSV_FAKE_LOG')\n"
-    "    if log:\n"
-    "        with open(log, 'a') as fh:\n"
-    "            fh.write('author_test\\n')\n"
-    "    cid = bundle['criterion_id']\n"
-    "    name = 'test_' + cid.lower().replace('-', '_') + '.py'\n"
-    "    return {\n"
-    "        'component_id': '',\n"
-    "        'criterion_id': cid,\n"
-    "        'model': model,\n"
-    "        'seed': seed,\n"
-    "        'prompt_version': 'v1',\n"
-    "        'cache_hit': False,\n"
-    "        'file': {'path': 'verification/capabilities/fake/generated-test/' + name,\n"
-    "                 'content': 'def test_x():\\n    assert True\\n'},\n"
-    "        'model_call_error': None,\n"
-    "        'repair_attempts': 0,\n"
-    "        'probe_findings': [],\n"
-    "    }\n"
-)
+def plant_common(repo_root):
+    # The python adapter every synthetic repo_root plants.
+    write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+        "            \"interpreter\": sys.executable}\n",
+    )
+    # Fake test-author module, real signature and full TestAuthoringResult shape.
+    write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    cid = bundle[" + repr("criterion_id") + "]\n"
+        "    name = 'test_' + cid.lower().replace('-', '_') + '.py'\n"
+        "    return {\n"
+        "        'component_id': " + repr("P-X") + ",\n"
+        "        'criterion_id': cid,\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': " + repr("v1") + ",\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': 'verification/capabilities/P-X/generated-test/' + name,\n"
+        "                 'content': " + repr("def test_x():\n    assert True\n") + "},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n",
+    )
+    # Fake llm-endpoint module, real signature and full ModelResponse shape.
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {'text': " + repr('{"result": "pass", "rationale": "ok"}') + ",\n"
+        "            'model': model, 'backend': " + repr("fake") + ",\n"
+        "            'model_call_error': None}\n",
+    )
 
-FAKE_ENDPOINT_SOURCE = (
-    "import os\n"
-    "\n"
-    "\n"
-    "def complete(prompt, model, *, backend=None, **params):\n"
-    "    log = os.environ.get('CSV_FAKE_LOG')\n"
-    "    if log:\n"
-    "        with open(log, 'a') as fh:\n"
-    "            fh.write('complete\\n')\n"
-    "    return {\n"
-    "        'text': " + repr('{"result": "pass", "rationale": "fake"}') + ",\n"
-    "        'model': model,\n"
-    "        'backend': 'fake',\n"
-    "        'model_call_error': None,\n"
-    "    }\n"
-)
 
-KIND_PYTHON_SOURCE = (
-    "import sys\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-    "            \"interpreter\": sys.executable}\n"
-)
+def plant_component(repo_root, slug, capability_id):
+    write(
+        repo_root / "specs" / "components" / slug / "component.md",
+        "---\n"
+        "id: comp-" + slug + "\n"
+        "title: " + slug + " component\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "realizes: [" + capability_id + "]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# " + slug + "\n"
+        "\n"
+        "A fixture component.\n",
+    )
+    module = slug.replace("-", "_")
+    write(
+        repo_root / "gen" / slug / (module + ".py"),
+        "def value():\n    return 1\n",
+    )
 
 
 def scenario_section(scenario_id, capability_id, kind):
@@ -92,169 +104,130 @@ def scenario_section(scenario_id, capability_id, kind):
         "\n"
         "```gherkin\n"
         "Given the system is assembled\n"
-        "When the user runs it\n"
-        "Then it behaves as described\n"
+        "When a user uses it\n"
+        "Then it works\n"
         "```\n"
         "\n"
     )
 
 
-def build_repo(tmp_path, monkeypatch, capability_id, sections):
-    """Build a synthetic repo_root holding one non-sealed component that
-    realizes `capability_id`, and one capability file with `sections`
-    (list of (scenario_id, kind))."""
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    log = tmp_path / "fake_calls.log"
-    monkeypatch.setenv("CSV_FAKE_LOG", str(log))
-
-    slug = "alpha-thing"
+def plant_capability(repo_root, name, capability_id, sections):
     write(
-        repo / "specs" / "components" / slug / "component.md",
-        "---\n"
-        "id: comp-" + slug + "\n"
-        "title: Alpha Thing\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "realizes: [" + capability_id + "]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# Alpha Thing\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    write(repo / "gen" / slug / "alpha_thing.py", "def value():\n    return 1\n")
-
-    body = (
+        repo_root / "specs" / "product" / (name + ".md"),
         "---\n"
         "id: " + capability_id + "\n"
-        "title: Fixture Capability\n"
+        "title: " + name + " capability\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# " + capability_id + "\n"
+        "# " + name + "\n"
         "\n"
         "A fixture capability.\n"
         "\n"
+        + "".join(sections),
     )
-    for scenario_id, kind in sections:
-        body += scenario_section(scenario_id, capability_id, kind)
-    write(repo / "specs" / "product" / "fixture-capability.md", body)
-
-    write(repo / "gen" / "test-author" / "test_author.py", FAKE_AUTHOR_SOURCE)
-    write(repo / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_ENDPOINT_SOURCE)
-    write(repo / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SOURCE)
-    return repo, log
 
 
-def capability_entry(report, capability_id):
-    if isinstance(report, dict):
-        return report[capability_id]
-    try:
-        return report[capability_id]
-    except (TypeError, KeyError):
-        return getattr(report, capability_id)
+def find_scenario(scenarios, scenario_id):
+    matches = [s for s in scenarios if field(s, "id") == scenario_id]
+    assert len(matches) == 1, scenarios
+    return matches[0]
 
 
-def by_id(scenarios):
-    return {field(s, "id"): s for s in scenarios}
-
-
-# ---------------------------------------------------------------------------
-# tests
-# ---------------------------------------------------------------------------
-
-def test_mixed_scenarios_report_rationale_only_on_llm_judge_and_overall_fail(tmp_path, monkeypatch):
-    cap = "P-ALPHA"
-    repo, _log = build_repo(
-        tmp_path, monkeypatch, cap,
-        [("CS-ALPHA-001", "generated-test"), ("CS-ALPHA-002", "llm-judge")],
+def test_mixed_scenarios_rationale_only_on_judge_and_overall_fail(tmp_path):
+    repo_root = tmp_path / "repo"
+    plant_common(repo_root)
+    plant_component(repo_root, "foo", "P-X")
+    plant_capability(
+        repo_root,
+        "x",
+        "P-X",
+        [
+            scenario_section("CS-X-001", "P-X", "generated-test"),
+            scenario_section("CS-X-002", "P-X", "llm-judge"),
+        ],
     )
-    calls_log = tmp_path / "injected_calls.log"
 
-    def fake_test_author(bundle):
-        with open(calls_log, "a") as fh:
-            fh.write("test_author\n")
-        sid = bundle["scenario_id"] if isinstance(bundle, dict) else getattr(bundle, "scenario_id")
-        name = "test_" + sid.lower().replace("-", "_") + ".py"
+    log = tmp_path / "calls.log"
+
+    def test_author(bundle):
+        with open(log, "a") as fh:
+            fh.write("test_author " + str(bundle["scenario_id"]) + "\n")
         return {
             "model_call_error": None,
             "file": {
-                "path": "verification/capabilities/" + cap + "/generated-test/" + name,
+                "path": "verification/capabilities/P-X/generated-test/test_cs_x_001.py",
                 "content": "def test_x():\n    assert True\n",
             },
         }
 
-    def fake_judge(bundle):
-        with open(calls_log, "a") as fh:
-            fh.write("judge\n")
+    def judge(bundle):
+        with open(log, "a") as fh:
+            fh.write("judge " + str(bundle["scenario_id"]) + "\n")
         return {"result": "fail", "rationale": "because"}
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-alpha-thing"], repo, judge=fake_judge, test_author=fake_test_author,
+        ["comp-foo"], repo_root, judge=judge, test_author=test_author
     )
 
-    entry = capability_entry(report, cap)
+    entry = capability_entry(report, "P-X")
     scenarios = list(field(entry, "scenarios"))
     assert len(scenarios) == 2
 
-    indexed = by_id(scenarios)
-    assert set(indexed) == {"CS-ALPHA-001", "CS-ALPHA-002"}
+    generated = find_scenario(scenarios, "CS-X-001")
+    judged = find_scenario(scenarios, "CS-X-002")
 
-    gen_entry = indexed["CS-ALPHA-001"]
-    judge_entry = indexed["CS-ALPHA-002"]
+    assert field(generated, "kind") == "generated-test"
+    assert field(generated, "result") == "pass"
+    assert not has_field(generated, "rationale")
 
-    assert field(gen_entry, "kind") == "generated-test"
-    assert field(gen_entry, "result") == "pass"
-    assert not has_field(gen_entry, "rationale")
-
-    assert field(judge_entry, "kind") == "llm-judge"
-    assert field(judge_entry, "result") == "fail"
-    assert field(judge_entry, "rationale") == "because"
+    assert field(judged, "kind") == "llm-judge"
+    assert field(judged, "result") == "fail"
+    assert field(judged, "rationale") == "because"
 
     assert field(entry, "overall") == "fail"
 
-    calls = calls_log.read_text().splitlines()
-    assert "test_author" in calls
-    assert "judge" in calls
+    calls = log.read_text().splitlines()
+    assert "test_author CS-X-001" in calls
+    assert "judge CS-X-002" in calls
 
 
-def test_capability_without_scenarios_fails_with_empty_list(tmp_path, monkeypatch):
-    cap = "P-BETA"
-    repo, _log = build_repo(tmp_path, monkeypatch, cap, [])
-
-    def fake_test_author(bundle):
-        raise AssertionError("test_author must not be called")
-
-    def fake_judge(bundle):
-        raise AssertionError("judge must not be called")
+def test_capability_without_scenarios_fails_with_empty_list(tmp_path):
+    repo_root = tmp_path / "repo"
+    plant_common(repo_root)
+    plant_component(repo_root, "bar", "P-EMPTY")
+    plant_capability(repo_root, "empty", "P-EMPTY", [])
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-alpha-thing"], repo, judge=fake_judge, test_author=fake_test_author,
+        ["comp-bar"], repo_root
     )
 
-    entry = capability_entry(report, cap)
+    entry = capability_entry(report, "P-EMPTY")
     assert list(field(entry, "scenarios")) == []
     assert field(entry, "overall") == "fail"
 
 
-def test_only_llm_judge_without_judge_is_skipped(tmp_path, monkeypatch):
-    cap = "P-GAMMA"
-    repo, _log = build_repo(
-        tmp_path, monkeypatch, cap, [("CS-GAMMA-001", "llm-judge")],
+def test_llm_judge_only_without_judge_is_skipped(tmp_path):
+    repo_root = tmp_path / "repo"
+    plant_common(repo_root)
+    plant_component(repo_root, "baz", "P-JUDGE")
+    plant_capability(
+        repo_root,
+        "judge-only",
+        "P-JUDGE",
+        [scenario_section("CS-JUDGE-001", "P-JUDGE", "llm-judge")],
     )
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-alpha-thing"], repo,
+        ["comp-baz"], repo_root
     )
 
-    entry = capability_entry(report, cap)
+    entry = capability_entry(report, "P-JUDGE")
     scenarios = list(field(entry, "scenarios"))
     assert len(scenarios) == 1
     only = scenarios[0]
-    assert field(only, "id") == "CS-GAMMA-001"
+    assert field(only, "id") == "CS-JUDGE-001"
     assert field(only, "kind") == "llm-judge"
     assert field(only, "result") == "skipped"
     assert field(entry, "overall") == "skipped"
