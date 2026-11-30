@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:137b93cdaa937c20e63db99a1d5c31318f007379dd4688a38542fb4628a6798f
+# hotdocs-criterion: sha256:1653a77488c83d37782be7705aa25feb70a15fdf411d09fc2460aa5b7d8b5eea
 import re
+import struct
+import zlib
 from pathlib import Path
 
 import pytest
@@ -7,17 +9,23 @@ import pytest
 import driver_browser
 
 
-ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
+REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def png_bytes(rgb=(220, 30, 30)):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00" + bytes(rgb))) + chunk(b"IEND", b""))
+
+
 @pytest.fixture(scope="session")
 def provisioned():
-    ENV_ROOT.mkdir(parents=True, exist_ok=True)
-    result = driver_browser.provision(ENV_ROOT)
+    result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
         pytest.fail("provision failed: " + str(field(result, "reason")))
     return result
@@ -25,25 +33,18 @@ def provisioned():
 
 @pytest.fixture
 def session(provisioned, tmp_path):
-    s = driver_browser.open_session(ENV_ROOT, tmp_path)
+    s = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         yield s
     finally:
         s.close()
 
 
-# A minimal 1x1 PNG, so the file is a real image if it were ever loaded.
-PNG_BYTES = bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
-    "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
-)
-
-
-def test_file_outside_opened_directory_is_blocked(session, tmp_path):
+def test_reference_outside_opened_directory_is_blocked(session, tmp_path):
     site = tmp_path / "site"
     site.mkdir()
     outside = tmp_path / "outside.png"
-    outside.write_bytes(PNG_BYTES)
+    outside.write_bytes(png_bytes())
     page_file = site / "page.html"
     page_file.write_text(
         "<!DOCTYPE html>\n"
@@ -55,12 +56,10 @@ def test_file_outside_opened_directory_is_blocked(session, tmp_path):
     page = session.open(page_file)
     blocked = page.blocked_requests()
 
-    # The page URL may be built from tmp_path as given or resolved (e.g.
-    # macOS /var -> /private/var); either form names the same file.
-    candidates = {outside.as_uri(), outside.resolve().as_uri()}
+    expected = {outside.as_uri(), outside.resolve().as_uri()}
     assert isinstance(blocked, list)
     assert len(blocked) == 1, blocked
-    assert blocked[0] in candidates, blocked
+    assert blocked[0] in expected, blocked
 
 
 def test_console_errors_and_no_blocked_requests(session, tmp_path):
@@ -69,10 +68,7 @@ def test_console_errors_and_no_blocked_requests(session, tmp_path):
         "<!DOCTYPE html>\n"
         "<html><head><meta charset=\"utf-8\"><title>c</title></head>\n"
         "<body><p>hello</p>\n"
-        "<script>\n"
-        "console.log(\"info\");\n"
-        "console.error(\"bad\");\n"
-        "</script>\n"
+        "<script>console.log(\"info\"); console.error(\"bad\");</script>\n"
         "</body></html>\n",
         encoding="utf-8",
     )
@@ -84,8 +80,9 @@ def test_console_errors_and_no_blocked_requests(session, tmp_path):
 
 
 @pytest.mark.parametrize("url", ["http://example.com/", "ftp://127.0.0.1/x"])
-def test_non_file_non_loopback_targets_are_refused(session, url):
-    expected = "only file paths and loopback URLs can be opened: " + url
-    with pytest.raises(driver_browser.BrowserError, match=re.escape(expected)) as excinfo:
+def test_non_loopback_and_non_http_urls_are_refused(session, url):
+    message = "only file paths and loopback URLs can be opened: " + url
+    with pytest.raises(Exception, match="^" + re.escape(message) + "$") as excinfo:
         session.open(url)
-    assert str(excinfo.value) == expected
+    assert isinstance(excinfo.value, driver_browser.BrowserError)
+    assert str(excinfo.value) == message
