@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:25d5e647f50e0d7370b4deef00c70067a810822c7e7b104e95d491049eb0dd95
+# hotdocs-criterion: sha256:9ab914c7ae5e3c10ea7e177269fa31944a61cb197f5e24ea436b3f2d6a13e737
 import ui_style  # noqa: F401
 
 

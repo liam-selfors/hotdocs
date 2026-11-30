@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e9699ebb5ec39de669a622912a151cc7862dc4e723bc3a7fa4822e73ccad41a0
+# hotdocs-criterion: sha256:cc89e3f6ef8de714529fda835c652e9de52059b42fd08fe41a9e04952e6e4159
 import ui_style
 
 

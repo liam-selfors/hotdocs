@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:aab6a1545c48ad865bcbe70b7e8cc179213d6a7b3a879b8056030a9872c3a72a
+# hotdocs-criterion: sha256:0b99f36d6c0a93a7412229b6e5e3c0f763ffca3ed381f9dab2f8cc029658f241
 import pytest
 
 import ui_style
