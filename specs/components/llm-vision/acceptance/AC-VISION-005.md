@@ -13,5 +13,6 @@ Then one request was made to "https://api.openai.com/v1/chat/completions"
   "max_completion_tokens": 4096, "messages": [{"role": "user",
   "content": [{"type": "image_url", "image_url": {"url":
   "data:image/png;base64,<base64 of a.png>"}}, {"type": "text", "text":
-  "judge"}]}]}, and the result's text is "ok" with backend "openai"
+  "judge"}]}]}, and the result is exactly {"text": "ok", "model":
+  "openai:gpt-x", "backend": "openai", "model_call_error": None}
 ```
