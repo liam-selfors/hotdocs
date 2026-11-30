@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:470cbad945f7a3663c44fc4826d41b9485aa4f716109a05ece04d886f99fe01a",
+  "spec_bundle_hash": "sha256:5a4e1c6393d0f8b993a048b0e940bcd2c4a4787cf6ceaa4e10d421c49939e216",
   "spec_bundle_parts": {
     "spec": "sha256:6aa7e1c283d092bcd19f7d86d713b478045729c197782140fbcd524b6e8fc9fc",
-    "dependency_code": "sha256:3c038ad6fb79e59a8481a4591df1119790f9f8891c5e9271ab1df8f6060a7837"
+    "dependency_code": "sha256:25d0cde37c35126f3fbef303bde27092f7371023524e04acecc876faeeddc0ab"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T09:36:43Z",
+  "generated_at": "2026-11-30T16:43:23Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
