@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:13437767bbb37537a5cf4612bd07b105bef53eddb4024347e0a3a7150a563de2
+# hotdocs-criterion: sha256:b5d8722296287c483ed5b9feeee9114ea46131dbb1f7efd9035c71f2de3e7231
 import json
 from html.parser import HTMLParser
 from pathlib import Path
@@ -10,58 +10,63 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-class _Collector(HTMLParser):
+class _PageScan(HTMLParser):
     def __init__(self):
-        super().__init__(convert_charrefs=False)
-        self.tags = []
+        super().__init__(convert_charrefs=True)
+        self.forms = 0
+        self.hrefs = []
         self.scripts = []
-        self._in_script = None
+        self._current = None
 
     def handle_starttag(self, tag, attrs):
-        self.tags.append((tag.lower(), list(attrs)))
-        if tag.lower() == "script":
-            self._in_script = {"attrs": dict(attrs), "text": ""}
-            self.scripts.append(self._in_script)
+        self._start(tag, attrs)
 
     def handle_startendtag(self, tag, attrs):
-        self.tags.append((tag.lower(), list(attrs)))
-        if tag.lower() == "script":
-            self.scripts.append({"attrs": dict(attrs), "text": ""})
+        self._start(tag, attrs)
+        if tag == "script" and self._current is not None:
+            self.scripts.append(self._current)
+            self._current = None
 
-    def handle_endtag(self, tag):
-        if tag.lower() == "script":
-            self._in_script = None
+    def _start(self, tag, attrs):
+        if tag == "form":
+            self.forms += 1
+        for name, value in attrs:
+            if name == "href":
+                self.hrefs.append(value)
+        if tag == "script":
+            self._current = {"attrs": dict(attrs), "text": ""}
 
     def handle_data(self, data):
-        if self._in_script is not None:
-            self._in_script["text"] += data
+        if self._current is not None:
+            self._current["text"] += data
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._current is not None:
+            self.scripts.append(self._current)
+            self._current = None
 
 
-def _verification_report(component_id, overall, req_results):
-    criteria = []
-    n = 1
-    for rid, res in sorted(req_results.items()):
-        crit = {
-            "id": "AC-" + rid[2:-4] + "-" + ("%03d" % n),
-            "covers": rid,
-            "kind": "compiled",
-            "result": res,
-        }
-        if res == "fail":
-            crit["failure_detail"] = {"message": "failed", "expected": 1, "actual": 2}
-            crit["failure_origin"] = "implementation"
-        criteria.append(crit)
-        n += 1
+def _verification_report():
     return {
-        "component_id": component_id,
-        "criteria": criteria,
-        "requirement_results": req_results,
+        "component_id": "comp-foo",
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+            {
+                "id": "AC-FOO-002",
+                "covers": "R-FOO-002",
+                "kind": "compiled",
+                "result": "fail",
+                "failure_detail": {"message": "x equals 5 failed", "expected": 5, "actual": 3},
+                "failure_origin": "implementation",
+            },
+        ],
+        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "fail"},
         "interface_drift": False,
         "mutation_score": 0.9,
         "mutation_error": None,
         "assets": [],
         "drivers": [],
-        "overall": overall,
+        "overall": "fail",
     }
 
 
@@ -79,12 +84,10 @@ def _secret_scan():
     }
 
 
-def _build_repo(repo_root, log_path):
-    foo_vr = _verification_report("comp-foo", "pass", {"R-FOO-001": "pass"})
-    bar_vr = _verification_report(
-        "comp-bar", "fail", {"R-BAR-001": "pass", "R-BAR-002": "fail"}
-    )
-    license_scan = {"blocked": False}
+def _build_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    log_path = tmp_path / "fake_calls.log"
+
     report = {
         "scope": "whole-corpus",
         "ready": False,
@@ -92,66 +95,53 @@ def _build_repo(repo_root, log_path):
             "comp-foo": {
                 "hit": True,
                 "reason": None,
-                "verification_report": foo_vr,
-                "license_scan": license_scan,
+                "verification_report": _verification_report(),
+                "license_scan": {"blocked": False},
                 "secret_scan": _secret_scan(),
-            },
-            "comp-bar": {
-                "hit": True,
-                "reason": None,
-                "verification_report": bar_vr,
-                "license_scan": license_scan,
-                "secret_scan": _secret_scan(),
-            },
+            }
         },
         "capabilities": {},
-        "secret_scan": _secret_scan(),
+        "secret_scan": None,
         "not_ready_reasons": [
-            "comp-bar: verification failed \u2014 run hotdocs generate comp-bar"
+            "comp-foo: verification failed for current spec state \u2014 run hotdocs generate comp-foo"
         ],
     }
 
     fake_dir = repo_root / "gen" / "provenance-tracker"
     fake_dir.mkdir(parents=True)
     src = (
-        "import json\n"
+        "import copy\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "REPORT = json.loads(" + repr(json.dumps(report)) + ")\n"
-        "\n"
-        "def _log(line):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(line + '\\n')\n"
+        "REPORT = " + repr(report) + "\n"
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    _log('check_readiness')\n"
-        "    return json.loads(json.dumps(REPORT))\n"
+        "    with open(LOG, 'a') as f:\n"
+        "        f.write('check_readiness\\n')\n"
+        "    return copy.deepcopy(REPORT)\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log('last_requirement_failures ' + component_id)\n"
-        "    if component_id == 'comp-bar':\n"
-        "        return ['R-BAR-002']\n"
+        "    with open(LOG, 'a') as f:\n"
+        "        f.write('last_requirement_failures ' + component_id + '\\n')\n"
+        "    if component_id == " + repr("comp-foo") + ":\n"
+        "        return " + repr(["R-FOO-002"]) + "\n"
         "    return []\n"
     )
     (fake_dir / "provenance_tracker.py").write_text(src, encoding="utf-8")
 
-    def comp_node(vr):
-        return {
-            "type": "component",
-            "verification": vr,
-            "provenance": {"component_id": "x"},
-            "size_status": "ok",
-            "sealed": False,
-            "pinned_overrides": [],
-            "owners": ["pipeline-team"],
-            "documents": {},
-        }
-
     graph = {
         "nodes": {
-            "comp-bar": comp_node(bar_vr),
-            "comp-foo": comp_node(foo_vr),
+            "comp-foo": {
+                "type": "component",
+                "verification": _verification_report(),
+                "provenance": {"component_id": "comp-foo"},
+                "size_status": "ok",
+                "sealed": False,
+                "pinned_overrides": [],
+                "owners": ["pipeline-team"],
+                "documents": {},
+            }
         },
-        "edges": [{"from": "comp-foo", "to": "comp-bar", "kind": "depends_on"}],
+        "edges": [],
         "aggregates": {
             "orphan_capability_rate": 0.0,
             "orphan_component_rate": 0.0,
@@ -160,59 +150,52 @@ def _build_repo(repo_root, log_path):
     }
     (repo_root / "verification").mkdir(parents=True)
     (repo_root / "verification" / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        json.dumps(graph, indent=2), encoding="utf-8"
     )
+    return repo_root, log_path
 
 
-def test_ac_ui_003_no_actions_only_two_scripts(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def test_ac_ui_003_page_has_no_actions_and_exactly_two_scripts(tmp_path):
+    repo_root, log_path = _build_repo(tmp_path)
     out_dir = tmp_path / "out"
-    log_path = tmp_path / "fake.log"
-    _build_repo(repo_root, log_path)
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    # The fake ran.
-    log = log_path.read_text(encoding="utf-8").splitlines()
-    assert log.count("check_readiness") == 1
-    assert "last_requirement_failures comp-bar" in log
-
-    # Given: a failing component with non-empty retry_feedback.
-    nodes = {field(n, "id"): n for n in field(snapshot, "nodes")}
-    assert field(nodes["comp-bar"], "status") == "failing"
-    assert list(field(nodes["comp-bar"], "retry_feedback")) == ["R-BAR-002"]
+    # Precondition: the fake ran and the page is for a failing component
+    # with non-empty retry_feedback.
+    assert log_path.read_text(encoding="utf-8").splitlines().count("check_readiness") == 1
+    nodes = field(snapshot, "nodes")
+    foo = [n for n in nodes if field(n, "id") == "comp-foo"]
+    assert len(foo) == 1
+    assert field(foo[0], "status") == "failing"
+    assert list(field(foo[0], "retry_feedback")) == ["R-FOO-002"]
 
     html = (out_dir / "index.html").read_text(encoding="utf-8")
-    parser = _Collector()
-    parser.feed(html)
-    parser.close()
+    scan = _PageScan()
+    scan.feed(html)
+    scan.close()
 
-    # No <form element.
-    assert [t for t, _ in parser.tags if t == "form"] == []
-    assert "<form" not in html.lower()
+    # No <form> element.
+    assert scan.forms == 0
 
-    # Every href begins with "#".
-    hrefs = [
-        v for _, attrs in parser.tags for k, v in attrs if k.lower() == "href"
-    ]
-    for href in hrefs:
+    # No href leaving the page.
+    for href in scan.hrefs:
         assert href is not None and href.startswith("#"), href
 
     # Exactly two script elements.
-    assert len(parser.scripts) == 2, parser.scripts
-    data_blocks = [
-        s for s in parser.scripts if s["attrs"].get("id") == "tracker-snapshot"
-    ]
-    modules = [s for s in parser.scripts if s["attrs"].get("type") == "module"]
+    assert len(scan.scripts) == 2, [s["attrs"] for s in scan.scripts]
+
+    data_blocks = [s for s in scan.scripts if s["attrs"].get("id") == "tracker-snapshot"]
+    module_scripts = [s for s in scan.scripts if s["attrs"].get("type") == "module"]
     assert len(data_blocks) == 1
-    assert len(modules) == 1
-    assert data_blocks[0] is not modules[0]
+    assert len(module_scripts) == 1
+    assert data_blocks[0] is not module_scripts[0]
 
     # The data block is JSON data.
     json.loads(data_blocks[0]["text"])
 
+    # The module script is app.js's text followed by "\ninit(document);\n".
     app_js = (
         Path(provenance_tracker_ui.__file__).parent / "static" / "app.js"
     ).read_text(encoding="utf-8")
-    assert modules[0]["text"] == app_js + "\ninit(document);\n"
+    assert module_scripts[0]["text"] == app_js + "\ninit(document);\n"

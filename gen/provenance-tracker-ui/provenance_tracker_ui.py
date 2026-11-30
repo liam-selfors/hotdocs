@@ -1,4 +1,6 @@
-"""Provenance Tracker UI: a static, self-contained corpus-readiness page."""
+"""Provenance Tracker UI: a static, self-contained corpus readiness page."""
+
+from __future__ import annotations
 
 import html
 import importlib.util
@@ -11,21 +13,21 @@ USAGE = (
     "[--out=<dir>] [--model=<model>] [--seed=<n>]"
 )
 
-TONES = {
+_TONES = {
     "passing": "tone-ok",
     "failing": "tone-fail",
     "missing": "tone-warn",
     "not-attempted": "tone-neutral",
 }
 
-LABELS = {
+_LABELS = {
     "passing": "passing",
     "failing": "failing",
     "missing": "missing",
     "not-attempted": "not yet attempted",
 }
 
-FILTERS = [
+_FILTERS = [
     ("all", "all"),
     ("passing", "passing"),
     ("failing", "failing"),
@@ -33,7 +35,7 @@ FILTERS = [
     ("not-attempted", "not yet attempted"),
 ]
 
-FLAGS = ("--changed", "--repo-root", "--out", "--model", "--seed")
+_FLAGS = ("--changed", "--repo-root", "--out", "--model", "--seed")
 
 
 def _get(obj, key):
@@ -43,26 +45,33 @@ def _get(obj, key):
 
 
 def _tool_root():
-    here = Path(__file__).resolve().parent
-    for candidate in [here, *here.parents]:
-        if candidate.name == "gen":
-            return candidate.parent
+    for parent in Path(__file__).resolve().parents:
+        if parent.name == "gen":
+            return parent.parent
 
 
-def _load(repo_root, slug, module_name):
-    directory = Path(repo_root) / "gen" / slug
-    if not directory.is_dir():
-        directory = _tool_root() / "gen" / slug
-    path = directory / f"{module_name}.py"
-    spec = importlib.util.spec_from_file_location(module_name, path)
+def _load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _read_attempts(root, component_id):
-    directory = root / ".hotdocs" / "attempts" / component_id
+def _load_provenance_tracker(repo_root):
+    directory = Path(repo_root) / "gen" / "provenance-tracker"
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / "provenance-tracker"
+    return _load_module("provenance_tracker", directory / "provenance_tracker.py")
+
+
+def _load_ui_style():
+    path = _tool_root() / "gen" / "ui-style" / "ui_style.py"
+    return _load_module("ui_style", path)
+
+
+def _read_attempts(repo_root, component_id):
+    directory = Path(repo_root) / ".hotdocs" / "attempts" / component_id
     return [
         json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(directory.glob("*.json"))
@@ -71,9 +80,9 @@ def _read_attempts(root, component_id):
 
 def _component_status(result, attempts):
     if _get(result, "hit"):
-        report = _get(result, "verification_report")
-        license_scan = _get(result, "license_scan")
-        if _get(report, "overall") == "pass" and not _get(license_scan, "blocked"):
+        verification = _get(result, "verification_report")
+        blocked = _get(_get(result, "license_scan"), "blocked")
+        if _get(verification, "overall") == "pass" and not blocked:
             return "passing"
         return "failing"
     if attempts:
@@ -90,29 +99,33 @@ def _capability_status(capability_id, result):
 
 def _render_node(node):
     status = node["status"]
-    esc = html.escape
     parts = [
-        f'<li class="node status-{esc(status)} {TONES[status]}" '
-        f'data-node-id="{esc(node["id"])}" data-kind="{esc(node["kind"])}" '
-        f'data-status="{esc(status)}">',
-        f'<span class="node-id">{esc(node["id"])}</span> ',
-        f'<span class="node-kind muted">{esc(node["kind"])}</span> ',
-        f'<span class="node-status">{esc(LABELS[status])}</span>',
-        '<ol class="attempts">',
+        '<li class="node status-%s %s" data-node-id="%s" data-kind="%s" data-status="%s">'
+        % (
+            status,
+            _TONES[status],
+            html.escape(node["id"], quote=True),
+            node["kind"],
+            status,
+        ),
+        '<span class="node-id">%s</span>' % html.escape(node["id"]),
+        '<span class="node-kind muted">%s</span>' % node["kind"],
+        '<span class="node-status">%s</span>' % _LABELS[status],
     ]
-    for record in node["attempts"]:
-        attempt_id = esc(str(record["attempt_id"]))
-        parts.append(f'<li data-attempt-id="{attempt_id}">{attempt_id}</li>')
-    parts.append("</ol>")
+    for attempt in node["attempts"]:
+        attempt_id = str(_get(attempt, "attempt_id"))
+        parts.append(
+            '<span class="attempt" data-attempt-id="%s">%s</span>'
+            % (html.escape(attempt_id, quote=True), html.escape(attempt_id))
+        )
     if node["retry_feedback"]:
-        suggestion = "--retry-feedback=" + ",".join(node["retry_feedback"])
-        parts.append(f'<code class="retry-feedback">{esc(suggestion)}</code>')
+        text = "--retry-feedback=" + ",".join(node["retry_feedback"])
+        parts.append('<code class="retry-feedback">%s</code>' % html.escape(text))
     parts.append("</li>")
     return "".join(parts)
 
 
-def _render_page(snapshot, style_element, script_text):
-    esc = html.escape
+def _render_page(snapshot, style_element, script):
     lines = [
         "<!DOCTYPE html>",
         '<html lang="en">',
@@ -122,61 +135,83 @@ def _render_page(snapshot, style_element, script_text):
         style_element,
         "</head>",
         "<body>",
-        "<main>",
         "<h1>Provenance tracker</h1>",
-        f'<p class="scope">scope: <span id="scope">{esc(snapshot["scope"])}</span></p>',
+        '<p class="scope">Scope: %s</p>' % html.escape(str(snapshot["scope"])),
     ]
     if snapshot["changed_ids"] is not None:
-        changed = esc(", ".join(snapshot["changed_ids"]))
-        lines.append(f'<p class="changed-ids">changed: <span id="changed-ids">{changed}</span></p>')
+        lines.append(
+            '<p class="changed-ids">Changed: %s</p>'
+            % html.escape(", ".join(snapshot["changed_ids"]))
+        )
     lines.append('<div class="filters">')
-    for value, label in FILTERS:
-        lines.append(f'<button type="button" data-filter="{value}">{label}</button>')
+    for value, label in _FILTERS:
+        lines.append('<button type="button" data-filter="%s">%s</button>' % (value, label))
     lines.append("</div>")
     lines.append('<ul class="nodes">')
     for node in snapshot["nodes"]:
         lines.append(_render_node(node))
     lines.append("</ul>")
-    lines.append("</main>")
     data = json.dumps(snapshot, sort_keys=True).replace("</", "<\\/")
-    lines.append(f'<script type="application/json" id="tracker-snapshot">{data}</script>')
-    lines.append('<script type="module">' + script_text + "\ninit(document);\n" + "</script>")
+    lines.append(
+        '<script type="application/json" id="tracker-snapshot">%s</script>' % data
+    )
+    lines.append('<script type="module">' + script + "\ninit(document);\n" + "</script>")
     lines.append("</body>")
     lines.append("</html>")
     return "\n".join(lines) + "\n"
 
 
-def render_tracker_ui(out_dir, repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):
-    tracker = _load(repo_root, "provenance-tracker", "provenance_tracker")
+def render_tracker_ui(
+    out_dir: Path,
+    repo_root: Path,
+    changed_ids: list[str] | None = None,
+    model: str | None = None,
+    seed: int = 0,
+    llm_backend=None,
+):
+    out_dir = Path(out_dir)
+    repo_root = Path(repo_root)
+    tracker = _load_provenance_tracker(repo_root)
     report = tracker.check_readiness(repo_root, changed_ids, model, seed, llm_backend)
-    root = Path(repo_root)
-    graph = json.loads((root / "verification" / "corpus-graph.json").read_text(encoding="utf-8"))
 
-    components = _get(report, "components")
-    capabilities = _get(report, "capabilities")
+    graph_path = repo_root / "verification" / "corpus-graph.json"
+    graph = json.loads(graph_path.read_text(encoding="utf-8"))
+
     nodes = []
-    for component_id in components:
-        result = components[component_id]
-        attempts = _read_attempts(root, component_id)
+    for component_id, result in (_get(report, "components") or {}).items():
+        attempts = _read_attempts(repo_root, component_id)
         status = _component_status(result, attempts)
-        feedback = []
+        retry_feedback = []
         if status in ("failing", "missing"):
-            feedback = list(tracker.last_requirement_failures(component_id, repo_root))
-        else:
+            retry_feedback = list(tracker.last_requirement_failures(component_id, repo_root))
+        if status == "passing":
             attempts = []
-        nodes.append({
-            "id": component_id, "kind": "component", "status": status,
-            "attempts": attempts, "retry_feedback": feedback,
-        })
-    for capability_id in capabilities:
-        nodes.append({
-            "id": capability_id, "kind": "capability",
-            "status": _capability_status(capability_id, capabilities[capability_id]),
-            "attempts": [], "retry_feedback": [],
-        })
+        nodes.append(
+            {
+                "id": component_id,
+                "kind": "component",
+                "status": status,
+                "attempts": attempts,
+                "retry_feedback": retry_feedback,
+            }
+        )
+    for capability_id, result in (_get(report, "capabilities") or {}).items():
+        nodes.append(
+            {
+                "id": capability_id,
+                "kind": "capability",
+                "status": _capability_status(capability_id, result),
+                "attempts": [],
+                "retry_feedback": [],
+            }
+        )
     nodes.sort(key=lambda node: node["id"])
-    ids = {node["id"] for node in nodes}
-    edges = [edge for edge in graph["edges"] if edge["from"] in ids and edge["to"] in ids]
+    node_ids = {node["id"] for node in nodes}
+    edges = [
+        edge
+        for edge in _get(graph, "edges")
+        if _get(edge, "from") in node_ids and _get(edge, "to") in node_ids
+    ]
 
     snapshot = {
         "scope": _get(report, "scope"),
@@ -187,74 +222,68 @@ def render_tracker_ui(out_dir, repo_root, changed_ids=None, model=None, seed=0, 
         "edges": edges,
     }
 
-    ui_style = _load(repo_root, "ui-style", "ui_style")
-    script_text = (Path(__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
-    page = _render_page(snapshot, ui_style.style_element(), script_text)
-    out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_bytes(page.encode("utf-8"))
+    style_element = _load_ui_style().style_element()
+    script = (Path(__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    page = _render_page(snapshot, style_element, script)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "index.html").write_text(page, encoding="utf-8")
     return snapshot
 
 
-class _UsageError(Exception):
-    pass
-
-
-def _parse(argv):
-    if argv[:3] != ["track", "ui", "build"]:
-        raise _UsageError("expected 'track ui build'")
-    rest = argv[3:]
-    options = {"--changed": None, "--repo-root": ".", "--out": None, "--model": None, "--seed": 0}
-    i = 0
-    while i < len(rest):
-        token = rest[i]
-        name, eq, value = token.partition("=")
-        if name not in FLAGS:
-            raise _UsageError(f"unknown argument {token}")
-        if not eq:
-            i += 1
-            if i >= len(rest):
-                raise _UsageError(f"{name} needs a value")
-            value = rest[i]
-        i += 1
-        if name == "--changed":
-            options["--changed"] = (options["--changed"] or []) + value.split(",")
-        elif name == "--seed":
-            try:
-                options["--seed"] = int(value)
-            except ValueError:
-                raise _UsageError(f"--seed must be an integer, got {value}")
-        else:
-            options[name] = value
-    return options
-
-
-def _usage(cause):
-    print(f"usage error: {cause}", file=sys.stderr)
+def _usage_error(cause):
+    print("usage error: %s" % cause, file=sys.stderr)
     print(USAGE, file=sys.stderr)
     return 2
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
-    try:
-        options = _parse(list(argv))
-    except _UsageError as exc:
-        return _usage(str(exc))
-    repo_root = Path(options["--repo-root"])
-    out_dir = Path(options["--out"]) if options["--out"] is not None else repo_root / ".hotdocs" / "ui"
+    argv = list(argv)
+    if argv[:3] != ["track", "ui", "build"]:
+        return _usage_error("expected: track ui build")
+    changed = []
+    values = {}
+    rest = argv[3:]
+    index = 0
+    while index < len(rest):
+        token = rest[index]
+        name, sep, value = token.partition("=")
+        if name not in _FLAGS:
+            return _usage_error("unknown argument %s" % token)
+        if not sep:
+            index += 1
+            if index >= len(rest):
+                return _usage_error("%s needs a value" % name)
+            value = rest[index]
+        if name == "--changed":
+            changed.extend(value.split(","))
+        else:
+            values[name] = value
+        index += 1
+
+    seed = 0
+    if "--seed" in values:
+        try:
+            seed = int(values["--seed"])
+        except ValueError:
+            return _usage_error("--seed must be an integer: %s" % values["--seed"])
+    repo_root = Path(values.get("--repo-root", "."))
+    out_dir = Path(values.get("--out", repo_root / ".hotdocs" / "ui"))
+    changed_ids = changed or None
+
     graph_path = repo_root / "verification" / "corpus-graph.json"
     if not graph_path.is_file():
-        return _usage(f"missing {graph_path}; run hotdocs corpus-graph build first")
-    try:
-        render_tracker_ui(
-            out_dir, repo_root, options["--changed"], options["--model"], options["--seed"]
+        return _usage_error(
+            "missing %s; run hotdocs corpus-graph build first" % graph_path
         )
+
+    try:
+        render_tracker_ui(out_dir, repo_root, changed_ids, values.get("--model"), seed)
     except json.JSONDecodeError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print("error: %s" % exc, file=sys.stderr)
         return 1
     except ValueError as exc:
-        return _usage(str(exc))
+        return _usage_error(str(exc).replace("\n", " "))
     print(out_dir / "index.html")
     return 0
