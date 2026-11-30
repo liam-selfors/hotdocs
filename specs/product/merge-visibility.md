@@ -32,8 +32,9 @@ Kind: generated-test
 
 ```gherkin
 Given a corpus that passes `hotdocs lint` at every step, and
-  a change touching three components where two generate and verify
-  and one fails verification, followed by a spec edit to the failing
+  a change touching three components, none of them sealed (so any
+  provenance-checker stand-in returns None from current_sealed_key),
+  where two generate and verify and one fails verification, followed by a spec edit to the failing
   component and a second `hotdocs generate` of it
 When a developer queries provenance-tracker after each step
 Then the first query shows two components ready and one not ready with its
