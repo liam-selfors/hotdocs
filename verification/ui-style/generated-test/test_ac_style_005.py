@@ -1,25 +1,21 @@
-# hotdocs-criterion: sha256:cc89e3f6ef8de714529fda835c652e9de52059b42fd08fe41a9e04952e6e4159
+# hotdocs-criterion: sha256:a74d7a30ce4a4742314705b03a68408aa2ff21fcff1c6c69674ff6aa3f6ef009
 import ui_style
 
 
-PAGE_HTML_PREFIX = '<!doctype html><html><head>'
-PAGE_HTML_BODY = (
-    '</head><body><ul><li class="node tone-fail">x</li></ul>'
-    + '<a href="#">y</a></body></html>'
-)
-
-
-def write_page(tmp_path):
-    path = tmp_path / "p.html"
-    path.write_text(
-        PAGE_HTML_PREFIX + ui_style.style_element() + PAGE_HTML_BODY,
-        encoding="utf-8",
+def _write_page(tmp_path):
+    html = (
+        '<!doctype html><html><head>'
+        + ui_style.style_element()
+        + '</head><body><ul><li class="node tone-fail">x</li></ul>'
+        + '<a href="#">y</a></body></html>'
     )
+    path = tmp_path / "p.html"
+    path.write_text(html, encoding="utf-8")
     return path
 
 
 def test_ac_style_005_light_computed_styles(browser, tmp_path):
-    path = write_page(tmp_path)
+    path = _write_page(tmp_path)
     page = browser.open(path)
 
     li = page.find(css="li.node")
@@ -34,7 +30,7 @@ def test_ac_style_005_light_computed_styles(browser, tmp_path):
 
 
 def test_ac_style_005_dark_computed_styles(browser, tmp_path):
-    path = write_page(tmp_path)
+    path = _write_page(tmp_path)
     page = browser.open(path, color_scheme="dark")
 
     li = page.find(css="li.node")
@@ -42,3 +38,5 @@ def test_ac_style_005_dark_computed_styles(browser, tmp_path):
 
     body = page.find(css="body")
     assert body.style("background-color") == "rgb(13, 17, 23)"
+
+    assert page.console_errors() == []
