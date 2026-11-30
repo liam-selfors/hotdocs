@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:e2dcaafcc4b44085fe8a4a2d106df2ac99891e41a291a9e0ab811d3940e52a2a",
+  "spec_bundle_hash": "sha256:ce9fa871ed88e4f9ee3d70b58ea114bd4c54e85a4dd00c9c0f0808a800db5fe1",
   "spec_bundle_parts": {
-    "spec": "sha256:656afeedb3fda2227cb9651038ffa6c8058c63006ca6e866c68380e449741b41",
+    "spec": "sha256:10bc762d077bd4c86a37fab7567bfba2e54af9dd02275b6f102da5466f0e4d23",
     "dependency_code": "sha256:31ee7eaaf02b59836ce633563b3dfaa2086b020ffcd508d8d9e9ff3a1f549e49"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T14:14:25Z",
+  "generated_at": "2026-11-30T14:36:03Z",
   "verification_run_id": "ui-style-attempt-1",
   "verification_report": {
     "component_id": "comp-ui-style",
@@ -36,31 +36,61 @@
         "id": "AC-STYLE-001",
         "covers": "R-STYLE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-STYLE-002",
         "covers": "R-STYLE-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-STYLE-003",
         "covers": "R-STYLE-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-STYLE-004",
         "covers": "R-STYLE-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-STYLE-005",
         "covers": "R-STYLE-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {

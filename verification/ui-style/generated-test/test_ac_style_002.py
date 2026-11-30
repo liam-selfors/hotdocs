@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9ab914c7ae5e3c10ea7e177269fa31944a61cb197f5e24ea436b3f2d6a13e737
+# hotdocs-criterion: sha256:c8ef33aa486fb8c0cc60564a74344bc0c1c57ac2f685d1dfaa8be03a9c8cdb2d
 import ui_style  # noqa: F401
 
 
@@ -32,20 +32,21 @@ EXPECTED_TOKENS = [
 ]
 
 
-def test_ac_style_002_root_tokens_and_color_scheme(asset_runner):
+def test_ac_style_002_root_tokens_and_rule(asset_runner):
     run = asset_runner("static/style.css")
 
-    tokens = run("tokens", [])
-    root = run("rule", [":root"])
-
     expected = dict(EXPECTED_TOKENS)
+    expected_keys = [k for k, _ in EXPECTED_TOKENS]
 
-    # tokens equals the table, in the table's order
+    tokens = run("tokens", [])
+    assert isinstance(tokens, dict)
     assert dict(tokens) == expected
-    assert list(dict(tokens).items()) == EXPECTED_TOKENS
+    assert list(tokens.keys()) == expected_keys
 
-    # :root rule equals the tokens plus color-scheme, which is last
-    expected_root = list(EXPECTED_TOKENS) + [("color-scheme", "light dark")]
-    assert dict(root) == dict(expected_root)
-    assert list(dict(root).items()) == expected_root
-    assert list(dict(root).keys())[-1] == "color-scheme"
+    rule = run("rule", [":root"])
+    assert isinstance(rule, dict)
+    expected_rule = dict(expected)
+    expected_rule["color-scheme"] = "light dark"
+    assert dict(rule) == expected_rule
+    assert list(rule.keys()) == expected_keys + ["color-scheme"]
+    assert list(rule.keys())[-1] == "color-scheme"

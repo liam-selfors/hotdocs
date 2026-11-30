@@ -1,4 +1,4 @@
-"""The one stylesheet every page hotdocs writes inlines."""
+"""The one stylesheet every hotdocs page inlines, and its <style> element."""
 
 from pathlib import Path
 

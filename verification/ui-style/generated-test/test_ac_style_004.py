@@ -1,12 +1,10 @@
-# hotdocs-criterion: sha256:0a7f17bec6118f1cd6da10aa47a1352d4270dc17ee089515fe3dcb7112720de9
-"""AC-STYLE-004: each rule of R-STYLE-004's table has exactly its declarations, in order."""
-
+# hotdocs-criterion: sha256:d7dc5af087916abc6d87eab4d5ed6334c828a7fb1b24a6805c9282130021946a
 import pytest
 
-import ui_style  # noqa: F401  (module under test; the asset is read through asset_runner)
+import ui_style
 
 
-RULES = [
+EXPECTED_RULES = [
     (
         "body",
         [
@@ -58,6 +56,7 @@ RULES = [
     (".edge-realizes", [("stroke", "var(--color-edge-realizes)")]),
     (".edge-other", [("stroke", "var(--color-edge-other)")]),
     (".muted", [("color", "var(--color-text-muted)")]),
+    (".hidden", [("display", "none")]),
     (
         ":focus-visible",
         [
@@ -69,14 +68,22 @@ RULES = [
 
 
 @pytest.mark.parametrize(
-    "selector,declarations", RULES, ids=[selector for selector, _ in RULES]
+    "selector,declarations",
+    EXPECTED_RULES,
+    ids=[row[0] for row in EXPECTED_RULES],
 )
-def test_rule_declarations_match_table_in_order(asset_runner, selector, declarations):
+def test_rule_declarations_match_table(asset_runner, selector, declarations):
     run = asset_runner("static/style.css")
     result = run("rule", [selector])
-
     expected = dict(declarations)
-
     assert isinstance(result, dict)
     assert result == expected
     assert list(result.keys()) == [prop for prop, _ in declarations]
+
+
+def test_every_row_checked_in_one_runner(asset_runner):
+    run = asset_runner("static/style.css")
+    for selector, declarations in EXPECTED_RULES:
+        result = run("rule", [selector])
+        assert result == dict(declarations), selector
+        assert list(result.keys()) == [p for p, _ in declarations], selector
