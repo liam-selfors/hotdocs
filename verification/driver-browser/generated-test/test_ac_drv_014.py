@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fa7952f8920fb46d4a164f6445535bd6504fab6786cb7486916574c214e0644a
+# hotdocs-criterion: sha256:f40ba6883b258d7d0193661ae638391e8f5e41bfe16744352b0dd430ba31304e
 import re
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -16,30 +16,29 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    REPO_ROOT.mkdir(parents=True, exist_ok=True)
-    result = driver_browser.provision(REPO_ROOT)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
         pytest.fail(str(field(result, "reason")))
     return result
 
 
-PAGE = (
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head><meta charset=\"utf-8\"><title>v</title></head>\n"
-    "<body>"
-    "<svg width=\"100\" height=\"100\"><line class=\"v\" x1=\"50\" y1=\"10\" "
-    "x2=\"50\" y2=\"90\" style=\"stroke: rgb(1, 2, 3)\"></line></svg>"
-    "</body>\n"
-    "</html>\n"
-)
-
-
-def test_ac_drv_014(provisioned, tmp_path):
+def test_ac_drv_014_svg_line_attribute_and_style_but_not_text(provisioned, tmp_path):
     page_path = tmp_path / "v.html"
-    page_path.write_text(PAGE, encoding="utf-8")
+    page_path.write_text(
+        "<!DOCTYPE html>\n"
+        "<html>\n"
+        "<head><meta charset=\"utf-8\"><title>v</title></head>\n"
+        "<body>"
+        "<svg width=\"100\" height=\"100\">"
+        "<line class=\"v\" x1=\"50\" y1=\"10\" x2=\"50\" y2=\"90\" "
+        "style=\"stroke: rgb(1, 2, 3)\"></line>"
+        "</svg>"
+        "</body>\n"
+        "</html>\n",
+        encoding="utf-8",
+    )
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(ENV_ROOT, tmp_path)
     try:
         page = session.open(page_path)
         line = page.find(css="line.v")

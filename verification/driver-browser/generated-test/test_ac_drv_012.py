@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:494f7981673c165fab7b80abd5062df3d9be6dc306307921261157d87817c0d5
+# hotdocs-criterion: sha256:ccb0bc34eebc80be991b5654302e4075582b876621c1ffce2a63890140d72c57
 import re
 from pathlib import Path
 
@@ -26,33 +26,50 @@ def field(value, name):
 def provisioned():
     result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
+        pytest.fail(str(field(result, "reason")))
     return result
 
 
-def write_page(tmp_path):
+@pytest.fixture
+def page_path(tmp_path):
     path = tmp_path / "s.html"
     path.write_text(PAGE, encoding="utf-8")
     return path
 
 
-def test_style_reads_computed_values_and_color_scheme(provisioned, tmp_path):
-    page_path = write_page(tmp_path)
+def test_ac_drv_012_open_as_is_reads_light_styles(provisioned, tmp_path, page_path):
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    try:
+        page = session.open(page_path)
+        p = page.find(css="p")
+        assert p.style("color") == "rgb(255, 0, 0)"
+        assert p.style("margin-top") == "15px"
+        assert page.find(css="html").style("--c") == "#ff0000"
+    finally:
+        session.close()
+
+
+def test_ac_drv_012_open_dark_reads_dark_style(provisioned, tmp_path, page_path):
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    try:
+        page = session.open(page_path, color_scheme="dark")
+        assert page.find(css="p").style("color") == "rgb(0, 255, 0)"
+    finally:
+        session.close()
+
+
+def test_ac_drv_012_open_both_in_one_session(provisioned, tmp_path, page_path):
     session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         light = session.open(page_path)
-        assert light.find(css="p").style("color") == "rgb(255, 0, 0)"
-        assert light.find(css="p").style("margin-top") == "15px"
-        assert light.find(css="html").style("--c") == "#ff0000"
-
         dark = session.open(page_path, color_scheme="dark")
+        assert light.find(css="p").style("color") == "rgb(255, 0, 0)"
         assert dark.find(css="p").style("color") == "rgb(0, 255, 0)"
     finally:
         session.close()
 
 
-def test_invalid_color_scheme_raises(provisioned, tmp_path):
-    page_path = write_page(tmp_path)
+def test_ac_drv_012_bad_color_scheme_raises(provisioned, tmp_path, page_path):
     session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         with pytest.raises(

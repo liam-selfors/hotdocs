@@ -65,6 +65,27 @@ of this kind.
 Prefer `compiled`, then `generated-test`. Use `llm-judge` sparingly: it is
 the least reproducible.
 
+**Judging how a page looks.** An `llm-judge` criterion with a
+`Screenshots:` line after its `Kind:` line is judged from pictures: the
+judge sees the pages the named criteria's browser tests left open in
+this verification, plus the criterion and its requirement, and no code.
+
+```
+Covers: R-DOCS-002
+Kind: llm-judge
+Screenshots: AC-DOCS-014
+```
+
+Name criteria that open the pages in question. Say what to look at in
+words a person checking the picture would use, such as "the failing
+status stands out from the passing one", never pixel values. A
+screenshot judgment is advisory: its verdict and rationale are in the
+verification report, but a `fail` never fails the component, because a
+model looking at pixels is not repeatable. Pin anything exact, such as a
+colour, a contrast ratio or a class, with a `generated-test` criterion
+and the browser driver's `style()`. The judge needs a provider that takes
+images: `anthropic`, `openai`, `openai-compatible` or `claude-cli`.
+
 ## 4. Writing a criterion a test author can implement
 
 A good criterion names concrete inputs and exact outputs, and its covered

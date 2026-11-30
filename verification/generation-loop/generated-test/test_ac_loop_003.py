@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f9c0c386a73c964c6232a520b57f4630c427832757b4ee33d92bf78b86284c2f
+# hotdocs-criterion: sha256:5d96003e57cab2c4857b7e409d59e457b5b3620d7566520a8312bc346dadd23a
 import json
 from pathlib import Path
 
@@ -9,35 +9,61 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_module(repo_root, slug, source):
-    module_name = slug.replace("-", "_")
-    d = Path(repo_root) / "gen" / slug
-    d.mkdir(parents=True, exist_ok=True)
-    (d / (module_name + ".py")).write_text(source, encoding="utf-8")
+VERIFY_REPORTS = [
+    {
+        "overall": "fail",
+        "criteria": [
+            {"id": "AC-W-003", "covers": "R-W-3", "kind": "generated-test",
+             "result": "fail", "failure_origin": "implementation"},
+            {"id": "AC-W-001", "covers": "R-W-1", "kind": "generated-test",
+             "result": "fail", "failure_origin": "test"},
+            {"id": "AC-W-002", "covers": "R-W-2", "kind": "generated-test",
+             "result": "pass"},
+        ],
+    },
+    {
+        "overall": "fail",
+        "criteria": [
+            {"id": "AC-W-002", "covers": "R-W-2", "kind": "generated-test",
+             "result": "fail", "failure_origin": "implementation",
+             "failure_detail": {"message": "secret detail"}},
+        ],
+    },
+    {
+        "overall": "pass",
+        "criteria": [],
+    },
+]
 
 
-def build_fixture(repo_root, log_path, counter_path, reports):
-    gen_src = (
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _build_fixture(repo_root, gen_log, verify_counter, verify_log, surface_log):
+    generator_src = (
         "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
         "\n"
-        "def _log(entry):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(entry) + '\\n')\n"
+        "LOG = " + repr(str(gen_log)) + "\n"
         "\n"
         "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        "    _log({'call': 'generate', 'feedback': retry_feedback,\n"
-        "          'repr': repr((bundle, model, retry_feedback, repo_root, llm_backend))})\n"
+        "    entry = {\n"
+        "        'feedback': list(retry_feedback) if retry_feedback is not None else None,\n"
+        "        'repr': repr((bundle, model, retry_feedback, repo_root, llm_backend)),\n"
+        "    }\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(entry) + '\\n')\n"
         "    return {\n"
-        "        'component_id': 'comp-w',\n"
+        "        'component_id': 'comp-widget',\n"
         "        'spec_bundle_hash': 'sha256:' + '0' * 64,\n"
         "        'model': model,\n"
         "        'prompt_version': 'v12',\n"
         "        'cache_hit': False,\n"
-        "        'files': {'w.py': 'x = 1\\n'},\n"
+        "        'files': {'widget.py': 'x = 1\\n'},\n"
         "        'model_call_error': None,\n"
         "        'refused': None,\n"
-        "        'retry_feedback': retry_feedback,\n"
+        "        'retry_feedback': list(retry_feedback) if retry_feedback is not None else None,\n"
         "        'mode': 'single',\n"
         "        'transcript_sha256': None,\n"
         "        'turns': 1,\n"
@@ -46,173 +72,118 @@ def build_fixture(repo_root, log_path, counter_path, reports):
         "    }\n"
         "\n"
         "def commit_cache(result, repo_root=None):\n"
-        "    _log({'call': 'commit_cache'})\n"
-    )
-    write_module(repo_root, "generator", gen_src)
-
-    agentic_src = (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
+        "    return None\n"
         "\n"
-        "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
-        "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
-        "                     wall_seconds=1800.0, claude_command='claude'):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'call': 'generate_agentic', 'feedback': retry_feedback,\n"
-        "                            'repr': repr((bundle, model, retry_feedback))}) + '\\n')\n"
-        "    return {\n"
-        "        'component_id': 'comp-w', 'spec_bundle_hash': 'sha256:' + '0' * 64,\n"
-        "        'model': model, 'prompt_version': 'agent-v2', 'cache_hit': False,\n"
-        "        'files': {'w.py': 'x = 1\\n'}, 'model_call_error': None, 'refused': None,\n"
-        "        'retry_feedback': retry_feedback, 'mode': 'agentic',\n"
-        "        'transcript_sha256': None, 'turns': 1, 'tool_calls': 0, 'isolation': None,\n"
-        "    }\n"
+        "def check_write_allowed(bundle, repo_root=None):\n"
+        "    return None\n"
+        "\n"
+        "def render_prompt_sections(bundle, retry_feedback=None):\n"
+        "    return []\n"
+        "\n"
+        "def write_files(component_id, files, repo_root=None):\n"
+        "    return None\n"
+        "\n"
+        "def check_assets(component_id, files, repo_root=None):\n"
+        "    return (None, [])\n"
+        "\n"
+        "def check_asset_environment(component_id, repo_root=None):\n"
+        "    return (None, [])\n"
     )
-    write_module(repo_root, "agentic-generator", agentic_src)
+    _write(repo_root / "gen" / "generator" / "generator.py", generator_src)
 
     surface_src = (
         "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "LOG = " + repr(str(surface_log)) + "\n"
         "GATE_VERSION = 'surface-checker@1.2.0'\n"
         "\n"
         "def check_surface(component_id, repo_root, code_dir=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'call': 'check_surface'}) + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'component_id': component_id}) + '\\n')\n"
         "    return {'ok': True, 'findings': []}\n"
     )
-    write_module(repo_root, "surface-checker", surface_src)
+    _write(repo_root / "gen" / "surface-checker" / "surface_checker.py", surface_src)
 
-    verify_src = (
+    verifier_src = (
         "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "COUNTER = " + repr(str(counter_path)) + "\n"
-        "REPORTS = " + repr(reports) + "\n"
+        "import os\n"
+        "\n"
+        "COUNTER = " + repr(str(verify_counter)) + "\n"
+        "LOG = " + repr(str(verify_log)) + "\n"
+        "REPORTS = " + repr(VERIFY_REPORTS) + "\n"
         "GATE_VERSION = 'verifier-orchestrator@4.0.0'\n"
         "DEFAULT_TEST_TIMEOUT = 300.0\n"
         "\n"
         "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    try:\n"
-        "        with open(COUNTER, 'r', encoding='utf-8') as f:\n"
-        "            n = int(f.read().strip() or '0')\n"
-        "    except FileNotFoundError:\n"
-        "        n = 0\n"
-        "    with open(COUNTER, 'w', encoding='utf-8') as f:\n"
-        "        f.write(str(n + 1))\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'call': 'verify', 'n': n}) + '\\n')\n"
-        "    return REPORTS[min(n, len(REPORTS) - 1)]\n"
-    )
-    write_module(repo_root, "verifier-orchestrator", verify_src)
-
-    author_src = (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "GATE_VERSION = 'generated_test@3.0.0'\n"
-        "\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'call': 'author_test'}) + '\\n')\n"
+        "    n = 0\n"
+        "    if os.path.exists(COUNTER):\n"
+        "        with open(COUNTER, encoding='utf-8') as fh:\n"
+        "            n = int(fh.read().strip() or '0')\n"
+        "    with open(COUNTER, 'w', encoding='utf-8') as fh:\n"
+        "        fh.write(str(n + 1))\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'call': n + 1, 'component_id': component_id}) + '\\n')\n"
+        "    spec = REPORTS[min(n, len(REPORTS) - 1)]\n"
+        "    criteria = [dict(c) for c in spec['criteria']]\n"
+        "    req = {}\n"
+        "    for c in criteria:\n"
+        "        req[c['covers']] = c['result']\n"
         "    return {\n"
-        "        'component_id': 'comp-w', 'criterion_id': 'AC-W-1', 'model': model,\n"
-        "        'seed': seed, 'prompt_version': 'v1', 'cache_hit': False,\n"
-        "        'file': {'path': 'verification/w/generated-test/test_ac_w_1.py',\n"
-        "                 'content': 'def test_x():\\n    pass\\n'},\n"
-        "        'model_call_error': None, 'repair_attempts': 0, 'probe_findings': [],\n"
+        "        'component_id': component_id,\n"
+        "        'criteria': criteria,\n"
+        "        'requirement_results': req,\n"
+        "        'interface_drift': False,\n"
+        "        'mutation_score': None,\n"
+        "        'mutation_error': None,\n"
+        "        'assets': [],\n"
+        "        'drivers': [],\n"
+        "        'overall': spec['overall'],\n"
         "    }\n"
     )
-    write_module(repo_root, "test-author", author_src)
-
-    endpoint_src = (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'call': 'complete'}) + '\\n')\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'mock',\n"
-        "            'model_call_error': None}\n"
-    )
-    write_module(repo_root, "llm-endpoint", endpoint_src)
+    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
 
 
-def make_report(criteria, overall):
-    return {
-        "component_id": "comp-w",
-        "criteria": criteria,
-        "requirement_results": {c["covers"]: c["result"] for c in criteria},
-        "interface_drift": False,
-        "mutation_score": None,
-        "mutation_error": None,
-        "assets": [],
-        "drivers": [],
-        "overall": overall,
-    }
-
-
-def test_ac_loop_003_feedback_accumulates_failed_requirement_ids_only(tmp_path):
+def test_ac_loop_003_feedback_accumulates_only_implementation_failures(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    counter_path = tmp_path / "verify_counter.txt"
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    gen_log = logs / "generate.jsonl"
+    verify_counter = logs / "verify_count.txt"
+    verify_log = logs / "verify.jsonl"
+    surface_log = logs / "surface.jsonl"
 
-    reports = [
-        make_report(
-            [
-                {"id": "AC-W-3", "covers": "R-W-3", "kind": "generated-test",
-                 "result": "fail", "failure_origin": "implementation",
-                 "failure_detail": {"message": "w3 failed"}},
-                {"id": "AC-W-1", "covers": "R-W-1", "kind": "generated-test",
-                 "result": "fail", "failure_origin": "test",
-                 "failure_detail": {"message": "w1 failed"}},
-                {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
-                 "result": "pass"},
-            ],
-            "fail",
-        ),
-        make_report(
-            [
-                {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
-                 "result": "fail", "failure_origin": "implementation",
-                 "failure_detail": {"message": "secret detail"}},
-            ],
-            "fail",
-        ),
-        make_report(
-            [
-                {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
-                 "result": "pass"},
-            ],
-            "pass",
-        ),
-    ]
-    build_fixture(repo_root, log_path, counter_path, reports)
+    _build_fixture(repo_root, gen_log, verify_counter, verify_log, surface_log)
+
+    bundle = {"component_id": "comp-widget", "spec_bundle_hash": "sha256:" + "0" * 64}
 
     result = generation_loop.run_attempts(
-        "comp-w",
-        {"component_id": "comp-w"},
+        "comp-widget",
+        bundle,
         repo_root,
         "mock-model",
+        max_attempts=3,
         retry_feedback=["R-W-9", "R-W-9"],
     )
 
-    lines = log_path.read_text(encoding="utf-8").splitlines()
-    entries = [json.loads(line) for line in lines if line.strip()]
-    gen_entries = [e for e in entries if e.get("call") == "generate"]
-
-    feedbacks = [e["feedback"] for e in gen_entries]
-    assert feedbacks == [
+    # The feedback arguments generate received.
+    assert gen_log.is_file(), "generate stand-in was never called"
+    lines = [ln for ln in gen_log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    entries = [json.loads(ln) for ln in lines]
+    received = [e["feedback"] for e in entries]
+    assert received == [
         ["R-W-9"],
         ["R-W-3", "R-W-9"],
         ["R-W-2", "R-W-3", "R-W-9"],
     ]
 
+    # The attempts' failed_requirements.
     attempts = field(result, "attempts")
-    assert [field(a, "failed_requirements") for a in attempts] == [
-        ["R-W-3"],
-        ["R-W-2"],
-        [],
-    ]
+    failed = [list(field(a, "failed_requirements")) for a in attempts]
+    assert failed == [["R-W-3"], ["R-W-2"], []]
 
-    for e in gen_entries:
-        assert "secret detail" not in json.dumps(e)
+    # "secret detail" appears in no recorded generate argument.
+    for e in entries:
         assert "secret detail" not in e["repr"]
+        assert "secret detail" not in json.dumps(e["feedback"])
+    assert "secret detail" not in gen_log.read_text(encoding="utf-8")

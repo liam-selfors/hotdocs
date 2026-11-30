@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:7f511f3dafb95e397d973d9e39d900e15deb4752bfe129431b9998082176d603",
+  "spec_bundle_hash": "sha256:3c58f0ac9e834bbd782f8b702bf5d15deb20a9d27ae7ed0f4f3929cab600b804",
   "spec_bundle_parts": {
-    "spec": "sha256:c124c27731ec36b2decef7c4f2a35ef9ac754c41534496299525b803ac2c1046",
-    "dependency_code": "sha256:25973aad40d94cd73870cdf6e50dce44c691e157cdc345aec7284acef2640f34"
+    "spec": "sha256:6aa7e1c283d092bcd19f7d86d713b478045729c197782140fbcd524b6e8fc9fc",
+    "dependency_code": "sha256:09ca10f61330fb83011fb095a7d2f809a100f905f26c56aa280a3e4455dc0c14"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-29T14:27:50Z",
+  "generated_at": "2026-11-30T04:48:07Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -36,13 +36,7 @@
         "id": "AC-GATE-001",
         "covers": "R-GATE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 2,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GATE-002a",
@@ -150,7 +144,7 @@
       "R-GATE-012": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8245614035087719,
+    "mutation_score": 0.8214285714285714,
     "mutation_error": null,
     "assets": [
       {
@@ -184,8 +178,15 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "line": 38
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",

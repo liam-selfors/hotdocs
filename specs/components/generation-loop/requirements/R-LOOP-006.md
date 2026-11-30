@@ -13,3 +13,17 @@
   text, or a `result` other than `"pass"` or `"fail"` returns
   `{"result": "fail", "rationale": "judge unavailable: <reason>"}`,
   never a pass and never raised.
+
+  A bundle whose `criterion_text` has a line starting `Screenshots:` is
+  a screenshot judgment (`D396`): the ids after the colon, split on `,`
+  and stripped, name the criteria whose pages it judges, and its images
+  are, for each id in that order, the sorted `*.png` files under
+  `<repo_root>/.hotdocs/screenshots/<slug>/test_<id lowercased, - as _>/`.
+  `judge` then makes exactly one `llm-vision`
+  `complete_with_images(prompt, images, model, repo_root=repo_root)`
+  call, and no `complete` call, its prompt holding the criterion's and
+  requirement's text, the line
+  `Judge only what these screenshots show; they are the pages the named criteria left open.`
+  and the same JSON request; the reply is read as above. No image found
+  returns `{"result": "fail", "rationale": "judge unavailable: no screenshots for <ids joined by ", ">"}`
+  without a call.

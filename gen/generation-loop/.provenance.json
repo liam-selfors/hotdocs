@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:423048fc387ba26bc01bcb57ce5f82b6fac4a0aeeb59529b4246f65b5989f9b6",
+  "spec_bundle_hash": "sha256:d04222a50843c14f935720873e5a113bbfca1a733baf53926e4747a270d6b789",
   "spec_bundle_parts": {
-    "spec": "sha256:ef77f38c696051850be4fe123583107e0d1f24491656e7575bbbfc84dc0831e2",
-    "dependency_code": "sha256:585e099e5b8b797e9485c9b1ba6b16ccb3fe34fe37aa899a66899dc0cbe157dd"
+    "spec": "sha256:9cb8cf0d0a9a28939cdea2c73c9702c2456ca9550af4cd148bd1922ef5609a19",
+    "dependency_code": "sha256:4d420a740f61d3c7396a714b113d27fbfab3b7cf7ba3d8b6bff51d2cd3e9ef4c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-28T16:43:08Z",
+  "generated_at": "2026-11-30T03:11:07Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -36,55 +36,121 @@
         "id": "AC-LOOP-001",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-002",
         "covers": "R-LOOP-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-003",
         "covers": "R-LOOP-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-004",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-005",
         "covers": "R-LOOP-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-006",
         "covers": "R-LOOP-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-007",
         "covers": "R-LOOP-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-008",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-009",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-LOOP-010",
+        "covers": "R-LOOP-006",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v1",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -97,7 +163,7 @@
       "R-LOOP-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9107142857142857,
+    "mutation_score": 0.8947368421052632,
     "mutation_error": null,
     "assets": [
       {

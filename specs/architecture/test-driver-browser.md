@@ -94,8 +94,8 @@ page that cannot be captured is skipped, never an error; a second
   `check()`, `uncheck()`, `wheel(dx, dy)` (the mouse over the element's
   centre, then a wheel event), `drag_by(dx, dy)` (press at the centre,
   move by `dx`, `dy` in 10 steps, release).
-- Reads that need one element: `text() -> str` (visible text,
-  trimmed), `value() -> str`, `attribute(name) -> str | None`,
+- Reads that need one element: `text() -> str` (the element's visible
+  text, as below), `value() -> str`, `attribute(name) -> str | None`,
   `checked() -> bool`, `box() -> dict` (`{"x", "y", "width",
   "height"}` in viewport pixels, rounded to integers),
   `style(property) -> str` (the computed value of `property`, as
@@ -103,8 +103,13 @@ page that cannot be captured is skipped, never an error; a second
   stripped: a colour as `rgb(r, g, b)` or `rgba(r, g, b, a)`, a length
   in `px`, a custom property's value as declared).
 - Reads over every match, never waiting: `count() -> int`,
-  `texts() -> list[str]`, `visible() -> bool` (at least one match is
-  visible).
+  `texts() -> list[str]` (each match's visible text, as below),
+  `visible() -> bool` (at least one match is visible).
+- **Visible text** is the element's `innerText` with, on each line, every
+  run of spaces and tabs made one space and the line stripped; blank
+  lines are dropped, and the lines are joined with `"\n"` (`D397`). So
+  `<pre>a\nb</pre>` reads `"a\nb"`, and a table row, whose cells
+  `innerText` separates with tabs, reads `"customers email string"`.
 - `nth(i) -> Element` (0-based, among matches in document order) and
   `find(...) -> Element` (as `Page.find`, within this element's single
   match).
