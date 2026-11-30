@@ -114,6 +114,13 @@ page that cannot be captured is skipped, never an error; a second
   `find(...) -> Element` (as `Page.find`, within this element's single
   match).
 
+Reading a member the lists above do not name, on the session, a page or
+an element (not a name starting `__`), raises `DriverMisuse`, defined by
+the adapter as a subclass of `AttributeError`, with the message
+`browser driver: <Session|Page|Element> has no <member>; see specs/architecture/test-driver-browser.md`,
+never a plain `AttributeError`: such a read is a mistake in the test,
+and the verifier blames the test for it (`D399`).
+
 An action, and a read that needs one element, waits up to 5 seconds
 for exactly one match that is visible (and enabled, for an action);
 `attribute` and `style` wait instead for exactly one match attached to
