@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:90c2ce8efee9ec13b4ac833f9daa9360b459c073dcd0633c7ffc608a982d6698
+# hotdocs-criterion: sha256:8b912c128f8aee6562090f54c3ce87390c91ccd11c3d6245d7408f7aaa2b51cd
 import json
 from pathlib import Path
 
@@ -7,31 +7,6 @@ import provenance_tracker_ui
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _verification_report(component_id, overall):
-    req = "R-" + component_id.upper().replace("COMP-", "") + "-001"
-    result = "pass" if overall == "pass" else "fail"
-    criterion = {
-        "id": "AC-" + component_id.upper().replace("COMP-", "") + "-001",
-        "covers": req,
-        "kind": "compiled",
-        "result": result,
-    }
-    if result == "fail":
-        criterion["failure_detail"] = {"message": "x failed", "expected": 1, "actual": 2}
-        criterion["failure_origin"] = "implementation"
-    return {
-        "component_id": component_id,
-        "criteria": [criterion],
-        "requirement_results": {req: result},
-        "interface_drift": False,
-        "mutation_score": 0.9,
-        "mutation_error": None,
-        "assets": [],
-        "drivers": [],
-        "overall": overall,
-    }
 
 
 def _secret_scan(flagged):
@@ -53,21 +28,42 @@ def _secret_scan(flagged):
     }
 
 
-def _license_scan(blocked):
-    return {"blocked": blocked, "findings": []}
+def _verification_report(component_id, overall):
+    req = "R-" + component_id[len("comp-"):].upper() + "-001"
+    result = "pass" if overall == "pass" else "fail"
+    criterion = {
+        "id": "AC-" + component_id[len("comp-"):].upper() + "-001",
+        "covers": req,
+        "kind": "compiled",
+        "result": result,
+    }
+    if result == "fail":
+        criterion["failure_detail"] = {"message": "x equals 1 failed", "expected": 1, "actual": 2}
+        criterion["failure_origin"] = "implementation"
+    return {
+        "component_id": component_id,
+        "criteria": [criterion],
+        "requirement_results": {req: result},
+        "interface_drift": False,
+        "mutation_score": 0.9,
+        "mutation_error": None,
+        "assets": [],
+        "drivers": [],
+        "overall": overall,
+    }
 
 
-def _hit(component_id, overall, blocked, flagged):
+def _hit(component_id, overall, blocked, stored_secret_flagged):
     return {
         "hit": True,
         "reason": None,
         "verification_report": _verification_report(component_id, overall),
-        "license_scan": _license_scan(blocked),
-        "secret_scan": _secret_scan(flagged),
+        "license_scan": {"blocked": blocked, "matches": []},
+        "secret_scan": _secret_scan(stored_secret_flagged),
     }
 
 
-def _verify_report():
+def _build_report():
     return {
         "scope": "whole-corpus",
         "ready": False,
@@ -95,34 +91,30 @@ def _verify_report():
 
 
 def _write_fake_tracker(repo_root, log_path):
-    report_json = json.dumps(_verify_report())
+    report = _build_report()
     src = (
         "import json\n"
+        "from pathlib import Path\n"
         "\n"
         "_LOG = " + repr(str(log_path)) + "\n"
-        "_REPORT = " + repr(report_json) + "\n"
+        "_REPORT = " + repr(report) + "\n"
         "\n"
-        "def _log(line):\n"
+        "def _log(entry):\n"
         "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
+        "        fh.write(json.dumps(entry) + '\\n')\n"
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    _log('check_readiness')\n"
-        "    return json.loads(_REPORT)\n"
+        "    _log({'call': 'check_readiness', 'changed_ids': changed_ids})\n"
+        "    import copy\n"
+        "    return copy.deepcopy(_REPORT)\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log('last_requirement_failures ' + str(component_id))\n"
+        "    _log({'call': 'last_requirement_failures', 'component_id': component_id})\n"
         "    return []\n"
-        "\n"
-        "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
-        "    raise NotImplementedError('not used')\n"
-        "\n"
-        "def main(argv=None):\n"
-        "    return 0\n"
     )
-    d = repo_root / "gen" / "provenance-tracker"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "provenance_tracker.py").write_text(src, encoding="utf-8")
+    target = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(src, encoding="utf-8")
 
 
 def _component_node():
@@ -156,11 +148,9 @@ def _write_corpus_graph(repo_root):
             "orphan_var_rate": 0.0,
         },
     }
-    v = repo_root / "verification"
-    v.mkdir(parents=True, exist_ok=True)
-    (v / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
-    )
+    path = repo_root / "verification" / "corpus-graph.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
 EXPECTED = {
@@ -171,34 +161,34 @@ EXPECTED = {
     "P-ZERO-EDIT": "failing",
 }
 
-STATUSES = ("passing", "failing", "missing", "not-attempted")
-
 
 def test_ac_ui_002_statuses_map_report_fields(tmp_path, browser):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    out_dir = tmp_path / "out"
     log_path = tmp_path / "fake_calls.log"
+
     _write_fake_tracker(repo_root, log_path)
     _write_corpus_graph(repo_root)
 
-    out_dir = tmp_path
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    calls = log_path.read_text(encoding="utf-8").splitlines()
-    assert calls.count("check_readiness") == 1
+    # The fake ran.
+    calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert [c for c in calls if c["call"] == "check_readiness"], calls
 
     nodes = field(snapshot, "nodes")
     statuses = {field(n, "id"): field(n, "status") for n in nodes}
     assert statuses == EXPECTED
 
-    page = browser.open(out_dir / "index.html")
-    for node_id, status in statuses.items():
-        el = page.find(css='li.node[data-node-id="' + node_id + '"]')
-        assert el.count() == 1, node_id
+    index = out_dir / "index.html"
+    assert index.is_file()
+
+    page = browser.open(index)
+    for node_id, status in EXPECTED.items():
+        el = page.find(css='.node[data-node-id="' + node_id + '"]')
         assert el.attribute("data-status") == status, node_id
         classes = (el.attribute("class") or "").split()
-        assert "node" in classes, node_id
-        assert "status-" + status in classes, node_id
-        for other in STATUSES:
-            if other != status:
-                assert "status-" + other not in classes, node_id
+        assert "node" in classes, (node_id, classes)
+        status_classes = {c for c in classes if c.startswith("status-")}
+        assert status_classes == {"status-" + status}, (node_id, classes)
