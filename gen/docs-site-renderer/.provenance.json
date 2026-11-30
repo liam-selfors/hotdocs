@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:834458dd0a9b5fba389cb3c9dae641d3beba85e68de1ea88a9a7720d8e2fd1e1",
+  "spec_bundle_hash": "sha256:6477e8e7ecc26f3392be8d8fe8c12e9639583e7a3f1bdc01173f2fb4de0ec962",
   "spec_bundle_parts": {
     "spec": "sha256:5ee3bb762f1af9a9b74e7d4a104d7dbc749057994687f247b91d2aae7bc55440",
-    "dependency_code": "sha256:ceffcfe4bb2e64cfa6740c5d9b183a274334235fc28b4f15ac253d5d22636a52"
+    "dependency_code": "sha256:9829555d538bcbf1ebb637c1b479ea65a1b2acf8838834627a9ac89b350337c0"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-28T18:13:06Z",
+  "generated_at": "2026-11-30T04:40:38Z",
   "verification_run_id": "docs-site-renderer-attempt-1",
   "verification_report": {
     "component_id": "comp-docs-site-renderer",
@@ -127,11 +127,18 @@
           "prompt_version": "v1",
           "cache_hit": false
         }
+      },
+      {
+        "id": "AC-DOCS-016",
+        "covers": "R-DOCS-002",
+        "kind": "llm-judge",
+        "result": "skipped",
+        "rationale": null
       }
     ],
     "requirement_results": {
       "R-DOCS-001": "pass",
-      "R-DOCS-002": "pass",
+      "R-DOCS-002": "fail",
       "R-DOCS-003": "pass",
       "R-DOCS-004": "pass",
       "R-DOCS-005": "pass",
@@ -169,8 +176,8 @@
     "drivers": [
       {
         "name": "browser",
-        "definition_sha256": "sha256:d04d0c596fd42b0d5b9dc23cef3fb48730d3eab5d30da1a10053a0a4942d6760",
-        "adapter_sha256": "sha256:9b67f77562bb104f3505ffeeb3aec490d947f536a9a6d203a3cba880b32ac2a1",
+        "definition_sha256": "sha256:bdc281858dc434014d3acf7c230518a6c6fc4d528715b6ec1e06762b5e092530",
+        "adapter_sha256": "sha256:e637abb1361340ac809245c898f8a3e449e0dcea0ee58883823290397d439e4f",
         "versions": {
           "playwright": "1.64.1",
           "chromium": "156.0.8078.4"
@@ -191,18 +198,25 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "line": 38
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 19
+        "line": 18
       },
       {
         "rule_id": "AWS Access Key",
@@ -311,28 +325,13 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
-        "line": 14
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_001.py",
+        "line": 88
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
-        "line": 13
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -396,7 +395,19 @@
         "type": "Hex High Entropy String"
       },
       {
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_001.py",
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -474,8 +485,8 @@
   "drivers": [
     {
       "name": "browser",
-      "definition_sha256": "sha256:d04d0c596fd42b0d5b9dc23cef3fb48730d3eab5d30da1a10053a0a4942d6760",
-      "adapter_sha256": "sha256:9b67f77562bb104f3505ffeeb3aec490d947f536a9a6d203a3cba880b32ac2a1",
+      "definition_sha256": "sha256:bdc281858dc434014d3acf7c230518a6c6fc4d528715b6ec1e06762b5e092530",
+      "adapter_sha256": "sha256:e637abb1361340ac809245c898f8a3e449e0dcea0ee58883823290397d439e4f",
       "versions": {
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4"
