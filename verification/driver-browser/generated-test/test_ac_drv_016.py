@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b4efdba65a89fe52de390974e7af89ab5bc5efad457759417f3538be7769f8a7
+# hotdocs-criterion: sha256:02e915c24a96cde125fbcd8e31a9509cec0bfeb185643a197acae814a873aefa
 from pathlib import Path
 
 import pytest
@@ -7,7 +7,6 @@ import driver_browser
 
 
 REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
-DOC = "specs/architecture/test-driver-browser.md"
 
 
 def field(value, name):
@@ -44,15 +43,14 @@ def test_ac_drv_016_unknown_members_raise_driver_misuse(provisioned, tmp_path):
         for read in reads:
             with pytest.raises(AttributeError) as excinfo:
                 read()
-            exc = excinfo.value
-            assert isinstance(exc, AttributeError)
-            assert type(exc).__name__ == "DriverMisuse"
-            messages.append(str(exc))
+            assert isinstance(excinfo.value, AttributeError)
+            assert type(excinfo.value).__name__ == "DriverMisuse"
+            messages.append(str(excinfo.value))
 
         assert messages == [
-            "browser driver: Element has no drag; see " + DOC,
-            "browser driver: Page has no goto; see " + DOC,
-            "browser driver: Session has no launch; see " + DOC,
+            "browser driver: Element has no drag; see specs/architecture/test-driver-browser.md",
+            "browser driver: Page has no goto; see specs/architecture/test-driver-browser.md",
+            "browser driver: Session has no launch; see specs/architecture/test-driver-browser.md",
         ]
 
         # Documented members are read without raising.

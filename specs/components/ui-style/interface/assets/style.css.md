@@ -33,6 +33,7 @@ token and class a page may rely on:
 .edge-depends-on
 .edge-other
 .edge-realizes
+.hidden
 .muted
 .node
 .tone-fail

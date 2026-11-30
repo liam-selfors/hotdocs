@@ -21,6 +21,7 @@ criteria" compares it), and no other rule:
 | `.edge-realizes` | `stroke: var(--color-edge-realizes)` |
 | `.edge-other` | `stroke: var(--color-edge-other)` |
 | `.muted` | `color: var(--color-text-muted)` |
+| `.hidden` | `display: none` |
 | `:focus-visible` | `outline: 2px solid var(--color-focus)`; `outline-offset: 2px` |
 
 The four `tone-` rules come after `.node`, so on an element with both

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7e873b0dde1959e2e53f8271a0ebf5e6aff2f9963ce94c637e3b755026b62b46
+# hotdocs-criterion: sha256:c473245acad975590470fa58ac67e7891eab3f2ee610d927d00becc837b8ad22
 import re
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 import driver_browser
 
 
-ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
+REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -16,13 +16,13 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(ENV_ROOT)
+    result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
+        pytest.fail("browser provisioning failed: " + str(field(result, "reason")))
     return result
 
 
-PAGE_HTML = (
+PAGE = (
     "<!DOCTYPE html>\n"
     "<html>\n"
     "<head><meta charset=\"utf-8\"><title>AC-DRV-006</title></head>\n"
@@ -39,9 +39,9 @@ PAGE_HTML = (
 
 def test_ac_drv_006_element_reads(provisioned, tmp_path):
     page_path = tmp_path / "index.html"
-    page_path.write_text(PAGE_HTML, encoding="utf-8")
+    page_path.write_text(PAGE, encoding="utf-8")
 
-    session = driver_browser.open_session(ENV_ROOT, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         page = session.open(page_path, width=400, height=300)
 
@@ -53,12 +53,7 @@ def test_ac_drv_006_element_reads(provisioned, tmp_path):
 
         assert page.find(css="#c").checked() is True
 
-        assert page.find(css="#box").box() == {
-            "x": 10,
-            "y": 20,
-            "width": 30,
-            "height": 40,
-        }
+        assert page.find(css="#box").box() == {"x": 10, "y": 20, "width": 30, "height": 40}
 
         assert page.find(css="li").nth(1).text() == "two"
 

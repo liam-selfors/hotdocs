@@ -32,5 +32,7 @@ When a spec change is merged through the pipeline (lint → generation →
   verification → review packet → merge)
 Then the resulting gen/<component>/ passes every gate with zero commits to
   gen/<component>/ authored by a human between the spec merge and the
-  pipeline's own merge commit
+  pipeline's own merge commit: it holds only the files generation wrote
+  and the provenance manifest (a __pycache__ directory Python writes on
+  import is no one's file and is ignored)
 ```

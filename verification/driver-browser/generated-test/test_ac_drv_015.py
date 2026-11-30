@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:22ccde51d5374c1deba326aff17397519f5623470b050081c92cbf76d2bca078
+# hotdocs-criterion: sha256:2700f087ce3cfbfc59160d2884730ef020c143a643fc1431e280a7ded2b5c350
 from pathlib import Path
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -15,10 +15,11 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
+    ENV_ROOT.mkdir(parents=True, exist_ok=True)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
         pytest.fail("provision failed: " + str(field(result, "reason")))
-    return result
+    return ENV_ROOT
 
 
 def test_ac_drv_015_visible_text_normalisation(provisioned, tmp_path):
@@ -41,16 +42,13 @@ def test_ac_drv_015_visible_text_normalisation(provisioned, tmp_path):
     page_path = tmp_path / "t.html"
     page_path.write_text(html, encoding="utf-8")
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(provisioned, tmp_path)
     try:
         page = session.open(page_path)
 
-        log_text = page.find(css="#log").text()
-        row_text = page.find(css="#row").text()
-        p_texts = page.find(css="p.p").texts()
-
-        assert log_text == '{"id":"a"}' + "\n" + '{"id":"b"}'
-        assert row_text == "customers email string"
-        assert p_texts == ["one two", "three"]
+        expected_log = '{"id":"a"}' + "\n" + '{"id":"b"}'
+        assert page.find(css="#log").text() == expected_log
+        assert page.find(css="#row").text() == "customers email string"
+        assert page.find(css="p.p").texts() == ["one two", "three"]
     finally:
         session.close()

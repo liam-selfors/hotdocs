@@ -32,6 +32,36 @@ A failed step reports `ok` false with
 
 ## Fixture
 
+The fixture is `browser`; it yields a session. The session, page and
+element objects, every member, what each returns and how each fails are
+stated once, under "Test author guidance" below: that is the text every
+test author of a component declaring this driver receives, so a test
+calls the API as written there and never guesses a name or a returned
+shape (`D400`).
+
+## Isolation
+
+- The browser may load only `file://` URLs inside the opened file's
+  directory, `data:` and `blob:` URLs, and `http://` URLs on a loopback
+  host. Every other request is aborted and listed by
+  `blocked_requests()`; a page that should work offline is shown to by
+  an empty list.
+- Each session is a fresh profile: no cookies, storage or cache from
+  another test; locale `en-US`, time zone `UTC`, device scale factor 1,
+  reduced motion, the colour scheme `open` was given (light unless
+  asked), no service workers.
+- Playwright runs in its own process, started by the adapter from the
+  environment's interpreter, with an environment of only `PATH`,
+  `HOME` (the test's `tmp_path`) and `PLAYWRIGHT_BROWSERS_PATH`. It may
+  write only under `tmp_path`. The test's own process never imports
+  Playwright.
+- A single call that takes over 30 seconds ends the session and raises
+  `timed out after 30 seconds`.
+
+## Test author guidance
+
+### The fixture's API
+
 The fixture is `browser`. It yields a session; each test gets its own
 Chromium, started on the first `open` and closed at teardown. Every
 method raises `BrowserError` (defined by the adapter) with the message
@@ -134,26 +164,7 @@ name ` name="<name>"` quoted, such as `css=li`, `label=Query` or
 page's handlers for its events have run and two animation frames have
 passed, so a read after it sees the result without waiting.
 
-## Isolation
-
-- The browser may load only `file://` URLs inside the opened file's
-  directory, `data:` and `blob:` URLs, and `http://` URLs on a loopback
-  host. Every other request is aborted and listed by
-  `blocked_requests()`; a page that should work offline is shown to by
-  an empty list.
-- Each session is a fresh profile: no cookies, storage or cache from
-  another test; locale `en-US`, time zone `UTC`, device scale factor 1,
-  reduced motion, the colour scheme `open` was given (light unless
-  asked), no service workers.
-- Playwright runs in its own process, started by the adapter from the
-  environment's interpreter, with an environment of only `PATH`,
-  `HOME` (the test's `tmp_path`) and `PLAYWRIGHT_BROWSERS_PATH`. It may
-  write only under `tmp_path`. The test's own process never imports
-  Playwright.
-- A single call that takes over 30 seconds ends the session and raises
-  `timed out after 30 seconds`.
-
-## Test author guidance
+### Writing a test
 
 Drive pages only through the `browser` fixture. Build the page with
 the component's own code, writing into `tmp_path`, then open it:

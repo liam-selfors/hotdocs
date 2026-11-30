@@ -1,25 +1,35 @@
-# hotdocs-criterion: sha256:e18fcebdca6eb1ce6e74398f22c5f24524b9b24fce1d92fbe5c96c72247e22c6
-import re
-from dataclasses import dataclass, field as dc_field
+# hotdocs-criterion: sha256:34104a6bd751f8123acdf1f4ef84c5fd17c8d28b21fd1d1fe0aac9c2e90d2e04
 import json
+import re
+from pathlib import Path
+
+import pytest
 
 import docs_site_renderer
 
 
-@dataclass
-class StandInCorpusGraph:
-    nodes: dict = dc_field(default_factory=dict)
-    edges: list = dc_field(default_factory=list)
-    aggregates: dict = dc_field(default_factory=dict)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+class CorpusGraph:
+    """Stand-in carrying corpus-graph-builder's documented CorpusGraph shape."""
+
+    def __init__(self, nodes, edges, aggregates):
+        self.nodes = nodes
+        self.edges = edges
+        self.aggregates = aggregates
 
     def to_dict(self):
         return {"nodes": self.nodes, "edges": self.edges, "aggregates": self.aggregates}
 
     def to_json_bytes(self):
-        return (json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
+        return (
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+        ).encode("utf-8")
 
 
-def _component_node(slug):
+def component_node(slug):
     return {
         "type": "component",
         "verification": None,
@@ -28,16 +38,18 @@ def _component_node(slug):
         "sealed": False,
         "pinned_overrides": [],
         "owners": ["pipeline-team"],
-        "documents": {"component.md": "# " + slug + "\n\nA component.\n"},
+        "documents": {
+            "component.md": "# " + slug + "\n\nA fixture component.\n",
+        },
     }
 
 
-def _build_graph():
+def build_graph():
     nodes = {}
     nodes["P-ALPHA"] = {"type": "capability"}
     nodes["P-BETA"] = {"type": "capability"}
-    nodes["comp-alpha"] = _component_node("comp-alpha")
-    nodes["comp-beta"] = _component_node("comp-beta")
+    nodes["comp-alpha"] = component_node("comp-alpha")
+    nodes["comp-beta"] = component_node("comp-beta")
     nodes["VAR-X"] = {"type": "var"}
     edges = [
         {"from": "comp-alpha", "to": "P-BETA", "kind": "depends_on"},
@@ -49,31 +61,38 @@ def _build_graph():
         "orphan_component_rate": 0.0,
         "orphan_var_rate": 0.0,
     }
-    return StandInCorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
+    return CorpusGraph(nodes, edges, aggregates)
 
 
-_RGB = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
+RGB_RE = re.compile(
+    r"^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(?:,\s*[\d.]+\s*)?\)$"
+)
 
 
-def _parse_rgb(value):
-    m = _RGB.search(value or "")
-    assert m is not None, "not an rgb() value: " + repr(value)
-    return tuple(int(g) for g in m.groups())
+def parse_rgb(value):
+    m = RGB_RE.match(value.strip())
+    assert m is not None, "not an rgb(r, g, b) colour: " + repr(value)
+    return tuple(int(round(float(g))) for g in m.groups())
 
 
-def _channel(v):
-    c = v / 255
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def _luminance(rgb):
-    r, g, b = (_channel(v) for v in rgb)
+def luminance(rgb):
+    chans = []
+    for v in rgb:
+        c = v / 255
+        if c <= 0.04045:
+            c = c / 12.92
+        else:
+            c = ((c + 0.055) / 1.055) ** 2.4
+        chans.append(c)
+    r, g, b = chans
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def _contrast(a, b):
-    la, lb = _luminance(a), _luminance(b)
-    lighter, darker = max(la, lb), min(la, lb)
+def contrast(a, b):
+    la = luminance(a)
+    lb = luminance(b)
+    lighter = max(la, lb)
+    darker = min(la, lb)
     return round((lighter + 0.05) / (darker + 0.05), 2)
 
 
@@ -84,37 +103,36 @@ EDGE_SELECTORS = [
 ]
 
 
-def _check_page(page):
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_ac_docs_015_edge_lines_coloured_by_kind_with_contrast(browser, tmp_path, scheme):
+    out_dir = tmp_path / "site"
+    out_dir.mkdir()
+    docs_site_renderer.render_docs_site(build_graph(), out_dir)
+    index = out_dir / "index.html"
+    assert index.is_file()
+
+    if scheme == "light":
+        page = browser.open(index)
+    else:
+        page = browser.open(index, color_scheme="dark")
+
     assert page.find(css="svg#dag line").count() == 3
 
-    background = _parse_rgb(page.find(css="body").style("background-color"))
+    background = parse_rgb(page.find(css="body").style("background-color"))
 
     strokes = []
     for selector in EDGE_SELECTORS:
         line = page.find(css=selector)
         assert line.count() == 1, selector
         assert line.attribute("stroke") is None, selector
-        stroke = _parse_rgb(line.style("stroke"))
+        stroke_value = line.style("stroke")
+        stroke = parse_rgb(stroke_value)
         strokes.append(stroke)
-        ratio = _contrast(stroke, background)
-        assert ratio >= 3, selector + " contrast " + repr(ratio)
+        ratio = contrast(stroke, background)
+        assert ratio >= 3, (
+            selector + " stroke " + repr(stroke_value) + " has contrast "
+            + repr(ratio) + " with background " + repr(background)
+        )
 
-    assert len(set(strokes)) == 3, repr(strokes)
+    assert len(set(strokes)) == 3, strokes
     assert page.console_errors() == []
-
-
-def test_ac_docs_015_edge_classes_colour_lines_with_contrast(browser, tmp_path):
-    out_dir = tmp_path / "site"
-    out_dir.mkdir()
-    graph = _build_graph()
-
-    docs_site_renderer.render_docs_site(graph, out_dir)
-
-    index = out_dir / "index.html"
-    assert index.is_file()
-
-    light = browser.open(index)
-    _check_page(light)
-
-    dark = browser.open(index, color_scheme="dark")
-    _check_page(dark)
