@@ -1,29 +1,21 @@
-# hotdocs-criterion: sha256:823499235f7d90f9462cfee2953610873d8789345083f82f10c5ce2151a12874
+# hotdocs-criterion: sha256:40dafe5a5e46158ace44242d374f7b5be95665ca3f4312387f7ef185bd0e7b23
+"""AC-SCENARIO-009: a compiled capability scenario is decided by running its
+test, never by a test merely having been produced (R-SCENARIO-005)."""
+
 import shutil
 import sys
 from pathlib import Path
 
-import pytest
-
 import capability_scenario_verifier
 
 
-COMPILED_REL = Path("verification") / "capabilities" / "P-X" / "compiled"
-TEST_FILE_REL = COMPILED_REL / "test_cs_x_001.py"
-GHERKIN = "Given a x is 1\nThen x equals 1"
+SCENARIO_GHERKIN = "Given a x is 1\nThen x equals 1"
+COMPILED_DIR = Path("verification") / "capabilities" / "P-X" / "compiled"
+COMPILED_FILE = COMPILED_DIR / "test_cs_x_001.py"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def capability_entry(report, key):
-    if isinstance(report, dict):
-        return report[key]
-    try:
-        return report[key]
-    except (TypeError, KeyError):
-        return getattr(report, key)
 
 
 def write(path, text):
@@ -31,8 +23,7 @@ def write(path, text):
     path.write_text(text)
 
 
-def build_repo(repo_root):
-    # Planted python kind adapter.
+def plant_kind_python(repo_root):
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -43,51 +34,13 @@ def build_repo(repo_root):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # A component realizing P-X.
-    write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: [P-X]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# Foo\n",
-    )
-    write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
 
-    # The capability with one compiled scenario.
-    write(
-        repo_root / "specs" / "product" / "x.md",
-        "---\n"
-        "id: P-X\n"
-        "title: X\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "---\n"
-        "\n"
-        "# X\n"
-        "\n"
-        "### CS-X-001\n"
-        "\n"
-        "Covers: P-X\n"
-        "Kind: compiled\n"
-        "\n"
-        "```gherkin\n"
-        + GHERKIN
-        + "\n```\n",
-    )
-
-    # Small fakes for test-author and llm-endpoint.
+def plant_fake_test_author_and_endpoint(repo_root):
     write(
         repo_root / "gen" / "test-author" / "test_author.py",
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
         "    return {\n"
-        "        \"component_id\": None,\n"
+        "        \"component_id\": \"comp-x\",\n"
         "        \"criterion_id\": bundle[\"criterion_id\"],\n"
         "        \"model\": model,\n"
         "        \"seed\": seed,\n"
@@ -111,13 +64,9 @@ def build_repo(repo_root):
     )
 
 
-def write_fake_compiler(repo_root, result, log_path):
+def plant_fake_compiler(repo_root, result, log_path):
     write(
         repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
-        "RESULT = " + repr(result) + "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
         "class ParsedCriterion:\n"
         "    def __init__(self, criterion_id=None, covers=None, kind=None, gherkin=None, file=None):\n"
         "        self.criterion_id = criterion_id\n"
@@ -128,75 +77,13 @@ def write_fake_compiler(repo_root, result, log_path):
         "\n"
         "\n"
         "def compile_criterion(parsed, surface=None):\n"
-        "    with open(LOG, 'a') as fh:\n"
-        "        fh.write(str(parsed.criterion_id) + '\\n')\n"
-        "    return dict(RESULT)\n",
+        "    with open(" + repr(str(log_path)) + ", \"a\") as fh:\n"
+        "        fh.write(\"called\\n\")\n"
+        "    return dict(" + repr(result) + ")\n",
     )
 
 
-def scenario_result(report):
-    entry = capability_entry(report, "P-X")
-    scenarios = list(field(entry, "scenarios"))
-    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
-    assert len(matching) == 1, scenarios
-    return field(matching[0], "result")
-
-
-def run(repo_root):
-    return capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, judge=None, test_author=None
-    )
-
-
-def test_compiled_source_written_run_and_passes(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root)
-    log = tmp_path / "compile.log"
-    source = "def test_x():\n    assert True\n"
-    write_fake_compiler(repo_root, {"status": "compiled", "source": source}, log)
-
-    report = run(repo_root)
-
-    assert log.is_file() and log.read_text().strip() != ""
-    written = repo_root / TEST_FILE_REL
-    assert written.is_file()
-    assert written.read_text() == source
-    assert scenario_result(report) == "pass"
-
-
-def test_compiled_failing_source_written_and_fails(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root)
-    log = tmp_path / "compile.log"
-    source = "def test_x():\n    assert False\n"
-    write_fake_compiler(repo_root, {"status": "compiled", "source": source}, log)
-
-    report = run(repo_root)
-
-    written = repo_root / TEST_FILE_REL
-    assert written.is_file()
-    assert written.read_text() == source
-    assert scenario_result(report) == "fail"
-
-
-def test_compile_error_fails_and_writes_nothing(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root)
-    log = tmp_path / "compile.log"
-    write_fake_compiler(repo_root, {"status": "error", "message": "bad step"}, log)
-
-    report = run(repo_root)
-
-    assert scenario_result(report) == "fail"
-    compiled_dir = repo_root / COMPILED_REL
-    if compiled_dir.exists():
-        assert [p for p in compiled_dir.rglob("*") if p.is_file()] == []
-
-
-def test_real_compiler_compiling_alone_is_not_a_pass(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root)
-
+def plant_real_compiler(repo_root):
     live = (
         Path(capability_scenario_verifier.__file__).resolve().parents[1] / "llm-endpoint"
     ).resolve().parents[1]
@@ -208,6 +95,119 @@ def test_real_compiler_compiling_alone_is_not_a_pass(tmp_path):
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
 
+
+def build_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    plant_kind_python(repo_root)
+    plant_fake_test_author_and_endpoint(repo_root)
+
+    write(
+        repo_root / "specs" / "components" / "x" / "component.md",
+        "---\n"
+        "id: comp-x\n"
+        "title: X\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# X\n",
+    )
+    write(repo_root / "gen" / "x" / "x.py", "def value():\n    return 1\n")
+
+    write(
+        repo_root / "specs" / "product" / "x.md",
+        "---\n"
+        "id: P-X\n"
+        "title: X capability\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# X capability\n"
+        "\n"
+        "### CS-X-001\n"
+        "\n"
+        "Covers: P-X\n"
+        "Kind: compiled\n"
+        "\n"
+        "```gherkin\n"
+        + SCENARIO_GHERKIN
+        + "\n```\n",
+    )
+    return repo_root
+
+
+def run(repo_root):
+    return capability_scenario_verifier.run_capability_scenarios(["comp-x"], repo_root)
+
+
+def scenario_entry(report):
+    cap = field(report, "P-X")
+    scenarios = list(field(cap, "scenarios"))
+    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
+    assert len(matching) == 1, scenarios
+    entry = matching[0]
+    assert field(entry, "kind") == "compiled"
+    return entry
+
+
+def compiled_files(repo_root):
+    d = repo_root / COMPILED_DIR
+    if not d.exists():
+        return []
+    return [p for p in d.rglob("*") if p.is_file()]
+
+
+def test_compiled_passing_source_is_written_run_and_passes(tmp_path):
+    repo_root = build_repo(tmp_path)
+    log = tmp_path / "compiler.log"
+    source = "def test_x():\n    assert True\n"
+    plant_fake_compiler(repo_root, {"status": "compiled", "source": source}, log)
+
     report = run(repo_root)
 
-    assert scenario_result(report) == "fail"
+    assert log.is_file() and log.read_text().count("called") >= 1
+    written = repo_root / COMPILED_FILE
+    assert written.is_file()
+    assert written.read_text() == source
+    assert field(scenario_entry(report), "result") == "pass"
+
+
+def test_compiled_failing_source_is_written_and_fails(tmp_path):
+    repo_root = build_repo(tmp_path)
+    log = tmp_path / "compiler.log"
+    source = "def test_x():\n    assert False\n"
+    plant_fake_compiler(repo_root, {"status": "compiled", "source": source}, log)
+
+    report = run(repo_root)
+
+    written = repo_root / COMPILED_FILE
+    assert written.is_file()
+    assert written.read_text() == source
+    assert field(scenario_entry(report), "result") == "fail"
+
+
+def test_compile_error_fails_and_writes_nothing(tmp_path):
+    repo_root = build_repo(tmp_path)
+    log = tmp_path / "compiler.log"
+    plant_fake_compiler(repo_root, {"status": "error", "message": "bad step"}, log)
+
+    report = run(repo_root)
+
+    assert log.is_file() and log.read_text().count("called") >= 1
+    assert field(scenario_entry(report), "result") == "fail"
+    assert compiled_files(repo_root) == []
+
+
+def test_real_compiler_output_that_fails_when_run_is_not_a_pass(tmp_path):
+    repo_root = build_repo(tmp_path)
+    plant_real_compiler(repo_root)
+
+    report = run(repo_root)
+
+    result = field(scenario_entry(report), "result")
+    assert result == "fail"
+    assert result != "pass"
