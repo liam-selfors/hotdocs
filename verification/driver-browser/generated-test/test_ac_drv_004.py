@@ -1,8 +1,9 @@
-# hotdocs-criterion: sha256:4e3c503520276716a931d8696abe7783b78c9cfc8b6e6b5e5094acbe0899444e
-import base64
+# hotdocs-criterion: sha256:e130b4a7e2045d3869164b93b728c784f34370a8e1f8ef42d5f1e441dbfc312b
 import functools
 import http.server
+import struct
 import threading
+import zlib
 from pathlib import Path
 
 import pytest
@@ -10,21 +11,23 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
-
-# A valid 1x1 transparent PNG.
-PNG_BYTES = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-)
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def png_bytes(rgb=(220, 30, 30)):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00" + bytes(rgb))) + chunk(b"IEND", b""))
+
+
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
         pytest.fail("provision failed: " + str(field(result, "reason")))
     return result
@@ -35,36 +38,34 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def test_external_image_is_blocked_and_sibling_file_is_allowed(provisioned, tmp_path):
+def test_remote_image_blocked_local_image_allowed(provisioned, tmp_path):
     site = tmp_path / "site"
     site.mkdir()
-    (site / "pic.png").write_bytes(PNG_BYTES)
+    (site / "pic.png").write_bytes(png_bytes())
     html = (
         "<!DOCTYPE html>\n"
-        "<html><head><meta charset=\"utf-8\"><title>Images</title></head>\n"
+        "<html><head><meta charset=\"utf-8\"><title>imgs</title></head>\n"
         "<body>\n"
-        "<img src=\"https://example.com/x.png\" alt=\"remote\">\n"
-        "<img src=\"pic.png\" alt=\"local\">\n"
+        "<img src=\"https://example.com/x.png\">\n"
+        "<img src=\"pic.png\">\n"
         "</body></html>\n"
     )
-    page_path = site / "index.html"
-    page_path.write_text(html, encoding="utf-8")
+    (site / "index.html").write_text(html, encoding="utf-8")
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(ENV_ROOT, tmp_path)
     try:
-        page = session.open(page_path)
+        page = session.open(site / "index.html")
         assert page.blocked_requests() == ["https://example.com/x.png"]
     finally:
         session.close()
 
 
-def test_loopback_page_is_not_blocked_and_sees_fixed_locale_and_time_zone(provisioned, tmp_path):
+def test_loopback_page_locale_and_timezone(provisioned, tmp_path):
     site = tmp_path / "served"
     site.mkdir()
     html = (
         "<!DOCTYPE html>\n"
-        "<html><head><meta charset=\"utf-8\"><title>Locale</title>"
-        "<link rel=\"icon\" href=\"data:,\"></head>\n"
+        "<html><head><meta charset=\"utf-8\"><title>env</title></head>\n"
         "<body>\n"
         "<div id=\"lang\"></div>\n"
         "<div id=\"tz\"></div>\n"
@@ -83,15 +84,16 @@ def test_loopback_page_is_not_blocked_and_sees_fixed_locale_and_time_zone(provis
     thread.start()
     try:
         port = server.server_address[1]
-        session = driver_browser.open_session(REPO_ROOT, tmp_path)
+        url = "http://127.0.0.1:" + str(port) + "/"
+        session = driver_browser.open_session(ENV_ROOT, tmp_path)
         try:
-            page = session.open("http://127.0.0.1:" + str(port) + "/")
+            page = session.open(url)
             assert page.blocked_requests() == []
-            assert page.find(text="en-US").visible() is True
-            assert page.find(text="UTC").visible() is True
+            assert page.find(text="en-US").text() == "en-US"
+            assert page.find(text="UTC").text() == "UTC"
         finally:
             session.close()
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=10)

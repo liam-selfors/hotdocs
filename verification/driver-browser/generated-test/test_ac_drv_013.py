@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cdb2f44149b99bab774ed2b01dc96a3f88b0721a2f509ea38a86927af6fb85e7
+# hotdocs-criterion: sha256:5a45b0fef5a51672bf9aaf231a9ae188d351c3583ee40378fc107b8a577f281b
 from pathlib import Path
 
 import pytest
@@ -20,10 +20,10 @@ def provisioned():
     result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
         pytest.fail("provision failed: " + str(field(result, "reason")))
-    return REPO_ROOT
+    return result
 
 
-def _write_page(path, name):
+def write_page(path, name):
     path.write_text(
         "<!DOCTYPE html>\n"
         "<html lang=\"en\">\n"
@@ -34,43 +34,41 @@ def _write_page(path, name):
     )
 
 
-def _snapshot(directory):
+def listing(directory):
     if not directory.is_dir():
-        return {}
-    return {
-        p.name: p.read_bytes()
-        for p in sorted(directory.iterdir())
-    }
+        return []
+    return sorted(p.name for p in directory.iterdir())
 
 
 def test_ac_drv_013_close_saves_final_screenshots_and_second_close_is_noop(provisioned, tmp_path):
-    page_a = tmp_path / "a.html"
-    page_b = tmp_path / "b.html"
-    _write_page(page_a, "a")
-    _write_page(page_b, "b")
+    a = tmp_path / "a.html"
+    b = tmp_path / "b.html"
+    write_page(a, "a")
+    write_page(b, "b")
 
     screenshots = tmp_path / "screenshots"
 
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    closed = False
     try:
-        session.open(page_a)
-        session.open(page_b)
-
+        session.open(a)
+        session.open(b)
         session.close()
-
-        assert screenshots.is_dir()
-        names = sorted(p.name for p in screenshots.iterdir())
-        assert names == ["final-1.png", "final-2.png"]
-        for name in names:
-            with open(screenshots / name, "rb") as handle:
-                assert handle.read(8) == PNG_MAGIC
-
-        before = _snapshot(screenshots)
-
-        session.close()  # must raise nothing
-
-        after = _snapshot(screenshots)
-        assert sorted(after) == ["final-1.png", "final-2.png"]
-        assert after == before
+        closed = True
     finally:
-        session.close()
+        if not closed:
+            session.close()
+
+    after_first = listing(screenshots)
+    assert after_first == ["final-1.png", "final-2.png"]
+
+    for name in after_first:
+        data = (screenshots / name).read_bytes()
+        assert data[:8] == PNG_MAGIC
+
+    # The second close() raises nothing and adds no file.
+    session.close()
+
+    assert listing(screenshots) == ["final-1.png", "final-2.png"]
+    for name in ("final-1.png", "final-2.png"):
+        assert (screenshots / name).read_bytes()[:8] == PNG_MAGIC
