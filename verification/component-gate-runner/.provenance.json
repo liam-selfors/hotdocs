@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3c58f0ac9e834bbd782f8b702bf5d15deb20a9d27ae7ed0f4f3929cab600b804",
+  "spec_bundle_hash": "sha256:470cbad945f7a3663c44fc4826d41b9485aa4f716109a05ece04d886f99fe01a",
   "spec_bundle_parts": {
     "spec": "sha256:6aa7e1c283d092bcd19f7d86d713b478045729c197782140fbcd524b6e8fc9fc",
-    "dependency_code": "sha256:09ca10f61330fb83011fb095a7d2f809a100f905f26c56aa280a3e4455dc0c14"
+    "dependency_code": "sha256:3c038ad6fb79e59a8481a4591df1119790f9f8891c5e9271ab1df8f6060a7837"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T04:48:07Z",
+  "generated_at": "2026-11-30T09:36:43Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -173,20 +173,13 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
-        "line": 38
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
