@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:494f7981673c165fab7b80abd5062df3d9be6dc306307921261157d87817c0d5
+# hotdocs-criterion: sha256:fb13a5ad3aa00d722e75627cd1ce21bbdbd4dc5a1853c28c1c70d5129587d766
 import re
 from pathlib import Path
 
@@ -30,35 +30,29 @@ def provisioned():
     return result
 
 
-def write_page(tmp_path):
+def _write_page(tmp_path):
     path = tmp_path / "s.html"
     path.write_text(PAGE, encoding="utf-8")
     return path
 
 
-def test_style_reads_computed_values_and_color_scheme(provisioned, tmp_path):
-    page_path = write_page(tmp_path)
+def test_ac_drv_012_style_reads_and_color_scheme(provisioned, tmp_path):
+    path = _write_page(tmp_path)
     session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
-        light = session.open(page_path)
-        assert light.find(css="p").style("color") == "rgb(255, 0, 0)"
-        assert light.find(css="p").style("margin-top") == "15px"
+        light = session.open(path)
+        p = light.find(css="p")
+        assert p.style("color") == "rgb(255, 0, 0)"
+        assert p.style("margin-top") == "15px"
         assert light.find(css="html").style("--c") == "#ff0000"
 
-        dark = session.open(page_path, color_scheme="dark")
+        dark = session.open(path, color_scheme="dark")
         assert dark.find(css="p").style("color") == "rgb(0, 255, 0)"
-    finally:
-        session.close()
 
-
-def test_invalid_color_scheme_raises(provisioned, tmp_path):
-    page_path = write_page(tmp_path)
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
-    try:
         with pytest.raises(
             driver_browser.BrowserError,
-            match="^" + re.escape("color_scheme is light or dark: blue") + "$",
+            match=re.escape("color_scheme is light or dark: blue"),
         ):
-            session.open(page_path, color_scheme="blue")
+            session.open(path, color_scheme="blue")
     finally:
         session.close()

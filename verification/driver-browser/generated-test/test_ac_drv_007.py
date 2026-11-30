@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:32788bd33da45b8299b20e39f7e9145cc4d65095c35be49a3b671059b3f53626
+# hotdocs-criterion: sha256:4abba30b81fdc272f5bffdd7b6b96358e324a26c7335312ec1c6d3ad42fe4dbc
 from pathlib import Path
 
 import pytest
@@ -8,76 +8,86 @@ import driver_browser
 
 REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
-PAGE = (
-    "<!DOCTYPE html>\n"
-    "<html>\n"
-    "<head>\n"
-    "<meta charset=\"utf-8\">\n"
-    "<title>Keys</title>\n"
-    "<style>\n"
-    "  body { margin: 0; padding: 8px; font-family: sans-serif; }\n"
-    "  .box { display: block; width: 200px; height: 40px; margin: 6px 0;"
-    " border: 1px solid #333; }\n"
-    "  #out { min-height: 20px; }\n"
-    "</style>\n"
-    "</head>\n"
-    "<body>\n"
-    "<p id=\"out\">start</p>\n"
-    "<div id=\"d\" class=\"box\">double</div>\n"
-    "<div id=\"h\" class=\"box\">hover</div>\n"
-    "<select id=\"s\"><option value=\"a\">a</option>"
-    "<option value=\"b\">b</option></select>\n"
-    "<div id=\"w\" class=\"box\">wheel</div>\n"
-    "<div id=\"g\" class=\"box\">drag</div>\n"
-    "<button id=\"m\" type=\"button\">modifier</button>\n"
-    "<input id=\"k\" type=\"checkbox\">\n"
-    "<script>\n"
-    "  var out = document.getElementById('out');\n"
-    "  function show(t) { out.textContent = t; }\n"
-    "  document.addEventListener('keydown', function (e) { show('key:' + e.key); });\n"
-    "  document.getElementById('d').addEventListener('dblclick', function () { show('dbl'); });\n"
-    "  document.getElementById('h').addEventListener('mouseenter', function () { show('hover'); });\n"
-    "  document.getElementById('s').addEventListener('change', function (e) {"
-    " show('sel:' + e.target.value); });\n"
-    "  document.getElementById('w').addEventListener('wheel', function (e) {"
-    " e.preventDefault(); show('wheel'); }, { passive: false });\n"
-    "  var dragStart = null;\n"
-    "  document.getElementById('g').addEventListener('mousedown', function (e) {"
-    " dragStart = e.clientX; });\n"
-    "  document.addEventListener('mouseup', function (e) {\n"
-    "    if (dragStart !== null) {\n"
-    "      show('drag:' + Math.round(e.clientX - dragStart));\n"
-    "      dragStart = null;\n"
-    "    }\n"
-    "  });\n"
-    "  document.getElementById('m').addEventListener('click', function (e) {"
-    " if (e.shiftKey) { show('shift'); } });\n"
-    "  document.getElementById('k').addEventListener('change', function (e) {"
-    " show('chk:' + String(e.target.checked)); });\n"
-    "  window.addEventListener('resize', function () { show('size:' + window.innerWidth); });\n"
-    "</script>\n"
-    "</body>\n"
-    "</html>\n"
-)
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 @pytest.fixture(scope="session")
 def provisioned():
     result = driver_browser.provision(REPO_ROOT)
-    ok = result["ok"] if isinstance(result, dict) else getattr(result, "ok")
-    if not ok:
-        reason = result["reason"] if isinstance(result, dict) else getattr(result, "reason")
-        pytest.fail(str(reason))
+    if not field(result, "ok"):
+        pytest.fail(str(field(result, "reason")))
     return result
 
 
+PAGE = """<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Keys</title>
+<style>
+  body { margin: 0; padding: 10px; font-family: sans-serif; }
+  .box { display: block; width: 300px; height: 40px; margin: 0 0 12px 0;
+         background: #ddd; border: 1px solid #999; }
+  #g { width: 300px; }
+</style>
+</head>
+<body>
+<p id="out">none</p>
+<div id="d" class="box">double click me</div>
+<div id="h" class="box">hover me</div>
+<select id="s">
+  <option value="a">a</option>
+  <option value="b">b</option>
+</select>
+<div id="w" class="box">wheel over me</div>
+<div id="g" class="box">drag me</div>
+<button id="m" type="button">modifier click</button>
+<input type="checkbox" id="k">
+<script>
+  var out = document.getElementById("out");
+  function say(text) { out.textContent = text; }
+  document.addEventListener("keydown", function (e) { say("key:" + e.key); });
+  document.getElementById("d").addEventListener("dblclick", function () { say("dbl"); });
+  document.getElementById("h").addEventListener("mouseenter", function () { say("hover"); });
+  document.getElementById("s").addEventListener("change", function (e) { say("sel:" + e.target.value); });
+  document.getElementById("w").addEventListener("wheel", function (e) {
+    e.preventDefault();
+    say("wheel");
+  }, { passive: false });
+  var dragging = false;
+  var startX = 0;
+  document.getElementById("g").addEventListener("mousedown", function (e) {
+    dragging = true;
+    startX = e.clientX;
+  });
+  document.addEventListener("mouseup", function (e) {
+    if (dragging) {
+      dragging = false;
+      say("drag:" + Math.round(e.clientX - startX));
+    }
+  });
+  document.getElementById("m").addEventListener("click", function (e) {
+    say(e.shiftKey ? "shift" : "noshift");
+  });
+  document.getElementById("k").addEventListener("change", function (e) {
+    say("chk:" + e.target.checked);
+  });
+  window.addEventListener("resize", function () { say("size:" + window.innerWidth); });
+</script>
+</body>
+</html>
+"""
+
+
 def test_ac_drv_007_actions_and_reads(provisioned, tmp_path):
-    page_path = tmp_path / "keys.html"
-    page_path.write_text(PAGE, encoding="utf-8")
+    page_file = tmp_path / "keys.html"
+    page_file.write_text(PAGE, encoding="utf-8")
 
     session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
-        page = session.open(page_path)
+        page = session.open(page_file)
 
         def out():
             return page.find(css="#out").text()
