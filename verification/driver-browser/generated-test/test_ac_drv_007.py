@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:32788bd33da45b8299b20e39f7e9145cc4d65095c35be49a3b671059b3f53626
+# hotdocs-criterion: sha256:75f2f4754a03de489a588485e324cb8f009762bb699fa7f208daf7977414afad
 from pathlib import Path
 
 import pytest
@@ -8,6 +8,19 @@ import driver_browser
 
 REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+@pytest.fixture(scope="session")
+def provisioned():
+    result = driver_browser.provision(REPO_ROOT)
+    if not field(result, "ok"):
+        pytest.fail("provision failed: " + str(field(result, "reason")))
+    return result
+
+
 PAGE = (
     "<!DOCTYPE html>\n"
     "<html>\n"
@@ -15,10 +28,9 @@ PAGE = (
     "<meta charset=\"utf-8\">\n"
     "<title>Keys</title>\n"
     "<style>\n"
-    "  body { margin: 0; padding: 8px; font-family: sans-serif; }\n"
-    "  .box { display: block; width: 200px; height: 40px; margin: 6px 0;"
-    " border: 1px solid #333; }\n"
-    "  #out { min-height: 20px; }\n"
+    "html, body { margin: 0; padding: 0; }\n"
+    ".box { display: block; width: 200px; height: 40px; margin: 0 0 10px 0;"
+    " background: #ddd; }\n"
     "</style>\n"
     "</head>\n"
     "<body>\n"
@@ -32,52 +44,38 @@ PAGE = (
     "<button id=\"m\" type=\"button\">modifier</button>\n"
     "<input id=\"k\" type=\"checkbox\">\n"
     "<script>\n"
-    "  var out = document.getElementById('out');\n"
-    "  function show(t) { out.textContent = t; }\n"
-    "  document.addEventListener('keydown', function (e) { show('key:' + e.key); });\n"
-    "  document.getElementById('d').addEventListener('dblclick', function () { show('dbl'); });\n"
-    "  document.getElementById('h').addEventListener('mouseenter', function () { show('hover'); });\n"
-    "  document.getElementById('s').addEventListener('change', function (e) {"
+    "var out = document.getElementById('out');\n"
+    "function show(t) { out.textContent = t; }\n"
+    "document.addEventListener('keydown', function (e) { show('key:' + e.key); });\n"
+    "document.getElementById('d').addEventListener('dblclick', function () { show('dbl'); });\n"
+    "document.getElementById('h').addEventListener('mouseenter', function () { show('hover'); });\n"
+    "document.getElementById('s').addEventListener('change', function (e) {"
     " show('sel:' + e.target.value); });\n"
-    "  document.getElementById('w').addEventListener('wheel', function (e) {"
-    " e.preventDefault(); show('wheel'); }, { passive: false });\n"
-    "  var dragStart = null;\n"
-    "  document.getElementById('g').addEventListener('mousedown', function (e) {"
-    " dragStart = e.clientX; });\n"
-    "  document.addEventListener('mouseup', function (e) {\n"
-    "    if (dragStart !== null) {\n"
-    "      show('drag:' + Math.round(e.clientX - dragStart));\n"
-    "      dragStart = null;\n"
-    "    }\n"
-    "  });\n"
-    "  document.getElementById('m').addEventListener('click', function (e) {"
+    "document.getElementById('w').addEventListener('wheel', function () { show('wheel'); });\n"
+    "var dragging = false;\n"
+    "var startX = 0;\n"
+    "document.getElementById('g').addEventListener('mousedown', function (e) {"
+    " dragging = true; startX = e.clientX; });\n"
+    "document.addEventListener('mouseup', function (e) {"
+    " if (dragging) { dragging = false; show('drag:' + Math.round(e.clientX - startX)); } });\n"
+    "document.getElementById('m').addEventListener('click', function (e) {"
     " if (e.shiftKey) { show('shift'); } });\n"
-    "  document.getElementById('k').addEventListener('change', function (e) {"
-    " show('chk:' + String(e.target.checked)); });\n"
-    "  window.addEventListener('resize', function () { show('size:' + window.innerWidth); });\n"
+    "document.getElementById('k').addEventListener('change', function (e) {"
+    " show('chk:' + e.target.checked); });\n"
+    "window.addEventListener('resize', function () { show('size:' + window.innerWidth); });\n"
     "</script>\n"
     "</body>\n"
     "</html>\n"
 )
 
 
-@pytest.fixture(scope="session")
-def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
-    ok = result["ok"] if isinstance(result, dict) else getattr(result, "ok")
-    if not ok:
-        reason = result["reason"] if isinstance(result, dict) else getattr(result, "reason")
-        pytest.fail(str(reason))
-    return result
-
-
-def test_ac_drv_007_actions_and_reads(provisioned, tmp_path):
-    page_path = tmp_path / "keys.html"
-    page_path.write_text(PAGE, encoding="utf-8")
+def test_ac_drv_007_input_actions_reach_page_handlers(provisioned, tmp_path):
+    page_file = tmp_path / "keys.html"
+    page_file.write_text(PAGE, encoding="utf-8")
 
     session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
-        page = session.open(page_path)
+        page = session.open(page_file)
 
         def out():
             return page.find(css="#out").text()

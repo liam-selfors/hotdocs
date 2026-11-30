@@ -1,11 +1,11 @@
-# hotdocs-criterion: sha256:54a85b53e45ad7973343ec49e1ecf09bd0766b2244161c06467c2bc3ee28ac60
+# hotdocs-criterion: sha256:31f8df99b30c12b720201b1481c21fe9bef63cb1f775975fa92cdb00f4dd89f8
 import json
 from pathlib import Path
 
 import generation_loop
 
 
-COMPONENT_ID = "comp-widget"
+COMPONENT_ID = "comp-foo"
 MODEL = "mock-model"
 
 
@@ -13,191 +13,315 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _log_helper_source(log_path):
-    return (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "def _log(entry):\n"
-        "    with open(LOG, 'a') as f:\n"
-        "        f.write(json.dumps(entry) + '\\n')\n"
-    )
+GENERATOR_BODY = '''
+import json
+
+RESULTS = []
 
 
-def _generation_result_source(mode_value, transcript_value):
-    return (
-        "    result = {\n"
-        "        'component_id': " + repr(COMPONENT_ID) + ",\n"
-        "        'spec_bundle_hash': 'sha256:' + '0' * 64,\n"
-        "        'model': model,\n"
-        "        'prompt_version': 'v12',\n"
-        "        'cache_hit': False,\n"
-        "        'files': {'widget.py': '# generation ' + str(n) + '\\n'},\n"
-        "        'model_call_error': None,\n"
-        "        'refused': None,\n"
-        "        'retry_feedback': retry_feedback,\n"
-        "        'mode': " + repr(mode_value) + ",\n"
-        "        'transcript_sha256': " + repr(transcript_value) + ",\n"
-        "        'turns': 1,\n"
-        "        'tool_calls': 0,\n"
-        "        'isolation': None,\n"
-        "    }\n"
-    )
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):
+    n = len(RESULTS) + 1
+    result = {
+        "component_id": "comp-foo",
+        "spec_bundle_hash": "sha256:" + "0" * 64,
+        "model": model,
+        "prompt_version": "v12",
+        "cache_hit": False,
+        "files": {"foo.py": "X = " + str(n) + "\\n"},
+        "model_call_error": None,
+        "refused": None,
+        "retry_feedback": retry_feedback,
+        "mode": "single",
+        "transcript_sha256": None,
+        "turns": 1,
+        "tool_calls": 0,
+        "isolation": None,
+    }
+    RESULTS.append(result)
+    _log({"call": "generate", "n": n})
+    return result
 
 
-def make_repo(root, overall_sequence):
+def commit_cache(result, repo_root=None):
+    index = None
+    for i, r in enumerate(RESULTS):
+        if r is result:
+            index = i + 1
+    _log({"call": "commit_cache", "index": index})
+    return None
+
+
+def check_write_allowed(bundle, repo_root=None):
+    return None
+
+
+def render_prompt_sections(bundle, retry_feedback=None):
+    return []
+
+
+def write_files(component_id, files, repo_root=None):
+    return None
+
+
+def check_assets(component_id, files, repo_root=None):
+    return (None, [])
+
+
+def check_asset_environment(component_id, repo_root=None):
+    return (None, [])
+
+
+GATE_VERSION = "generator@3.2.0"
+PROMPT_VERSION = "v12"
+'''
+
+
+AGENTIC_BODY = '''
+import json
+
+COUNT = [0]
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,
+                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,
+                     wall_seconds=1800.0, claude_command="claude"):
+    COUNT[0] += 1
+    n = COUNT[0]
+    _log({"call": "generate_agentic", "n": n})
+    return {
+        "component_id": "comp-foo",
+        "spec_bundle_hash": "sha256:" + "0" * 64,
+        "model": model,
+        "prompt_version": "agent-v2",
+        "cache_hit": False,
+        "files": {"foo.py": "X = " + str(n) + "\\n"},
+        "model_call_error": None,
+        "refused": None,
+        "retry_feedback": retry_feedback,
+        "mode": "agentic",
+        "transcript_sha256": "a" * 64,
+        "turns": 2,
+        "tool_calls": 1,
+        "isolation": "none",
+    }
+
+
+AGENT_PROMPT_VERSION = "agent-v2"
+SANDBOX_EXEC = "/nonexistent/sandbox-exec"
+BWRAP = "/nonexistent/bwrap"
+'''
+
+
+SURFACE_BODY = '''
+import json
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def check_surface(component_id, repo_root, code_dir=None):
+    _log({"call": "check_surface"})
+    return {"ok": True, "findings": []}
+
+
+GATE_VERSION = "surface-checker@1.2.0"
+'''
+
+
+VERIFIER_BODY = '''
+import json
+
+COUNT = [0]
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def verify(component_id, repo_root, judge=None, test_author=None):
+    COUNT[0] += 1
+    n = COUNT[0]
+    overall = OVERALLS[min(n - 1, len(OVERALLS) - 1)]
+    _log({"call": "verify", "n": n, "overall": overall})
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "mutation_score": None,
+        "mutation_error": None,
+        "assets": [],
+        "drivers": [],
+        "overall": overall,
+    }
+
+
+GATE_VERSION = "verifier-orchestrator@4.0.0"
+DEFAULT_TEST_TIMEOUT = 300.0
+'''
+
+
+TEST_AUTHOR_BODY = '''
+import json
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):
+    _log({"call": "author_test"})
+    return {
+        "component_id": "comp-foo",
+        "criterion_id": "AC-FOO-001",
+        "model": model,
+        "seed": seed,
+        "prompt_version": "v1",
+        "cache_hit": False,
+        "file": None,
+        "model_call_error": {"category": "network", "message": "stand-in"},
+        "repair_attempts": 0,
+        "probe_findings": [],
+    }
+
+
+GATE_VERSION = "generated_test@3.0.0"
+'''
+
+
+ENDPOINT_BODY = '''
+import json
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def complete(prompt, model, *, backend=None, **params):
+    _log({"call": "complete"})
+    return {"text": "pass", "model": model, "backend": "mock", "model_call_error": None}
+
+
+DEFAULT_TIMEOUT_SECONDS = 600
+'''
+
+
+VISION_BODY = '''
+import json
+
+
+def _log(entry):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\\n")
+
+
+def complete_with_images(prompt, images, model, *, repo_root=None,
+                         claude_command="claude", backend=None):
+    _log({"call": "complete_with_images"})
+    return {"text": "pass", "model": model, "backend": "injected", "model_call_error": None}
+
+
+SUPPORTED_PROVIDERS = ("anthropic", "openai", "openai-compatible", "claude-cli")
+MAX_IMAGES = 8
+MAX_IMAGE_BYTES = 5000000
+'''
+
+
+def write_stand_in(repo_root, slug, body, header):
+    module = slug.replace("-", "_")
+    d = repo_root / "gen" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    (d / (module + ".py")).write_text(header + body, encoding="utf-8")
+
+
+def build_repo(root, overalls):
     repo_root = root / "repo"
     repo_root.mkdir(parents=True)
-    log_path = root / "calls.log"
-    helper = _log_helper_source(log_path)
-
-    generator_src = (
-        helper
-        + "_results = []\n"
-        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        "    n = len(_results) + 1\n"
-        + _generation_result_source("single", None)
-        + "    _results.append(result)\n"
-        "    _log({'fn': 'generate', 'n': n, 'model': model, 'feedback': retry_feedback})\n"
-        "    return result\n"
-        "def commit_cache(result, repo_root=None):\n"
-        "    idx = None\n"
-        "    for i, r in enumerate(_results):\n"
-        "        if r is result:\n"
-        "            idx = i + 1\n"
-        "    _log({'fn': 'commit_cache', 'identity_index': idx, 'count': len(_results)})\n"
-        "    return None\n"
+    log = root / "calls.log"
+    log.write_text("", encoding="utf-8")
+    header = "LOG = " + repr(str(log)) + "\n"
+    write_stand_in(repo_root, "generator", GENERATOR_BODY, header)
+    write_stand_in(repo_root, "agentic-generator", AGENTIC_BODY, header)
+    write_stand_in(repo_root, "surface-checker", SURFACE_BODY, header)
+    write_stand_in(
+        repo_root,
+        "verifier-orchestrator",
+        VERIFIER_BODY,
+        header + "OVERALLS = " + repr(list(overalls)) + "\n",
     )
-    _write(repo_root / "gen" / "generator" / "generator.py", generator_src)
-
-    agentic_src = (
-        helper
-        + "_results = []\n"
-        "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
-        "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
-        "                     wall_seconds=1800.0, claude_command='claude'):\n"
-        "    n = len(_results) + 1\n"
-        + _generation_result_source("agentic", "sha256:" + "1" * 64)
-        + "    _results.append(result)\n"
-        "    _log({'fn': 'generate_agentic', 'n': n, 'model': model, 'feedback': retry_feedback})\n"
-        "    return result\n"
-    )
-    _write(repo_root / "gen" / "agentic-generator" / "agentic_generator.py", agentic_src)
-
-    surface_src = (
-        helper
-        + "def check_surface(component_id, repo_root, code_dir=None):\n"
-        "    _log({'fn': 'check_surface', 'component_id': component_id})\n"
-        "    return {'ok': True, 'findings': []}\n"
-    )
-    _write(repo_root / "gen" / "surface-checker" / "surface_checker.py", surface_src)
-
-    verifier_src = (
-        helper
-        + "SEQ = " + repr(list(overall_sequence)) + "\n"
-        "_count = [0]\n"
-        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    i = _count[0]\n"
-        "    _count[0] += 1\n"
-        "    overall = SEQ[min(i, len(SEQ) - 1)]\n"
-        "    _log({'fn': 'verify', 'n': i + 1, 'overall': overall})\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criteria': [],\n"
-        "        'requirement_results': {},\n"
-        "        'interface_drift': False,\n"
-        "        'mutation_score': None,\n"
-        "        'mutation_error': None,\n"
-        "        'assets': [],\n"
-        "        'drivers': [],\n"
-        "        'overall': overall,\n"
-        "    }\n"
-    )
-    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
-
-    test_author_src = (
-        helper
-        + "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    _log({'fn': 'author_test'})\n"
-        "    return {\n"
-        "        'component_id': bundle['component_id'],\n"
-        "        'criterion_id': bundle['criterion_id'],\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {'path': 'verification/widget/generated-test/test_x.py', 'content': ''},\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
-        "    }\n"
-    )
-    _write(repo_root / "gen" / "test-author" / "test_author.py", test_author_src)
-
-    llm_src = (
-        helper
-        + "def complete(prompt, model, *, backend=None, **params):\n"
-        "    _log({'fn': 'complete'})\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'mock', 'model_call_error': None}\n"
-    )
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", llm_src)
-
-    return repo_root, log_path
+    write_stand_in(repo_root, "test-author", TEST_AUTHOR_BODY, header)
+    write_stand_in(repo_root, "llm-endpoint", ENDPOINT_BODY, header)
+    write_stand_in(repo_root, "llm-vision", VISION_BODY, header)
+    return repo_root, log
 
 
-def read_log(log_path):
-    if not log_path.exists():
-        return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+def read_calls(log, name):
+    entries = []
+    for line in Path(log).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            if entry["call"] == name:
+                entries.append(entry)
+    return entries
 
 
-def calls(entries, fn):
-    return [e for e in entries if e["fn"] == fn]
+def bundle():
+    return {"component_id": COMPONENT_ID, "spec_bundle_hash": "sha256:" + "0" * 64,
+            "hint_code": None}
 
 
-def test_always_failing_verification_stops_at_max_attempts(tmp_path):
-    repo_root, log_path = make_repo(tmp_path / "s1", ["fail"])
+def test_always_fail_stops_at_max_attempts(tmp_path):
+    repo_root, log = build_repo(tmp_path / "a", ["fail"])
+
     result = generation_loop.run_attempts(
-        COMPONENT_ID, {"component_id": COMPONENT_ID}, repo_root, MODEL, max_attempts=2
+        COMPONENT_ID, bundle(), repo_root, MODEL, max_attempts=2
     )
-    entries = read_log(log_path)
-    assert len(calls(entries, "generate")) == 2
+
+    assert len(read_calls(log, "generate")) == 2
     assert field(result, "passed") is False
     assert field(result, "stop_reason") == "max_attempts"
-    assert calls(entries, "commit_cache") == []
+    assert read_calls(log, "commit_cache") == []
 
 
 def test_fail_then_pass_single_mode_commits_second_result(tmp_path):
-    repo_root, log_path = make_repo(tmp_path / "s2", ["fail", "pass"])
+    repo_root, log = build_repo(tmp_path / "b", ["fail", "pass"])
+
     result = generation_loop.run_attempts(
-        COMPONENT_ID, {"component_id": COMPONENT_ID}, repo_root, MODEL,
-        mode="single", max_attempts=3,
+        COMPONENT_ID, bundle(), repo_root, MODEL, mode="single", max_attempts=3
     )
-    entries = read_log(log_path)
-    assert len(calls(entries, "generate")) == 2
+
+    assert len(read_calls(log, "generate")) == 2
     assert field(result, "passed") is True
     assert field(result, "stop_reason") == "passed"
-    commits = calls(entries, "commit_cache")
+    commits = read_calls(log, "commit_cache")
     assert len(commits) == 1
-    # commit_cache received the very object returned by the second generate call
-    assert commits[0]["identity_index"] == 2
-    assert commits[0]["count"] == 2
+    assert commits[0]["index"] == 2
     gen_result = field(result, "generation_result")
-    assert field(gen_result, "files") == {"widget.py": "# generation 2\n"}
+    assert field(gen_result, "files") == {"foo.py": "X = 2\n"}
 
 
 def test_fail_then_pass_agentic_mode_never_commits(tmp_path):
-    repo_root, log_path = make_repo(tmp_path / "s3", ["fail", "pass"])
-    result = generation_loop.run_attempts(
-        COMPONENT_ID, {"component_id": COMPONENT_ID}, repo_root, MODEL, mode="agentic"
+    repo_root, log = build_repo(tmp_path / "c", ["fail", "pass"])
+
+    generation_loop.run_attempts(
+        COMPONENT_ID, bundle(), repo_root, MODEL, mode="agentic"
     )
-    entries = read_log(log_path)
-    assert len(calls(entries, "generate_agentic")) == 2
-    assert calls(entries, "generate") == []
-    assert calls(entries, "commit_cache") == []
-    assert field(result, "passed") is True
-    assert field(result, "stop_reason") == "passed"
+
+    assert len(read_calls(log, "generate_agentic")) == 2
+    assert read_calls(log, "generate") == []
+    assert read_calls(log, "commit_cache") == []

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7a33cb13c1e374cc89132f221b6d479f37c4e87ea04f11415e9c6dbf093ae6c6
+# hotdocs-criterion: sha256:71784f5b8da63a978403b25189b7ad2d52c46acd60b04c020887c713556771d9
 import time
 from pathlib import Path
 
@@ -18,9 +18,9 @@ def test_ac_drv_001_provision_twice_is_idempotent_and_fast():
     first = driver_browser.provision(SHARED_ROOT)
     assert field(first, "ok") is True, field(first, "reason")
 
-    start = time.monotonic()
+    started = time.monotonic()
     second = driver_browser.provision(SHARED_ROOT)
-    elapsed = time.monotonic() - start
+    elapsed = time.monotonic() - started
 
     assert field(second, "ok") is True, field(second, "reason")
 
@@ -32,8 +32,8 @@ def test_ac_drv_001_provision_twice_is_idempotent_and_fast():
     assert first_versions == second_versions
 
     for versions in (first_versions, second_versions):
-        assert versions["playwright"] == "1.64.1"
-        chromium = versions["chromium"]
+        assert field(versions, "playwright") == "1.64.1"
+        chromium = field(versions, "chromium")
         assert isinstance(chromium, str)
         assert chromium.strip() != ""
 

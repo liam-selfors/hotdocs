@@ -3,7 +3,7 @@ id: comp-generation-loop
 title: Generation Loop
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-generator, comp-agentic-generator, comp-surface-checker, comp-verifier-orchestrator, comp-test-author, comp-llm-endpoint]
+depends_on: [comp-generator, comp-agentic-generator, comp-surface-checker, comp-verifier-orchestrator, comp-test-author, comp-llm-endpoint, comp-llm-vision]
 realizes: [P-ZERO-EDIT]
 model_pin: claude-opus-5-5
 sealed: false

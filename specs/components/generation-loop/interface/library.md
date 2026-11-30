@@ -35,7 +35,9 @@ else from the tool root's copy, and called as:
 - `test-author`'s `author_test(criterion_bundle, model, seed=seed,
   repo_root=repo_root, llm_backend=llm_backend)` inside the
   `test_author` closure, and `llm-endpoint`'s `complete(prompt, model,
-  backend=llm_backend)` inside the `judge` closure.
+  backend=llm_backend)` inside the `judge` closure, or, for a
+  screenshot judgment (`R-LOOP-006`), `llm-vision`'s
+  `complete_with_images(prompt, images, model, repo_root=repo_root)`.
 
 `feedback` is `None` when the list is empty, and is always the third
 positional argument, never a keyword. `on_attempt` is called
