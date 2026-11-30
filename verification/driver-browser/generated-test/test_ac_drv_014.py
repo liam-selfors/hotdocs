@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fa7952f8920fb46d4a164f6445535bd6504fab6786cb7486916574c214e0644a
+# hotdocs-criterion: sha256:da4d0b428bd5d562270a161ab8d839334d516892dc30fa2eb6abf9f639ccbec2
 import re
 from pathlib import Path
 
@@ -16,10 +16,9 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    REPO_ROOT.mkdir(parents=True, exist_ok=True)
     result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail(str(field(result, "reason")))
+        pytest.fail("provision failed: " + str(field(result, "reason")))
     return result
 
 
@@ -28,14 +27,16 @@ PAGE = (
     "<html>\n"
     "<head><meta charset=\"utf-8\"><title>v</title></head>\n"
     "<body>"
-    "<svg width=\"100\" height=\"100\"><line class=\"v\" x1=\"50\" y1=\"10\" "
-    "x2=\"50\" y2=\"90\" style=\"stroke: rgb(1, 2, 3)\"></line></svg>"
+    "<svg width=\"100\" height=\"100\">"
+    "<line class=\"v\" x1=\"50\" y1=\"10\" x2=\"50\" y2=\"90\" "
+    "style=\"stroke: rgb(1, 2, 3)\"></line>"
+    "</svg>"
     "</body>\n"
     "</html>\n"
 )
 
 
-def test_ac_drv_014(provisioned, tmp_path):
+def test_ac_drv_014_vertical_svg_line_attribute_and_style_but_no_text(provisioned, tmp_path):
     page_path = tmp_path / "v.html"
     page_path.write_text(PAGE, encoding="utf-8")
 
@@ -47,9 +48,8 @@ def test_ac_drv_014(provisioned, tmp_path):
         assert line.attribute("x1") == "50"
         assert line.style("stroke") == "rgb(1, 2, 3)"
 
-        with pytest.raises(Exception, match=re.escape("no element matches css=line.v")) as excinfo:
+        with pytest.raises(Exception, match="^" + re.escape("no element matches css=line.v") + "$") as excinfo:
             page.find(css="line.v").text()
         assert isinstance(excinfo.value, driver_browser.BrowserError)
-        assert str(excinfo.value) == "no element matches css=line.v"
     finally:
         session.close()

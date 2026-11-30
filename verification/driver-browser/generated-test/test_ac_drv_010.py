@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3127ece7ed4f33ba2964d25077b9116223dc5e23d37456dd0c3d5f2e8ec5dd31
+# hotdocs-criterion: sha256:137b93cdaa937c20e63db99a1d5c31318f007379dd4688a38542fb4628a6798f
 import re
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -16,7 +16,8 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
+    ENV_ROOT.mkdir(parents=True, exist_ok=True)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
         pytest.fail("provision failed: " + str(field(result, "reason")))
     return result
@@ -24,22 +25,25 @@ def provisioned():
 
 @pytest.fixture
 def session(provisioned, tmp_path):
-    s = driver_browser.open_session(REPO_ROOT, tmp_path)
+    s = driver_browser.open_session(ENV_ROOT, tmp_path)
     try:
         yield s
     finally:
         s.close()
 
 
-def test_reference_outside_opened_directory_is_blocked(session, tmp_path):
+# A minimal 1x1 PNG, so the file is a real image if it were ever loaded.
+PNG_BYTES = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
+)
+
+
+def test_file_outside_opened_directory_is_blocked(session, tmp_path):
     site = tmp_path / "site"
     site.mkdir()
     outside = tmp_path / "outside.png"
-    outside.write_bytes(
-        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
-        b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8"
-        b"\x0f\x00\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
-    )
+    outside.write_bytes(PNG_BYTES)
     page_file = site / "page.html"
     page_file.write_text(
         "<!DOCTYPE html>\n"
@@ -49,13 +53,14 @@ def test_reference_outside_opened_directory_is_blocked(session, tmp_path):
     )
 
     page = session.open(page_file)
-
     blocked = page.blocked_requests()
-    candidates = [
-        [outside.as_uri()],
-        [outside.resolve().as_uri()],
-    ]
-    assert blocked in candidates, blocked
+
+    # The page URL may be built from tmp_path as given or resolved (e.g.
+    # macOS /var -> /private/var); either form names the same file.
+    candidates = {outside.as_uri(), outside.resolve().as_uri()}
+    assert isinstance(blocked, list)
+    assert len(blocked) == 1, blocked
+    assert blocked[0] in candidates, blocked
 
 
 def test_console_errors_and_no_blocked_requests(session, tmp_path):
@@ -80,8 +85,7 @@ def test_console_errors_and_no_blocked_requests(session, tmp_path):
 
 @pytest.mark.parametrize("url", ["http://example.com/", "ftp://127.0.0.1/x"])
 def test_non_file_non_loopback_targets_are_refused(session, url):
-    message = "only file paths and loopback URLs can be opened: " + url
-    with pytest.raises(Exception, match="^" + re.escape(message) + "$") as excinfo:
+    expected = "only file paths and loopback URLs can be opened: " + url
+    with pytest.raises(driver_browser.BrowserError, match=re.escape(expected)) as excinfo:
         session.open(url)
-    assert isinstance(excinfo.value, driver_browser.BrowserError)
-    assert str(excinfo.value) == message
+    assert str(excinfo.value) == expected

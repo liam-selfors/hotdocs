@@ -1,28 +1,24 @@
 """Adapter for the `browser` test driver: a headless Chromium driven
-through Playwright for Python, run in a helper process of its own."""
+through Playwright for Python, running in a helper process of its own."""
 
 import json
 import os
 import queue
-import re
 import subprocess
 import sys
 import threading
-from pathlib import Path, PurePath
+from pathlib import Path
 from urllib.parse import urlsplit
 
 NAME = "browser"
 FIXTURE = "browser"
 PLAYWRIGHT_VERSION = "1.64.1"
 
-_HELPER = Path(__file__).resolve().parent / "_driver_browser_helper.py"
-_TIMEOUT = 30
-_TIMEOUT_MESSAGE = "timed out after 30 seconds"
-_LOOPBACK = ("127.0.0.1", "localhost", "::1")
-_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+CALL_TIMEOUT = 30
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+HELPER = Path(__file__).with_name("driver_browser_helper.py")
 
-_GUIDANCE = """\
-Drive pages only through the `browser` fixture. Build the page with
+TEST_AUTHOR_GUIDANCE = """Drive pages only through the `browser` fixture. Build the page with
 the component's own code, writing into `tmp_path`, then open it:
 
     write_site(model, tmp_path)            # the component's function
@@ -45,169 +41,198 @@ or the interface; a criterion that needs one they do not state is a
 spec gap, not something to guess. Do not import Playwright, start a
 browser, or open any URL beyond a file in `tmp_path` or a loopback
 server the test started. Catch failures as
-`pytest.raises(Exception, match=...)` on the message.
-"""
+`pytest.raises(Exception, match=...)` on the message."""
 
 
 class BrowserError(Exception):
-    """Raised by every session, page and element method."""
+    pass
 
 
 def _env_dir(repo_root):
     return Path(repo_root) / ".hotdocs" / "env" / "driver-browser"
 
 
-def _run(cmd, env):
-    return subprocess.run(cmd, env=env, capture_output=True, text=True)
+def _env_python(env_dir):
+    return env_dir / "bin" / "python"
+
+
+# ---------------------------------------------------------------- provision
 
 
 def _failed(reason):
-    return {"ok": False, "reason": f"browser environment: {reason}",
-            "versions": {}, "lockfile_sha256": None}
+    return {"ok": False, "reason": reason, "versions": {}, "lockfile_sha256": None}
 
 
-def _last_stderr_line(result):
-    lines = [line.strip() for line in result.stderr.splitlines() if line.strip()]
-    return (lines or [""])[-1]
+def _run(cmd, env):
+    done = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+    return done.returncode, done.stdout, f"browser environment: {(lines or [''])[-1]}"
+
+
+def _provision(repo_root):
+    env_dir = _env_dir(repo_root)
+    python = _env_python(env_dir)
+    env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=str(env_dir / "browsers"))
+
+    if not python.exists():
+        code, _, reason = _run([sys.executable, "-m", "venv", str(env_dir)], env)
+        if code != 0:
+            return _failed(reason)
+
+    version_cmd = [str(python), "-m", "playwright", "--version"]
+    code, out, _ = _run(version_cmd, env)
+    if code != 0 or out.strip().removeprefix("Version ") != PLAYWRIGHT_VERSION:
+        code, _, reason = _run(
+            [str(python), "-m", "pip", "install", f"playwright=={PLAYWRIGHT_VERSION}"], env
+        )
+        if code != 0:
+            return _failed(reason)
+        code, out, reason = _run(version_cmd, env)
+        if code != 0:
+            return _failed(reason)
+    playwright_version = out.strip().removeprefix("Version ")
+
+    if not any((env_dir / "browsers").glob("chromium-*")):
+        code, _, reason = _run([str(python), "-m", "playwright", "install", "chromium"], env)
+        if code != 0:
+            return _failed(reason)
+
+    code, out, reason = _run([str(python), str(HELPER), "--chromium-version"], env)
+    if code != 0:
+        return _failed(reason)
+
+    return {
+        "ok": True,
+        "reason": None,
+        "versions": {"playwright": playwright_version, "chromium": out.strip()},
+        "lockfile_sha256": None,
+    }
 
 
 def provision(repo_root):
-    env = _env_dir(repo_root)
-    python = env / "bin" / "python"
-    run_env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=str(env / "browsers"))
+    if sys.version_info < (3, 11):
+        return _failed("browser needs python >= 3.11")
     try:
-        if not python.exists():
-            result = _run([sys.executable, "-m", "venv", str(env)], run_env)
-            if result.returncode != 0:
-                return _failed(_last_stderr_line(result))
-        version_cmd = [str(python), "-m", "playwright", "--version"]
-        result = _run(version_cmd, run_env)
-        if result.stdout.strip() != f"Version {PLAYWRIGHT_VERSION}":
-            result = _run([str(python), "-m", "pip", "install",
-                           f"playwright=={PLAYWRIGHT_VERSION}"], run_env)
-            if result.returncode != 0:
-                return _failed(_last_stderr_line(result))
-            result = _run(version_cmd, run_env)
-        playwright_version = result.stdout.strip().removeprefix("Version ")
-        chromium_cmd = [str(python), str(_HELPER), "--chromium-version"]
-        result = _run(chromium_cmd, run_env)
-        if result.returncode != 0:
-            result = _run([str(python), "-m", "playwright", "install", "chromium"],
-                          run_env)
-            if result.returncode != 0:
-                return _failed(_last_stderr_line(result))
-            result = _run(chromium_cmd, run_env)
-            if result.returncode != 0:
-                return _failed(_last_stderr_line(result))
-        chromium_version = result.stdout.strip()
-    except Exception as exc:  # provision never raises
-        return _failed(str(exc))
-    return {"ok": True, "reason": None,
-            "versions": {"playwright": playwright_version, "chromium": chromium_version},
-            "lockfile_sha256": None}
+        return _provision(Path(repo_root))
+    except Exception as exc:
+        return _failed(f"browser environment: {exc}")
 
 
 def guidance():
-    return {"test_author": _GUIDANCE.strip()}
+    return {"test_author": TEST_AUTHOR_GUIDANCE.strip()}
 
 
-def open_session(repo_root, work_dir):
-    return Session(repo_root, work_dir)
+# ---------------------------------------------------------------- session
 
 
-def _find_step(css, role, name, label, text, test_id):
-    given = [(kind, value) for kind, value in (
-        ("css", css), ("role", role), ("label", label),
-        ("text", text), ("test_id", test_id)) if value is not None]
-    if len(given) != 1 or (name is not None and role is None):
+def _pump(stream, lines):
+    for line in stream:
+        lines.put(line)
+
+
+def _selector(css, role, name, label, text, test_id):
+    given = [
+        (kind, value)
+        for kind, value in (
+            ("css", css),
+            ("role", role),
+            ("label", label),
+            ("text", text),
+            ("test_id", test_id),
+        )
+        if value is not None
+    ]
+    if len(given) != 1 or (name is not None and given[0][0] != "role"):
         raise BrowserError("find takes exactly one selector")
     kind, value = given[0]
-    selector = f"{kind}={value}"
+    desc = f"{kind}={value}"
     if name is not None:
-        selector += f' name="{name}"'
-    return {"kind": kind, "value": value, "name": name}, selector
+        desc += f' name="{name}"'
+    return {"kind": kind, "value": value, "name": name}, desc
 
 
 class Session:
     def __init__(self, repo_root, work_dir):
         self._repo_root = Path(repo_root)
-        self._work_dir = Path(work_dir).absolute()
+        self._work_dir = Path(work_dir)
         self._proc = None
         self._lines = None
         self._closed = False
-        self._dead = False
 
     def _start(self):
-        env = _env_dir(self._repo_root)
+        env_dir = _env_dir(self._repo_root)
+        env = {
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": str(self._work_dir),
+            "PLAYWRIGHT_BROWSERS_PATH": str(env_dir / "browsers"),
+        }
         self._proc = subprocess.Popen(
-            [str(env / "bin" / "python"), str(_HELPER), str(self._work_dir)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, encoding="utf-8", bufsize=1,
+            [str(_env_python(env_dir)), str(HELPER), str(self._work_dir)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            env=env,
             cwd=str(self._work_dir),
-            env={"PATH": os.environ.get("PATH", os.defpath),
-                 "HOME": str(self._work_dir),
-                 "PLAYWRIGHT_BROWSERS_PATH": str(env / "browsers")})
+        )
         self._lines = queue.Queue()
-        threading.Thread(target=self._read, args=(self._proc.stdout, self._lines),
-                         daemon=True).start()
-
-    @staticmethod
-    def _read(stream, lines):
-        for line in stream:
-            lines.put(line)
-        lines.put(None)
+        threading.Thread(
+            target=_pump, args=(self._proc.stdout, self._lines), daemon=True
+        ).start()
 
     def _call(self, op, **args):
-        if self._dead:
-            raise BrowserError(_TIMEOUT_MESSAGE)
-        self._proc.stdin.write(json.dumps({"op": op, "args": args}) + "\n")
+        self._proc.stdin.write(json.dumps(dict(args, op=op)) + "\n")
         self._proc.stdin.flush()
         try:
-            line = self._lines.get(timeout=_TIMEOUT)
+            line = self._lines.get(timeout=CALL_TIMEOUT)
         except queue.Empty:
-            self._dead = True
-            self._closed = True
             self._proc.kill()
             self._proc.wait()
-            raise BrowserError(_TIMEOUT_MESSAGE) from None
-        if line is None:
-            raise BrowserError("browser process exited")
+            self._closed = True
+            raise BrowserError("timed out after 30 seconds") from None
         reply = json.loads(line)
         if not reply["ok"]:
             raise BrowserError(reply["error"])
         return reply["value"]
 
     def _resolve(self, target):
-        if isinstance(target, str) and _SCHEME.match(target):
-            parts = urlsplit(target)
-            if parts.scheme == "http" and parts.hostname in _LOOPBACK:
-                return target, None
-            raise BrowserError(
-                f"only file paths and loopback URLs can be opened: {target}")
-        if not isinstance(target, (str, PurePath)):
-            raise BrowserError(
-                f"only file paths and loopback URLs can be opened: {target}")
-        path = self._work_dir / Path(target)
-        if not path.exists():
-            raise BrowserError(f"no such file: {path}")
-        return path.as_uri(), str(path.parent)
+        if isinstance(target, Path) or (
+            isinstance(target, str) and not urlsplit(target).scheme
+        ):
+            path = Path(target)
+            if not path.is_absolute():
+                path = self._work_dir / path
+            if not path.exists():
+                raise BrowserError(f"no such file: {path}")
+            return path.as_uri(), str(path.parent)
+        if (
+            isinstance(target, str)
+            and urlsplit(target).scheme == "http"
+            and urlsplit(target).hostname in LOOPBACK_HOSTS
+        ):
+            return target, None
+        raise BrowserError(f"only file paths and loopback URLs can be opened: {target}")
 
     def open(self, target, *, width=1280, height=800, color_scheme="light"):
         if color_scheme not in ("light", "dark"):
             raise BrowserError(f"color_scheme is light or dark: {color_scheme}")
-        url, base_dir = self._resolve(target)
+        url, directory = self._resolve(target)
         if self._proc is None:
             self._start()
-        page_id = self._call("open", url=url, base_dir=base_dir, width=width,
-                             height=height, color_scheme=color_scheme)
+        page_id = self._call(
+            "open",
+            url=url,
+            dir=directory,
+            width=width,
+            height=height,
+            color_scheme=color_scheme,
+        )
         return Page(self, page_id)
 
     def close(self):
-        if self._proc is None or self._closed:
-            return
-        self._closed = True
-        self._call("close")
-        self._proc.wait()
+        if self._proc is not None and not self._closed:
+            self._closed = True
+            self._call("close")
+            self._proc.wait()
 
 
 class Page:
@@ -218,10 +243,9 @@ class Page:
     def _call(self, op, **args):
         return self._session._call(op, page=self._id, **args)
 
-    def find(self, css=None, *, role=None, name=None, label=None, text=None,
-             test_id=None):
-        step, selector = _find_step(css, role, name, label, text, test_id)
-        return Element(self._session, self._id, [step], selector)
+    def find(self, css=None, *, role=None, name=None, label=None, text=None, test_id=None):
+        step, desc = _selector(css, role, name, label, text, test_id)
+        return Element(self, [step], desc)
 
     def press(self, key):
         self._call("press", key=key)
@@ -252,91 +276,84 @@ class Page:
 
 
 class Element:
-    def __init__(self, session, page_id, chain, selector):
-        self._session = session
-        self._page = page_id
-        self._chain = chain
-        self._selector = selector
+    def __init__(self, page, steps, desc):
+        self._page = page
+        self._steps = steps
+        self._desc = desc
 
-    def _act(self, action, **args):
-        self._session._call("act", page=self._page, chain=self._chain,
-                            selector=self._selector, action=action, args=args)
+    def _call(self, method, *args):
+        return self._page._call(
+            "element", steps=self._steps, desc=self._desc, method=method, args=list(args)
+        )
 
-    def _read(self, read, **args):
-        return self._session._call("read", page=self._page, chain=self._chain,
-                                   selector=self._selector, read=read, args=args)
-
-    def _all(self, read):
-        return self._session._call("all", page=self._page, chain=self._chain,
-                                   read=read)
-
-    # Actions
+    # actions
     def click(self, *, modifiers=()):
-        self._act("click", modifiers=list(modifiers))
+        self._call("click", list(modifiers))
 
     def dblclick(self):
-        self._act("dblclick")
+        self._call("dblclick")
 
     def hover(self):
-        self._act("hover")
+        self._call("hover")
 
     def fill(self, text):
-        self._act("fill", text=text)
+        self._call("fill", text)
 
     def press(self, key):
-        self._act("press", key=key)
+        self._call("press", key)
 
     def select(self, value):
-        self._act("select", value=value)
+        self._call("select", value)
 
     def check(self):
-        self._act("check")
+        self._call("check")
 
     def uncheck(self):
-        self._act("uncheck")
+        self._call("uncheck")
 
     def wheel(self, dx, dy):
-        self._act("wheel", dx=dx, dy=dy)
+        self._call("wheel", dx, dy)
 
     def drag_by(self, dx, dy):
-        self._act("drag_by", dx=dx, dy=dy)
+        self._call("drag_by", dx, dy)
 
-    # Reads that need one element
+    # reads that need one element
     def text(self):
-        return self._read("text")
+        return self._call("text")
 
     def value(self):
-        return self._read("value")
+        return self._call("value")
 
     def attribute(self, name):
-        return self._read("attribute", name=name)
+        return self._call("attribute", name)
 
     def checked(self):
-        return self._read("checked")
+        return self._call("checked")
 
     def box(self):
-        return self._read("box")
+        return self._call("box")
 
     def style(self, property):
-        return self._read("style", property=property)
+        return self._call("style", property)
 
-    # Reads over every match
+    # reads over every match
     def count(self):
-        return self._all("count")
+        return self._call("count")
 
     def texts(self):
-        return self._all("texts")
+        return self._call("texts")
 
     def visible(self):
-        return self._all("visible")
+        return self._call("visible")
 
+    # narrowing
     def nth(self, i):
-        return Element(self._session, self._page,
-                       self._chain + [{"kind": "nth", "index": i}],
-                       f"{self._selector} >> nth={i}")
+        return Element(self._page, self._steps + [{"nth": i}], self._desc)
 
-    def find(self, css=None, *, role=None, name=None, label=None, text=None,
-             test_id=None):
-        step, selector = _find_step(css, role, name, label, text, test_id)
-        return Element(self._session, self._page, self._chain + [step],
-                       f"{self._selector} >> {selector}")
+    def find(self, css=None, *, role=None, name=None, label=None, text=None, test_id=None):
+        step, desc = _selector(css, role, name, label, text, test_id)
+        return Element(self._page, self._steps + [step], desc)
+
+
+def open_session(repo_root, work_dir):
+    return Session(repo_root, work_dir)
