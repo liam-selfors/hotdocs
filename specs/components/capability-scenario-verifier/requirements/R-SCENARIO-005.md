@@ -22,8 +22,11 @@
   `PYTHONPATH` the code directory (`R-SCENARIO-002`) of every component
   in the capability's realizing set, then `plugin_dir`, joined by
   `os.pathsep`, the environment's `env_for(repo_root)` variables, and a
-  120-second timeout. Exit code `0` is a `pass`. Any other exit code, a timeout, or
-  a failure to start is a `fail`.
+  120-second timeout. Exit code `0` is a `pass` only when the last
+  non-blank line of pytest's stdout counts at least one `passed` test;
+  a run whose tests were all skipped, or that collected none, checked
+  nothing and is a `fail` (`D402`). Any other exit code, a timeout, or a
+  failure to start is a `fail`.
 
   The environment is `run-environment`'s
   `prepare_capability(capability_id, repo_root)`, called once per

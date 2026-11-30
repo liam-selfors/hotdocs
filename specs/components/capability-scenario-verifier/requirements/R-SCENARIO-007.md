@@ -21,15 +21,24 @@
   - `dependency_interfaces`: `{}` — a capability test uses the real
     assembled system, never fakes;
   - `module_names`: each realizing component's slug with hyphens as
-    underscores, in id order (`D198`).
+    underscores, in id order (`D198`);
+  - `testing` (`D402`): for each driver the capability's frontmatter
+    `drivers` line declares (`specs/architecture/test-drivers.md`),
+    sorted, `"\n## Test driver: " + name + "\n\n" +
+    guidance()["test_author"]` stripped, joined; `""` when none. The
+    adapter is `<repo_root>/gen/driver-<name>/driver_<name, - as _>.py`,
+    else the same path under the tool root, loaded by path; with
+    neither, each `generated-test` scenario of that capability is a
+    `fail` with reason `unknown test driver: <name>`, `test-author` not
+    called.
 
   **Reuse** (`D370`): the committed test is
   `verification/capabilities/<P-id>/generated-test/test_<scenario id
   lowercased, - as _>.py`, current when its first line is exactly
   `# hotdocs-criterion: sha256:<hex>`: `<hex>` the lowercase hex SHA-256
   of the UTF-8 of `json.dumps` of the `criterion_bundle`'s
-  `criterion_text`, `requirement_text`, `interface` and `glossary`, plus
-  `testing` `""`, with `sort_keys=True`, `ensure_ascii=False`,
+  `criterion_text`, `requirement_text`, `interface`, `glossary` and
+  `testing`, with `sort_keys=True`, `ensure_ascii=False`,
   `separators=(",", ":")`. A current test is returned as
   `{"model_call_error": None, "file": {"path": <that path>, "content":
   <its text>}}`, `test-author` neither loaded nor called.

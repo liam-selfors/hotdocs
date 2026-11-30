@@ -25,7 +25,12 @@
 
   The report carries one entry **per scenario**, each with `id`,
   `kind`, and `result`; an `llm-judge` entry that dispatched also
-  carries `rationale` (`SPEC_GUIDELINES.md` §5). It is keyed by `P-id`,
+  carries `rationale` (`SPEC_GUIDELINES.md` §5). A `fail` entry of
+  another kind carries `reason`, a non-empty string saying why
+  (`D402`): `<category>: <message>` of a `model_call_error`, the compile
+  error's message, the rejected path, the environment's
+  `failure_message`, `timed out`, or pytest's last non-blank stdout
+  line. It is keyed by `P-id`,
   never by component, so `provenance-tracker` can report it separately
   (`R-TRACK-010`). A capability's `overall` is `"fail"` if any scenario
   failed, else `"skipped"` if it has scenarios and all were skipped,
