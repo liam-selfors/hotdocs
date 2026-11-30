@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:260d5e1b19ee542921fd7c66fab3b806294a6dc749b680a5de4b2d813a41c953
+# hotdocs-criterion: sha256:68fc47a3a620d189725cf5357a5d538b6a10db3de9500ee64061f0d8c8f247d5
+"""AC-DOCS-014: size element tone classes, tone colours, and body contrast
+in light and dark schemes on component detail pages."""
+
 import dataclasses
 import importlib.util
 import json
@@ -6,11 +9,9 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 import docs_site_renderer
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_module(path, module_name):
@@ -23,6 +24,8 @@ def load_module(path, module_name):
 
 @dataclasses.dataclass
 class _LocalCorpusGraph:
+    """Stand-in matching corpus-graph-builder's documented CorpusGraph shape."""
+
     nodes: dict
     edges: list
     aggregates: dict
@@ -42,12 +45,10 @@ class _LocalCorpusGraph:
 
 
 def _corpus_graph_class():
+    """The real CorpusGraph class when loadable, else a same-shaped stand-in."""
     try:
-        gen = next(
-            p
-            for p in Path(docs_site_renderer.__file__).resolve().parents
-            if p.name == "gen"
-        )
+        here = Path(docs_site_renderer.__file__).resolve()
+        gen = next(p for p in here.parents if p.name == "gen")
         base = gen / "corpus-graph-builder"
         flat = base / "corpus_graph_builder.py"
         pkg = base / "corpus_graph_builder" / "__init__.py"
@@ -56,12 +57,14 @@ def _corpus_graph_class():
             return _LocalCorpusGraph
         module = load_module(path, "corpus_graph_builder")
         cls = getattr(module, "CorpusGraph", None)
-        return cls if cls is not None else _LocalCorpusGraph
+        if cls is None:
+            return _LocalCorpusGraph
+        return cls
     except Exception:
         return _LocalCorpusGraph
 
 
-def _component_node(slug, size_status):
+def _component_node(size_status, name):
     return {
         "type": "component",
         "verification": None,
@@ -71,8 +74,7 @@ def _component_node(slug, size_status):
         "pinned_overrides": [],
         "owners": ["pipeline-team"],
         "documents": {
-            "component.md": "---\nid: comp-" + slug + "\ntitle: " + slug
-            + "\nstatus: draft\nowners: [pipeline-team]\n---\n\n# " + slug + "\n",
+            "component.md": "# " + name + "\n\nA test component.\n",
         },
     }
 
@@ -80,13 +82,16 @@ def _component_node(slug, size_status):
 def _build_graph():
     nodes = {
         "P-ALPHA": {"type": "capability"},
-        "comp-alpha": _component_node("alpha", "ok"),
-        "comp-beta": _component_node("beta", "over"),
+        "comp-alpha": _component_node("ok", "comp-alpha"),
+        "comp-beta": _component_node("over", "comp-beta"),
     }
-    edges = [
-        {"from": "comp-alpha", "to": "P-ALPHA", "kind": "realizes"},
-        {"from": "comp-alpha", "to": "comp-beta", "kind": "depends_on"},
-    ]
+    edges = sorted(
+        [
+            {"from": "comp-alpha", "to": "comp-beta", "kind": "depends_on"},
+            {"from": "comp-alpha", "to": "P-ALPHA", "kind": "realizes"},
+        ],
+        key=lambda e: (e["from"], e["to"], e["kind"]),
+    )
     aggregates = {
         "orphan_capability_rate": 0.0,
         "orphan_component_rate": 0.0,
@@ -99,26 +104,35 @@ def _build_graph():
         return _LocalCorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
 
 
-def _rgb(value):
-    nums = re.findall(r"[-+]?\d*\.?\d+", value)
-    assert len(nums) >= 3, "not an rgb() colour: " + repr(value)
-    return tuple(float(n) for n in nums[:3])
+_RGB_RE = re.compile(
+    r"^rgba?\(\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(?:,\s*[\d.]+\s*)?\)$"
+)
+
+
+def _parse_rgb(value):
+    match = _RGB_RE.match(value.strip())
+    assert match, "not an rgb() colour: " + repr(value)
+    return tuple(int(round(float(g))) for g in match.groups())
 
 
 def _luminance(rgb):
-    chans = []
+    channels = []
     for v in rgb:
         c = v / 255
-        c = c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-        chans.append(c)
-    r, g, b = chans
+        if c <= 0.04045:
+            c = c / 12.92
+        else:
+            c = ((c + 0.055) / 1.055) ** 2.4
+        channels.append(c)
+    r, g, b = channels
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
 def _contrast(a, b):
-    la = _luminance(_rgb(a))
-    lb = _luminance(_rgb(b))
-    lighter, darker = max(la, lb), min(la, lb)
+    la = _luminance(a)
+    lb = _luminance(b)
+    lighter = max(la, lb)
+    darker = min(la, lb)
     return round((lighter + 0.05) / (darker + 0.05), 2)
 
 
@@ -127,49 +141,42 @@ def test_ac_docs_014(browser, tmp_path):
     out_dir = tmp_path / "site"
     docs_site_renderer.render_docs_site(graph, out_dir)
 
-    alpha_path = out_dir / "nodes" / "comp-alpha.html"
-    beta_path = out_dir / "nodes" / "comp-beta.html"
+    alpha_path = (out_dir / "nodes" / "comp-alpha.html").resolve()
+    beta_path = (out_dir / "nodes" / "comp-beta.html").resolve()
     assert alpha_path.is_file()
     assert beta_path.is_file()
 
-    backgrounds = {}
-    for scheme in (None, "dark"):
-        if scheme is None:
-            alpha = browser.open(alpha_path)
-        else:
-            alpha = browser.open(alpha_path, color_scheme="dark")
-        alpha_span = alpha.find(css="span.size")
-        assert alpha_span.count() == 1
-        alpha_classes = (alpha_span.attribute("class") or "").split()
-        assert "size" in alpha_classes
+    body_bg = {}
+
+    for scheme in ("light", "dark"):
+        alpha = browser.open(alpha_path, color_scheme=scheme)
+        beta = browser.open(beta_path, color_scheme=scheme)
+
+        # Exactly one span.size on each page, with the mapped tone class.
+        assert alpha.find(css="span.size").count() == 1
+        assert beta.find(css="span.size").count() == 1
+        alpha_classes = (alpha.find(css="span.size").attribute("class") or "").split()
+        beta_classes = (beta.find(css="span.size").attribute("class") or "").split()
         assert "tone-ok" in alpha_classes
-        alpha_border = alpha_span.style("border-left-color")
-        alpha_body = alpha.find(css="body")
-        alpha_color = alpha_body.style("color")
-        alpha_bg = alpha_body.style("background-color")
-        assert _contrast(alpha_color, alpha_bg) >= 4.5
-        assert alpha.console_errors() == []
-
-        if scheme is None:
-            beta = browser.open(beta_path)
-        else:
-            beta = browser.open(beta_path, color_scheme="dark")
-        beta_span = beta.find(css="span.size")
-        assert beta_span.count() == 1
-        beta_classes = (beta_span.attribute("class") or "").split()
-        assert "size" in beta_classes
         assert "tone-fail" in beta_classes
-        beta_border = beta_span.style("border-left-color")
-        beta_body = beta.find(css="body")
-        beta_color = beta_body.style("color")
-        beta_bg = beta_body.style("background-color")
-        assert _contrast(beta_color, beta_bg) >= 4.5
-        assert beta.console_errors() == []
 
+        # The two tones differ in colour in this scheme.
+        alpha_border = alpha.find(css="span.size").style("border-left-color")
+        beta_border = beta.find(css="span.size").style("border-left-color")
         assert alpha_border != beta_border
 
-        backgrounds[(scheme, "alpha")] = alpha_bg
-        backgrounds[(scheme, "beta")] = beta_bg
+        for key, page in (("comp-alpha", alpha), ("comp-beta", beta)):
+            body = page.find(css="body")
+            fg = _parse_rgb(body.style("color"))
+            bg_raw = body.style("background-color")
+            bg = _parse_rgb(bg_raw)
+            ratio = _contrast(fg, bg)
+            assert ratio >= 4.5, (
+                key + " " + scheme + " body contrast " + repr(ratio)
+                + " (" + repr(fg) + " on " + repr(bg) + ")"
+            )
+            body_bg[(key, scheme)] = bg_raw
+            assert page.console_errors() == []
 
-    assert backgrounds[(None, "alpha")] != backgrounds[("dark", "alpha")]
-    assert backgrounds[(None, "beta")] != backgrounds[("dark", "beta")]
+    for key in ("comp-alpha", "comp-beta"):
+        assert body_bg[(key, "light")] != body_bg[(key, "dark")]

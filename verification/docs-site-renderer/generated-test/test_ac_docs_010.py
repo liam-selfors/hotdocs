@@ -1,12 +1,10 @@
-# hotdocs-criterion: sha256:6499ed352543d0830c0a53f7a81f1c048b8bf7e7d11d2a73eece0f583a1c2b60
+# hotdocs-criterion: sha256:cb2789ab82072584dee5193cb1cd4a6080948b5d0c4b5bb7f45df09a7cf4a9c9
 """AC-DOCS-010: filterGraph hides nodes whose id lacks the query (case-insensitive,
 untrimmed, id only) and edges with a hidden or missing end."""
 
-import copy
-
 import pytest
 
-import docs_site_renderer  # noqa: F401  (module under test, imported as required)
+import docs_site_renderer  # noqa: F401  (module under test; asset lives beside it)
 
 
 NODES = [
@@ -22,24 +20,24 @@ EDGES = [
 ]
 
 
+CASES = [
+    ("ALPHA", False, True, False, [True, False, True]),
+    ("comp-", False, False, True, [False, True, True]),
+    ("", False, False, False, [False, False, True]),
+    ("zzz", True, True, True, [True, True, True]),
+    ("component", True, True, True, [True, True, True]),
+    (" alpha", True, True, True, [True, True, True]),
+]
+
+
 @pytest.mark.parametrize(
     "query, h_alpha, h_beta, h_cap, hidden_edges",
-    [
-        ("ALPHA", False, True, False, [True, False, True]),
-        ("comp-", False, False, True, [False, True, True]),
-        ("", False, False, False, [False, False, True]),
-        ("zzz", True, True, True, [True, True, True]),
-        ("component", True, True, True, [True, True, True]),
-        (" alpha", True, True, True, [True, True, True]),
-    ],
+    CASES,
+    ids=[repr(c[0]) for c in CASES],
 )
 def test_filter_graph_table(asset_runner, query, h_alpha, h_beta, h_cap, hidden_edges):
     run = asset_runner("static/app.js")
-    nodes = copy.deepcopy(NODES)
-    edges = copy.deepcopy(EDGES)
-
-    result = run("filterGraph", [nodes, edges, query])
-
+    result = run("filterGraph", [NODES, EDGES, query])
     assert result == {
         "hiddenNodes": {
             "comp-Alpha": h_alpha,
@@ -48,12 +46,9 @@ def test_filter_graph_table(asset_runner, query, h_alpha, h_beta, h_cap, hidden_
         },
         "hiddenEdges": hidden_edges,
     }
-    assert set(result["hiddenNodes"].keys()) == {"comp-Alpha", "comp-beta", "P-ALPHA-CAP"}
 
 
-def test_filter_graph_empty(asset_runner):
+def test_filter_graph_empty_inputs(asset_runner):
     run = asset_runner("static/app.js")
-
     result = run("filterGraph", [[], [], "a"])
-
     assert result == {"hiddenNodes": {}, "hiddenEdges": []}

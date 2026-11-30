@@ -1,8 +1,7 @@
-# hotdocs-criterion: sha256:6fd64c20a7b6010ee27cee5a73c336ce5af867427ddf12b895d559662db4a3c1
-import docs_site_renderer  # noqa: F401  (module under test, per the test spec)
+# hotdocs-criterion: sha256:b195168e1f5c37b1425918eabbb861a2b36b78c7403e09c9b06773852bdd9a3d
+"""AC-DOCS-009: layoutGraph lays out the DAG by column per node type (R-DOCS-008)."""
 
-
-ASSET = "static/app.js"
+import docs_site_renderer  # noqa: F401  (module under test, imported as required)
 
 
 def _node(id_, x, y, label_x, label_y):
@@ -22,8 +21,8 @@ def _edge(index, from_, to, x1, y1, x2, y2, cls):
     }
 
 
-def test_layout_graph_columns_rows_edges_and_height(asset_runner):
-    run = asset_runner(ASSET)
+def test_layout_graph_mixed_graph(asset_runner):
+    run = asset_runner("static/app.js")
     nodes = [
         {"id": "P-A", "type": "capability"},
         {"id": "VAR-X", "type": "var"},
@@ -44,30 +43,38 @@ def test_layout_graph_columns_rows_edges_and_height(asset_runner):
 
     result = run("layoutGraph", [nodes, edges])
 
-    expected = {
+    expected_nodes = [
+        _node("P-A", 120, 30, 132, 34),
+        _node("VAR-X", 640, 30, 652, 34),
+        _node("comp-a", 380, 30, 392, 34),
+        _node("P-B", 120, 70, 132, 74),
+        _node("comp-b", 380, 70, 392, 74),
+        _node("comp-c", 380, 110, 392, 114),
+        _node("zz", 900, 30, 912, 34),
+    ]
+    expected_edges = [
+        _edge(0, "comp-a", "comp-b", 380, 30, 380, 70, "edge-depends-on"),
+        _edge(1, "comp-a", "P-A", 380, 30, 120, 30, "edge-realizes"),
+        _edge(2, "comp-b", "VAR-X", 380, 70, 640, 30, "edge-other"),
+        _edge(5, "zz", "P-B", 900, 30, 120, 70, "edge-other"),
+    ]
+
+    assert isinstance(result, dict)
+    assert sorted(result.keys()) == ["edges", "height", "nodes", "width"]
+    assert result["width"] == 1100
+    assert result["height"] == 180
+    assert result["nodes"] == expected_nodes
+    assert result["edges"] == expected_edges
+    assert result == {
         "width": 1100,
         "height": 180,
-        "nodes": [
-            _node("P-A", 120, 30, 132, 34),
-            _node("VAR-X", 640, 30, 652, 34),
-            _node("comp-a", 380, 30, 392, 34),
-            _node("P-B", 120, 70, 132, 74),
-            _node("comp-b", 380, 70, 392, 74),
-            _node("comp-c", 380, 110, 392, 114),
-            _node("zz", 900, 30, 912, 34),
-        ],
-        "edges": [
-            _edge(0, "comp-a", "comp-b", 380, 30, 380, 70, "edge-depends-on"),
-            _edge(1, "comp-a", "P-A", 380, 30, 120, 30, "edge-realizes"),
-            _edge(2, "comp-b", "VAR-X", 380, 70, 640, 30, "edge-other"),
-            _edge(5, "zz", "P-B", 900, 30, 120, 70, "edge-other"),
-        ],
+        "nodes": expected_nodes,
+        "edges": expected_edges,
     }
-    assert result == expected
 
 
 def test_layout_graph_empty(asset_runner):
-    run = asset_runner(ASSET)
+    run = asset_runner("static/app.js")
 
     result = run("layoutGraph", [[], []])
 
@@ -75,7 +82,7 @@ def test_layout_graph_empty(asset_runner):
 
 
 def test_layout_graph_single_var_self_edge(asset_runner):
-    run = asset_runner(ASSET)
+    run = asset_runner("static/app.js")
 
     result = run(
         "layoutGraph",
@@ -88,17 +95,6 @@ def test_layout_graph_single_var_self_edge(asset_runner):
     assert result == {
         "width": 1100,
         "height": 100,
-        "nodes": [{"id": "v", "x": 640, "y": 30, "labelX": 652, "labelY": 34}],
-        "edges": [
-            {
-                "index": 0,
-                "from": "v",
-                "to": "v",
-                "x1": 640,
-                "y1": 30,
-                "x2": 640,
-                "y2": 30,
-                "class": "edge-realizes",
-            }
-        ],
+        "nodes": [_node("v", 640, 30, 652, 34)],
+        "edges": [_edge(0, "v", "v", 640, 30, 640, 30, "edge-realizes")],
     }

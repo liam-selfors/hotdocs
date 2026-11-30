@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:800c13abc2ae0c0a018891fa3a01ace5fdc76eea8f099c755cac4c86952ed722
+# hotdocs-criterion: sha256:7900402997db9913a83f4ecf6cb29ee4916abd211942e86dd09444669111a799
+"""AC-DOCS-011: index.html inlines static/app.js once as the page's only script."""
+
 import dataclasses
 import json
 from html.parser import HTMLParser
@@ -14,42 +16,25 @@ class CorpusGraph:
     aggregates: dict
 
     def to_dict(self):
-        return {
-            "nodes": self.nodes,
-            "edges": self.edges,
-            "aggregates": self.aggregates,
-        }
+        return {"nodes": self.nodes, "edges": self.edges, "aggregates": self.aggregates}
 
     def to_json_bytes(self):
         return (
-            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True)
-            + "\n"
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
         ).encode("utf-8")
 
 
-class _TagCollector(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.tags = []
-
-    def handle_starttag(self, tag, attrs):
-        self.tags.append((tag.lower(), dict(attrs)))
-
-    def handle_startendtag(self, tag, attrs):
-        self.tags.append((tag.lower(), dict(attrs)))
-
-
-def _graph():
+def make_graph():
     nodes = {
         "comp-foo": {
             "type": "component",
             "verification": None,
             "provenance": None,
-            "size_status": "unknown",
+            "size_status": "ok",
             "sealed": False,
             "pinned_overrides": [],
-            "owners": [],
-            "documents": {},
+            "owners": ["pipeline-team"],
+            "documents": {"component.md": "# Foo\n\nThe foo component.\n"},
         },
         "P-FOO": {"type": "capability"},
     }
@@ -62,47 +47,58 @@ def _graph():
     return CorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
 
 
+class TagCollector(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+    def handle_startendtag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+
 def test_ac_docs_011_index_inlines_app_js_once(tmp_path):
     out_dir = tmp_path / "site"
-    docs_site_renderer.render_docs_site(_graph(), out_dir)
+    out_dir.mkdir()
+    graph = make_graph()
+
+    docs_site_renderer.render_docs_site(graph, out_dir)
 
     index_path = out_dir / "index.html"
     assert index_path.is_file()
-    html = index_path.read_text(encoding="utf-8")
+    index_html = index_path.read_text(encoding="utf-8")
 
-    # Exactly one "<script", as <script type="module">.
-    assert html.count("<script") == 1
-    start = html.index("<script")
-    opening = '<script type="module">'
-    assert html[start:].startswith(opening)
-    body_start = start + len(opening)
-    end = html.find("</script>", body_start)
-    assert end != -1
-    script_text = html[body_start:end]
+    # Exactly one script element, as <script type="module">.
+    assert index_html.count("<script") == 1
+    open_tag = '<script type="module">'
+    assert index_html.count(open_tag) == 1
+    start = index_html.index(open_tag) + len(open_tag)
+    end = index_html.index("</script>", start)
+    script_text = index_html[start:end]
 
     asset_path = (
-        Path(docs_site_renderer.__file__).resolve().parent.parent
-        / "static"
-        / "app.js"
+        Path(docs_site_renderer.__file__).resolve().parent.parent / "static" / "app.js"
     )
     asset_text = asset_path.read_text(encoding="utf-8")
     assert script_text == asset_text + "\ninit(document);\n"
 
     # Structural elements.
-    collector = _TagCollector()
-    collector.feed(html)
+    collector = TagCollector()
+    collector.feed(index_html)
     collector.close()
     tags = collector.tags
 
     assert any(attrs.get("id") == "search" for _, attrs in tags)
     assert any(tag == "svg" and attrs.get("id") == "dag" for tag, attrs in tags)
 
-    node_items = [
-        attrs
+    node_ids = [
+        attrs.get("data-id")
         for tag, attrs in tags
         if tag == "li" and "node" in (attrs.get("class") or "").split()
     ]
-    assert [attrs.get("data-id") for attrs in node_items] == ["P-FOO", "comp-foo"]
+    assert node_ids == ["P-FOO", "comp-foo"]
 
     # No other page carries a script.
     other_pages = [
