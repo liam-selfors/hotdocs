@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e8ac1ff71127e6c11cdde676b34599414cdda4a7aa661965cd810833926a4330
+# hotdocs-criterion: sha256:8c25f0180dd9fa0817b3db3115c053249222e96592685289c78042a8585291f2
 import json
 from pathlib import Path
 
@@ -7,197 +7,200 @@ import pytest
 import capability_scenario_verifier
 
 
+MARKER_SOURCE = "MARKER_SOURCE"
+MARKER_GHERKIN = "MARKER_GHERKIN"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 class _SentinelBackend:
     def __repr__(self):
-        return "SENTINEL_BACKEND_7731"
+        return "<sentinel-backend-ac-scenario-011>"
 
     def __call__(self, prompt, model, **params):
-        raise AssertionError("sentinel backend must never be invoked directly")
+        raise AssertionError("the sentinel backend must never be invoked by the fake complete")
 
 
-SENTINEL = _SentinelBackend()
-
-KIND_PYTHON_SOURCE = (
-    "import sys\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-    "            \"interpreter\": sys.executable}\n"
-)
-
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "realizes: [P-X]\n"
-    "sealed: false\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "A fixture component realizing P-X.\n"
-)
-
-FOO_SOURCE = (
-    "# MARKER_SOURCE\n"
-    "def foo():\n"
-    "    return 'MARKER_SOURCE'\n"
-)
-
-PRODUCT_MD = (
-    "---\n"
-    "id: P-X\n"
-    "title: Capability X\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "---\n"
-    "\n"
-    "# Capability X\n"
-    "\n"
-    "### CS-X-001\n"
-    "\n"
-    "Covers: P-X\n"
-    "Kind: llm-judge\n"
-    "\n"
-    "```gherkin\n"
-    "Given the code contains MARKER_GHERKIN behavior\n"
-    "When the judge reads it\n"
-    "Then the behavior is present\n"
-    "```\n"
-)
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
-def _fake_llm_source(log_path, reply):
-    return (
+def _plant_kind_python(repo_root):
+    source = (
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+        "            \"interpreter\": sys.executable}\n"
+    )
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", source)
+
+
+def _plant_component(repo_root):
+    component_md = (
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# Foo\n"
+        "\n"
+        "A fixture component realizing P-X.\n"
+    )
+    _write(repo_root / "specs" / "components" / "foo" / "component.md", component_md)
+    _write(
+        repo_root / "gen" / "foo" / "foo.py",
+        "# " + MARKER_SOURCE + "\n"
+        "VALUE = " + repr(MARKER_SOURCE) + "\n",
+    )
+
+
+def _plant_capability(repo_root):
+    fence = "`" * 3
+    product_md = (
+        "---\n"
+        "id: P-X\n"
+        "title: Capability X\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# Capability X\n"
+        "\n"
+        "### CS-X-001\n"
+        "\n"
+        "Covers: P-X\n"
+        "Kind: llm-judge\n"
+        "\n"
+        + fence + "gherkin\n"
+        "Given the value " + MARKER_GHERKIN + " is present\n"
+        "When the capability runs\n"
+        "Then it behaves as described\n"
+        + fence + "\n"
+    )
+    _write(repo_root / "specs" / "product" / "x.md", product_md)
+
+
+def _plant_llm_endpoint(repo_root, log_path, mode, payload):
+    source = (
         "import json\n"
         "\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "REPLY = " + repr(reply) + "\n"
+        "MODE = " + repr(mode) + "\n"
+        "PAYLOAD = " + repr(payload) + "\n"
         "\n"
         "\n"
         "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(LOG, 'a') as f:\n"
-        "        f.write(json.dumps({'prompt': prompt, 'model': model,"
-        " 'backend': repr(backend)}) + '\\n')\n"
-        "    out = dict(REPLY)\n"
-        "    out['model'] = model\n"
-        "    return out\n"
+        "    record = {\"prompt\": prompt, \"model\": model,\n"
+        "              \"backend_id\": id(backend), \"backend_repr\": repr(backend)}\n"
+        "    with open(LOG, \"a\", encoding=\"utf-8\") as fh:\n"
+        "        fh.write(json.dumps(record) + chr(10))\n"
+        "    if MODE == \"error\":\n"
+        "        return {\"text\": None, \"model\": model, \"backend\": \"fake\",\n"
+        "                \"model_call_error\": {\"category\": \"network\", \"message\": PAYLOAD}}\n"
+        "    return {\"text\": PAYLOAD, \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n"
     )
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", source)
 
 
-def _build_repo(repo_root, reply):
-    (repo_root / "gen" / "kind-python").mkdir(parents=True)
-    (repo_root / "gen" / "kind-python" / "kind_python.py").write_text(KIND_PYTHON_SOURCE)
-
-    (repo_root / "specs" / "components" / "foo").mkdir(parents=True)
-    (repo_root / "specs" / "components" / "foo" / "component.md").write_text(COMPONENT_MD)
-    (repo_root / "gen" / "foo").mkdir(parents=True)
-    (repo_root / "gen" / "foo" / "foo.py").write_text(FOO_SOURCE)
-
-    (repo_root / "specs" / "product").mkdir(parents=True)
-    (repo_root / "specs" / "product" / "x.md").write_text(PRODUCT_MD)
-
-    log_path = repo_root / "llm_calls.log"
-    (repo_root / "gen" / "llm-endpoint").mkdir(parents=True)
-    (repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py").write_text(
-        _fake_llm_source(log_path, reply)
-    )
-    return log_path
+def _build_repo(tmp_path, mode, payload):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "complete_calls.log"
+    _plant_kind_python(repo_root)
+    _plant_component(repo_root)
+    _plant_capability(repo_root)
+    _plant_llm_endpoint(repo_root, log_path, mode, payload)
+    return repo_root, log_path
 
 
-def _text_reply(text):
-    return {"text": text, "model": "m", "backend": "fake", "model_call_error": None}
+def _read_calls(log_path):
+    if not log_path.exists():
+        return []
+    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _scenario(result):
-    assert field(result, "hit") is False
     report = field(result, "capability_scenario_report")
-    cap = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
-    scenarios = field(cap, "scenarios")
-    matches = [s for s in scenarios if field(s, "id") == "CS-X-001"]
-    assert len(matches) == 1
-    return matches[0]
+    assert report is not None
+    entry = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
+    scenarios = field(entry, "scenarios")
+    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
+    assert len(matching) == 1, scenarios
+    return matching[0]
 
 
-def _read_log(log_path):
-    if not log_path.exists():
-        return []
-    return [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
-
-
-def test_fenced_reply_single_call_with_prompt_and_pass(tmp_path):
-    text = (
+def test_fenced_reply_single_call_with_model_backend_and_markers(tmp_path):
+    reply = (
         "Verdict:\n```json\n"
         + json.dumps({"result": "pass", "rationale": "ok"})
         + "\n```\nDone."
     )
-    log_path = _build_repo(tmp_path, _text_reply(text))
+    repo_root, log_path = _build_repo(tmp_path, "text", reply)
+    sentinel = _SentinelBackend()
 
     result = capability_scenario_verifier.run_capability_gates(
-        "P-X", tmp_path, "m", llm_backend=SENTINEL
+        "P-X", repo_root, "m", llm_backend=sentinel
     )
 
-    calls = _read_log(log_path)
-    assert len(calls) == 1
+    calls = _read_calls(log_path)
+    assert len(calls) == 1, calls
     call = calls[0]
     assert call["model"] == "m"
-    assert call["backend"] == "SENTINEL_BACKEND_7731"
-    assert "MARKER_SOURCE" in call["prompt"]
-    assert "MARKER_GHERKIN" in call["prompt"]
+    assert call["backend_id"] == id(sentinel)
+    assert call["backend_repr"] == repr(sentinel)
+    assert MARKER_SOURCE in call["prompt"]
+    assert MARKER_GHERKIN in call["prompt"]
 
     scenario = _scenario(result)
     assert field(scenario, "result") == "pass"
     assert field(scenario, "rationale") == "ok"
 
 
-def test_unfenced_json_reply_passes(tmp_path):
-    text = json.dumps({"result": "pass", "rationale": "ok"})
-    _build_repo(tmp_path, _text_reply(text))
+def test_unfenced_reply_parses(tmp_path):
+    reply = json.dumps({"result": "pass", "rationale": "ok"})
+    repo_root, log_path = _build_repo(tmp_path, "text", reply)
+    sentinel = _SentinelBackend()
 
     result = capability_scenario_verifier.run_capability_gates(
-        "P-X", tmp_path, "m", llm_backend=SENTINEL
+        "P-X", repo_root, "m", llm_backend=sentinel
     )
 
+    assert len(_read_calls(log_path)) == 1
     scenario = _scenario(result)
     assert field(scenario, "result") == "pass"
     assert field(scenario, "rationale") == "ok"
 
 
 @pytest.mark.parametrize(
-    "reply",
+    "mode, payload",
     [
-        {
-            "text": None,
-            "model": "m",
-            "backend": "fake",
-            "model_call_error": {"category": "network", "message": "backend unreachable"},
-        },
-        {"text": "not json", "model": "m", "backend": "fake", "model_call_error": None},
-        {
-            "text": json.dumps({"result": "maybe"}),
-            "model": "m",
-            "backend": "fake",
-            "model_call_error": None,
-        },
+        ("error", "backend unreachable"),
+        ("text", "not json"),
+        ("text", json.dumps({"result": "maybe"})),
     ],
     ids=["model_call_error", "not_json", "result_maybe"],
 )
-def test_bad_reply_fails_judge_unavailable(tmp_path, reply):
-    _build_repo(tmp_path, reply)
+def test_unusable_reply_is_fail_judge_unavailable(tmp_path, mode, payload):
+    repo_root, log_path = _build_repo(tmp_path, mode, payload)
+    sentinel = _SentinelBackend()
 
     result = capability_scenario_verifier.run_capability_gates(
-        "P-X", tmp_path, "m", llm_backend=SENTINEL
+        "P-X", repo_root, "m", llm_backend=sentinel
     )
 
+    assert len(_read_calls(log_path)) == 1
     scenario = _scenario(result)
     assert field(scenario, "result") == "fail"
     rationale = field(scenario, "rationale")
     assert isinstance(rationale, str)
-    assert rationale.startswith("judge unavailable")
+    assert rationale.startswith("judge unavailable"), rationale

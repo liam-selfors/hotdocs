@@ -1,21 +1,23 @@
 """Capability Scenario Verifier.
 
 Runs the capability scenarios of every product capability whose
-`realizes`-set intersects a blast radius against the real, assembled
-`gen/` output, and checks/writes per-capability provenance.
+``realizes``-set intersects a blast radius, against the real assembled
+``gen/`` output, and checks/writes per-capability provenance.
 """
 
 import hashlib
 import importlib.util
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 GATE_VERSION = "capability_scenario_verifier@3.0.0"
-TIMEOUT_SECONDS = 120
+
+_TIMEOUT_SECONDS = 120
 
 
 class UnknownCapabilityError(ValueError):
@@ -26,8 +28,14 @@ class ModelRequiredError(ValueError):
     pass
 
 
+class _ScenarioFail(Exception):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
 # ---------------------------------------------------------------------------
-# Dependency access
+# Generic helpers
 
 
 def _get(obj, key, default=None):
@@ -36,266 +44,314 @@ def _get(obj, key, default=None):
     return getattr(obj, key, default)
 
 
+def _call(obj, name, *args):
+    return _get(obj, name)(*args)
+
+
 def _tool_root():
     here = Path(__file__).resolve()
     return next(p.parent for p in here.parents if p.name == "gen")
 
 
-def _load(module_name, rel_dir, repo_root):
+def _load_path(path, name, search=None):
+    spec = importlib.util.spec_from_file_location(
+        name, str(path), submodule_search_locations=search
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _load_dep(repo_root, rel_dir, module_name):
     base = Path(repo_root) / rel_dir
     if not base.is_dir():
         base = _tool_root() / rel_dir
     flat = base / f"{module_name}.py"
     if flat.is_file():
-        spec = importlib.util.spec_from_file_location(module_name, flat)
-    else:
-        pkg = base / module_name
-        spec = importlib.util.spec_from_file_location(
-            module_name, pkg / "__init__.py", submodule_search_locations=[str(pkg)]
-        )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+        return _load_path(flat, module_name)
+    package = base / module_name
+    return _load_path(package / "__init__.py", module_name, [str(package)])
 
 
-def _criterion_compiler(repo_root):
-    return _load("criterion_compiler", "pipeline/criterion-compiler", repo_root)
+def _frontmatter(text):
+    lines = text.splitlines()
+    fm = {}
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            key, sep, value = line.partition(":")
+            if sep:
+                fm[key.strip()] = value.strip()
+    return fm
 
 
-def _test_author_module(repo_root):
-    return _load("test_author", "gen/test-author", repo_root)
+def _list_value(value):
+    inner = value.partition("[")[2].partition("]")[0]
+    return [item.strip() for item in inner.split(",") if item.strip()]
 
 
-def _llm_endpoint(repo_root):
-    return _load("llm_endpoint", "gen/llm-endpoint", repo_root)
+def _fence_body(lines):
+    fences = [i for i, line in enumerate(lines) if line.startswith("```")]
+    if not fences:
+        return None
+    end = (fences[1:] + [len(lines)])[0]
+    return lines[fences[0] + 1:end]
 
 
-def _run_environment(repo_root):
-    return _load("run_environment", "gen/run-environment", repo_root)
+def _test_name(scenario_id):
+    return "test_" + scenario_id.lower().replace("-", "_") + ".py"
+
+
+def _code_files(code_dir, skip=(".provenance.json",)):
+    files = []
+    for dirpath, dirnames, filenames in os.walk(str(code_dir)):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in filenames:
+            path = Path(dirpath) / name
+            if name not in skip and path.is_file():
+                files.append((path.relative_to(code_dir).as_posix(), path))
+    return sorted(files)
 
 
 # ---------------------------------------------------------------------------
 # Corpus reading
 
 
-def _frontmatter(text):
-    fm = {}
-    for line in text.splitlines()[1:]:
-        if line.strip() == "---":
-            break
-        key, sep, value = line.partition(":")
-        if sep:
-            fm[key.strip()] = value.strip()
-    return fm
-
-
-def _realizes(value):
-    inner = value.partition("[")[2].partition("]")[0]
-    return [item.strip() for item in inner.split(",") if item.strip()]
+def _products(repo_root):
+    products = {}
+    for path in sorted((repo_root / "specs" / "product").glob("*.md")):
+        fm = _frontmatter(path.read_text(encoding="utf-8"))
+        products[fm.get("id")] = path
+    return products
 
 
 def _components(repo_root):
-    comps = []
-    for md in (repo_root / "specs" / "components").glob("*/component.md"):
-        fm = _frontmatter(md.read_text(encoding="utf-8"))
-        slug = md.parent.name
-        if fm.get("sealed") == "true":
-            code_dir = repo_root / fm.get("source_path", "")
-        else:
-            code_dir = repo_root / "gen" / slug
-        comps.append(
+    components = []
+    for path in sorted((repo_root / "specs" / "components").glob("*/component.md")):
+        fm = _frontmatter(path.read_text(encoding="utf-8"))
+        slug = path.parent.name
+        sealed = fm.get("sealed") == "true"
+        code_dir = repo_root / fm.get("source_path", "") if sealed else repo_root / "gen" / slug
+        components.append(
             {
                 "id": fm.get("id"),
                 "slug": slug,
-                "realizes": _realizes(fm.get("realizes", "")),
+                "realizes": _list_value(fm.get("realizes", "")),
                 "code_dir": code_dir,
             }
         )
-    return sorted(comps, key=lambda c: c["id"])
+    return sorted(components, key=lambda c: c["id"])
 
 
-def _realizing(cap_id, components):
-    return [c for c in components if cap_id in c["realizes"]]
+def _realizing(capability_id, components):
+    return [c for c in components if capability_id in c["realizes"]]
 
 
-def _product(cap_id, repo_root):
-    for md in sorted((repo_root / "specs" / "product").glob("*.md")):
-        if _frontmatter(md.read_text(encoding="utf-8")).get("id") == cap_id:
-            return md
-    return None
-
-
-def _scenarios(md, repo_root):
-    scenarios = []
+def _parse_scenarios(product, repo_root):
+    lines = product.read_text(encoding="utf-8").splitlines()
+    sections = []
     current = None
     in_fence = False
-    rel_file = md.relative_to(repo_root).as_posix()
-    for line in md.read_text(encoding="utf-8").splitlines():
-        if in_fence:
-            if line.startswith("```"):
-                in_fence = False
-            else:
-                current["gherkin_lines"].append(line)
-        elif line.startswith("### CS-"):
-            current = {
-                "id": line[4:].strip(),
-                "covers": "",
-                "kind": "",
-                "gherkin_lines": [],
+    for line in lines:
+        if not in_fence and line.startswith("#"):
+            current = [] if line.startswith("### CS-") else None
+            if current is not None:
+                sections.append((line[4:].split()[0], current))
+            continue
+        if line.startswith("```"):
+            in_fence = not in_fence
+        if current is not None:
+            current.append(line)
+    rel_file = product.relative_to(repo_root).as_posix()
+    scenarios = []
+    for scenario_id, body in sections:
+        fields = {}
+        for line in body:
+            key, sep, value = line.strip().partition(":")
+            if sep and key in ("Covers", "Kind") and key not in fields:
+                fields[key] = value.strip()
+        gherkin = _fence_body(body) or []
+        scenarios.append(
+            {
+                "id": scenario_id,
+                "covers": fields.get("Covers", ""),
+                "kind": fields.get("Kind", ""),
+                "gherkin": "\n".join(gherkin),
                 "file": rel_file,
             }
-            scenarios.append(current)
-        elif line.startswith("#"):
-            current = None
-        elif current is not None:
-            if line.startswith("Covers:"):
-                current["covers"] = line[len("Covers:"):].strip()
-            elif line.startswith("Kind:"):
-                current["kind"] = line[len("Kind:"):].strip()
-            elif line.startswith("```gherkin"):
-                in_fence = True
-    for sc in scenarios:
-        sc["gherkin"] = "\n".join(sc.pop("gherkin_lines"))
+        )
     return scenarios
-
-
-def _code_files(code_dir):
-    files = []
-    for dirpath, dirnames, filenames in os.walk(code_dir):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in filenames:
-            path = Path(dirpath) / name
-            if path.is_file():
-                files.append((path.relative_to(code_dir).as_posix(), path))
-    return sorted(files, key=lambda item: item[0])
-
-
-def _test_name(scenario_id):
-    return f"test_{scenario_id.lower().replace('-', '_')}.py"
 
 
 # ---------------------------------------------------------------------------
 # Test execution
 
 
-def _descendants(pid):
+def _kill_tree(pid):
     try:
-        out = subprocess.run(
+        listing = subprocess.run(
             ["ps", "-eo", "pid=,ppid="], capture_output=True, text=True
         ).stdout
     except OSError:
-        return []
+        listing = ""
     children = {}
-    for line in out.splitlines():
+    for line in listing.splitlines():
         parts = line.split()
         if len(parts) == 2:
             children.setdefault(int(parts[1]), []).append(int(parts[0]))
-    found, stack = [], [pid]
+    stack = [pid]
+    descendants = []
     while stack:
         for child in children.get(stack.pop(), []):
-            found.append(child)
+            descendants.append(child)
             stack.append(child)
-    return found
-
-
-def _kill_tree(proc):
-    for pid in _descendants(proc.pid) + [proc.pid]:
+    for proc_id in descendants:
         try:
-            os.kill(pid, signal.SIGKILL)
+            os.kill(proc_id, signal.SIGKILL)
         except OSError:
             pass
-    proc.wait()
 
 
-def _run_pytest(env, rel, repo_root, code_dirs):
-    cmd = [
-        _get(env, "interpreter"),
-        "-m",
-        "pytest",
-        "-q",
-        "-p",
-        "no:cacheprovider",
-        *_get(env, "pytest_args")(),
-        rel,
-    ]
-    environ = dict(os.environ)
-    environ["PYTHONPATH"] = os.pathsep.join(
-        code_dirs + [str(_get(env, "plugin_dir"))]
-    )
-    environ.update(_get(env, "env_for")(repo_root))
+def _run_pytest(cmd, cwd, env):
     try:
         proc = subprocess.Popen(
             cmd,
-            cwd=str(repo_root),
-            env=environ,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            cwd=str(cwd),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
         )
-    except OSError:
-        return "fail"
+    except OSError as exc:
+        return "fail", {"reason": f"failed to start: {exc}"}
     try:
-        code = proc.wait(timeout=TIMEOUT_SECONDS)
+        out, _ = proc.communicate(timeout=_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
-        _kill_tree(proc)
-        return "fail"
-    return "pass" if code == 0 else "fail"
+        _kill_tree(proc.pid)
+        proc.kill()
+        proc.communicate()
+        return "fail", {"reason": "timed out"}
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
+    last = lines[-1] if lines else ""
+    if proc.returncode == 0 and re.search(r"\b\d+ passed\b", last):
+        return "pass", {}
+    return "fail", {"reason": last or f"exit code {proc.returncode}"}
 
 
-def _write_and_run(rel, content, repo_root, environment, code_dirs):
-    env = environment()
-    if not _get(env, "ok"):
-        return "fail"
-    target = repo_root / rel
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
-    return _run_pytest(env, rel, repo_root, code_dirs)
+class _LazyEnv:
+    def __init__(self, capability_id, repo_root):
+        self.capability_id = capability_id
+        self.repo_root = repo_root
+        self.env = None
+        self.loaded = False
+
+    def get(self):
+        if not self.loaded:
+            run_environment = _load_dep(self.repo_root, "gen/run-environment", "run_environment")
+            self.env = run_environment.prepare_capability(self.capability_id, self.repo_root)
+            self.loaded = True
+        return self.env
+
+    def close(self):
+        if self.loaded:
+            _call(self.env, "close")
+
+
+class _Ctx:
+    def __init__(self, capability_id, repo_root, realizing, judge, test_author):
+        self.capability_id = capability_id
+        self.repo_root = repo_root
+        self.code_dirs = [str(c["code_dir"]) for c in realizing]
+        self.judge = judge
+        self.test_author = test_author
+        self.env = _LazyEnv(capability_id, repo_root)
+
+    def execute(self, rel_path, content):
+        env = self.env.get()
+        if not _get(env, "ok"):
+            return "fail", {"reason": str(_get(env, "failure_message"))}
+        target = self.repo_root / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        cmd = [
+            str(_get(env, "interpreter")),
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *_call(env, "pytest_args"),
+            rel_path,
+        ]
+        environ = dict(os.environ)
+        environ.update(_call(env, "env_for", self.repo_root))
+        environ["PYTHONPATH"] = os.pathsep.join(
+            self.code_dirs + [str(_get(env, "plugin_dir"))]
+        )
+        return _run_pytest(cmd, self.repo_root, environ)
 
 
 # ---------------------------------------------------------------------------
 # Dispatch
 
 
-def _run_compiled(cap_id, sc, repo_root, environment, code_dirs):
-    cc = _criterion_compiler(repo_root)
-    parsed = cc.ParsedCriterion(
-        criterion_id=sc["id"],
-        covers=sc["covers"],
-        kind=sc["kind"],
-        gherkin=sc["gherkin"],
-        file=sc["file"],
+def _dispatch_compiled(scenario, bundle, ctx):
+    compiler = _load_dep(ctx.repo_root, "pipeline/criterion-compiler", "criterion_compiler")
+    parsed = compiler.ParsedCriterion(
+        criterion_id=scenario["id"],
+        covers=scenario["covers"],
+        kind=scenario["kind"],
+        gherkin=scenario["gherkin"],
+        file=scenario["file"],
     )
-    out = cc.compile_criterion(parsed, surface=None)
-    if _get(out, "status") == "error":
-        return "fail"
-    rel = f"verification/capabilities/{cap_id}/compiled/{_test_name(sc['id'])}"
-    return _write_and_run(rel, _get(out, "source"), repo_root, environment, code_dirs)
+    outcome = compiler.compile_criterion(parsed, surface=None)
+    if _get(outcome, "status") == "error":
+        return "fail", {"reason": str(_get(outcome, "message"))}
+    rel_path = f"verification/capabilities/{ctx.capability_id}/compiled/{_test_name(scenario['id'])}"
+    return ctx.execute(rel_path, _get(outcome, "source"))
 
 
-def _run_generated(bundle, test_author, repo_root, environment, code_dirs):
-    if test_author is None:
-        return "fail"
-    outcome = test_author(bundle)
-    if _get(outcome, "model_call_error"):
-        return "fail"
-    file = _get(outcome, "file")
-    if not file:
-        return "fail"
-    path = Path(str(_get(file, "path")))
-    if path.is_absolute() or path.parts[:1] != ("verification",) or ".." in path.parts:
-        return "fail"
-    return _write_and_run(
-        path.as_posix(), _get(file, "content"), repo_root, environment, code_dirs
-    )
+def _dispatch_generated(scenario, bundle, ctx):
+    if ctx.test_author is None:
+        return "fail", {"reason": "no test_author"}
+    try:
+        outcome = ctx.test_author(bundle)
+    except _ScenarioFail as exc:
+        return "fail", {"reason": exc.reason}
+    error = _get(outcome, "model_call_error")
+    if error:
+        return "fail", {"reason": f"{_get(error, 'category')}: {_get(error, 'message')}"}
+    file_info = _get(outcome, "file")
+    if not file_info:
+        return "fail", {"reason": "no file"}
+    path = str(_get(file_info, "path"))
+    parts = PurePosixPath(path)
+    if parts.is_absolute() or parts.parts[:1] != ("verification",) or ".." in parts.parts:
+        return "fail", {"reason": f"rejected path: {path}"}
+    return ctx.execute(path, _get(file_info, "content"))
 
 
-def _judge_entry(outcome):
-    if isinstance(outcome, dict):
-        result = outcome.get("result", outcome.get("verdict"))
-        rationale = outcome.get("rationale")
-    else:
+def _dispatch_judge(scenario, bundle, ctx):
+    if ctx.judge is None:
+        return "skipped", {}
+    outcome = ctx.judge(bundle)
+    if isinstance(outcome, str):
         result, rationale = outcome, None
-    return {"result": result, "rationale": rationale}
+    else:
+        result = _get(outcome, "result", _get(outcome, "verdict"))
+        rationale = _get(outcome, "rationale")
+    result = result if result in ("pass", "fail", "skipped") else "fail"
+    return result, {"rationale": rationale}
+
+
+_DISPATCH = {
+    "compiled": _dispatch_compiled,
+    "generated-test": _dispatch_generated,
+    "llm-judge": _dispatch_judge,
+}
 
 
 def _overall(entries):
@@ -307,286 +363,254 @@ def _overall(entries):
     return "pass"
 
 
-def _run_capability(cap_id, repo_root, components, judge, test_author):
-    product = _product(cap_id, repo_root)
-    scenarios = _scenarios(product, repo_root) if product is not None else []
-    code_dirs = [str(c["code_dir"]) for c in _realizing(cap_id, components)]
-    holder = []
-
-    def environment():
-        if not holder:
-            holder.append(
-                _run_environment(repo_root).prepare_capability(cap_id, repo_root)
-            )
-        return holder[0]
-
+def _run_capability(capability_id, repo_root, product, realizing, judge, test_author):
+    scenarios = _parse_scenarios(product, repo_root) if product else []
+    ctx = _Ctx(capability_id, repo_root, realizing, judge, test_author)
     entries = []
     try:
-        for sc in scenarios:
-            kind = sc["kind"]
-            entry = {"id": sc["id"], "kind": kind}
+        for scenario in scenarios:
             bundle = {
-                "capability_id": cap_id,
-                "scenario_id": sc["id"],
-                "covers": sc["covers"],
-                "kind": kind,
-                "gherkin": sc["gherkin"],
-                "file": sc["file"],
+                "capability_id": capability_id,
+                "scenario_id": scenario["id"],
+                "covers": scenario["covers"],
+                "kind": scenario["kind"],
+                "gherkin": scenario["gherkin"],
+                "file": scenario["file"],
             }
-            if kind == "compiled":
-                entry["result"] = _run_compiled(
-                    cap_id, sc, repo_root, environment, code_dirs
-                )
-            elif kind == "generated-test":
-                entry["result"] = _run_generated(
-                    bundle, test_author, repo_root, environment, code_dirs
-                )
-            elif kind == "llm-judge":
-                if judge is None:
-                    entry["result"] = "skipped"
-                else:
-                    entry.update(_judge_entry(judge(bundle)))
-            else:
-                entry["result"] = "fail"
+            result, extra = _DISPATCH[scenario["kind"]](scenario, bundle, ctx)
+            entry = {"id": scenario["id"], "kind": scenario["kind"], "result": result}
+            entry.update(extra)
             entries.append(entry)
     finally:
-        for env in holder:
-            _get(env, "close")()
+        ctx.env.close()
     return {"overall": _overall(entries), "scenarios": entries}
 
 
 def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):
     repo_root = Path(repo_root)
     components = _components(repo_root)
-    radius = set(blast_radius)
-    capabilities = sorted(
-        {cap for c in components if c["id"] in radius for cap in c["realizes"]}
+    products = _products(repo_root)
+    blast = set(blast_radius)
+    capability_ids = sorted(
+        {cap for c in components if c["id"] in blast for cap in c["realizes"]}
     )
-    return {
-        cap: _run_capability(cap, repo_root, components, judge, test_author)
-        for cap in capabilities
-    }
+    report = {}
+    for capability_id in capability_ids:
+        report[capability_id] = _run_capability(
+            capability_id,
+            repo_root,
+            products.get(capability_id),
+            _realizing(capability_id, components),
+            judge,
+            test_author,
+        )
+    return report
 
 
 # ---------------------------------------------------------------------------
 # Provenance
 
 
-def _versions(cap_id, repo_root):
-    env = _run_environment(repo_root).prepare_capability(cap_id, repo_root)
-    try:
-        python = next(
-            (
-                _get(a, "versions")
-                for a in (_get(env, "assets") or [])
-                if _get(a, "kind") == "python"
-            ),
-            None,
-        )
-        versions = {"python": python or {}}
-        for driver in _get(env, "drivers") or []:
-            versions[_get(driver, "name")] = _get(driver, "versions") or {}
-    finally:
-        _get(env, "close")()
+def _versions(capability_id, repo_root):
+    run_environment = _load_dep(repo_root, "gen/run-environment", "run_environment")
+    env = run_environment.prepare_capability(capability_id, repo_root)
+    versions = {
+        "python": _get(a, "versions") or {}
+        for a in _get(env, "assets")
+        if _get(a, "kind") == "python"
+    }
+    for driver in _get(env, "drivers"):
+        versions[_get(driver, "name")] = _get(driver, "versions") or {}
+    _call(env, "close")
     return versions
 
 
-def _content_hash(cap_id, repo_root, product, realizing):
+def _content_hash(capability_id, repo_root, product, realizing):
     digest = hashlib.sha256()
-
-    def field(data):
-        digest.update(data)
-        digest.update(b"\0")
-
-    field(product.read_bytes())
-    for comp in realizing:
-        field(comp["id"].encode("utf-8"))
-        for rel, path in _code_files(comp["code_dir"]):
-            if path.name != ".provenance.json":
-                field(rel.encode("utf-8"))
-                field(path.read_bytes())
+    digest.update(product.read_bytes() + b"\0")
+    for component in realizing:
+        digest.update(component["id"].encode("utf-8") + b"\0")
+        for rel_path, path in _code_files(component["code_dir"]):
+            digest.update(rel_path.encode("utf-8") + b"\0")
+            digest.update(path.read_bytes() + b"\0")
     lock = repo_root / "environments" / "python" / "requirements.lock"
     if lock.is_file():
-        field(lock.read_bytes())
-    field(
-        json.dumps(
-            _versions(cap_id, repo_root), sort_keys=True, separators=(",", ":")
-        ).encode("utf-8")
+        digest.update(lock.read_bytes() + b"\0")
+    versions = _versions(capability_id, repo_root)
+    digest.update(
+        json.dumps(versions, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\0"
     )
     return "sha256:" + digest.hexdigest()
 
 
-def _record_path(cap_id, repo_root):
-    return repo_root / "verification" / "capabilities" / cap_id / ".provenance.json"
+def _record_path(capability_id, repo_root):
+    return repo_root / "verification" / "capabilities" / capability_id / ".provenance.json"
 
 
-def _require_product(cap_id, repo_root):
-    product = _product(cap_id, repo_root)
-    if product is None:
-        raise UnknownCapabilityError(f"unknown capability: {cap_id}")
-    return product
+def _check(capability_id, repo_root):
+    products = _products(repo_root)
+    if capability_id not in products:
+        raise UnknownCapabilityError(f"unknown capability: {capability_id}")
+    product = products[capability_id]
+    realizing = _realizing(capability_id, _components(repo_root))
+    content_hash = _content_hash(capability_id, repo_root, product, realizing)
+    try:
+        record = json.loads(_record_path(capability_id, repo_root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = None
+    hit = (
+        isinstance(record, dict)
+        and record.get("gate_version") == GATE_VERSION
+        and record.get("content_hash") == content_hash
+    )
+    result = {
+        "hit": hit,
+        "capability_scenario_report": record.get("capability_scenario_report") if hit else None,
+    }
+    return result, content_hash, product, realizing
 
 
 def check_capability_provenance(capability_id, repo_root):
-    repo_root = Path(repo_root)
-    product = _require_product(capability_id, repo_root)
-    realizing = _realizing(capability_id, _components(repo_root))
-    try:
-        record = json.loads(
-            _record_path(capability_id, repo_root).read_text(encoding="utf-8")
-        )
-    except (OSError, ValueError):
-        record = None
-    if (
-        isinstance(record, dict)
-        and record.get("gate_version") == GATE_VERSION
-        and record.get("content_hash")
-        == _content_hash(capability_id, repo_root, product, realizing)
-    ):
-        return {
-            "hit": True,
-            "capability_scenario_report": record.get("capability_scenario_report"),
-        }
-    return {"hit": False, "capability_scenario_report": None}
+    return _check(capability_id, Path(repo_root))[0]
 
 
 # ---------------------------------------------------------------------------
 # Built callables
 
 
-def _criterion_hash(criterion_bundle):
-    payload = {
-        "criterion_text": criterion_bundle["criterion_text"],
-        "requirement_text": criterion_bundle["requirement_text"],
-        "interface": criterion_bundle["interface"],
-        "glossary": criterion_bundle["glossary"],
-        "testing": "",
-    }
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def _interface_text(repo_root, realizing):
+    parts = []
+    for component in realizing:
+        parts.append(f"## {component['id']}")
+        interface_dir = repo_root / "specs" / "components" / component["slug"] / "interface"
+        for path in sorted(interface_dir.rglob("*.md"), key=lambda p: p.relative_to(interface_dir).as_posix()):
+            parts.append(path.read_text(encoding="utf-8"))
+    return "\n".join(parts)
 
 
-def _build_test_author(repo_root, product, realizing, model, seed, llm_backend):
-    def interface_text():
-        parts = []
-        for comp in realizing:
-            parts.append(f"## {comp['id']}")
-            idir = repo_root / "specs" / "components" / comp["slug"] / "interface"
-            for path in sorted(idir.rglob("*.md")):
-                parts.append(path.read_text(encoding="utf-8"))
-        return "\n".join(parts)
+def _testing_text(repo_root, product):
+    fm = _frontmatter(product.read_text(encoding="utf-8"))
+    pieces = []
+    for name in sorted(_list_value(fm.get("drivers", ""))):
+        module_name = "driver_" + name.replace("-", "_")
+        rel = Path("gen") / f"driver-{name}" / f"{module_name}.py"
+        candidates = [p for p in (repo_root / rel, _tool_root() / rel) if p.is_file()]
+        if not candidates:
+            raise _ScenarioFail(f"unknown test driver: {name}")
+        adapter = _load_path(candidates[0], module_name)
+        guidance = _get(adapter.guidance(), "test_author")
+        pieces.append("\n## Test driver: " + name + "\n\n" + guidance.strip())
+    return "".join(pieces)
 
-    def call(bundle):
-        cap_id = bundle["capability_id"]
-        glossary_path = repo_root / "specs" / "glossary.md"
+
+def _make_test_author(capability_id, repo_root, product, realizing, model, seed, llm_backend):
+    def author(bundle):
+        glossary = repo_root / "specs" / "glossary.md"
         criterion_bundle = {
-            "component_id": f"capabilities/{cap_id}",
+            "component_id": f"capabilities/{capability_id}",
             "criterion_id": bundle["scenario_id"],
             "covers": bundle["covers"],
             "criterion_text": bundle["gherkin"],
             "requirement_text": product.read_text(encoding="utf-8"),
-            "interface": interface_text(),
-            "glossary": glossary_path.read_text(encoding="utf-8")
-            if glossary_path.is_file()
-            else "",
+            "interface": _interface_text(repo_root, realizing),
+            "glossary": glossary.read_text(encoding="utf-8") if glossary.is_file() else "",
             "dependency_interfaces": {},
             "module_names": [c["slug"].replace("-", "_") for c in realizing],
+            "testing": _testing_text(repo_root, product),
         }
-        rel = (
-            f"verification/capabilities/{cap_id}/generated-test/"
+        keyed = {
+            k: criterion_bundle[k]
+            for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")
+        }
+        hex_digest = hashlib.sha256(
+            json.dumps(keyed, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        rel_path = (
+            f"verification/capabilities/{capability_id}/generated-test/"
             f"{_test_name(bundle['scenario_id'])}"
         )
-        committed = repo_root / rel
-        if committed.is_file():
-            content = committed.read_text(encoding="utf-8")
-            header = f"# hotdocs-criterion: sha256:{_criterion_hash(criterion_bundle)}"
-            if content.split("\n", 1)[0] == header:
-                return {
-                    "model_call_error": None,
-                    "file": {"path": rel, "content": content},
-                }
-        return _test_author_module(repo_root).author_test(
-            criterion_bundle,
-            model,
-            seed=seed,
-            repo_root=repo_root,
-            llm_backend=llm_backend,
+        committed = repo_root / rel_path
+        header = f"# hotdocs-criterion: sha256:{hex_digest}"
+        if committed.is_file() and committed.read_text(encoding="utf-8").split("\n", 1)[0] == header:
+            return {
+                "model_call_error": None,
+                "file": {"path": rel_path, "content": committed.read_text(encoding="utf-8")},
+            }
+        test_author_module = _load_dep(repo_root, "gen/test-author", "test_author")
+        return test_author_module.author_test(
+            criterion_bundle, model, seed=seed, repo_root=repo_root, llm_backend=llm_backend
         )
 
-    return call
+    return author
 
 
-def _parse_judge_text(text):
+def _judge_reply_body(text):
     lines = text.splitlines()
-    fences = [i for i, line in enumerate(lines) if line.startswith("```")]
-    if fences:
-        start = fences[0] + 1
-        end = fences[1] if len(fences) > 1 else len(lines)
-        return "\n".join(lines[start:end]).strip()
-    return text.strip()
+    fenced = _fence_body(lines)
+    return text.strip() if fenced is None else "\n".join(fenced)
 
 
-def _build_judge(repo_root, realizing, model, llm_backend):
-    def call(bundle):
-        sections = []
-        for comp in realizing:
-            for rel, path in _code_files(comp["code_dir"]):
-                sections.append(
-                    f"--- {comp['id']}: {rel} ---\n"
-                    + path.read_text(encoding="utf-8", errors="replace")
-                )
-        prompt = (
-            "You are judging whether a product capability scenario holds for "
-            "the real, fully assembled code below.\n\n"
-            f"Scenario {bundle['scenario_id']} (covers: {bundle['covers']}):\n"
-            f"```gherkin\n{bundle['gherkin']}\n```\n\n"
-            "Code of every realizing component:\n\n"
-            + "\n\n".join(sections)
-            + "\n\nReply with only JSON of the form "
-            '{"result": "pass" | "fail", "rationale": "..."}.\n'
+def _make_judge(capability_id, repo_root, realizing, model, llm_backend):
+    def judge(bundle):
+        sources = []
+        for component in realizing:
+            sources.append(f"## Component {component['id']}")
+            for rel_path, path in _code_files(component["code_dir"], skip=()):
+                sources.append(f"### File: {rel_path}")
+                sources.append(path.read_bytes().decode("utf-8", errors="replace"))
+        prompt = "\n".join(
+            [
+                "You are judging whether a product capability scenario holds for the "
+                "implementation below.",
+                "",
+                f"Capability: {capability_id}",
+                f"Scenario: {bundle['scenario_id']}",
+                f"Covers: {bundle['covers']}",
+                "",
+                "Scenario (Gherkin):",
+                bundle["gherkin"],
+                "",
+                "Implementation (full source of every realizing component):",
+                *sources,
+                "",
+                'Reply with JSON only: {"result": "pass" | "fail", "rationale": "..."}',
+            ]
         )
-        response = _llm_endpoint(repo_root).complete(prompt, model, backend=llm_backend)
+        llm_endpoint = _load_dep(repo_root, "gen/llm-endpoint", "llm_endpoint")
+        response = llm_endpoint.complete(prompt, model, backend=llm_backend)
         error = _get(response, "model_call_error")
         if error:
             return {
                 "result": "fail",
-                "rationale": f"judge unavailable: {_get(error, 'message')}",
+                "rationale": f"judge unavailable: {_get(error, 'category')}: {_get(error, 'message')}",
             }
         try:
-            parsed = json.loads(_parse_judge_text(_get(response, "text") or ""))
-        except ValueError as exc:
-            return {"result": "fail", "rationale": f"judge unavailable: unparseable reply: {exc}"}
-        result = parsed.get("result") if isinstance(parsed, dict) else None
+            data = json.loads(_judge_reply_body(_get(response, "text") or ""))
+            result = data["result"]
+            rationale = data.get("rationale", "")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return {"result": "fail", "rationale": "judge unavailable: unparseable reply"}
         if result not in ("pass", "fail"):
-            return {
-                "result": "fail",
-                "rationale": f"judge unavailable: invalid result {result!r}",
-            }
-        return {"result": result, "rationale": parsed.get("rationale")}
+            return {"result": "fail", "rationale": f"judge unavailable: invalid result {result!r}"}
+        return {"result": result, "rationale": rationale}
 
-    return call
+    return judge
 
 
 def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):
     repo_root = Path(repo_root)
-    checked = check_capability_provenance(capability_id, repo_root)
-    if checked["hit"]:
-        return checked
+    result, content_hash, product, realizing = _check(capability_id, repo_root)
+    if result["hit"]:
+        return result
     if model is None:
-        raise ModelRequiredError(
-            f"capability {capability_id} needs a fresh run and no model was given"
-        )
-    product = _require_product(capability_id, repo_root)
-    components = _components(repo_root)
-    realizing = _realizing(capability_id, components)
-    content_hash = _content_hash(capability_id, repo_root, product, realizing)
+        raise ModelRequiredError("a model is required to run capability scenarios on a miss")
+    test_author = _make_test_author(
+        capability_id, repo_root, product, realizing, model, seed, llm_backend
+    )
+    judge = _make_judge(capability_id, repo_root, realizing, model, llm_backend)
     report = {
         capability_id: _run_capability(
-            capability_id,
-            repo_root,
-            components,
-            _build_judge(repo_root, realizing, model, llm_backend),
-            _build_test_author(repo_root, product, realizing, model, seed, llm_backend),
+            capability_id, repo_root, product, realizing, judge, test_author
         )
     }
     record = {
@@ -598,7 +622,7 @@ def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backe
         "model": model,
         "seed": seed,
     }
-    path = _record_path(capability_id, repo_root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    record_path = _record_path(capability_id, repo_root)
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    record_path.write_text(json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     return {"hit": False, "capability_scenario_report": report}
