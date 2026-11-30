@@ -22,7 +22,7 @@ scenario that failed:
       { "id": "CS-FOO-001", "kind": "compiled", "result": "pass" },
       { "id": "CS-FOO-002", "kind": "llm-judge", "result": "fail", "rationale": "..." },
       { "id": "CS-FOO-003", "kind": "generated-test", "result": "fail",
-        "reason": "auth: 401 from backend" }
+        "reason": "auth: 401 from backend", "environment": true }
     ]
   }
 }
@@ -38,7 +38,8 @@ each carrying its own `id`, `kind`, and `result` (`pass`/`fail`/
 `skipped`, mirroring `VerificationReport`'s vocabulary exactly).
 `rationale` is present only on entries whose `kind` is `llm-judge` and
 that actually dispatched; `reason` (`R-SCENARIO-001`) only on a `fail`
-entry of another kind, saying why — `SPEC_GUIDELINES.md` §5's existing,
+entry of another kind, saying why; `environment` (`true`) only on a
+`fail` entry the environment caused, never on another — `SPEC_GUIDELINES.md` §5's existing,
 corpus-wide rule ("An `llm-judge` criterion MUST emit structured
 rationale alongside its verdict"), the same field `VerificationReport.
 criteria[]` and `Finding` already carry for the same reason. `overall`

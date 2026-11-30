@@ -13,7 +13,10 @@
   and then carries the record's `capability_scenario_report`. Any other
   case — no record, an unreadable one, a stale one — is `hit` `false`
   with the report `null`. A recorded **failing** report is still a hit:
-  fixing the cause changes the content, and so the key.
+  fixing the cause changes the content, and so the key. Except
+  (`D403`): a record whose report has a scenario entry with
+  `"environment": true` (`R-SCENARIO-001`) is a miss, since fixing the
+  environment changes no key.
 
   `run_capability_gates` checks first. On a hit it returns that result
   unchanged: no dependency loaded, no scenario run, nothing written,
