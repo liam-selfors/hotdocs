@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1bf22df0c55d8a0179392e9fb9be3ff39e1ff1dd14817d39f0c3f98528febbbe
+# hotdocs-criterion: sha256:c960f25f1e137e093bc93d4b2207ca64920c99bb3e03e68e28f3933a63f438b1
 import re
 from pathlib import Path
 
@@ -29,14 +29,15 @@ PAGE = (
     "<head><meta charset=\"utf-8\"><title>v</title></head>\n"
     "<body>"
     "<svg width=\"100\" height=\"100\">"
-    "<line class=\"v\" x1=\"50\" y1=\"10\" x2=\"50\" y2=\"90\" style=\"stroke: rgb(1, 2, 3)\"></line>"
+    "<line class=\"v\" x1=\"50\" y1=\"10\" x2=\"50\" y2=\"90\" "
+    "style=\"stroke: rgb(1, 2, 3)\"></line>"
     "</svg>"
     "</body>\n"
     "</html>\n"
 )
 
 
-def test_ac_drv_014_svg_line_attribute_and_style_but_not_text(provisioned, tmp_path):
+def test_ac_drv_014_attribute_and_style_on_svg_line_text_raises(provisioned, tmp_path):
     page_path = tmp_path / "v.html"
     page_path.write_text(PAGE, encoding="utf-8")
 
@@ -48,10 +49,9 @@ def test_ac_drv_014_svg_line_attribute_and_style_but_not_text(provisioned, tmp_p
         assert line.attribute("x1") == "50"
         assert line.style("stroke") == "rgb(1, 2, 3)"
 
-        with pytest.raises(
-            driver_browser.BrowserError,
-            match=re.escape("no element matches css=line.v"),
-        ):
+        with pytest.raises(Exception, match=re.escape("no element matches css=line.v")) as excinfo:
             page.find(css="line.v").text()
+        assert isinstance(excinfo.value, driver_browser.BrowserError)
+        assert str(excinfo.value) == "no element matches css=line.v"
     finally:
         session.close()
