@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:24471cb438e70ea84b2ee6bc82a1390b5e738231fabbb21d1abd634ef89013a0
-"""AC-SCENARIO-017: a failed scenario's `reason`, and a passing entry's exact shape.
+# hotdocs-criterion: sha256:506aa1d38e3311daab98c434e870573874076f0ac3b49ddc4181e00b1f8e82f8
+"""AC-SCENARIO-017: every failing scenario carries a reason saying why; a
+passing one carries no reason.
 
 Covers: R-SCENARIO-001
 """
@@ -12,12 +13,18 @@ from pathlib import Path
 import capability_scenario_verifier
 
 
-CAPABILITY_ID = "P-X"
-SCENARIO_ID = "CS-X-001"
-
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def has_field(value, name):
+    if isinstance(value, dict):
+        return name in value
+    return getattr(value, name, None) is not None
 
 
 def load_module(path, module_name):
@@ -26,6 +33,27 @@ def load_module(path, module_name):
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
+
+
+def capability_entry(report, capability_id):
+    if isinstance(report, dict):
+        return report[capability_id]
+    try:
+        return report[capability_id]
+    except TypeError:
+        return getattr(report, capability_id)
+
+
+def only_scenario(report):
+    entry = capability_entry(report, "P-X")
+    scenarios = list(field(entry, "scenarios"))
+    assert len(scenarios) == 1, scenarios
+    return scenarios[0]
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
 KIND_PYTHON_SOURCE = (
@@ -40,14 +68,17 @@ KIND_PYTHON_SOURCE = (
 FAKE_TEST_AUTHOR_SOURCE = (
     "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
     "    return {\n"
-    "        \"component_id\": \"comp-widget\",\n"
+    "        \"component_id\": \"comp-foo\",\n"
     "        \"criterion_id\": bundle[\"criterion_id\"],\n"
     "        \"model\": model,\n"
     "        \"seed\": seed,\n"
     "        \"prompt_version\": \"v1\",\n"
     "        \"cache_hit\": False,\n"
-    "        \"file\": None,\n"
-    "        \"model_call_error\": {\"category\": \"network\", \"message\": \"fake author not expected\"},\n"
+    "        \"file\": {\n"
+    "            \"path\": \"verification/capabilities/P-X/generated-test/test_cs_x_001.py\",\n"
+    "            \"content\": \"def test_x():\\n    assert True\\n\",\n"
+    "        },\n"
+    "        \"model_call_error\": None,\n"
     "        \"repair_attempts\": 0,\n"
     "        \"probe_findings\": [],\n"
     "    }\n"
@@ -55,91 +86,99 @@ FAKE_TEST_AUTHOR_SOURCE = (
 
 FAKE_LLM_ENDPOINT_SOURCE = (
     "def complete(prompt, model, *, backend=None, **params):\n"
-    "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
+    "    return {\n"
+    "        \"text\": \"pass\",\n"
+    "        \"model\": model,\n"
+    "        \"backend\": \"fake\",\n"
+    "        \"model_call_error\": None,\n"
+    "    }\n"
 )
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+def build_repo(repo_root, kind, gherkin):
+    # planted python adapter (test spec)
+    write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SOURCE)
 
+    # fake dependency modules (capability-scenario-fixtures)
+    write(repo_root / "gen" / "test-author" / "test_author.py", FAKE_TEST_AUTHOR_SOURCE)
+    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_LLM_ENDPOINT_SOURCE)
 
-def _build_repo(repo_root, kind, gherkin_lines):
-    # Planted python adapter (test spec).
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SOURCE)
-    # Fake dependencies, flat-module shape.
-    _write(repo_root / "gen" / "test-author" / "test_author.py", FAKE_TEST_AUTHOR_SOURCE)
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_LLM_ENDPOINT_SOURCE)
-
-    # A non-sealed component realizing the capability.
-    component_md = (
+    # a component realizing P-X
+    write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
-        "id: comp-widget\n"
-        "title: Widget\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "realizes: [" + CAPABILITY_ID + "]\n"
+        "realizes: [P-X]\n"
         "sealed: false\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Foo\n",
     )
-    _write(repo_root / "specs" / "components" / "widget" / "component.md", component_md)
-    _write(repo_root / "gen" / "widget" / "widget.py", "VALUE = 5\n")
+    write(repo_root / "gen" / "foo" / "foo.py", "def hello():\n    return 1\n")
 
-    # The capability, with one scenario section.
-    product_md = (
+    # the capability with exactly one scenario
+    write(
+        repo_root / "specs" / "product" / "x.md",
         "---\n"
-        "id: " + CAPABILITY_ID + "\n"
-        "title: X\n"
+        "id: P-X\n"
+        "title: X capability\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# " + CAPABILITY_ID + "\n"
+        "# P-X\n"
         "\n"
         "## Scenarios\n"
         "\n"
-        "### " + SCENARIO_ID + "\n"
+        "### CS-X-001\n"
         "\n"
-        "Covers: " + CAPABILITY_ID + "\n"
+        "Covers: P-X\n"
         "Kind: " + kind + "\n"
         "\n"
         "```gherkin\n"
-        + "\n".join(gherkin_lines) + "\n"
-        "```\n"
+        + gherkin + "\n"
+        "```\n",
     )
-    _write(repo_root / "specs" / "product" / "x.md", product_md)
 
 
-def _live_root():
+def live_tree():
     return (
-        Path(capability_scenario_verifier.__file__).resolve().parents[1] / "llm-endpoint"
+        Path(capability_scenario_verifier.__file__).resolve().parents[1]
+        / "llm-endpoint"
     ).resolve().parents[1]
 
 
-def _copy_compiler(repo_root):
-    src = _live_root() / "pipeline" / "criterion-compiler"
+def copy_real_compiler(repo_root):
+    src = live_tree() / "pipeline" / "criterion-compiler"
     dst = repo_root / "pipeline" / "criterion-compiler"
+    dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
     return dst
 
 
-def _only_entry(report):
-    assert CAPABILITY_ID in report
-    capability = report[CAPABILITY_ID] if isinstance(report, dict) else getattr(report, CAPABILITY_ID)
-    scenarios = list(field(capability, "scenarios"))
-    assert len(scenarios) == 1
-    return capability, scenarios[0]
+def load_copied_compiler(compiler_dir):
+    flat = compiler_dir / "criterion_compiler.py"
+    path = flat if flat.is_file() else compiler_dir / "criterion_compiler" / "__init__.py"
+    return load_module(path, "criterion_compiler_expected_ac_scenario_017")
 
 
-def test_generated_test_model_call_error_reason(tmp_path):
+# ---------------------------------------------------------------------------
+# tests
+# ---------------------------------------------------------------------------
+
+GENERATED_GHERKIN = (
+    "Given the system is set up\n"
+    "When the user does the thing\n"
+    "Then the thing is done"
+)
+
+
+def test_model_call_error_reason_is_category_colon_message(tmp_path):
     repo_root = tmp_path / "repo"
-    _build_repo(
-        repo_root,
-        "generated-test",
-        ["Given the system is assembled", "When a widget is built", "Then it works"],
-    )
+    build_repo(repo_root, "generated-test", GENERATED_GHERKIN)
 
     calls = []
 
@@ -151,46 +190,47 @@ def test_generated_test_model_call_error_reason(tmp_path):
         }
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-widget"], repo_root, test_author=test_author
+        ["comp-foo"], repo_root, judge=None, test_author=test_author
     )
 
-    assert len(calls) == 1
-    capability, entry = _only_entry(report)
-    assert field(entry, "id") == SCENARIO_ID
-    assert field(entry, "kind") == "generated-test"
-    assert field(entry, "result") == "fail"
-    assert field(entry, "reason") == "auth: 401 from backend"
-    assert field(capability, "overall") == "fail"
+    assert calls, "the injected test_author was never called"
+    scenario = only_scenario(report)
+    assert field(scenario, "id") == "CS-X-001"
+    assert field(scenario, "kind") == "generated-test"
+    assert field(scenario, "result") == "fail"
+    assert field(scenario, "reason") == "auth: 401 from backend"
 
 
-def test_compiled_rejected_gherkin_reason_is_compile_message(tmp_path):
+COMPILED_BAD_GHERKIN = (
+    "Given a wizard appears\n"
+    "When a wizard appears\n"
+    "Then the wizard vanishes"
+)
+
+
+def test_compile_error_reason_is_compile_message(tmp_path):
     repo_root = tmp_path / "repo"
-    gherkin_lines = [
-        "Given a widget is 5",
-        "When a wizard appears",
-        "Then result equals 5",
-    ]
-    _build_repo(repo_root, "compiled", gherkin_lines)
-    compiler_dir = _copy_compiler(repo_root)
+    build_repo(repo_root, "compiled", COMPILED_BAD_GHERKIN)
+    compiler_dir = copy_real_compiler(repo_root)
 
-    report = capability_scenario_verifier.run_capability_scenarios(["comp-widget"], repo_root)
+    report = capability_scenario_verifier.run_capability_scenarios(
+        ["comp-foo"], repo_root, judge=None, test_author=None
+    )
 
-    capability, entry = _only_entry(report)
-    assert field(entry, "id") == SCENARIO_ID
-    assert field(entry, "kind") == "compiled"
-    assert field(entry, "result") == "fail"
-    reason = field(entry, "reason")
+    scenario = only_scenario(report)
+    assert field(scenario, "id") == "CS-X-001"
+    assert field(scenario, "kind") == "compiled"
+    assert field(scenario, "result") == "fail"
+    reason = field(scenario, "reason")
     assert isinstance(reason, str)
     assert reason.strip() != ""
 
-    flat = compiler_dir / "criterion_compiler.py"
-    path = flat if flat.is_file() else compiler_dir / "criterion_compiler" / "__init__.py"
-    compiler = load_module(path, "criterion_compiler")
+    compiler = load_copied_compiler(compiler_dir)
     parsed = compiler.ParsedCriterion(
-        criterion_id=SCENARIO_ID,
-        covers=CAPABILITY_ID,
+        criterion_id="CS-X-001",
+        covers="P-X",
         kind="compiled",
-        gherkin="\n".join(gherkin_lines) + "\n",
+        gherkin=COMPILED_BAD_GHERKIN,
         file="specs/product/x.md",
     )
     outcome = compiler.compile_criterion(parsed, surface=None)
@@ -198,42 +238,48 @@ def test_compiled_rejected_gherkin_reason_is_compile_message(tmp_path):
     expected = field(outcome, "message")
     assert expected
     assert reason == expected
-    assert field(capability, "overall") == "fail"
 
 
-def test_generated_test_pass_entry_has_no_reason(tmp_path):
+def test_passing_generated_test_entry_has_no_reason(tmp_path):
     repo_root = tmp_path / "repo"
-    _build_repo(
-        repo_root,
-        "generated-test",
-        ["Given the system is assembled", "When a widget is built", "Then it works"],
-    )
+    build_repo(repo_root, "generated-test", GENERATED_GHERKIN)
 
     calls = []
 
     def test_author(bundle):
         calls.append(bundle)
         return {
-            "model_call_error": None,
+            "component_id": "comp-foo",
+            "criterion_id": "CS-X-001",
+            "model": "fake-model",
+            "seed": 0,
+            "prompt_version": "v1",
+            "cache_hit": False,
             "file": {
                 "path": "verification/capabilities/P-X/generated-test/test_cs_x_001.py",
                 "content": "def test_x():\n    assert True\n",
             },
+            "model_call_error": None,
+            "repair_attempts": 0,
+            "probe_findings": [],
         }
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-widget"], repo_root, test_author=test_author
+        ["comp-foo"], repo_root, judge=None, test_author=test_author
     )
 
-    assert len(calls) == 1
-    capability, entry = _only_entry(report)
-    assert field(entry, "id") == SCENARIO_ID
-    assert field(entry, "kind") == "generated-test"
-    assert field(entry, "result") == "pass"
-    if isinstance(entry, dict):
-        assert set(entry.keys()) == {"id", "kind", "result"}
-        assert entry == {"id": SCENARIO_ID, "kind": "generated-test", "result": "pass"}
+    assert calls, "the injected test_author was never called"
+    scenario = only_scenario(report)
+    if isinstance(scenario, dict):
+        assert scenario == {
+            "id": "CS-X-001",
+            "kind": "generated-test",
+            "result": "pass",
+        }
     else:
-        assert getattr(entry, "reason", None) is None
-        assert getattr(entry, "rationale", None) is None
-    assert field(capability, "overall") == "pass"
+        assert field(scenario, "id") == "CS-X-001"
+        assert field(scenario, "kind") == "generated-test"
+        assert field(scenario, "result") == "pass"
+        assert not has_field(scenario, "reason")
+        assert not has_field(scenario, "environment")
+        assert not has_field(scenario, "rationale")

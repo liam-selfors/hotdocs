@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d66e0a9326d771913077b037ec6c0fdc2cfffe977759eb51f6c4ad13038501d6",
+  "spec_bundle_hash": "sha256:c5b54356a8722cbe0f824f40d5aedf0a1fb3b398504d5c4bb54f33709d48e9ca",
   "spec_bundle_parts": {
-    "spec": "sha256:663c0c71de1d2f07e72e8bec70b38d03730e7ba00714006b7a4681c7d5f5d91c",
+    "spec": "sha256:2991ba69fa09bd271089d0b2a787250f0100a60262e7e29fd9956587adaf8328",
     "dependency_code": "sha256:85cc180d8992b7e146d4697a2737c1ff16983c9c02302a923699d146091c903d"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T16:37:45Z",
+  "generated_at": "2026-11-30T18:44:34Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -36,169 +36,85 @@
         "id": "AC-SCENARIO-001",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-002",
         "covers": "R-SCENARIO-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-003",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-004",
         "covers": "R-SCENARIO-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-005",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-006",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-007",
         "covers": "R-SCENARIO-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-008",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-009",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-010",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-011",
         "covers": "R-SCENARIO-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-012",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-013",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-014",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-015",
@@ -207,7 +123,7 @@
         "result": "pass",
         "test_authoring": {
           "model": "claude-opus-5-5",
-          "seed": 1,
+          "seed": 4,
           "prompt_version": "v1",
           "cache_hit": false
         }
@@ -216,22 +132,28 @@
         "id": "AC-SCENARIO-016",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-017",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-018",
+        "covers": "R-SCENARIO-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-019",
+        "covers": "R-SCENARIO-001",
+        "kind": "generated-test",
         "result": "pass",
         "test_authoring": {
           "model": "claude-opus-5-5",
-          "seed": 1,
+          "seed": 4,
           "prompt_version": "v1",
           "cache_hit": false
         }
@@ -248,7 +170,7 @@
       "R-SCENARIO-008": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8611111111111112,
+    "mutation_score": 0.9047619047619048,
     "mutation_error": null,
     "assets": [
       {
