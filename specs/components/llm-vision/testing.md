@@ -31,8 +31,16 @@ bytes, or raises a scripted exception.
 
 **A fake `claude`.** An executable Python script under `tmp_path` whose
 path is passed as `claude_command`: a file starting `#!<sys.executable>`
-with its executable bit set. It writes its argv (as a JSON list) and its
-whole standard input to two files beside it, then prints the stream-json
-lines `{"type": "assistant", "message": {"content": [{"type": "text", "text": "<reply>"}]}}`
+with its executable bit set. It writes its argv (a JSON list), its whole
+standard input, and `os.environ.get("ANTHROPIC_API_KEY")` (JSON) to three
+files beside it. Unless a criterion scripts it otherwise, it then prints
+the stream-json lines
+`{"type": "assistant", "message": {"content": [{"type": "text", "text": "<reply>"}]}}`
 and `{"type": "result", "subtype": "success", "is_error": false, "result": "<reply>"}`
-and exits `0`.
+and exits `0`; a scripted fake prints exactly the standard output and
+standard error lines its criterion gives and exits with its code.
+
+**A config.** A criterion that needs one writes `hotdocs.toml` in the
+fresh directory the test runs from, holding exactly the `[llm]` table it
+gives, for example `[llm]`, `provider = "claude-cli"`, `model = "opus-x"`,
+`auth = "login"`, one per line.
