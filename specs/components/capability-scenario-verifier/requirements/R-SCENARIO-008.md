@@ -16,4 +16,5 @@
   fenced block is ignored (`D338`). The callable returns the parsed `{result, rationale}`. A
   `model_call_error`, unparseable text, or a `result` other than
   `"pass"` or `"fail"` returns `{"result": "fail", "rationale": "judge
-  unavailable: <reason>"}` — never a pass, and never raised.
+  unavailable: <reason>"}` — never a pass, and never raised; for a
+  `model_call_error` the dict also has `"environment": true` (`D403`).

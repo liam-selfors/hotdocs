@@ -148,17 +148,32 @@ _NOT_CONSUMER_NAMES = {
 
 def _names_used_in(text: str, slug: str) -> list[str]:
     """Every `<alias>.<name>` in one file's text for component `slug`, with
-    aliases found as `_consumer_names` describes."""
+    aliases found as `_consumer_names` describes. A name bound inside a
+    function is an alias only within that function, so a local `module`
+    reused for several dependencies is not pooled across them."""
     module_name = slug.replace("-", "_")
-    aliases = set(_ALIASES.get(slug, [module_name]))
-    assign = re.compile(r"^\s*(\w+)\s*(?:,\s*\w+\s*)?=(?!=)(.*)$", re.M)
-    for lhs, rhs in assign.findall(text):
-        loads = re.search(r"_load\w*\(|import_module\(|module_from_spec\(|exec_module\(", rhs)
-        names_it = re.search(r"[\"']%s[\"'/]|[\"']%s[\"']|_load_%s\b" % (re.escape(slug), re.escape(module_name), re.escape(module_name)), rhs)
-        if loads and names_it:
-            aliases.add(lhs)
-    pattern = re.compile(r"(?<![\w.])(?:%s)\.([A-Za-z_]\w*)" % "|".join(map(re.escape, sorted(aliases))))
-    return [n for n in pattern.findall(text)
+    assign = re.compile(r"^(\s*)(\w+)\s*(?:,\s*\w+\s*)?=(?!=)(.*)$", re.M)
+
+    def bound(chunk: str) -> tuple[set[str], set[str]]:
+        top, local = set(), set()
+        for indent, lhs, rhs in assign.findall(chunk):
+            loads = re.search(r"_load\w*\(|import_module\(|module_from_spec\(|exec_module\(", rhs)
+            names_it = re.search(r"[\"']%s[\"'/]|[\"']%s[\"']|_load_%s\b" % (re.escape(slug), re.escape(module_name), re.escape(module_name)), rhs)
+            # `x = _load(...).f()` binds what f returns, not the module.
+            if loads and names_it and not re.search(r"\)\s*\.", rhs[loads.start():]):
+                (local if indent else top).add(lhs)
+        return top, local
+
+    # Chunks: module-level text, then each function from its `def` line.
+    chunks = re.split(r"(?m)^(?=[ \t]*(?:async[ \t]+)?def[ \t])", text)
+    scoped = [bound(c) for c in chunks]
+    file_wide = set(_ALIASES.get(slug, [module_name])).union(*(top for top, _ in scoped))
+    names = []
+    for chunk, (_, local) in zip(chunks, scoped):
+        aliases = file_wide | local
+        pattern = re.compile(r"(?<![\w.])(?:%s)\.([A-Za-z_]\w*)" % "|".join(map(re.escape, sorted(aliases))))
+        names += pattern.findall(chunk)
+    return [n for n in names
             if n not in ("py", "md") and not n.startswith("__") and n not in _NOT_CONSUMER_NAMES.get(slug, ())]
 
 

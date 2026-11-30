@@ -12,8 +12,8 @@
       ]
     }
   },
-  "content_hash": "sha256:e719dacd360fd41ee7691f68d67f9356420a6b0e2551f6297cc6d67ad30a71e3",
-  "gate_version": "capability_scenario_verifier@3.0.0",
+  "content_hash": "sha256:f31af2e910e7d8401d9de70fbcaaa58ce0817a380ca1a801123b6d3e77ea318b",
+  "gate_version": "capability_scenario_verifier@4.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-agentic-generator",

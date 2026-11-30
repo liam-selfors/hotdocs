@@ -4,7 +4,8 @@ Covers: R-SCENARIO-004
 Kind: generated-test
 
 ```gherkin
-Given a fresh run whose only scenario fails
+Given a fresh run whose only scenario's test fails an assertion (a
+  failure the test produced, not the environment)
 When run_capability_gates completes
 Then the record exists with that failing report, hit is false, and the
   returned report's overall is "fail"
