@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:f9493403405c477aa67f3c1cd7bc734b9144ee85c7810fcc5940d6912018d404
+# hotdocs-criterion: sha256:71d2e3b354c9b5b3eb5139348f783ca92ea6a906e81231b2eeb2bf9be8e35e9c
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -9,26 +11,16 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def report_keys(report):
-    if hasattr(report, "keys"):
-        return sorted(report.keys())
-    return sorted(vars(report).keys())
-
-
-def report_entry(report, key):
-    if hasattr(report, "keys"):
-        return report[key]
-    return getattr(report, key)
-
-
-def write(path, text):
+def _write(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
+    return path
 
 
-def plant_python_adapter(repo_root):
-    write(
+def _plant_common(repo_root):
+    # The python adapter every synthetic repo_root plants.
+    _write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
         "\n"
@@ -37,9 +29,38 @@ def plant_python_adapter(repo_root):
         "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
         "            \"interpreter\": sys.executable}\n",
     )
+    # Fake test-author, matching author_test(bundle, model, seed=, repo_root=, llm_backend=).
+    _write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "GATE_VERSION = 'generated_test@3.0.0'\n"
+        "\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    cid = bundle['criterion_id']\n"
+        "    name = 'test_' + cid.lower().replace('-', '_') + '.py'\n"
+        "    return {\n"
+        "        'component_id': bundle.get('component_id'),\n"
+        "        'criterion_id': cid,\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': 'v1',\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': 'verification/capabilities/P-X/generated-test/' + name,\n"
+        "                 'content': 'def test_x():\\n    assert True\\n'},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n",
+    )
+    # Fake llm-endpoint, matching complete(prompt, model, backend=).
+    _write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {'text': 'PASS', 'model': model, 'backend': 'fake', 'model_call_error': None}\n",
+    )
 
 
-def write_component(repo_root, slug, realizes=None, sealed=False, source_path=None):
+def _component(repo_root, slug, realizes=None, sealed=False, source_path=None):
     lines = [
         "---",
         "id: comp-" + slug,
@@ -56,60 +77,70 @@ def write_component(repo_root, slug, realizes=None, sealed=False, source_path=No
         lines.append("sealed: false")
     lines.append("---")
     lines.append("")
-    lines.append("# " + slug.capitalize())
+    lines.append("# " + slug)
     lines.append("")
-    lines.append("A fixture component.")
-    lines.append("")
-    write(repo_root / "specs" / "components" / slug / "component.md", "\n".join(lines))
+    _write(repo_root / "specs" / "components" / slug / "component.md", "\n".join(lines) + "\n")
 
 
-def write_capability(repo_root, name, cap_id, scenario_suffix, kind):
+def _capability(repo_root, name, pid, scenario_id, kind, gherkin_lines):
     text = (
         "---\n"
-        "id: " + cap_id + "\n"
+        "id: " + pid + "\n"
         "title: " + name + " capability\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# " + name + "\n"
+        "# " + pid + "\n"
         "\n"
-        "### CS-" + scenario_suffix + "-001\n"
+        "### " + scenario_id + "\n"
         "\n"
-        "Covers: " + cap_id + "\n"
+        "Covers: " + pid + "\n"
         "Kind: " + kind + "\n"
         "\n"
         "```gherkin\n"
-        "Given a fixture component\n"
-        "When the capability is exercised\n"
-        "Then it behaves as described\n"
+        + "\n".join(gherkin_lines) + "\n"
         "```\n"
     )
-    write(repo_root / "specs" / "product" / (name + ".md"), text)
+    _write(repo_root / "specs" / "product" / (name + ".md"), text)
 
 
-def test_report_keys_only_intersecting_capability(tmp_path):
+def _report_keys(report):
+    if isinstance(report, dict):
+        return set(report.keys())
+    return set(dict(report).keys())
+
+
+def _report_entry(report, key):
+    return report[key] if isinstance(report, dict) else dict(report)[key]
+
+
+def test_report_keys_only_capabilities_realized_by_blast_radius(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    plant_python_adapter(repo_root)
+    _plant_common(repo_root)
 
-    write_component(repo_root, "foo", realizes=["P-ZERO-EDIT"])
-    write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
-    write_component(repo_root, "bar")
-    write(repo_root / "gen" / "bar" / "bar.py", "VALUE = 2\n")
-    # P-UNRELATED is realized only by a component outside the blast radius.
-    write_component(repo_root, "qux", realizes=["P-UNRELATED"])
-    write(repo_root / "gen" / "qux" / "qux.py", "VALUE = 3\n")
+    _component(repo_root, "foo", realizes=["P-ZERO-EDIT"])
+    _write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
+    _component(repo_root, "bar")
+    _write(repo_root / "gen" / "bar" / "bar.py", "VALUE = 2\n")
 
-    write_capability(repo_root, "zero-edit", "P-ZERO-EDIT", "ZERO-EDIT", "llm-judge")
-    write_capability(repo_root, "unrelated", "P-UNRELATED", "UNRELATED", "llm-judge")
+    _capability(
+        repo_root, "zero-edit", "P-ZERO-EDIT", "CS-ZERO-EDIT-001", "llm-judge",
+        ["Given a cached component", "When it is regenerated", "Then nothing is edited"],
+    )
+    _capability(
+        repo_root, "unrelated", "P-UNRELATED", "CS-UNRELATED-001", "llm-judge",
+        ["Given anything", "When something happens", "Then it is unrelated"],
+    )
 
     log = tmp_path / "judge.log"
 
     def judge(bundle):
+        sid = bundle["scenario_id"] if isinstance(bundle, dict) else getattr(bundle, "scenario_id")
         with open(log, "a") as fh:
-            fh.write(str(field(bundle, "capability_id")) + "\n")
-        return {"result": "pass", "rationale": "looks right"}
+            fh.write(str(sid) + "\n")
+        return {"result": "pass", "rationale": "ok"}
 
     def test_author(bundle):
         return {
@@ -124,60 +155,57 @@ def test_report_keys_only_intersecting_capability(tmp_path):
         ["comp-foo", "comp-bar"], repo_root, judge=judge, test_author=test_author
     )
 
-    assert report_keys(report) == ["P-ZERO-EDIT"]
+    assert _report_keys(report) == {"P-ZERO-EDIT"}
     if log.exists():
-        assert "P-UNRELATED" not in log.read_text().split()
+        called = log.read_text().split()
+        assert not any(s.startswith("CS-UNRELATED") for s in called)
 
 
 def test_sealed_component_code_directory_is_source_path(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    plant_python_adapter(repo_root)
+    _plant_common(repo_root)
 
-    write_component(
-        repo_root, "baz", realizes=["P-SEALED"], sealed=True, source_path="pipeline/baz/"
-    )
-    write(
-        repo_root / "pipeline" / "baz" / "baz_sealed_mod.py",
-        "MARKER = " + repr("sealed-code-here") + "\n",
-    )
+    _component(repo_root, "baz", realizes=["P-SEALED"], sealed=True, source_path="pipeline/baz/")
+    _write(repo_root / "pipeline" / "baz" / "baz_sealed_core.py", "SEALED_VALUE = 42\n")
     assert not (repo_root / "gen" / "baz").exists()
 
-    write_capability(repo_root, "sealed", "P-SEALED", "SEALED", "generated-test")
-
-    log = tmp_path / "author.log"
-    test_content = (
-        "import baz_sealed_mod\n"
-        "\n"
-        "\n"
-        "def test_imports_sealed_code():\n"
-        "    assert baz_sealed_mod.MARKER == " + repr("sealed-code-here") + "\n"
+    _capability(
+        repo_root, "sealed", "P-SEALED", "CS-SEALED-001", "generated-test",
+        ["Given the sealed component", "When its module is imported", "Then its value is 42"],
     )
 
+    content = (
+        "import baz_sealed_core\n"
+        "\n"
+        "\n"
+        "def test_sealed_import():\n"
+        "    assert baz_sealed_core.SEALED_VALUE == 42\n"
+    )
+    log = tmp_path / "author.log"
+
     def test_author(bundle):
+        sid = bundle["scenario_id"] if isinstance(bundle, dict) else getattr(bundle, "scenario_id")
         with open(log, "a") as fh:
-            fh.write(str(field(bundle, "scenario_id")) + "\n")
+            fh.write(str(sid) + "\n")
         return {
             "model_call_error": None,
             "file": {
                 "path": "verification/capabilities/P-SEALED/generated-test/test_cs_sealed_001.py",
-                "content": test_content,
+                "content": content,
             },
         }
 
-    def judge(bundle):
-        return {"result": "pass", "rationale": "unused"}
-
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-baz"], repo_root, judge=judge, test_author=test_author
+        ["comp-baz"], repo_root, judge=None, test_author=test_author
     )
 
-    assert report_keys(report) == ["P-SEALED"]
-    assert log.exists() and "CS-SEALED-001" in log.read_text().split()
-    entry = report_entry(report, "P-SEALED")
+    assert _report_keys(report) == {"P-SEALED"}
+    entry = _report_entry(report, "P-SEALED")
     scenarios = list(field(entry, "scenarios"))
     assert len(scenarios) == 1
-    scenario = scenarios[0]
-    assert field(scenario, "id") == "CS-SEALED-001"
-    assert field(scenario, "result") == "pass"
+    sc = scenarios[0]
+    assert field(sc, "id") == "CS-SEALED-001"
+    assert field(sc, "result") == "pass", sc
     assert field(entry, "overall") == "pass"
+    assert log.exists() and "CS-SEALED-001" in log.read_text().split()
