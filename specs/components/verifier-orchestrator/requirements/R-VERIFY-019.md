@@ -6,5 +6,8 @@
   `mutation-scorer`'s `faulty_tests`, its result then `fail` with
   `failure_detail.message` `test fails in the mutation sandbox` and its
   committed test discarded with `test-supply`'s `discard`
-  (`specs/architecture/mutation-runs.md`, "Faulty tests");
+  (`specs/architecture/mutation-runs.md`, "Faulty tests"), or when its
+  failure message contains `DriverMisuse: `, a test reading a member its
+  test driver does not have (`D399`), its committed test then discarded
+  the same way so the next attempt writes it again;
   `"environment"` as `R-VERIFY-020` states; else `"implementation"`.

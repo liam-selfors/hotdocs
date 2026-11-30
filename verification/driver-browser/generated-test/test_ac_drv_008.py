@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:24fe6437c18e2b42810bafe34f64d2594afb53d084cbdd33d8118bb35a0dda64
-import re
+# hotdocs-criterion: sha256:890e8e9d71c04cc0482df47ff344908cab65446bdf8b96879ad458adacff23a7
 from pathlib import Path
 
 import pytest
@@ -24,8 +23,8 @@ def provisioned():
 
 PAGE = (
     "<!DOCTYPE html>\n"
-    "<html lang=\"en\">\n"
-    "<head><meta charset=\"utf-8\"><title>AC-DRV-008</title></head>\n"
+    "<html>\n"
+    "<head><meta charset=\"utf-8\"><title>Page</title></head>\n"
     "<body>\n"
     "<label for=\"q\">Query</label><input id=\"q\">\n"
     "<span data-testid=\"badge\">New</span>\n"
@@ -35,7 +34,7 @@ PAGE = (
 )
 
 
-def test_ac_drv_008_relative_open_finds_and_missing_file(provisioned, tmp_path):
+def test_open_relative_path_and_find_selectors(provisioned, tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
     (sub / "page.html").write_text(PAGE, encoding="utf-8")
@@ -43,12 +42,17 @@ def test_ac_drv_008_relative_open_finds_and_missing_file(provisioned, tmp_path):
     session = driver_browser.open_session(provisioned, tmp_path)
     try:
         page = session.open("sub/page.html")
-
         page.find(label="Query").fill("abc")
         assert page.find(css="#q").value() == "abc"
         assert page.find(test_id="badge").text() == "New"
         assert page.find(role="heading").text() == "Title"
+    finally:
+        session.close()
 
+
+def test_open_missing_file_raises_browser_error(provisioned, tmp_path):
+    session = driver_browser.open_session(provisioned, tmp_path)
+    try:
         with pytest.raises(driver_browser.BrowserError) as excinfo:
             session.open("missing.html")
         message = str(excinfo.value)
@@ -57,6 +61,5 @@ def test_ac_drv_008_relative_open_finds_and_missing_file(provisioned, tmp_path):
             "no such file: " + str(tmp_path.resolve() / "missing.html"),
         }
         assert message in expected, message
-        assert re.fullmatch(r"no such file: .*missing\.html", message)
     finally:
         session.close()

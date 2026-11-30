@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:13c0f6543ba67d6510e23f716bc37576bbe33589a5fc1774891c3345953dcd33",
+  "spec_bundle_hash": "sha256:a9d9e85d22ef3610f7056a4832abcb40f1037798f8ee3ba355749793d0926185",
   "spec_bundle_parts": {
     "spec": "sha256:249d99227b0431dafaae76e756c82678496e48965fc3a055b51d44267f6eff5e",
-    "dependency_code": "sha256:94db290f81ea2c24207be9e56e7bfdc49936d75044a3bf74e6b39369563f3d11"
+    "dependency_code": "sha256:68319df2dcc5ebe578a30225e7fd9e3cf434e3e13e1b5e69ef4cd082d80ccaec"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T04:46:45Z",
+  "generated_at": "2026-11-30T09:34:43Z",
   "verification_run_id": "provenance-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-checker",
@@ -210,20 +210,13 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
-        "line": 38
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
