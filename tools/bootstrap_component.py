@@ -155,7 +155,8 @@ def _names_used_in(text: str, slug: str) -> list[str]:
     for lhs, rhs in assign.findall(text):
         loads = re.search(r"_load\w*\(|import_module\(|module_from_spec\(|exec_module\(", rhs)
         names_it = re.search(r"[\"']%s[\"'/]|[\"']%s[\"']|_load_%s\b" % (re.escape(slug), re.escape(module_name), re.escape(module_name)), rhs)
-        if loads and names_it:
+        # `x = _load(...).f()` binds what f returns, not the module.
+        if loads and names_it and not re.search(r"\)\s*\.", rhs[loads.start():]):
             aliases.add(lhs)
     pattern = re.compile(r"(?<![\w.])(?:%s)\.([A-Za-z_]\w*)" % "|".join(map(re.escape, sorted(aliases))))
     return [n for n in pattern.findall(text)
