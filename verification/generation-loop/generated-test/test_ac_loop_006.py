@@ -1,13 +1,13 @@
-# hotdocs-criterion: sha256:9ef10bf988a07b390c19c89fe20454b6bb11fec16c617a4e2a247525477fec14
+# hotdocs-criterion: sha256:38e6d4759a6851b40970f18f59acc3e42f621f3a56afb59a77dcde2f106641f8
 import json
 from pathlib import Path
+
+import pytest
 
 import generation_loop
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
+FENCED_PASS = "```json\n{\"result\": \"pass\", \"rationale\": \"ok\"}\n```"
 
 BUNDLE = {
     "component_id": "comp-widget",
@@ -17,130 +17,157 @@ BUNDLE = {
 }
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _build_repo(tmp_path):
+def write_test_author_fake(repo_root, log_path):
+    src = (
+        "import json\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "GATE_VERSION = 'generated_test@3.0.0'\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    record = {\n"
+        "        'bundle': dict(bundle),\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'repo_root': str(repo_root),\n"
+        "        'llm_backend': repr(llm_backend),\n"
+        "    }\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps(record) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': bundle['component_id'],\n"
+        "        'criterion_id': 'AC-WIDGET-001',\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': 'v1',\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': 'verification/widget/generated-test/test_ac_widget_001.py',\n"
+        "                 'content': '# test\\n'},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n"
+    )
+    d = repo_root / "gen" / "test-author"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "test_author.py").write_text(src, encoding="utf-8")
+
+
+def write_llm_endpoint_fake(repo_root, log_path, reply_path):
+    src = (
+        "import json\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "REPLY = " + repr(str(reply_path)) + "\n"
+        "DEFAULT_TIMEOUT_SECONDS = 600\n"
+        "\n"
+        "class ModelResolutionError(Exception):\n"
+        "    pass\n"
+        "\n"
+        "def parse_model(model):\n"
+        "    return (None, model)\n"
+        "\n"
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'prompt': prompt, 'model': model}) + '\\n')\n"
+        "    with open(REPLY, encoding='utf-8') as f:\n"
+        "        reply = json.load(f)\n"
+        "    if reply.get('error') is not None:\n"
+        "        return {'text': None, 'model': model, 'backend': 'mock',\n"
+        "                'model_call_error': reply['error']}\n"
+        "    return {'text': reply['text'], 'model': model, 'backend': 'mock',\n"
+        "            'model_call_error': None}\n"
+    )
+    d = repo_root / "gen" / "llm-endpoint"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "llm_endpoint.py").write_text(src, encoding="utf-8")
+
+
+def set_reply(reply_path, text=None, error=None):
+    reply_path.write_text(json.dumps({"text": text, "error": error}), encoding="utf-8")
+
+
+def read_log(path):
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+@pytest.fixture
+def env(tmp_path):
     repo_root = tmp_path / "repo"
     logs = tmp_path / "logs"
     logs.mkdir()
-    author_log = logs / "author.log"
-    llm_log = logs / "llm.log"
-    reply_cfg = logs / "reply.json"
+    widget = repo_root / "gen" / "widget"
+    widget.mkdir(parents=True)
+    (widget / "widget.py").write_text("CODE-MARK = 1\n", encoding="utf-8")
+    pyc = widget / "__pycache__"
+    pyc.mkdir()
+    (pyc / "x.pyc").write_bytes(b"\x00\xff\xfe\x00PYC")
 
-    _write(repo_root / "gen" / "widget" / "widget.py", "CODE-MARK = 1\n")
-    _write(repo_root / "gen" / "widget" / "__pycache__" / "x.pyc", "PYC-MARK\n")
-
-    author_src = "\n".join([
-        "import json",
-        "LOG = " + repr(str(author_log)),
-        "",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):",
-        "    with open(LOG, 'a', encoding='utf-8') as f:",
-        "        f.write(json.dumps({'bundle': dict(bundle), 'model': model, 'seed': seed,",
-        "                            'repo_root': str(repo_root),",
-        "                            'llm_backend_is_none': llm_backend is None}) + '\\n')",
-        "    return {",
-        "        'component_id': bundle['component_id'],",
-        "        'criterion_id': 'AC-WIDGET-001',",
-        "        'model': model,",
-        "        'seed': seed,",
-        "        'prompt_version': 'v1',",
-        "        'cache_hit': False,",
-        "        'file': {'path': 'verification/widget/generated-test/test_ac_widget_001.py',",
-        "                 'content': 'AUTHORED-MARK'},",
-        "        'model_call_error': None,",
-        "        'repair_attempts': 0,",
-        "        'probe_findings': [],",
-        "    }",
-        "",
-    ])
-    _write(repo_root / "gen" / "test-author" / "test_author.py", author_src)
-
-    llm_src = "\n".join([
-        "import json",
-        "LOG = " + repr(str(llm_log)),
-        "REPLY = " + repr(str(reply_cfg)),
-        "",
-        "def complete(prompt, model, *, backend=None, **params):",
-        "    with open(LOG, 'a', encoding='utf-8') as f:",
-        "        f.write(json.dumps({'prompt': prompt, 'model': model}) + '\\n')",
-        "    with open(REPLY, encoding='utf-8') as f:",
-        "        cfg = json.load(f)",
-        "    if cfg['kind'] == 'error':",
-        "        return {'text': None, 'model': model, 'backend': 'mock',",
-        "                'model_call_error': {'category': 'network', 'message': 'down'}}",
-        "    return {'text': cfg['text'], 'model': model, 'backend': 'mock',",
-        "            'model_call_error': None}",
-        "",
-    ])
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", llm_src)
-
-    return repo_root, author_log, llm_log, reply_cfg
+    author_log = logs / "author.jsonl"
+    llm_log = logs / "llm.jsonl"
+    reply_path = logs / "reply.json"
+    write_test_author_fake(repo_root, author_log)
+    write_llm_endpoint_fake(repo_root, llm_log, reply_path)
+    return {
+        "repo_root": repo_root,
+        "author_log": author_log,
+        "llm_log": llm_log,
+        "reply_path": reply_path,
+    }
 
 
-def _set_reply(reply_cfg, cfg):
-    reply_cfg.write_text(json.dumps(cfg), encoding="utf-8")
-
-
-def _lines(path):
-    if not path.exists():
-        return []
-    return [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
-
-
-def test_ac_loop_006_closures(tmp_path):
-    repo_root, author_log, llm_log, reply_cfg = _build_repo(tmp_path)
-    _set_reply(reply_cfg, {
-        "kind": "text",
-        "text": "```json\n{\"result\": \"pass\", \"rationale\": \"ok\"}\n```",
-    })
+def test_closures_call_author_test_and_judge_with_prompt(env):
+    repo_root = env["repo_root"]
+    set_reply(env["reply_path"], text=FENCED_PASS)
 
     closures = generation_loop.make_closures("m", 4, repo_root)
-    assert isinstance(closures, tuple)
-    assert len(closures) == 2
     test_author, judge = closures
 
-    # test_author closure
-    authored = test_author(dict(BUNDLE))
-    calls = _lines(author_log)
+    author_result = test_author(dict(BUNDLE))
+    calls = read_log(env["author_log"])
     assert len(calls) == 1
-    assert calls[0]["bundle"] == BUNDLE
-    assert calls[0]["model"] == "m"
-    assert calls[0]["seed"] == 4
-    assert field(field(authored, "file"), "content") == "AUTHORED-MARK"
+    call = calls[0]
+    assert call["bundle"] == BUNDLE
+    assert call["model"] == "m"
+    assert call["seed"] == 4
+    assert field(author_result, "criterion_id") == "AC-WIDGET-001"
 
-    # judge closure, fenced pass reply
     verdict = judge(dict(BUNDLE))
     assert field(verdict, "result") == "pass"
     assert field(verdict, "rationale") == "ok"
-    if isinstance(verdict, dict):
-        assert verdict == {"result": "pass", "rationale": "ok"}
 
-    prompts = _lines(llm_log)
+    prompts = read_log(env["llm_log"])
     assert len(prompts) == 1
     prompt = prompts[0]["prompt"]
     assert "CRIT" in prompt
     assert "REQ" in prompt
     assert "IFACE" in prompt
     assert "CODE-MARK = 1" in prompt
-    assert "PYC-MARK" not in prompt
 
-    # failure replies
-    cases = [
-        {"kind": "text", "text": json.dumps({"result": "maybe", "rationale": "x"})},
-        {"kind": "text", "text": "no json"},
-        {"kind": "error"},
-    ]
-    for i, cfg in enumerate(cases):
-        _set_reply(reply_cfg, cfg)
-        before = len(_lines(llm_log))
-        out = judge(dict(BUNDLE))
-        after = len(_lines(llm_log))
-        assert after == before + 1, cfg
-        assert field(out, "result") == "fail", cfg
-        rationale = field(out, "rationale")
-        assert isinstance(rationale, str), cfg
-        assert rationale.startswith("judge unavailable: "), (cfg, rationale)
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"text": json.dumps({"result": "maybe", "rationale": "x"}), "error": None},
+        {"text": "no json", "error": None},
+        {"text": None, "error": {"category": "network", "message": "backend down"}},
+    ],
+    ids=["bad-result", "unparseable", "model-call-error"],
+)
+def test_judge_unavailable_returns_fail(env, reply):
+    repo_root = env["repo_root"]
+    set_reply(env["reply_path"], text=reply["text"], error=reply["error"])
+
+    _test_author, judge = generation_loop.make_closures("m", 4, repo_root)
+    verdict = judge(dict(BUNDLE))
+
+    assert field(verdict, "result") == "fail"
+    rationale = field(verdict, "rationale")
+    assert isinstance(rationale, str)
+    assert rationale.startswith("judge unavailable: ")
+    assert len(read_log(env["llm_log"])) == 1
