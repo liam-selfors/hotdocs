@@ -1,10 +1,8 @@
-# hotdocs-criterion: sha256:f788aecef8fefd9a41f0c62993d5aa63e85150c26c27817e652f64a0f3a0f7a8
-"""AC-DRV-005: guidance() returns {"test_author": <text>} with the pinned start and end."""
-
+# hotdocs-criterion: sha256:f27b3e7b25f4b2205e05357e3fc0b0015e80ea8e26ee400d67d0a84413ca28b5
 import driver_browser
 
 
-def test_ac_drv_005_guidance_returns_only_test_author_text():
+def test_ac_drv_005_guidance_returns_test_author_text():
     result = driver_browser.guidance()
 
     assert isinstance(result, dict)
@@ -12,10 +10,17 @@ def test_ac_drv_005_guidance_returns_only_test_author_text():
 
     text = result["test_author"]
     assert isinstance(text, str)
-    assert text.startswith("Drive pages only through the `browser` fixture.")
+
+    assert text.startswith("### The fixture's API\n\nThe fixture is `browser`.")
+
+    lines = text.split("\n")
+    heading = "### Writing a test"
+    follow = "Drive pages only through the `browser` fixture. Build the page with"
+    assert heading in lines
+    heading_index = lines.index(heading)
+    assert follow in lines[heading_index + 1:]
+
+    assert "drag_by(dx, dy)" in text
+    assert "downloads() -> list[Path]" in text
+
     assert text.endswith("`pytest.raises(Exception, match=...)` on the message.")
-
-
-def test_ac_drv_005_guidance_text_is_stripped():
-    text = driver_browser.guidance()["test_author"]
-    assert text == text.strip()
