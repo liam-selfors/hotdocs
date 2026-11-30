@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:c8f3054ea6c6b023f44944d9e7c6d62a48806821e0b63b26c8e054879cf8965c
+# hotdocs-criterion: sha256:2ffeebbd2c7809a7cbdbf489840d3b702c65219779a8f1d8912674ac3b82ab81
 import json
+import os
 from pathlib import Path
 
 import provenance_tracker_ui
@@ -9,12 +10,79 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _fake_tracker_source(log_path):
-    return (
+def _verification_report(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+        ],
+        "requirement_results": {"R-FOO-001": "pass"},
+        "interface_drift": False,
+        "mutation_score": None,
+        "mutation_error": None,
+        "assets": [],
+        "drivers": [],
+        "overall": "pass",
+    }
+
+
+def _secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _verify_report():
+    return {
+        "scope": "whole-corpus",
+        "ready": False,
+        "components": {
+            "comp-foo": {
+                "hit": True,
+                "reason": None,
+                "verification_report": _verification_report("comp-foo"),
+                "license_scan": {"blocked": False},
+                "secret_scan": _secret_scan(),
+            },
+            "comp-bar": {
+                "hit": False,
+                "reason": "no manifest",
+                "verification_report": None,
+                "license_scan": None,
+                "secret_scan": None,
+            },
+        },
+        "capabilities": {
+            "P-ZERO-EDIT": {
+                "hit": True,
+                "capability_scenario_report": {
+                    "P-ZERO-EDIT": {"overall": "pass", "scenarios": []}
+                },
+            }
+        },
+        "secret_scan": _secret_scan(),
+        "not_ready_reasons": [
+            "comp-bar: no provenance for current spec state — run hotdocs generate comp-bar"
+        ],
+    }
+
+
+def _write_fake_tracker(repo_root, log_path):
+    fake_dir = repo_root / "gen" / "provenance-tracker"
+    fake_dir.mkdir(parents=True)
+    source = (
         "import json\n"
-        "from pathlib import Path\n"
         "\n"
         "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "REPORT = " + repr(_verify_report()) + "\n"
         "\n"
         "def _log(line):\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
@@ -22,72 +90,17 @@ def _fake_tracker_source(log_path):
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
         "    _log('check_readiness')\n"
-        "    verification_report = {\n"
-        "        'component_id': 'comp-foo',\n"
-        "        'criteria': [\n"
-        "            {'id': 'AC-FOO-001', 'covers': 'R-FOO-001', 'kind': 'compiled', 'result': 'pass'},\n"
-        "        ],\n"
-        "        'requirement_results': {'R-FOO-001': 'pass'},\n"
-        "        'interface_drift': False,\n"
-        "        'mutation_score': 0.92,\n"
-        "        'mutation_error': None,\n"
-        "        'assets': [],\n"
-        "        'drivers': [],\n"
-        "        'overall': 'pass',\n"
-        "    }\n"
-        "    secret_scan = {\n"
-        "        'scope': 'full',\n"
-        "        'gate_version': 'secret_scanner@3.1.0+detect-secrets.1.5.0',\n"
-        "        'flagged': False,\n"
-        "        'matches': [],\n"
-        "        'allowed': [],\n"
-        "        'unused_allowlist_entries': [],\n"
-        "        'notified': False,\n"
-        "        'notification_delivery_error': None,\n"
-        "        'cache_hit': False,\n"
-        "    }\n"
-        "    license_scan = {'blocked': False, 'matches': [], 'notified': False}\n"
-        "    return {\n"
-        "        'scope': 'whole-corpus' if changed_ids is None else 'blast-radius',\n"
-        "        'ready': False,\n"
-        "        'components': {\n"
-        "            'comp-foo': {\n"
-        "                'hit': True,\n"
-        "                'reason': None,\n"
-        "                'verification_report': verification_report,\n"
-        "                'license_scan': license_scan,\n"
-        "                'secret_scan': secret_scan,\n"
-        "            },\n"
-        "            'comp-bar': {\n"
-        "                'hit': False,\n"
-        "                'reason': 'no manifest',\n"
-        "                'verification_report': None,\n"
-        "                'license_scan': None,\n"
-        "                'secret_scan': None,\n"
-        "            },\n"
-        "        },\n"
-        "        'capabilities': {\n"
-        "            'P-ZERO-EDIT': {\n"
-        "                'hit': True,\n"
-        "                'capability_scenario_report': {\n"
-        "                    'P-ZERO-EDIT': {'overall': 'pass', 'scenarios': []},\n"
-        "                },\n"
-        "            },\n"
-        "        },\n"
-        "        'secret_scan': None,\n"
-        "        'not_ready_reasons': [\n"
-        "            'comp-bar: no provenance for current spec state \\u2014 run hotdocs generate comp-bar',\n"
-        "        ],\n"
-        "    }\n"
+        "    return json.loads(json.dumps(REPORT))\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    _log('last_requirement_failures ' + str(component_id))\n"
         "    return []\n"
     )
+    (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
 
-def _corpus_graph():
-    return {
+def _write_corpus_graph(repo_root):
+    graph = {
         "nodes": {
             "P-ZERO-EDIT": {"type": "capability"},
             "VAR-FOO-URL": {"type": "var"},
@@ -123,72 +136,64 @@ def _corpus_graph():
             "orphan_var_rate": 0.0,
         },
     }
+    vdir = repo_root / "verification"
+    vdir.mkdir(parents=True)
+    (vdir / "corpus-graph.json").write_text(
+        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
 
 
-def _snapshot(*roots):
+def _snapshot(roots):
     state = {}
-    for root in roots:
-        root = Path(root)
-        if not root.exists():
-            continue
-        for p in root.rglob("*"):
-            if "__pycache__" in p.parts:
-                continue
-            if p.is_file():
+    for label, root in roots.items():
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            for name in filenames:
+                p = Path(dirpath) / name
+                rel = p.relative_to(root).as_posix()
                 st = p.stat()
-                state[str(p.resolve())] = (p.read_bytes(), st.st_mtime_ns, st.st_size)
+                state[(label, rel)] = (p.read_bytes(), st.st_mtime_ns)
     return state
 
 
-def test_ac_ui_004_edges_limited_to_report_and_only_index_html_written(tmp_path):
+def test_ac_ui_004_edges_and_only_write(tmp_path):
     repo_root = tmp_path / "repo"
-    out_dir = tmp_path / "out"
-    log_path = tmp_path / "fake_log.txt"
     repo_root.mkdir()
+    out_dir = tmp_path / "out"
     out_dir.mkdir()
+    log_path = tmp_path / "fake-calls.log"
 
-    fake_dir = repo_root / "gen" / "provenance-tracker"
-    fake_dir.mkdir(parents=True)
-    (fake_dir / "provenance_tracker.py").write_text(
-        _fake_tracker_source(log_path), encoding="utf-8"
-    )
+    _write_fake_tracker(repo_root, log_path)
+    _write_corpus_graph(repo_root)
 
-    (repo_root / "verification").mkdir()
-    (repo_root / "verification" / "corpus-graph.json").write_text(
-        json.dumps(_corpus_graph(), sort_keys=True, indent=2) + "\n", encoding="utf-8"
-    )
-
-    before = _snapshot(repo_root, out_dir)
+    roots = {"repo": repo_root, "out": out_dir}
+    before = _snapshot(roots)
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    after = _snapshot(repo_root, out_dir)
+    after = _snapshot(roots)
 
-    # The fake ran, and check_readiness exactly once.
+    # The fake provenance-tracker was the one used.
     log_lines = log_path.read_text(encoding="utf-8").splitlines()
     assert log_lines.count("check_readiness") == 1
 
-    # Edges are exactly depends_on and realizes, never the uses_var edge.
-    edges = field(snapshot, "edges")
-    got = sorted(
-        (field(e, "from"), field(e, "to"), field(e, "kind")) for e in edges
-    )
-    assert got == sorted(
-        [
-            ("comp-foo", "comp-bar", "depends_on"),
-            ("comp-foo", "P-ZERO-EDIT", "realizes"),
-        ]
-    )
-    assert len(edges) == 2
-    assert all(field(e, "to") != "VAR-FOO-URL" for e in edges)
-    assert all(field(e, "kind") != "uses_var" for e in edges)
+    # Edges: exactly depends_on and realizes, never the uses_var edge.
+    edges = [
+        (field(e, "from"), field(e, "to"), field(e, "kind"))
+        for e in field(snapshot, "edges")
+    ]
+    assert sorted(edges) == sorted([
+        ("comp-foo", "comp-bar", "depends_on"),
+        ("comp-foo", "P-ZERO-EDIT", "realizes"),
+    ])
+    assert all(kind != "uses_var" for _, _, kind in edges)
+    assert all(to != "VAR-FOO-URL" for _, to, _ in edges)
 
     # The only file created or changed is out_dir/index.html.
-    changed = set()
-    for path, info in after.items():
-        if path not in before or before[path] != info:
-            changed.add(path)
-    removed = set(before) - set(after)
-    index_path = str((out_dir / "index.html").resolve())
-    assert changed == {index_path}
-    assert removed == set()
+    changed = {
+        key for key in after
+        if key not in before or before[key] != after[key]
+    }
+    assert changed == {("out", "index.html")}
+    assert set(before) <= set(after)
+    assert (out_dir / "index.html").is_file()

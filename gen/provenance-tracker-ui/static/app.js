@@ -1,3 +1,5 @@
+// Filters the provenance tracker page's nodes by status.
+
 export function hiddenByStatus(nodes, filter) {
   const result = {};
   for (const node of nodes) {
@@ -7,16 +9,18 @@ export function hiddenByStatus(nodes, filter) {
 }
 
 export function init(document) {
-  for (const button of document.querySelectorAll("button[data-filter]")) {
+  const buttons = document.querySelectorAll("button[data-filter]");
+  for (const button of buttons) {
     button.addEventListener("click", () => {
       const elements = Array.from(document.querySelectorAll("li.node"));
       const nodes = elements.map((element) => ({
-        id: element.getAttribute("data-node-id"),
-        status: element.getAttribute("data-status"),
+        id: element.dataset.nodeId,
+        status: element.dataset.status,
       }));
-      const hidden = hiddenByStatus(nodes, button.getAttribute("data-filter"));
+      const hidden = hiddenByStatus(nodes, button.dataset.filter);
       for (const element of elements) {
-        element.hidden = hidden[element.getAttribute("data-node-id")];
+        element.hidden = hidden[element.dataset.nodeId];
+        element.classList.toggle("hidden", hidden[element.dataset.nodeId]);
       }
     });
   }

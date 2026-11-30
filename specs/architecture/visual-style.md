@@ -82,6 +82,9 @@ else; a script sets the class, never a colour.
   a page needing another adds it to `comp-ui-style`, not to itself.
 - Every focusable element shows `:focus-visible`'s outline; a page never
   removes it.
+- A script hides an element by adding the class `hidden`
+  (`display: none`), which works for HTML and SVG elements alike, and
+  shows it again by removing that class (`D400`).
 - Dark mode follows the reader's `prefers-color-scheme`; a page adds no
   toggle.
 
