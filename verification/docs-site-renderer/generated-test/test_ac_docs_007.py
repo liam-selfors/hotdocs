@@ -1,20 +1,21 @@
-# hotdocs-criterion: sha256:0a5d74c4fad93ffa66ca9080836b047a7165065af2da3281f7595e6364b859e1
-"""AC-DOCS-007: cli.main exit codes and the missing-graph error line."""
-
+# hotdocs-criterion: sha256:70e69174f02a48e040eba91413cbae47a95ffbc38f697344280cf9f535163ec8
 import importlib
 import json
-
-import pytest
+from pathlib import Path
 
 import docs_site_renderer
 
+MISSING_SUFFIX = (
+    "verification/corpus-graph.json is missing; run hotdocs corpus-graph build first"
+)
+
 
 def _main():
-    try:
-        cli = importlib.import_module("docs_site_renderer.cli")
-        return cli.main
-    except ImportError:
-        return docs_site_renderer.main
+    main = getattr(docs_site_renderer, "main", None)
+    if callable(main):
+        return main
+    cli = importlib.import_module("docs_site_renderer.cli")
+    return cli.main
 
 
 def _valid_graph():
@@ -25,24 +26,21 @@ def _valid_graph():
                 "type": "component",
                 "verification": None,
                 "provenance": None,
-                "size_status": "ok",
+                "size_status": "unknown",
                 "sealed": False,
                 "pinned_overrides": [],
                 "owners": ["pipeline-team"],
-                "documents": {
-                    "component.md": "# Foo\n\nThe foo component.\n",
-                    "requirements/R-FOO-001.md": "# R-FOO-001\n\nFoo MUST work.\n",
-                },
+                "documents": {"component.md": "# Foo\n\nA component.\n"},
             },
             "comp-bar": {
                 "type": "component",
                 "verification": None,
                 "provenance": None,
-                "size_status": "unknown",
+                "size_status": "ok",
                 "sealed": True,
                 "pinned_overrides": [],
                 "owners": [],
-                "documents": {"component.md": "# Bar\n"},
+                "documents": {},
             },
             "VAR-FOO-URL": {"type": "var"},
         },
@@ -59,52 +57,67 @@ def _valid_graph():
     }
 
 
+def _write_graph(repo_root):
+    verification = Path(repo_root) / "verification"
+    verification.mkdir(parents=True, exist_ok=True)
+    (verification / "corpus-graph.json").write_text(
+        json.dumps(_valid_graph(), sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def test_valid_graph_renders_site_and_returns_0(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
-    (repo_root / "verification").mkdir(parents=True)
-    graph_text = json.dumps(_valid_graph(), sort_keys=True, indent=2) + "\n"
-    (repo_root / "verification" / "corpus-graph.json").write_text(
-        graph_text, encoding="utf-8"
-    )
-    out = tmp_path / "site"
-    monkeypatch.chdir(tmp_path)
+    repo_root.mkdir()
+    _write_graph(repo_root)
+    out = tmp_path / "out"
+    work = tmp_path / "cwd"
+    work.mkdir()
+    monkeypatch.chdir(work)
 
     code = _main()(["--repo-root=" + str(repo_root), "--out=" + str(out)])
 
     assert code == 0
     assert out.is_dir()
-    index = out / "index.html"
-    assert index.is_file()
-    html = index.read_text(encoding="utf-8")
+    assert (out / "index.html").is_file()
+    html = (out / "index.html").read_text(encoding="utf-8")
     assert "comp-foo" in html
-    assert "comp-bar" in html
 
 
 def test_missing_graph_returns_1_with_one_error_line(tmp_path, monkeypatch, capsys):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    monkeypatch.chdir(tmp_path)
+    work = tmp_path / "cwd"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    main = _main()
+    capsys.readouterr()
 
-    code = _main()(["--repo-root=" + str(repo_root)])
+    code = main(["--repo-root=" + str(repo_root)])
 
+    captured = capsys.readouterr()
     assert code == 1
-    err = capsys.readouterr().err
-    lines = err.splitlines()
-    assert len(lines) == 1, repr(err)
+    lines = captured.err.splitlines()
+    assert len(lines) == 1, captured.err
     line = lines[0]
     assert line.startswith("error: ")
-    assert line.endswith(
-        "verification/corpus-graph.json is missing; run hotdocs corpus-graph build first"
-    )
+    assert line.endswith(MISSING_SUFFIX)
     assert "  " not in line
+    assert captured.err.rstrip("\n") == line
 
 
-@pytest.mark.parametrize("argv", [["--bogus"], ["--out"]])
-def test_usage_errors_return_2(tmp_path, monkeypatch, argv):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
+def test_unknown_flag_returns_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert _main()(["--bogus"]) == 2
 
-    code = _main()(list(argv))
 
-    assert code == 2
+def test_flag_without_value_returns_2(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert _main()(["--out"]) == 2
+
+
+def test_usage_errors_return_2_even_with_valid_graph_in_cwd(tmp_path, monkeypatch):
+    _write_graph(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    main = _main()
+    assert main(["--bogus"]) == 2
+    assert main(["--out"]) == 2

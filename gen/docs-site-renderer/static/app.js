@@ -1,51 +1,40 @@
-// DAG view: pure layout and filtering, plus browser wiring in init.
+// DAG view for the docs site: pure layout and filter functions, plus init.
 
 export function layoutGraph(nodes, edges) {
+  const columns = {"capability": 0, "component": 1, "var": 2};
   const counts = [0, 0, 0, 0];
-  const positions = new Map();
+  const byId = new Map();
   const laidNodes = [];
   for (const node of nodes) {
-    let column = 3;
-    if (node.type === "capability") {
-      column = 0;
-    } else if (node.type === "component") {
-      column = 1;
-    } else if (node.type === "var") {
-      column = 2;
-    }
+    const column = Object.hasOwn(columns, node.type) ? columns[node.type] : 3;
     const row = counts[column];
     counts[column] = row + 1;
     const x = 120 + 260 * column;
     const y = 30 + 40 * row;
-    positions.set(node.id, { x: x, y: y });
-    laidNodes.push({ id: node.id, x: x, y: y, labelX: x + 12, labelY: y + 4 });
+    const laid = {"id": node.id, "x": x, "y": y, "labelX": x + 12, "labelY": y + 4};
+    byId.set(node.id, laid);
+    laidNodes.push(laid);
   }
+  const classes = {"depends_on": "edge-depends-on", "realizes": "edge-realizes"};
   const laidEdges = [];
   edges.forEach((edge, index) => {
-    const start = positions.get(edge.from);
-    const end = positions.get(edge.to);
-    if (start === undefined || end === undefined) {
-      return;
+    if (byId.has(edge.from) && byId.has(edge.to)) {
+      const start = byId.get(edge.from);
+      const end = byId.get(edge.to);
+      laidEdges.push({
+        "index": index,
+        "from": edge.from,
+        "to": edge.to,
+        "x1": start.x,
+        "y1": start.y,
+        "x2": end.x,
+        "y2": end.y,
+        "class": Object.hasOwn(classes, edge.kind) ? classes[edge.kind] : "edge-other",
+      });
     }
-    let edgeClass = "edge-other";
-    if (edge.kind === "depends_on") {
-      edgeClass = "edge-depends-on";
-    } else if (edge.kind === "realizes") {
-      edgeClass = "edge-realizes";
-    }
-    laidEdges.push({
-      index: index,
-      from: edge.from,
-      to: edge.to,
-      x1: start.x,
-      y1: start.y,
-      x2: end.x,
-      y2: end.y,
-      class: edgeClass,
-    });
   });
   const tallest = Math.max(1, ...counts);
-  return { width: 1100, height: 60 + 40 * tallest, nodes: laidNodes, edges: laidEdges };
+  return {"width": 1100, "height": 60 + 40 * tallest, "nodes": laidNodes, "edges": laidEdges};
 }
 
 export function filterGraph(nodes, edges, query) {
@@ -54,50 +43,52 @@ export function filterGraph(nodes, edges, query) {
   for (const node of nodes) {
     hiddenNodes[node.id] = !node.id.toLowerCase().includes(needle);
   }
-  const shown = (id) => hiddenNodes[id] === false;
-  const hiddenEdges = edges.map((edge) => !(shown(edge.from) && shown(edge.to)));
-  return { hiddenNodes: hiddenNodes, hiddenEdges: hiddenEdges };
+  const hiddenEdges = edges.map(
+    (edge) => !(hiddenNodes[edge.from] === false && hiddenNodes[edge.to] === false)
+  );
+  return {"hiddenNodes": hiddenNodes, "hiddenEdges": hiddenEdges};
 }
 
 export function init(document) {
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  const DISPLAY = ["inline", "none"];
+  const svgNs = "http://www.w3.org/2000/svg";
   const nodeItems = Array.from(document.querySelectorAll("#nodes .node"));
   const edgeItems = Array.from(document.querySelectorAll("#edges .edge"));
-  const nodes = nodeItems.map((item) => ({
-    id: item.getAttribute("data-id"),
-    type: item.getAttribute("data-type"),
-  }));
+  const nodes = nodeItems.map((item) => ({"id": item.dataset.id, "type": item.dataset.type}));
   const edges = edgeItems.map((item) => ({
-    from: item.getAttribute("data-from"),
-    to: item.getAttribute("data-to"),
-    kind: item.getAttribute("data-kind"),
+    "from": item.dataset.from,
+    "to": item.dataset.to,
+    "kind": item.dataset.kind,
   }));
   const layout = layoutGraph(nodes, edges);
   const svg = document.querySelector("svg#dag");
-  svg.setAttribute("width", String(layout.width));
-  svg.setAttribute("height", String(layout.height));
-  const lines = layout.edges.map((laid) => {
-    const line = document.createElementNS(SVG_NS, "line");
-    line.setAttribute("x1", String(laid.x1));
-    line.setAttribute("y1", String(laid.y1));
-    line.setAttribute("x2", String(laid.x2));
-    line.setAttribute("y2", String(laid.y2));
+  svg.setAttribute("width", layout.width);
+  svg.setAttribute("height", layout.height);
+
+  const edgeMarks = layout.edges.map((laid) => {
+    const line = document.createElementNS(svgNs, "line");
+    line.setAttribute("x1", laid.x1);
+    line.setAttribute("y1", laid.y1);
+    line.setAttribute("x2", laid.x2);
+    line.setAttribute("y2", laid.y2);
     line.setAttribute("class", laid.class);
+    line.setAttribute("data-from", laid.from);
+    line.setAttribute("data-to", laid.to);
     svg.appendChild(line);
-    return line;
+    return {"index": laid.index, "mark": line};
   });
-  const marks = layout.nodes.map((laid, position) => {
-    const link = document.createElementNS(SVG_NS, "a");
-    link.setAttribute("href", nodeItems[position].querySelector("a").getAttribute("href"));
-    const group = document.createElementNS(SVG_NS, "g");
-    const circle = document.createElementNS(SVG_NS, "circle");
-    circle.setAttribute("cx", String(laid.x));
-    circle.setAttribute("cy", String(laid.y));
-    circle.setAttribute("r", "8");
-    const label = document.createElementNS(SVG_NS, "text");
-    label.setAttribute("x", String(laid.labelX));
-    label.setAttribute("y", String(laid.labelY));
+
+  const nodeMarks = layout.nodes.map((laid, index) => {
+    const link = document.createElementNS(svgNs, "a");
+    link.setAttribute("href", nodeItems[index].querySelector("a").getAttribute("href"));
+    const group = document.createElementNS(svgNs, "g");
+    group.setAttribute("data-id", laid.id);
+    const circle = document.createElementNS(svgNs, "circle");
+    circle.setAttribute("cx", laid.x);
+    circle.setAttribute("cy", laid.y);
+    circle.setAttribute("r", 8);
+    const label = document.createElementNS(svgNs, "text");
+    label.setAttribute("x", laid.labelX);
+    label.setAttribute("y", laid.labelY);
     label.textContent = laid.id;
     group.appendChild(circle);
     group.appendChild(label);
@@ -105,22 +96,20 @@ export function init(document) {
     svg.appendChild(link);
     return group;
   });
-  const showItem = (element, hidden) => {
-    element.classList.toggle("hidden", hidden);
-    element.toggleAttribute("hidden", hidden);
-  };
-  const showMark = (element, hidden) => {
-    element.classList.toggle("hidden", hidden);
-    element.setAttribute("display", DISPLAY[Number(hidden)]);
-  };
+
   const search = document.querySelector("#search");
-  const applyFilter = () => {
+  search.addEventListener("input", () => {
     const result = filterGraph(nodes, edges, search.value);
-    nodeItems.forEach((item, position) => showItem(item, result.hiddenNodes[nodes[position].id]));
-    marks.forEach((mark, position) => showMark(mark, result.hiddenNodes[layout.nodes[position].id]));
-    edgeItems.forEach((item, position) => showItem(item, result.hiddenEdges[position]));
-    lines.forEach((line, position) => showMark(line, result.hiddenEdges[layout.edges[position].index]));
-  };
-  search.addEventListener("input", applyFilter);
-  applyFilter();
+    nodeItems.forEach((item, index) => {
+      const hidden = result.hiddenNodes[nodes[index].id];
+      item.classList.toggle("hidden", hidden);
+      nodeMarks[index].classList.toggle("hidden", hidden);
+    });
+    edgeItems.forEach((item, index) => {
+      item.classList.toggle("hidden", result.hiddenEdges[index]);
+    });
+    edgeMarks.forEach((entry) => {
+      entry.mark.classList.toggle("hidden", result.hiddenEdges[entry.index]);
+    });
+  });
 }

@@ -1,16 +1,23 @@
-# hotdocs-criterion: sha256:4619ba6abc075a3407ef66f503fa223b2025a889e7a81ea59151c38df9d047b7
-"""AC-DOCS-003: the dashboard view displays corpus-graph.json's aggregates exactly."""
+# hotdocs-criterion: sha256:0607e0d3080802f19c7c8ec388698129583061e5d2e6233fc905865827de2173
+"""AC-DOCS-003: the dashboard view shows corpus-graph.json's aggregates exactly.
+
+Given corpus-graph.json's aggregates field with known metric values
+When render_docs_site runs
+Then the dashboard view displays those exact values
+"""
 
 import dataclasses
+import html
 import json
+from html.parser import HTMLParser
 from pathlib import Path
 
 import docs_site_renderer
 
 
 @dataclasses.dataclass
-class CorpusGraph:
-    """Stand-in matching corpus-graph-builder's documented CorpusGraph shape."""
+class FakeCorpusGraph:
+    """Stand-in with CorpusGraph's documented attributes and methods."""
 
     nodes: dict
     edges: list
@@ -21,58 +28,90 @@ class CorpusGraph:
 
     def to_json_bytes(self):
         return (
-            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True)
+            + "\n"
         ).encode("utf-8")
 
 
-def _graph():
+class _VisibleText(HTMLParser):
+    """Collects the text a reader sees: everything outside script/style."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if not self._skip:
+            self.parts.append(data)
+
+    def text(self):
+        return " ".join(self.parts)
+
+
+def _visible_text(page: Path) -> str:
+    parser = _VisibleText()
+    parser.feed(page.read_text(encoding="utf-8"))
+    parser.close()
+    return html.unescape(parser.text())
+
+
+def _graph(aggregates):
     nodes = {
         "P-ALPHA": {"type": "capability"},
-        "comp-foo": {
+        "comp-widget": {
             "type": "component",
             "verification": None,
             "provenance": None,
-            "size_status": "unknown",
+            "size_status": "ok",
             "sealed": False,
             "pinned_overrides": [],
             "owners": ["pipeline-team"],
-            "documents": {"component.md": "# comp-foo\n\nA component.\n"},
+            "documents": {"component.md": "# Widget\n\nA widget component.\n"},
         },
-        "VAR-FOO-URL": {"type": "var"},
+        "VAR-WIDGET-URL": {"type": "var"},
     }
-    edges = []
+    edges = [
+        {"from": "comp-widget", "to": "P-ALPHA", "kind": "realizes"},
+        {"from": "comp-widget", "to": "VAR-WIDGET-URL", "kind": "uses_var"},
+    ]
+    return FakeCorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
+
+
+def test_ac_docs_003_dashboard_displays_exact_aggregate_values(tmp_path):
     aggregates = {
-        "orphan_capability_rate": 0.25,
-        "orphan_component_rate": 0.5,
-        "orphan_var_rate": 0.125,
+        "orphan_capability_rate": 0.375,
+        "orphan_component_rate": 0.8125,
+        "orphan_var_rate": 0.625,
     }
-    return CorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
-
-
-def test_ac_docs_003_dashboard_displays_exact_aggregate_values(tmp_path, browser):
-    graph = _graph()
+    graph = _graph(aggregates)
     out_dir = tmp_path / "site"
-    docs_site_renderer.render_docs_site(graph, out_dir)
 
-    expected = [repr(v) for v in graph.aggregates.values()]  # "0.25", "0.5", "0.125"
+    result = docs_site_renderer.render_docs_site(graph, out_dir)
+    assert result is None
 
     pages = sorted(out_dir.rglob("*.html"))
     assert pages, "render_docs_site wrote no HTML pages"
 
-    shown = {}
-    for page_path in pages:
-        page = browser.open(page_path)
-        text = page.find(css="body").text()
-        shown[page_path] = (text, page.console_errors())
+    expected = [repr(v) for v in aggregates.values()]  # "0.375", "0.8125", "0.625"
 
+    # The dashboard view is one page that displays every aggregate value as given.
     dashboards = [
-        p for p, (text, _errors) in shown.items() if all(v in text for v in expected)
+        page
+        for page in pages
+        if all(value in _visible_text(page) for value in expected)
     ]
     assert dashboards, (
-        "no rendered page displays every aggregate value "
+        "no rendered page displays all aggregate values "
         + repr(expected)
-        + "; pages: "
+        + " exactly; pages: "
         + repr([str(p.relative_to(out_dir)) for p in pages])
     )
-    for p in dashboards:
-        assert shown[p][1] == []

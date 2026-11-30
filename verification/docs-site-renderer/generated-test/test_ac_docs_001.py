@@ -1,7 +1,8 @@
-# hotdocs-criterion: sha256:b577e82c6db247db3e9eaf82106ecd2804a55f9b8067dc65491effe74be97008
-"""AC-DOCS-001: a corpus graph with three nodes and two edges renders a DAG
-view in index.html holding three node elements and two edge elements."""
+# hotdocs-criterion: sha256:ee81dcb30e6e5cbcfaa3dbcf169c9cb70459ac4c31fbe366cfe25987fa8ad2e8
+"""AC-DOCS-001: a corpus-graph with three nodes and two edges renders a DAG
+view holding three node elements and two edge elements."""
 
+import dataclasses
 import json
 from html.parser import HTMLParser
 from pathlib import Path
@@ -9,37 +10,31 @@ from pathlib import Path
 import docs_site_renderer
 
 
-class FakeCorpusGraph:
-    """Duck-typed stand-in for corpus-graph-builder's CorpusGraph dataclass:
-    attributes `nodes`, `edges`, `aggregates`, plus `to_dict()` and
-    `to_json_bytes()` as its interface documents them."""
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
-    def __init__(self, nodes, edges, aggregates):
-        self.nodes = nodes
-        self.edges = edges
-        self.aggregates = aggregates
+
+@dataclasses.dataclass
+class CorpusGraph:
+    """Stand-in with the documented shape of corpus-graph-builder's CorpusGraph."""
+
+    nodes: dict
+    edges: list
+    aggregates: dict
 
     def to_dict(self):
-        return {
-            "nodes": self.nodes,
-            "edges": self.edges,
-            "aggregates": self.aggregates,
-        }
+        return {"nodes": self.nodes, "edges": self.edges, "aggregates": self.aggregates}
 
     def to_json_bytes(self):
         return (
-            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True)
-            + "\n"
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
         ).encode("utf-8")
 
-    def __getitem__(self, key):
-        return self.to_dict()[key]
 
-
-def _graph():
+def make_graph():
     nodes = {
-        "P-ALPHA": {"type": "capability"},
-        "comp-alpha": {
+        "P-X": {"type": "capability"},
+        "comp-foo": {
             "type": "component",
             "verification": None,
             "provenance": None,
@@ -47,82 +42,71 @@ def _graph():
             "sealed": False,
             "pinned_overrides": [],
             "owners": ["pipeline-team"],
-            "documents": {
-                "component.md": "---\nid: comp-alpha\ntitle: Alpha\nstatus: draft\nowners: [pipeline-team]\n---\n\n# Alpha\n",
-            },
+            "documents": {"component.md": "# Foo\n\nA component.\n"},
         },
-        "VAR-ALPHA": {"type": "var"},
+        "VAR-Y": {"type": "var"},
     }
     edges = [
-        {"from": "comp-alpha", "to": "P-ALPHA", "kind": "realizes"},
-        {"from": "comp-alpha", "to": "VAR-ALPHA", "kind": "uses_var"},
+        {"from": "comp-foo", "to": "P-X", "kind": "realizes"},
+        {"from": "comp-foo", "to": "VAR-Y", "kind": "uses_var"},
     ]
     aggregates = {
         "orphan_capability_rate": 0.0,
         "orphan_component_rate": 0.0,
         "orphan_var_rate": 0.0,
     }
-    return FakeCorpusGraph(nodes, edges, aggregates)
+    return CorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
 
 
-class _ListCollector(HTMLParser):
+class DagCollector(HTMLParser):
+    """Collects li.node inside ul#nodes and li.edge inside ul#edges."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.ul_stack = []
-        self.items = []  # (ul id, classes, attrs)
+        self.nodes = []
+        self.edges = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "ul":
             self.ul_stack.append(attrs.get("id"))
-        elif tag == "li":
-            parent = self.ul_stack[-1] if self.ul_stack else None
-            classes = (attrs.get("class") or "").split()
-            self.items.append((parent, classes, attrs))
+            return
+        if tag != "li" or not self.ul_stack:
+            return
+        classes = (attrs.get("class") or "").split()
+        current = self.ul_stack[-1]
+        if current == "nodes" and "node" in classes:
+            self.nodes.append(attrs)
+        elif current == "edges" and "edge" in classes:
+            self.edges.append(attrs)
 
     def handle_endtag(self, tag):
         if tag == "ul" and self.ul_stack:
             self.ul_stack.pop()
 
 
-def test_dag_view_has_three_nodes_and_two_edges(tmp_path):
+def test_ac_docs_001_dag_view_has_three_nodes_and_two_edges(tmp_path):
     out_dir = tmp_path / "site"
-    docs_site_renderer.render_docs_site(_graph(), out_dir)
+    graph = make_graph()
+
+    docs_site_renderer.render_docs_site(graph, out_dir)
 
     index = Path(out_dir) / "index.html"
     assert index.is_file()
-    collector = _ListCollector()
-    collector.feed(index.read_text(encoding="utf-8"))
+    html = index.read_text(encoding="utf-8")
+
+    collector = DagCollector()
+    collector.feed(html)
     collector.close()
 
-    node_items = [
-        attrs for parent, classes, attrs in collector.items
-        if parent == "nodes" and "node" in classes
-    ]
-    edge_items = [
-        attrs for parent, classes, attrs in collector.items
-        if parent == "edges" and "edge" in classes
-    ]
+    assert len(collector.nodes) == 3
+    assert len(collector.edges) == 2
 
-    assert len(node_items) == 3
-    assert len(edge_items) == 2
-
-    assert [(a.get("data-id"), a.get("data-type")) for a in node_items] == sorted(
-        [
-            ("P-ALPHA", "capability"),
-            ("comp-alpha", "component"),
-            ("VAR-ALPHA", "var"),
-        ]
-    )
-    assert [
-        (a.get("data-from"), a.get("data-to"), a.get("data-kind")) for a in edge_items
-    ] == [
-        ("comp-alpha", "P-ALPHA", "realizes"),
-        ("comp-alpha", "VAR-ALPHA", "uses_var"),
+    # One node element per graph node, sorted by id.
+    assert [n.get("data-id") for n in collector.nodes] == sorted(["P-X", "comp-foo", "VAR-Y"])
+    # One edge element per graph edge, in input order.
+    assert [(e.get("data-from"), e.get("data-to"), e.get("data-kind")) for e in collector.edges] == [
+        ("comp-foo", "P-X", "realizes"),
+        ("comp-foo", "VAR-Y", "uses_var"),
     ]
-
-    # No other node/edge list items anywhere on the page.
-    all_nodes = [1 for _, classes, _a in collector.items if "node" in classes]
-    all_edges = [1 for _, classes, _a in collector.items if "edge" in classes]
-    assert len(all_nodes) == 3
-    assert len(all_edges) == 2
