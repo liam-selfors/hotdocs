@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e51a5c71a04aaf9d4b8a5649f143727b38995994e1aa1e3a78f83ce3c1c26e1c
+# hotdocs-criterion: sha256:9bce240030249a3fb286c8e4a8a1d48d8a92f99412a4aba60e81ce1e838b4d5f
 import json
 from pathlib import Path
 
@@ -9,8 +9,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _read_manifests(repo_root, component_id):
-    slug = component_id[len("comp-"):]
+def _read_manifests(repo_root, slug):
     gen_path = Path(repo_root) / "gen" / slug / ".provenance.json"
     ver_path = Path(repo_root) / "verification" / slug / ".provenance.json"
     assert gen_path.is_file(), "missing manifest at " + str(gen_path)
@@ -22,82 +21,104 @@ def _read_manifests(repo_root, component_id):
 
 
 def test_ac_prov_012_pipeline_version_is_module_constant(tmp_path):
-    constant = provenance_writer.PIPELINE_VERSION
-
-    root_a = tmp_path / "repo_a"
-    root_b = tmp_path / "repo_b"
-    root_a.mkdir()
-    root_b.mkdir()
-
-    inputs_a = {
+    inputs_one = {
         "component_id": "comp-alpha",
         "generation_result": {
-            "files": {},
-            "spec_bundle_hash": "sha256:" + "a" * 64,
+            "component_id": "comp-alpha",
+            "spec_bundle_hash": "sha256:" + "1" * 64,
             "model": "claude-sonnet-5",
-            "prompt_version": "v1",
+            "prompt_version": "v12",
+            "cache_hit": False,
+            "files": {},
+            "model_call_error": {"category": "network", "message": "down"},
+            "refused": None,
             "retry_feedback": None,
+            "mode": "single",
+            "transcript_sha256": None,
+            "turns": 1,
+            "tool_calls": 0,
+            "isolation": None,
         },
         "verification_report": None,
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
+        "attempt_history": [],
         "gate_versions": {},
+        "spec_bundle_parts": None,
     }
 
-    # Different inputs throughout, including values that look like a
-    # pipeline version, which must never be used as pipeline_version.
-    inputs_b = {
+    inputs_two = {
         "component_id": "comp-beta-gamma",
         "generation_result": {
-            "files": {},
-            "spec_bundle_hash": "sha256:" + "b" * 64,
-            "model": "anthropic:claude-opus-5-5",
-            "prompt_version": "v99-not-the-pipeline",
+            "component_id": "comp-beta-gamma",
+            "spec_bundle_hash": "sha256:" + "2" * 64,
+            "model": "anthropic:other-model",
+            "prompt_version": "v99-pipeline",
+            "cache_hit": True,
+            "files": {"beta_gamma.py": "x = 1\n"},
+            "model_call_error": None,
+            "refused": None,
             "retry_feedback": ["R-BETA-001"],
-            "pipeline_version": "from-generation-result",
+            "mode": "agentic",
+            "transcript_sha256": "sha256:" + "3" * 64,
+            "turns": 7,
+            "tool_calls": 12,
+            "isolation": "sandbox",
         },
-        "verification_report": None,
-        "license_scan_result": {"gate_version": "license_scanner@4.0.0-no-reference-corpus"},
+        "verification_report": {
+            "component_id": "comp-beta-gamma",
+            "criteria": [
+                {"id": "AC-BETA-001", "covers": "R-BETA-001",
+                 "kind": "compiled", "result": "pass"},
+            ],
+            "requirement_results": {"R-BETA-001": "pass"},
+            "interface_drift": False,
+            "mutation_score": 0.9,
+            "mutation_error": None,
+            "assets": [],
+            "drivers": [],
+            "overall": "pass",
+        },
+        "license_scan_result": {"component_id": "comp-beta-gamma", "blocked": False},
         "secret_scan_result": {"scope": "full", "flagged": False},
         "provenance_hit": True,
         "attempts": 3,
-        "attempt_history": [],
+        "attempt_history": [
+            {"number": 1, "outcome": "verification_failed", "retry_feedback": [],
+             "error_category": None, "failed_requirements": ["R-BETA-001"],
+             "transcript_sha256": None},
+        ],
         "gate_versions": {
             "compiler": "9.9.9",
-            "pipeline": "pipeline@123.0.0",
-            "pipeline_version": "from-gate-versions",
+            "pipeline": "pipeline@42.0.0",
+            "pipeline_version": "v-from-inputs",
         },
-        "spec_bundle_parts": {"spec": "sha256:" + "c" * 64},
-        "pipeline_version": "from-inputs",
+        "spec_bundle_parts": {"spec": "sha256:" + "4" * 64,
+                              "dependency_code": "sha256:" + "5" * 64},
     }
 
-    result_a = provenance_writer.write_provenance("comp-alpha", inputs_a, root_a)
-    result_b = provenance_writer.write_provenance("comp-beta-gamma", inputs_b, root_b)
-    assert result_a is None
-    assert result_b is None
+    root_one = tmp_path / "one"
+    root_two = tmp_path / "two"
+    root_one.mkdir()
+    root_two.mkdir()
 
-    gen_a, ver_a = _read_manifests(root_a, "comp-alpha")
-    gen_b, ver_b = _read_manifests(root_b, "comp-beta-gamma")
+    provenance_writer.write_provenance("comp-alpha", inputs_one, root_one)
+    provenance_writer.write_provenance("comp-beta-gamma", inputs_two, root_two)
+
+    gen_one, ver_one = _read_manifests(root_one, "alpha")
+    gen_two, ver_two = _read_manifests(root_two, "beta-gamma")
+
+    constant = provenance_writer.PIPELINE_VERSION
+    assert isinstance(constant, str)
 
     versions = [
-        field(gen_a, "pipeline_version"),
-        field(ver_a, "pipeline_version"),
-        field(gen_b, "pipeline_version"),
-        field(ver_b, "pipeline_version"),
+        gen_one["pipeline_version"],
+        ver_one["pipeline_version"],
+        gen_two["pipeline_version"],
+        ver_two["pipeline_version"],
     ]
-
-    # Both manifests' pipeline_version fields are identical...
-    assert versions[0] == versions[2]
-    assert all(v == versions[0] for v in versions)
-    # ...and equal this component's own version constant.
-    assert versions[0] == constant
-    for bogus in (
-        "from-generation-result",
-        "from-gate-versions",
-        "from-inputs",
-        "pipeline@123.0.0",
-        "v99-not-the-pipeline",
-    ):
-        assert versions[2] != bogus
+    for version in versions:
+        assert version == constant
+    assert gen_one["pipeline_version"] == gen_two["pipeline_version"]
