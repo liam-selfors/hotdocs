@@ -56,11 +56,12 @@ For each name in `CONTAINER_ENGINES`, in order: `shutil.which(name)` at
 call time (so it follows `os.environ["PATH"]` as it is then); when found,
 `<found path> --version` runs. The name is usable when that exits 0 and
 the first match of `[0-9]+(\.[0-9]+)+` in its stdout, its first two
-numbers compared as integers, is at least the minimum for the name's
-base name (`Path(name).name`): `podman` 4.0, `docker` 24.0; any other
-base name is never usable. The **engine** is the first usable name: its
-found path runs every later command, `<engine>` in messages is its base
-name, and its version is that match (`6.2.1` from `podman version
+numbers compared as integers, is at least the minimum for its **kind**,
+the first word of that stdout lowercased: `podman` 4.0, `docker` 24.0;
+any other kind is never usable. A name may be a program name or a path.
+The **engine** is the first usable name: its
+found path runs every later command, `<engine>` in messages and the
+key of `versions` is its kind, and its version is that match (`6.2.1` from `podman version
 6.2.1`, `27.3.1` from `Docker version 27.3.1, build 1a2b3c4`). With no
 usable name the message is
 `container-policy needs podman >= 4.0 or docker >= 24.0`.

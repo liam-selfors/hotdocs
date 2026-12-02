@@ -3,7 +3,8 @@
 Tests import the module as `import kind_sql` and call its functions
 directly; this component's own tests never use an `asset_runner`
 fixture. The DuckDB command-line program, version 2.0.0 or later, is on
-`PATH` where tests run.
+`PATH` where tests run; a test that needs it and does not find it
+fails, never `pytest.skip`, `pytest.mark.skipif` or `importorskip`.
 
 Fixtures: write each `.sql` file with `path.write_text(text,
 encoding="utf-8", newline="")` (or `write_bytes` where a criterion gives

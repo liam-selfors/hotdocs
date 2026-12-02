@@ -8,8 +8,8 @@ Given a generator stand-in, an engine stand-in with <tmp>/NO_IMAGE and
   <tmp>/BUILD_FAILS present, and a loop stand-in that records whether
   it was called
 When generate_agentic(bundle for comp-widget, "m", repo_root=<tmp>/repo)
-  is called, repo_root holding no gen/ directory (so the interpreter is
-  the test's own sys.executable)
+  is called, repo_root holding no gen/kind-python/ (so the interpreter
+  is the test's own sys.executable)
 Then model_call_error is {"category": "environment", "message":
   "agentic sandbox: image build failed: boom"}, mode is "agentic",
   turns is 0, tool_calls is 0, and the loop stand-in was never called;

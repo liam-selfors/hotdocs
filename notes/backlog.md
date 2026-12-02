@@ -160,3 +160,30 @@ compiled criteria (`D27`); `redundancy_flags`' shape (`D28`); the
 generating model guessing a dependency's import path (`D46` fixed the
 layout rule to a flat module or top-level package, and `D199` plus each
 component's `interface/library.md` now state the layout outright).
+
+## From the sql / data-schema / container-policy round (D404-D408)
+
+- `specs/architecture/asset-kinds.md`: the built-in kinds table lists only
+  `python` and `javascript`, and "Proposed next" still names
+  `sandbox-profile`; add `css`, `sql`, `data-schema`, `container-policy`
+  and `prompt` (D407) with the next change to that document (14
+  implementers regenerate).
+- `sql` strength: `AND` in `BETWEEN x AND y`, `==`, and integer literals
+  inside `EXISTS (SELECT 1 ...)` give mutants that never parse or never
+  differ; `JOIN`->`LEFT JOIN` is often equivalent under `coalesce(sum(...))`.
+  Skip those sites. Five such survivors are unkillable in
+  graph-query-engine's `views.sql`.
+- `sql` extensions in the mutation sandbox: `asset_runner` finds
+  `environments/sql/extensions.txt` above the asset, which in the
+  sandbox is the sandbox's own `gen/`; run-environment should pass
+  `repo_root` per asset, as it does for drivers.
+- `data-schema`: validate a shape at run time where a component reads it
+  (D406 consequence); provision key sets differ between adapters
+  (`interpreter` present in kind-sql/kind-container-policy, absent in
+  kind-css/kind-javascript/kind-data-schema).
+- `container-policy`: real-engine criteria assume podman; Docker Desktop's
+  probe values are unchecked.
+- Changing a dependency's interface regenerates its direct dependents even
+  when the added text (a new asset interface file) cannot affect them; a
+  `D379`-style re-verify-first path for interface-only misses would have
+  saved 13 regenerations in this round.

@@ -15,7 +15,7 @@
    directories `bundle`, `work` and `tmp`, writes the probe program
    (`R-KCP-007`) to `<root>/work/probe.py`, and runs exactly the
    argument list of `interface/library.md` "The probe's run command":
-   `--userns=keep-id` when the engine's base name is `podman`,
+   `--userns=keep-id` when the engine's kind is `podman`,
    `--user=<os.getuid()>:<os.getgid()>` when it is `docker`.
 5. It removes `<root>` and everything in it before returning or
    raising.

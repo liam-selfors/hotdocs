@@ -45,6 +45,7 @@ appends `json.dumps(sys.argv[1:])` and `\n` to `<tmp>/engine.log`, then:
 for `--version` prints `podman version 6.2.1`; for `info` exits 0; for
 `image inspect` exits 1 when `<tmp>/NO_IMAGE` exists, else 0; for
 `build` appends the text of the file after `--file` to
-`<tmp>/containerfile.log` and exits 0, or, when `<tmp>/BUILD_FAILS`
-exists, prints `step 1` and `boom` on two lines and exits 1; for `run`
+`<tmp>/containerfile.log` and then exits 0, or, when `<tmp>/BUILD_FAILS`
+exists, prints `step 1` and `boom` on two lines and exits 1 after
+appending; for `run`
 prints `ran` and exits 0; for anything else exits 0.
