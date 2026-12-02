@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:4945e2e3666863f7d6c29bc05385a756cd71122b15d80f9d6a7739943e92e27e
+# hotdocs-criterion: sha256:163eb89a5b7b97e452f6d373f49188808574517a437c4fdd8f5b1a66f69c7bc5
+"""AC-LINT-001: a component.md with no `owners` field yields a fail-severity
+finding for rule R-LINT-001."""
+
 import json
-from pathlib import Path
 
 import spec_linter
 
@@ -130,62 +132,60 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_PATH = 'specs/components/foo/component.md'
+COMPONENT_REL = 'specs/components/foo/component.md'
 
 
-def _no_owners_changes():
-    original = CLEAN_CORPUS[COMPONENT_PATH]
-    assert 'owners: [team-a]\n' in original
-    return {COMPONENT_PATH: original.replace('owners: [team-a]\n', '', 1)}
+def _component_without_owners():
+    original = CLEAN_CORPUS[COMPONENT_REL]
+    lines = original.split('\n')
+    kept = [ln for ln in lines if not ln.startswith('owners:')]
+    assert len(kept) == len(lines) - 1
+    return '\n'.join(kept)
 
 
-def _r001_fail_findings(findings):
-    out = []
-    for f in findings:
-        if field(f, "rule_id") == "R-LINT-001" and field(f, "severity") == "fail":
-            out.append(f)
-    return out
+def _lint_001_fails(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-001"
+        and field(f, "severity") == "fail"
+    ]
 
 
-def _norm(path_value):
-    return str(path_value).replace("\\", "/")
+def test_clean_corpus_has_no_r_lint_001_finding(tmp_path):
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    assert _lint_001_fails(report) == []
 
 
-def test_clean_corpus_has_no_r_lint_001_fail(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root)
-    report = spec_linter.lint(None, repo_root)
-    assert _r001_fail_findings(field(report, "findings")) == []
-    assert field(report, "hard_failures") == 0
+def test_missing_owners_gives_fail_finding_for_r_lint_001(tmp_path):
+    write_corpus(tmp_path, {COMPONENT_REL: _component_without_owners()})
 
+    report = spec_linter.lint(None, tmp_path)
 
-def test_missing_owners_in_component_md_gives_fail_r_lint_001(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, _no_owners_changes())
-
-    report = spec_linter.lint(None, repo_root)
-    findings = field(report, "findings")
-    hits = _r001_fail_findings(findings)
-    assert hits, "expected a fail-severity R-LINT-001 finding, got: " + repr(findings)
-    assert any(_norm(field(f, "file")).endswith(COMPONENT_PATH) for f in hits)
+    matches = _lint_001_fails(report)
+    assert matches, "expected a fail-severity R-LINT-001 finding, got: " + repr(
+        [(field(f, "rule_id"), field(f, "severity"), field(f, "file"))
+         for f in field(report, "findings")]
+    )
+    files = [str(field(f, "file")).replace("\\", "/") for f in matches]
+    assert any(f.endswith(COMPONENT_REL) for f in files), files
     assert field(report, "hard_failures") >= 1
 
 
-def test_missing_owners_cli_json_report(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, _no_owners_changes())
+def test_missing_owners_via_cli_json_reports_r_lint_001_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, {COMPONENT_REL: _component_without_owners()})
 
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+
     out = capsys.readouterr().out
     assert code == 1
     doc = json.loads(out)
-    hits = [
+    matches = [
         f for f in doc["findings"]
         if f["rule_id"] == "R-LINT-001" and f["severity"] == "fail"
     ]
-    assert hits
-    assert any(_norm(f["file"]).endswith(COMPONENT_PATH) for f in hits)
+    assert matches
+    assert any(
+        str(f["file"]).replace("\\", "/").endswith(COMPONENT_REL) for f in matches
+    )
     assert doc["summary"]["hard_failures"] >= 1

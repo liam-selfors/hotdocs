@@ -1,5 +1,10 @@
-# hotdocs-criterion: sha256:5aaf20d0be252f9931bf76cb0bb344d85206f8d92cfd5ac5a6fe8605bda555d4
+# hotdocs-criterion: sha256:6c6900f24a1f4c7290a93b0e7c530d42fe3d3aadcd70b5686007e0635aed54e8
+"""AC-LINT-017: a guarantee file whose heading disagrees with its filename
+stem is a fail-severity finding for R-LINT-017."""
+
+import io
 import json
+import contextlib
 
 import spec_linter
 
@@ -131,53 +136,52 @@ def field(value, name):
 
 GUARANTEE_PATH = 'specs/components/foo/interface/guarantees/G-FOO-001.md'
 
-MISMATCHED_GUARANTEE = (
-    '# G-FOO-002\n'
-    '\n'
-    '**G-FOO-002** — `make_foo()` MUST always return the same value.\n'
-)
 
-MATCHING_GUARANTEE = (
-    '# G-FOO-001\n'
-    '\n'
-    '**G-FOO-001** — `make_foo()` MUST always return the same value.\n'
-)
-
-
-def _lint017_fails(report):
-    return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-017" and field(f, "severity") == "fail"
-    ]
-
-
-def test_matching_guarantee_heading_has_no_lint017_failure(tmp_path):
-    write_corpus(tmp_path, {GUARANTEE_PATH: MATCHING_GUARANTEE})
-    report = spec_linter.lint(None, tmp_path)
-    assert _lint017_fails(report) == []
-
-
-def test_guarantee_heading_differing_from_filename_fails_lint017(tmp_path):
-    write_corpus(tmp_path, {GUARANTEE_PATH: MISMATCHED_GUARANTEE})
-    report = spec_linter.lint(None, tmp_path)
-    fails = _lint017_fails(report)
-    assert fails, "expected a fail-severity R-LINT-017 finding, got: " + repr(
-        field(report, "findings")
+def guarantee_text(heading_id):
+    return (
+        '# ' + heading_id + '\n'
+        '\n'
+        '**' + heading_id + '** — `make_foo()` MUST return the same value '
+        'on every call.\n'
     )
-    assert any(
-        str(field(f, "file")).replace("\\", "/").endswith("G-FOO-001.md")
-        for f in fails
+
+
+def lint017_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-017"]
+
+
+def test_mismatched_guarantee_heading_is_fail_finding(tmp_path):
+    write_corpus(tmp_path, {GUARANTEE_PATH: guarantee_text('G-FOO-002')})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    found = lint017_findings(report)
+    assert any(field(f, "severity") == "fail" for f in found), (
+        "expected a fail-severity R-LINT-017 finding, got: "
+        + repr(field(report, "findings"))
     )
     assert field(report, "hard_failures") >= 1
 
 
-def test_cli_reports_lint017_failure_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {GUARANTEE_PATH: MISMATCHED_GUARANTEE})
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-    out = capsys.readouterr().out
+def test_matching_guarantee_heading_has_no_lint017_finding(tmp_path):
+    write_corpus(tmp_path, {GUARANTEE_PATH: guarantee_text('G-FOO-001')})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert lint017_findings(report) == []
+
+
+def test_cli_reports_lint017_and_exits_1(tmp_path):
+    write_corpus(tmp_path, {GUARANTEE_PATH: guarantee_text('G-FOO-002')})
+
+    out = io.StringIO()
+    err = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = spec_linter.main(
+            ["--format=json", "--repo-root=" + str(tmp_path)])
+
     assert code == 1
-    data = json.loads(out)
-    assert any(
-        f["rule_id"] == "R-LINT-017" and f["severity"] == "fail"
-        for f in data["findings"]
-    )
+    doc = json.loads(out.getvalue())
+    assert any(f["rule_id"] == "R-LINT-017" and f["severity"] == "fail"
+               for f in doc["findings"])

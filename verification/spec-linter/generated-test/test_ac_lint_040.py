@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:72d8f98154b6db0c02c515b9d6c8a3ba4429a1430237916b79709b5d68845a0d
+# hotdocs-criterion: sha256:8c626b52d5f37147216d2b35922bd22d651843b3fc0a523d64e8f2d3110389b8
 from pathlib import Path
 
 import spec_linter
@@ -136,9 +136,9 @@ WEB_COMPONENT = (
     'status: draft\n'
     'owners: [team-a]\n'
     'depends_on: []\n'
+    'assets: [nosuchkind-x9:a.js, demo:b.js]\n'
     'sealed: true\n'
     'source_path: legacy/web/\n'
-    'assets: [nosuchkind-x9:a.js, demo:b.js]\n'
     '---\n'
     '\n'
     '# Web\n'
@@ -149,7 +149,7 @@ WEB_COMPONENT = (
     '\n'
     '## Scope\n'
     '\n'
-    '**In scope:** a page. **Out of scope:** everything else.\n'
+    '**In scope:** serving a page. **Out of scope:** everything else.\n'
     '\n'
     '## Definitions\n'
     '\n'
@@ -184,7 +184,8 @@ WEB_COMPONENT = (
     '- Initial draft.\n'
 )
 
-
+# "## Surface" absent; "## Strength check" followed directly by
+# "## Test author guidance".
 DEMO_KIND = (
     '---\n'
     'id: arch-asset-kind-demo\n'
@@ -198,52 +199,43 @@ DEMO_KIND = (
     '\n'
     '## Layout\n'
     '\n'
-    'One file.\n'
+    'One demo file.\n'
     '\n'
     '## Environment\n'
     '\n'
-    'Nothing needed.\n'
+    'No programs.\n'
     '\n'
     '## Running criteria\n'
     '\n'
-    'Calls the file.\n'
+    'The runner takes an entry point and a list of values.\n'
     '\n'
     '## Strength check\n'
     '## Test author guidance\n'
     '\n'
-    'Use asset_runner.\n'
+    'Call asset_runner.\n'
     '\n'
     '## Generator guidance\n'
     '\n'
-    'Write plain code.\n'
+    'Write a demo file.\n'
 )
 
 
-def test_ac_lint_040(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def test_ac_lint_040_asset_kind_definition_findings(tmp_path):
+    repo_root = Path(tmp_path)
     write_corpus(repo_root, {
         'specs/components/web/component.md': WEB_COMPONENT,
         'specs/architecture/asset-kind-demo.md': DEMO_KIND,
     })
 
-    assets_line = None
-    for index, line in enumerate(WEB_COMPONENT.splitlines(), start=1):
-        if line.startswith('assets:'):
-            assets_line = index
-            break
-    assert assets_line is not None
-
     report = spec_linter.lint(None, repo_root)
-    findings = field(report, "findings")
 
-    selected = [
-        f for f in findings
+    findings = [
+        f for f in field(report, "findings")
         if field(f, "rule_id") == "R-LINT-034"
         and field(f, "severity") == "fail"
         and field(f, "file") == "specs/components/web/component.md"
     ]
-    messages = [field(f, "message") for f in selected]
+    messages = [field(f, "message") for f in findings]
 
     assert messages == [
         "asset kind 'nosuchkind-x9' has no definition; run hotdocs kind new nosuchkind-x9",
@@ -251,5 +243,8 @@ def test_ac_lint_040(tmp_path):
         "asset kind 'demo' definition has empty section 'Strength check'",
         "asset kind 'demo' is defined in this repository; depends_on must list comp-kind-demo",
     ]
-    for f in selected:
+
+    assets_line = WEB_COMPONENT.splitlines().index(
+        'assets: [nosuchkind-x9:a.js, demo:b.js]') + 1
+    for f in findings:
         assert field(f, "line") == assets_line

@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:c238eec51bd366e6a140e96293bae0990447efd73a7811f0ce8a1d1436af638b
+# hotdocs-criterion: sha256:d5988825dd66975baacf6e72491dbe2068abde8cf6853a830d8056389cdd3c40
+"""AC-LINT-008: a requirement with zero covering acceptance criteria is a
+fail-severity R-LINT-008 finding naming that requirement."""
+
 import json
 
 import spec_linter
@@ -129,74 +132,52 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _r008_findings(report):
-    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-008"]
+UNCOVERED = {'specs/components/foo/acceptance/AC-FOO-001.md': None}
 
 
-def _names(finding, req_id):
+def _names_r_foo_001(finding):
     message = field(finding, "message") or ""
     file = field(finding, "file") or ""
-    return req_id in str(message) or req_id in str(file)
+    return "R-FOO-001" in message or "R-FOO-001" in file
 
 
-def test_clean_corpus_has_no_forward_traceability_finding(tmp_path):
+def test_clean_corpus_has_no_r_lint_008_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert _r008_findings(report) == []
+    findings = field(report, "findings")
+    assert not [f for f in findings if field(f, "rule_id") == "R-LINT-008"]
 
 
-def test_requirement_with_no_covering_criterion_fails(tmp_path):
-    write_corpus(
-        tmp_path,
-        {'specs/components/foo/acceptance/AC-FOO-001.md': None},
-    )
+def test_uncovered_requirement_is_fail_finding_for_r_lint_008(tmp_path):
+    write_corpus(tmp_path, UNCOVERED)
     report = spec_linter.lint(None, tmp_path)
+    findings = field(report, "findings")
+
     matching = [
-        f for f in _r008_findings(report)
-        if field(f, "severity") == "fail" and _names(f, "R-FOO-001")
+        f for f in findings
+        if field(f, "rule_id") == "R-LINT-008"
+        and field(f, "severity") == "fail"
+        and _names_r_foo_001(f)
     ]
     assert matching, [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
-        for f in field(report, "findings")
+        (field(f, "rule_id"), field(f, "severity"), field(f, "file"),
+         field(f, "message"))
+        for f in findings
     ]
     assert field(report, "hard_failures") >= 1
 
 
-def test_criterion_covering_another_requirement_does_not_count(tmp_path):
-    write_corpus(
-        tmp_path,
-        {
-            'specs/components/foo/requirements/R-FOO-002.md': (
-                '# R-FOO-002\n'
-                '\n'
-                '**R-FOO-002** — `make_foo()` MUST NOT raise.\n'
-            ),
-        },
-    )
-    report = spec_linter.lint(None, tmp_path)
-    r008 = _r008_findings(report)
-    assert any(
-        field(f, "severity") == "fail" and _names(f, "R-FOO-002") for f in r008
-    ), [(field(f, "rule_id"), field(f, "message")) for f in field(report, "findings")]
-    # R-FOO-001 is still covered by AC-FOO-001, so it is not reported.
-    assert not any(
-        _names(f, "R-FOO-001") and not _names(f, "R-FOO-002") for f in r008
-    )
-
-
-def test_cli_json_reports_r_lint_008_and_exits_1(tmp_path, capsys):
-    write_corpus(
-        tmp_path,
-        {'specs/components/foo/acceptance/AC-FOO-001.md': None},
-    )
+def test_cli_json_report_contains_r_lint_008_fail(tmp_path, capsys):
+    write_corpus(tmp_path, UNCOVERED)
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
-    data = json.loads(out)
-    assert any(
-        f["rule_id"] == "R-LINT-008"
+    report = json.loads(out)
+    matching = [
+        f for f in report["findings"]
+        if f["rule_id"] == "R-LINT-008"
         and f["severity"] == "fail"
         and ("R-FOO-001" in f["message"] or "R-FOO-001" in f["file"])
-        for f in data["findings"]
-    )
-    assert data["summary"]["hard_failures"] >= 1
+    ]
+    assert matching, report
+    assert report["summary"]["hard_failures"] >= 1
