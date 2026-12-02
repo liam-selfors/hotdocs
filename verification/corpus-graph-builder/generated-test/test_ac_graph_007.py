@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:82d79b8badfd6dc02cde11129ac14e04a6b53c944a51e7ee5dec86c977cb976d
+# hotdocs-criterion: sha256:f0b4084ec0bf4ec7b8db2535d3c7a8ef82e488abe1cb748f31bc6a98c2bb8a9e
 import importlib
 from pathlib import Path
-
-import pytest
 
 import corpus_graph_builder
 
@@ -20,116 +18,115 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _make_corpus(repo_root):
+def _build_corpus(repo_root):
     comp_dir = repo_root / "specs" / "components" / "a"
     _write(
         comp_dir / "component.md",
         "---\n"
-        + "id: comp-a\n"
-        + "title: Component A\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "depends_on: []\n"
-        + "realizes: []\n"
-        + "uses_var: []\n"
-        + "sealed: true\n"
-        + "source_path: legacy/a/\n"
-        + "---\n"
-        + "\n"
-        + "# Component A\n"
-        + "\n"
-        + "## Purpose\n"
-        + "\n"
-        + "A small fixture component.\n",
+        "id: comp-a\n"
+        "title: Component A\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "realizes: []\n"
+        "uses_var: []\n"
+        "sealed: true\n"
+        "source_path: legacy/a/\n"
+        "---\n"
+        "\n"
+        "# Component A\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A small fixture component.\n",
     )
     _write(
         comp_dir / "requirements" / "R-A-001.md",
         "# R-A-001\n"
-        + "\n"
-        + "**R-A-001** - The component MUST do one thing.\n",
+        "\n"
+        "**R-A-001** — Component A MUST exist.\n",
     )
     _write(
         comp_dir / "acceptance" / "AC-A-001.md",
         "# AC-A-001\n"
-        + "\n"
-        + "Covers: R-A-001\n"
-        + "Kind: llm-judge\n"
-        + "\n"
-        + "The component does one thing.\n",
+        "\n"
+        "Covers: R-A-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "Given component A\n"
+        "Then it exists\n",
     )
-    return repo_root
 
 
-def _assert_success(rc, out, expected_path, cwd):
-    assert rc == 0
-    assert expected_path.is_file()
-    lines = [line.strip() for line in out.splitlines() if line.strip()]
-    assert lines, "expected the written path on stdout"
-    expected = expected_path.resolve()
-    matched = False
-    for line in lines:
-        candidate = Path(line)
-        if not candidate.is_absolute():
-            candidate = Path(cwd) / candidate
-        if candidate.resolve() == expected:
-            matched = True
-            break
-    assert matched, "stdout did not name the written path: " + repr(out)
+def _expected_path(repo_root):
+    return (repo_root / "verification" / "corpus-graph.json").resolve()
 
 
-def test_build_success_forms(tmp_path, capsys, monkeypatch):
-    repo_root = _make_corpus(tmp_path / "repo")
+def _printed_path_matches(out, repo_root):
+    expected = _expected_path(repo_root)
+    for line in out.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        p = Path(line)
+        if not p.is_absolute():
+            p = repo_root / p
+        try:
+            if p.resolve() == expected:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def test_build_forms_return_0_write_and_print_path(tmp_path, monkeypatch, capsys):
+    repo_root = tmp_path.resolve()
+    _build_corpus(repo_root)
     main = _main()
-    out_file = repo_root / "verification" / "corpus-graph.json"
+    target = repo_root / "verification" / "corpus-graph.json"
 
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    monkeypatch.chdir(other)
 
-    # --repo-root=<dir>
-    if out_file.exists():
-        out_file.unlink()
     capsys.readouterr()
     rc = main(["build", "--repo-root=" + str(repo_root)])
     out = capsys.readouterr().out
-    _assert_success(rc, out, out_file, elsewhere)
+    assert rc == 0
+    assert target.is_file()
+    assert _printed_path_matches(out, repo_root), out
+    target.unlink()
 
-    # --repo-root <dir>
-    out_file.unlink()
     rc = main(["build", "--repo-root", str(repo_root)])
     out = capsys.readouterr().out
-    _assert_success(rc, out, out_file, elsewhere)
+    assert rc == 0
+    assert target.is_file()
+    assert _printed_path_matches(out, repo_root), out
+    target.unlink()
 
-    # default: current directory
-    out_file.unlink()
     monkeypatch.chdir(repo_root)
     rc = main(["build"])
     out = capsys.readouterr().out
-    _assert_success(rc, out, out_file, repo_root)
+    assert rc == 0
+    assert target.is_file()
+    assert _printed_path_matches(out, repo_root), out
 
 
-def test_build_invalid_provenance_returns_1(tmp_path, capsys):
-    repo_root = _make_corpus(tmp_path / "repo")
+def test_invalid_provenance_returns_1(tmp_path, monkeypatch):
+    repo_root = tmp_path.resolve()
+    _build_corpus(repo_root)
     _write(repo_root / "verification" / "a" / ".provenance.json", "{not json")
+    monkeypatch.chdir(repo_root)
     main = _main()
     rc = main(["build", "--repo-root=" + str(repo_root)])
     assert rc == 1
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        [],
-        ["serve"],
-        ["build", "--bogus"],
-        ["build", "--repo-root"],
-    ],
-)
-def test_usage_errors_return_2(argv, tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
+def test_usage_errors_return_2(tmp_path, monkeypatch):
+    repo_root = tmp_path.resolve()
+    _build_corpus(repo_root)
+    monkeypatch.chdir(repo_root)
     main = _main()
-    try:
-        rc = main(list(argv))
-    except BaseException as exc:  # noqa: BLE001
-        pytest.fail("main(" + repr(argv) + ") raised " + repr(exc))
-    assert rc == 2
+    for argv in ([], ["serve"], ["build", "--bogus"], ["build", "--repo-root"]):
+        rc = main(argv)
+        assert rc == 2, argv
