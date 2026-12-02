@@ -1,4 +1,4 @@
-"""Docs Site Renderer: renders corpus-graph.json into a static explorer site."""
+"""Docs Site Renderer: renders corpus-graph.json into a static docs site."""
 
 from __future__ import annotations
 
@@ -8,12 +8,10 @@ import json
 import sys
 from pathlib import Path
 
-__all__ = ["render_docs_site", "main"]
-
-_TONES = {"ok": "ok", "over": "fail", "unknown": "neutral"}
+SIZE_TONES = {"ok": "tone-ok", "over": "tone-fail", "unknown": "tone-neutral"}
 
 
-def _get(obj, key):
+def _field(obj, key):
     if isinstance(obj, dict):
         return obj.get(key)
     return getattr(obj, key, None)
@@ -23,22 +21,22 @@ def _esc(value) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _show(value) -> str:
-    if value in (None, "", [], {}):
-        return "(absent)"
+def _text(value) -> str:
     if isinstance(value, str):
         return value
     return json.dumps(value, sort_keys=True)
 
 
-def _entries(value):
-    if isinstance(value, dict):
-        return list(value.items())
-    return [(_get(item, "id"), item) for item in value or []]
+def _absent(value) -> bool:
+    return value is None or value == "" or value == [] or value == {}
+
+
+ABSENT = '<p class="muted">absent</p>'
 
 
 def _tool_root() -> Path:
-    for parent in Path(__file__).absolute().parents:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
         if parent.name == "gen":
             return parent.parent
 
@@ -53,10 +51,11 @@ def _load_ui_style():
 
 
 def _read_asset() -> str:
-    return (Path(__file__).parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+    asset = Path(__file__).parent.parent / "static" / "app.js"
+    return asset.read_text(encoding="utf-8")
 
 
-def _page(title: str, style: str, body: str, script: str = "") -> str:
+def _page(title: str, style: str, body: str) -> str:
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n'
@@ -66,180 +65,227 @@ def _page(title: str, style: str, body: str, script: str = "") -> str:
         f"{style}\n"
         "</head>\n"
         "<body>\n"
-        f"{body}"
-        f"{script}"
+        f"{body}\n"
         "</body>\n"
         "</html>\n"
     )
 
 
-def _index_body(nodes: dict, edges: list) -> str:
+def _index_body(nodes, edges, script: str) -> str:
     parts = [
-        '<nav><a href="index.html">Graph</a> <a href="dashboard.html">Dashboard</a></nav>\n',
-        "<h1>Corpus graph</h1>\n",
-        '<input id="search" type="search" aria-label="Search nodes">\n',
-        '<svg id="dag"></svg>\n',
-        '<ul id="nodes">\n',
+        '<nav><a href="index.html">Graph</a> <a href="dashboard.html">Dashboard</a></nav>',
+        "<h1>Corpus graph</h1>",
+        '<input id="search" type="search" aria-label="Search nodes">',
+        '<svg id="dag"></svg>',
+        '<ul id="nodes">',
     ]
     for node_id in sorted(nodes):
-        node_type = _get(nodes[node_id], "type")
+        node_type = _field(nodes[node_id], "type")
         parts.append(
             f'<li class="node" data-id="{_esc(node_id)}" data-type="{_esc(node_type)}">'
             f'<a href="nodes/{_esc(node_id)}.html">{_esc(node_id)}</a> '
-            f'<span class="muted">{_esc(node_type)}</span></li>\n'
+            f'<span class="muted">{_esc(node_type)}</span></li>'
         )
-    parts.append("</ul>\n")
-    parts.append('<ul id="edges">\n')
+    parts.append("</ul>")
+    parts.append('<ul id="edges">')
     for edge in edges:
-        source = _get(edge, "from")
-        target = _get(edge, "to")
-        kind = _get(edge, "kind")
+        source = _field(edge, "from")
+        target = _field(edge, "to")
+        kind = _field(edge, "kind")
         parts.append(
             f'<li class="edge" data-from="{_esc(source)}" data-to="{_esc(target)}" '
-            f'data-kind="{_esc(kind)}">{_esc(source)} {_esc(kind)} {_esc(target)}</li>\n'
+            f'data-kind="{_esc(kind)}">{_esc(source)} &rarr; {_esc(target)} '
+            f'<span class="muted">{_esc(kind)}</span></li>'
         )
-    parts.append("</ul>\n")
-    return "".join(parts)
+    parts.append("</ul>")
+    parts.append('<script type="module">' + script + "\ninit(document);\n" + "</script>")
+    return "\n".join(parts)
 
 
-def _list(items) -> str:
-    if not items:
-        return "<p>(absent)</p>\n"
-    return "<ul>\n" + "".join(f"<li>{_esc(_show(item))}</li>\n" for item in items) + "</ul>\n"
+def _documents_section(documents) -> str:
+    parts = ["<h2>Documents</h2>"]
+    if _absent(documents):
+        parts.append(ABSENT)
+        return "\n".join(parts)
+    for path in sorted(documents):
+        parts.append(
+            f'<section class="document" data-path="{_esc(path)}">'
+            f"<h3>{_esc(path)}</h3><pre>{_esc(documents[path])}</pre></section>"
+        )
+    return "\n".join(parts)
+
+
+def _requirements_section(verification) -> str:
+    parts = ["<h2>Requirements</h2>"]
+    results = _field(verification, "requirement_results") if verification is not None else None
+    if _absent(results):
+        parts.append(ABSENT)
+        return "\n".join(parts)
+    parts.append('<ul id="requirements">')
+    for rid in sorted(results):
+        parts.append(
+            f'<li class="requirement" data-id="{_esc(rid)}">'
+            f"{_esc(rid)}: {_esc(_text(results[rid]))}</li>"
+        )
+    parts.append("</ul>")
+    return "\n".join(parts)
+
+
+def _criteria_section(verification) -> str:
+    parts = ["<h2>Acceptance criteria</h2>"]
+    criteria = _field(verification, "criteria") if verification is not None else None
+    if _absent(criteria):
+        parts.append(ABSENT)
+        return "\n".join(parts)
+    groups: dict = {}
+    for entry in criteria:
+        groups.setdefault(_text(_field(entry, "kind")), []).append(entry)
+    for kind, entries in groups.items():
+        parts.append(f"<h3>{_esc(kind)}</h3>")
+        parts.append(f'<table class="criteria" data-kind="{_esc(kind)}">')
+        parts.append("<thead><tr><th>Criterion</th><th>Covers</th><th>Result</th></tr></thead>")
+        parts.append("<tbody>")
+        for entry in entries:
+            cid = _text(_field(entry, "id"))
+            parts.append(
+                f'<tr class="criterion" data-id="{_esc(cid)}">'
+                f"<td>{_esc(cid)}</td>"
+                f"<td>{_esc(_text(_field(entry, 'covers')))}</td>"
+                f'<td class="result">{_esc(_text(_field(entry, "result")))}</td></tr>'
+            )
+        parts.append("</tbody></table>")
+    return "\n".join(parts)
+
+
+def _provenance_section(provenance) -> str:
+    parts = ["<h2>Provenance</h2>"]
+    if _absent(provenance):
+        parts.append(ABSENT)
+        return "\n".join(parts)
+    parts.append('<dl id="provenance">')
+    for key in sorted(provenance):
+        parts.append(f"<dt>{_esc(key)}</dt><dd>{_esc(_text(provenance[key]))}</dd>")
+    parts.append("</dl>")
+    return "\n".join(parts)
+
+
+def _list_items(values) -> str:
+    items = "".join(f"<li>{_esc(_text(value))}</li>" for value in values)
+    return f"<ul>{items}</ul>"
 
 
 def _component_body(node) -> str:
-    parts = []
-
-    owners = _get(node, "owners")
-    parts.append("<h2>Owners</h2>\n")
-    parts.append(_list(owners))
-
-    size_status = _get(node, "size_status")
-    tone = _TONES.get(size_status, "neutral")
-    parts.append("<h2>Size</h2>\n")
-    parts.append(f'<p><span class="size tone-{tone}">size: {_esc(_show(size_status))}</span></p>\n')
-
-    parts.append("<h2>Exemptions</h2>\n")
-    parts.append(f"<p>sealed: {_esc(_show(_get(node, 'sealed')))}</p>\n")
-    parts.append("<h3>Pinned overrides</h3>\n")
-    parts.append(_list(_get(node, "pinned_overrides")))
-
-    provenance = _get(node, "provenance")
-    parts.append("<h2>Provenance</h2>\n")
-    if provenance:
-        parts.append("<dl>\n")
-        for key in sorted(provenance):
-            parts.append(f"<dt>{_esc(key)}</dt><dd>{_esc(_show(provenance[key]))}</dd>\n")
-        parts.append("</dl>\n")
-    else:
-        parts.append("<p>(absent)</p>\n")
-
-    verification = _get(node, "verification")
-    requirements = _entries(_get(verification, "requirement_results"))
-    parts.append("<h2>Requirements</h2>\n")
-    if requirements:
-        parts.append('<ul class="requirements">\n')
-        for req_id, value in requirements:
-            status = value if isinstance(value, str) else _get(value, "status")
-            parts.append(f"<li>{_esc(_show(req_id))}: {_esc(_show(status))}</li>\n")
-        parts.append("</ul>\n")
-    else:
-        parts.append("<p>(absent)</p>\n")
-
-    criteria = _entries(_get(verification, "criteria"))
-    parts.append("<h2>Acceptance criteria</h2>\n")
-    if criteria:
-        by_kind: dict = {}
-        for crit_id, entry in criteria:
-            by_kind.setdefault(_show(_get(entry, "kind")), []).append(
-                (crit_id, _get(entry, "result"))
-            )
-        for kind in sorted(by_kind):
-            parts.append(f"<h3>{_esc(kind)}</h3>\n<ul>\n")
-            for crit_id, result in by_kind[kind]:
-                parts.append(f"<li>{_esc(_show(crit_id))}: {_esc(_show(result))}</li>\n")
-            parts.append("</ul>\n")
-    else:
-        parts.append("<p>(absent)</p>\n")
-
-    documents = _get(node, "documents")
-    parts.append("<h2>Documents</h2>\n")
-    if documents:
-        for path in sorted(documents):
-            parts.append(f"<h3>{_esc(path)}</h3>\n<pre>{_esc(documents[path])}</pre>\n")
-    else:
-        parts.append("<p>(absent)</p>\n")
-
-    return "".join(parts)
+    verification = _field(node, "verification")
+    size_status = _field(node, "size_status")
+    pinned = _field(node, "pinned_overrides")
+    owners = _field(node, "owners")
+    sealed = _field(node, "sealed")
+    parts = [
+        _documents_section(_field(node, "documents")),
+        _requirements_section(verification),
+        _criteria_section(verification),
+        _provenance_section(_field(node, "provenance")),
+        "<h2>Size</h2>",
+        f'<p><span class="size {SIZE_TONES[size_status]}">{_esc(size_status)}</span></p>',
+        "<h2>Exemptions</h2>",
+        f'<p id="sealed">Sealed: {"yes" if sealed else "no"}</p>',
+        "<h3>Pinned overrides</h3>",
+        ABSENT if _absent(pinned) else _list_items(pinned),
+        "<h2>Owners</h2>",
+        ABSENT if _absent(owners) else _list_items(owners),
+    ]
+    return "\n".join(parts)
 
 
-def _detail_body(node_id: str, node) -> str:
-    node_type = _get(node, "type")
-    body = (
-        '<nav><a href="../index.html">Graph</a> <a href="../dashboard.html">Dashboard</a></nav>\n'
-        f"<h1>{_esc(node_id)}</h1>\n"
-        f'<p class="muted">{_esc(_show(node_type))}</p>\n'
-    )
+def _detail_body(node_id, node) -> str:
+    node_type = _field(node, "type")
+    parts = [
+        '<nav><a href="../index.html">Graph</a> <a href="../dashboard.html">Dashboard</a></nav>',
+        f"<h1>{_esc(node_id)}</h1>",
+        f'<p>Type: <span class="muted">{_esc(node_type)}</span></p>',
+    ]
     if node_type == "component":
-        body += _component_body(node)
-    return body
+        parts.append(_component_body(node))
+    return "\n".join(parts)
 
 
-def _table(title: str, rows) -> str:
-    parts = [f"<h2>{_esc(title)}</h2>\n"]
-    if not rows:
-        parts.append("<p>(absent)</p>\n")
-        return "".join(parts)
-    parts.append("<table>\n")
-    for key, value in rows:
-        parts.append(f"<tr><th>{_esc(key)}</th><td>{_esc(_show(value))}</td></tr>\n")
-    parts.append("</table>\n")
-    return "".join(parts)
-
-
-def _tally(values) -> list:
-    counts: dict = {}
-    for value in values:
-        counts[value] = counts.get(value, 0) + 1
-    return sorted(counts.items())
-
-
-def _dashboard_body(nodes: dict, edges: list, aggregates) -> str:
-    aggregates = aggregates or {}
-    components = [node for node in nodes.values() if _get(node, "type") == "component"]
-    return (
-        '<nav><a href="index.html">Graph</a> <a href="dashboard.html">Dashboard</a></nav>\n'
-        "<h1>Corpus health</h1>\n"
-        + _table("Aggregates", [(key, aggregates[key]) for key in sorted(aggregates)])
-        + _table("Nodes by type", _tally(_show(_get(node, "type")) for node in nodes.values()))
-        + _table("Edges by kind", _tally(_show(_get(edge, "kind")) for edge in edges))
-        + _table("Size-cap distribution", _tally(_show(_get(node, "size_status")) for node in components))
+def _count_table(table_id: str, label: str, counts: dict) -> str:
+    rows = "".join(
+        f'<tr data-key="{_esc(key)}"><th>{_esc(key)}</th><td>{_esc(value)}</td></tr>'
+        for key, value in counts.items()
     )
+    return (
+        f'<table id="{table_id}"><thead><tr><th>{_esc(label)}</th><th>Count</th></tr></thead>'
+        f"<tbody>{rows}</tbody></table>"
+    )
+
+
+def _dashboard_body(nodes, aggregates) -> str:
+    types: dict = {}
+    sizes = {"ok": 0, "over": 0, "unknown": 0}
+    requirements = {"pass": 0, "fail": 0}
+    criteria = {"pass": 0, "fail": 0, "skipped": 0}
+    for node_id in sorted(nodes):
+        node = nodes[node_id]
+        node_type = _field(node, "type")
+        types[node_type] = types.get(node_type, 0) + 1
+        if node_type != "component":
+            continue
+        size_status = _field(node, "size_status")
+        sizes[size_status] = sizes.get(size_status, 0) + 1
+        verification = _field(node, "verification")
+        if verification is None:
+            continue
+        for result in (_field(verification, "requirement_results") or {}).values():
+            requirements[result] = requirements.get(result, 0) + 1
+        for entry in _field(verification, "criteria") or []:
+            result = _field(entry, "result")
+            criteria[result] = criteria.get(result, 0) + 1
+    aggregate_rows = "".join(
+        f'<tr data-key="{_esc(key)}"><th>{_esc(key)}</th><td>{_esc(aggregates[key])}</td></tr>'
+        for key in sorted(aggregates or {})
+    )
+    parts = [
+        '<nav><a href="index.html">Graph</a> <a href="dashboard.html">Dashboard</a></nav>',
+        "<h1>Corpus health</h1>",
+        "<h2>Orphan rates</h2>",
+        '<table id="aggregates"><thead><tr><th>Metric</th><th>Value</th></tr></thead>'
+        f"<tbody>{aggregate_rows}</tbody></table>",
+        "<h2>Nodes by type</h2>",
+        _count_table("node-types", "Type", dict(sorted(types.items(), key=lambda kv: str(kv[0])))),
+        "<h2>Size-cap distribution</h2>",
+        _count_table("size-distribution", "Size status", sizes),
+        "<h2>Requirement coverage</h2>",
+        _count_table("requirement-coverage", "Result", requirements),
+        "<h2>Acceptance criteria results</h2>",
+        _count_table("criteria-results", "Result", criteria),
+    ]
+    return "\n".join(parts)
 
 
 def render_docs_site(graph, out_dir: Path) -> None:
     out_dir = Path(out_dir)
-    nodes = _get(graph, "nodes") or {}
-    edges = _get(graph, "edges") or []
-    aggregates = _get(graph, "aggregates")
-
+    nodes = _field(graph, "nodes") or {}
+    edges = _field(graph, "edges") or []
+    aggregates = _field(graph, "aggregates") or {}
     style = _load_ui_style().style_element()
-    asset = _read_asset()
+    script = _read_asset()
 
-    (out_dir / "nodes").mkdir(parents=True, exist_ok=True)
+    nodes_dir = out_dir / "nodes"
+    nodes_dir.mkdir(parents=True, exist_ok=True)
 
-    script = '<script type="module">' + asset + "\ninit(document);\n" + "</script>\n"
     (out_dir / "index.html").write_text(
-        _page("Corpus graph", style, _index_body(nodes, edges), script), encoding="utf-8"
+        _page("Corpus graph", style, _index_body(nodes, edges, script)), encoding="utf-8"
     )
-    for node_id, node in nodes.items():
-        (out_dir / "nodes" / f"{node_id}.html").write_text(
-            _page(node_id, style, _detail_body(node_id, node)), encoding="utf-8"
+    for node_id in sorted(nodes):
+        (nodes_dir / f"{node_id}.html").write_text(
+            _page(node_id, style, _detail_body(node_id, nodes[node_id])), encoding="utf-8"
         )
     (out_dir / "dashboard.html").write_text(
-        _page("Corpus health", style, _dashboard_body(nodes, edges, aggregates)), encoding="utf-8"
+        _page("Corpus health", style, _dashboard_body(nodes, aggregates)), encoding="utf-8"
     )
 
 
 from .cli import main  # noqa: E402
+
+__all__ = ["render_docs_site", "main"]
