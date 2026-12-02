@@ -48,7 +48,10 @@ A container engine: `podman`, minimum 4.0, version from
 `podman --version` (`podman version 6.2.1` reports `6.2.1`), else
 `docker`, minimum 24.0 (`Docker version 27.3.1, build ...` reports
 `27.3.1`): the first found on `PATH` whose version meets its minimum,
-and `<engine> info` must exit 0.
+and `<engine> info` must exit 0. An engine's kind, `podman` or `docker`,
+is the first word of its `--version` output lowercased, whatever the
+program's name or path; the run command's user option and `<engine>` in
+messages follow the kind.
 `provision` reports `container-policy needs podman >= 4.0 or docker >=
 24.0` when neither is usable by version, and `container-policy
 environment: <engine> is not running` when `info` fails. Unless

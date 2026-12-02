@@ -105,7 +105,7 @@ followed by `\n`:
 4. `LOAD <x>;` for each extension of the lockfile in its order, `<x>` the
    first word of the line.
 5. For each table of `tables` in its order, `i` counting from 0, with
-   `<t>` its name and each `<c>` a column as SQL name:
+   `<t>` its name as SQL name and each `<c>` a column as SQL name:
    `CREATE TABLE <t> (<c> <type>, ...);` then
    `INSERT INTO <t> SELECT * FROM read_json(<f>, format='array', columns={<column as SQL string>: <type as SQL string>, ...});`,
    `<f>` being `<dir>/t<i>.json` as SQL string, a file holding

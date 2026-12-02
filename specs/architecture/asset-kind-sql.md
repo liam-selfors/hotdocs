@@ -124,7 +124,7 @@ a site:
   `RIGHT`, `FULL`, `INNER`, `OUTER`, `CROSS`, `NATURAL`, `SEMI`, `ANTI`,
   `ASOF` or `POSITIONAL`→`LEFT JOIN`;
 - an integer literal `n` (digits not touching a letter, `_` or `.`)→`n+1`;
-- `+`↔`-` after a number, `)`, `]` or a name other than `SELECT`,
+- `+`↔`-` after a number, `)`, `]`, a quoted identifier or a name other than `SELECT`,
   `WHERE`, `AND`, `OR`, `NOT`, `ON`, `WHEN`, `THEN`, `ELSE`, `AS`, `BY`,
   `IN`, `IS`, `CASE` or `HAVING`.
 

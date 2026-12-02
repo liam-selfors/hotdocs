@@ -141,7 +141,7 @@ giving these sites in this order, each `description` being
 | each `required` name `n` | removed | `required <n> removed` |
 | each `properties` entry `n` | removed, and `n` from `required` | `property <n> removed` |
 | `items` | removed | `items removed` |
-| each `anyOf` option, index `i` | removed; when two remain, `anyOf` is deleted and the other option's keys set on the place with `dict.update` | `anyOf option <i> removed` |
+| each `anyOf` option, index `i` | removed; when `anyOf` had two options, `anyOf` is deleted and the other option's keys set on the place with `dict.update` | `anyOf option <i> removed` |
 
 Then come its subschemas' sites, each subschema walked the same way in
 the place's key order (each `properties` value, an
@@ -184,6 +184,6 @@ exactly as the interface gives it), `anyOf`, `$ref` (only `#/$defs/<name>`), `$d
 `$comment`, `$schema` and `$id`. Every object schema states
 `additionalProperties` and lists every property it allows; every
 property has a `description`. Use `["<type>", "null"]` only where the
-interface says a value may be null, `$defs` for each definition the
-interface names and for a shape used more than once, and `enum` for
+interface says a value may be null, `$defs` exactly for the definitions the
+interface names, and `enum` for
 every closed set of strings the interface lists.

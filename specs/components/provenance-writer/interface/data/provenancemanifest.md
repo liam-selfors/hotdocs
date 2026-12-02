@@ -20,7 +20,7 @@ The manifest's definition: its top-level keys are exactly these
   "gate_versions": { "compiler": "1.0.0", "license_scanner": "k-gram@1.0.0" },
   "provenance_hit": false,
   "generated_at": "2026-01-01T00:00:00Z",
-  "verification_run_id": "run-123",
+  "verification_run_id": "comp-x-attempt-1",
   "verification_report": { "...": "a VerificationReport" },
   "license_scan": { "...": "a LicenseScanResult" },
   "secret_scan": { "...": "a SecretScanResult" },
@@ -53,8 +53,9 @@ producers'. An `attempt_history` entry has `number` (integer), `outcome`
 `error_category` and `transcript_sha256` (string or `null`). An `assets`
 entry has `kind`, `path`, `adapter_sha256` (strings), `definition_sha256`
 and `lockfile_sha256` (string or `null`) and `versions` (an object whose
-values are strings); a `drivers` entry has `name` and the same five
-others. No string here is a closed set: `mode`, `outcome`,
+values are strings); a `drivers` entry has `name` (string) and an
+`assets` entry's `definition_sha256`, `adapter_sha256`, `versions` and
+`lockfile_sha256`. No string here is a closed set: `mode`, `outcome`,
 `error_category` and `isolation` take whatever their producers give.
 `schemas/manifest.schema.json` states this shape
 (`interface/assets/manifest.schema.json.md`).
