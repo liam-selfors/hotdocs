@@ -1,0 +1,77 @@
+{
+  "type": "object",
+  "properties": {
+    "llm": {
+      "description": "The language-model provider configuration.",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "description": "The provider that serves model calls.",
+          "type": "string",
+          "enum": [
+            "claude-cli",
+            "anthropic",
+            "openai",
+            "openai-compatible",
+            "gemini",
+            "ollama"
+          ]
+        },
+        "model": {
+          "description": "The model name the provider receives.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "base_url": {
+          "description": "The provider's base URL, empty or starting with http:// or https://.",
+          "type": "string",
+          "pattern": "^($|https?://)"
+        },
+        "api_key_env": {
+          "description": "The name of the environment variable holding the API key, or empty for none.",
+          "type": "string",
+          "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
+        },
+        "timeout_seconds": {
+          "description": "The timeout of one model call, in seconds.",
+          "type": "integer",
+          "minimum": 300
+        },
+        "auth": {
+          "description": "How claude-cli authenticates.",
+          "type": "string",
+          "enum": [
+            "login",
+            "key"
+          ]
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ],
+      "additionalProperties": false
+    },
+    "generate": {
+      "description": "The generation settings.",
+      "type": "object",
+      "properties": {
+        "max_attempts": {
+          "description": "The most attempts one generation makes.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "description": "Whether generation is single-shot or agentic.",
+          "type": "string",
+          "enum": [
+            "single",
+            "agentic"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
