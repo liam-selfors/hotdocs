@@ -3,11 +3,12 @@ id: comp-secret-scanner
 title: Secret Scanner
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-cache-manager]
+depends_on: [comp-cache-manager, comp-kind-data-schema]
 realizes: [P-COMPLIANCE-GATE]
 uses_var: [VAR-COMPLIANCE-WEBHOOK-URL]
 model_pin: claude-opus-5-5
 sealed: false
+assets: [data-schema:schemas/allowlist.schema.json]
 ---
 
 # Secret Scanner

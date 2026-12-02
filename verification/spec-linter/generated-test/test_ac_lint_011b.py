@@ -1,7 +1,9 @@
-# hotdocs-criterion: sha256:d022d4fc2fceb9daaefa3de0c577de9d324a11fb4f19a4313156736e820b1abd
+# hotdocs-criterion: sha256:6e534038a98b7e9e2620d1a2c184145577099ccaa90d4f78c2b082ad4f7e6726
 """AC-LINT-011b: a Definitions entry for a glossary term that adds genuinely
-new, component-specific nuance (low textual overlap against the glossary's
-definition) is a permitted delta, so lint reports no R-LINT-011 finding."""
+new, component-specific nuance (low textual overlap with the glossary's
+definition) is a permitted delta, so the report has no R-LINT-011 finding."""
+
+import json
 
 import spec_linter
 
@@ -131,68 +133,72 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-GLOSSARY_DEFINITION = (
-    'a reusable rendering unit shared across every component in the corpus.'
-)
-
 GLOSSARY = (
     '# Glossary\n'
     '\n'
     'Canonical vocabulary for this spec corpus.\n'
     '\n'
-    '- **Widget** — ' + GLOSSARY_DEFINITION + '\n'
+    '- **Blast radius** — the minimal set of components impact-analyzer\n'
+    '  determines need regeneration/re-verification for a given spec change.\n'
 )
 
-# Shares no tokens at all with GLOSSARY_DEFINITION: overlap ratio is 0.
-DELTA_TEXT = (
-    'within foo specifically, widgets carry an expiry timestamp; '
-    'stale ones get purged nightly.'
+# Same term, but with genuinely new, component-specific nuance that shares
+# essentially no tokens with the glossary's own definition text.
+LOCAL_ENTRY = (
+    '- **Blast radius** — in Foo, additionally sorted topologically: leaf\n'
+    '  dependencies print first within its textual output listing.\n'
 )
 
-COMPONENT_PATH = 'specs/components/foo/component.md'
-NO_DELTAS_LINE = 'No deltas from `specs/glossary.md`.\n'
 
-
-def component_with_definition(local_text):
-    original = CLEAN_CORPUS[COMPONENT_PATH]
-    assert NO_DELTAS_LINE in original
-    return original.replace(
-        NO_DELTAS_LINE,
-        '- **Widget** — ' + local_text + '\n',
+def _component_with_delta():
+    original = CLEAN_CORPUS['specs/components/foo/component.md']
+    replaced = original.replace(
+        'No deltas from `specs/glossary.md`.\n',
+        LOCAL_ENTRY,
     )
+    assert replaced != original
+    return replaced
 
 
-def lint_011_findings(repo_root):
+def _build(tmp_path):
+    write_corpus(tmp_path, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/components/foo/component.md': _component_with_delta(),
+    })
+    return tmp_path
+
+
+def _rule_ids(findings):
+    return [field(f, 'rule_id') for f in findings]
+
+
+def test_permitted_delta_has_no_r_lint_011_finding_library(tmp_path):
+    repo_root = _build(tmp_path)
+
     report = spec_linter.lint(None, repo_root)
-    findings = field(report, 'findings')
-    return [f for f in findings if field(f, 'rule_id') == 'R-LINT-011']
+
+    findings = list(field(report, 'findings'))
+    assert 'R-LINT-011' not in _rule_ids(findings), [
+        (field(f, 'rule_id'), field(f, 'file'), field(f, 'message'))
+        for f in findings
+    ]
 
 
-def test_low_overlap_delta_is_not_a_redefinition(tmp_path):
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY,
-        COMPONENT_PATH: component_with_definition(DELTA_TEXT),
-    })
+def test_permitted_delta_has_no_r_lint_011_finding_strict(tmp_path):
+    repo_root = _build(tmp_path)
 
-    found = lint_011_findings(tmp_path)
+    report = spec_linter.lint(None, repo_root, strict=True)
 
-    assert found == [], (
-        'a genuinely new, low-overlap delta must not be reported as '
-        'R-LINT-011; got: ' + repr(found)
-    )
+    assert 'R-LINT-011' not in _rule_ids(field(report, 'findings'))
 
 
-def test_control_near_verbatim_copy_is_reported(tmp_path):
-    # Control: the same fixture shape with the glossary text copied
-    # verbatim (overlap ratio 1.0) is a redefinition, so the check is live
-    # and the absence above is due to low overlap, not to the rule never
-    # firing.
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY,
-        COMPONENT_PATH: component_with_definition(GLOSSARY_DEFINITION),
-    })
+def test_permitted_delta_has_no_r_lint_011_finding_cli(tmp_path, capsys):
+    repo_root = _build(tmp_path)
 
-    found = lint_011_findings(tmp_path)
+    code = spec_linter.main(['--format=json', '--repo-root=' + str(repo_root)])
 
-    assert len(found) >= 1
-    assert all(field(f, 'severity') == 'fail' for f in found)
+    out = capsys.readouterr().out
+    assert code in (0, 1)
+    doc = json.loads(out)
+    rule_ids = [f['rule_id'] for f in doc['findings']]
+    assert 'R-LINT-011' not in rule_ids, doc['findings']

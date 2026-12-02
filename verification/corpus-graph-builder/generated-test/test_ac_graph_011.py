@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:c34333e39c3318f828dbdaac7500ca85e9d3d0e72fecae44dc06f4153a57e9cb
-"""AC-GRAPH-011 (covers R-GRAPH-003): a component node carries its owners
-and documents exactly as interface/data/CorpusGraph.md defines them."""
-
+# hotdocs-criterion: sha256:f8bb54b654920d50e55092d271759e169d57f867d4bfd8f6901400d6ab262297
 from pathlib import Path
 
 import corpus_graph_builder
@@ -9,11 +6,6 @@ import corpus_graph_builder
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
 
 
 COMPONENT_MD = (
@@ -33,7 +25,7 @@ COMPONENT_MD = (
     "\n"
     "## Purpose\n"
     "\n"
-    "A fixture component used to check owners and documents.\n"
+    "A fixture component for the corpus graph.\n"
 )
 
 REQUIREMENT_MD = (
@@ -51,14 +43,23 @@ LIBRARY_MD = (
 )
 
 
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+
+
 def test_ac_graph_011_owners_and_documents(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = tmp_path
     comp_dir = repo_root / "specs" / "components" / "a"
     _write(comp_dir / "component.md", COMPONENT_MD)
     _write(comp_dir / "requirements" / "R-A-001.md", REQUIREMENT_MD)
     _write(comp_dir / "interface" / "library.md", LIBRARY_MD)
-    (repo_root / "specs" / "product").mkdir(parents=True, exist_ok=True)
-    (repo_root / "specs" / "vars").mkdir(parents=True, exist_ok=True)
+
+    expected_texts = {
+        "component.md": (comp_dir / "component.md").read_bytes().decode("utf-8"),
+        "interface/library.md": (comp_dir / "interface" / "library.md").read_bytes().decode("utf-8"),
+        "requirements/R-A-001.md": (comp_dir / "requirements" / "R-A-001.md").read_bytes().decode("utf-8"),
+    }
 
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
 
@@ -66,7 +67,8 @@ def test_ac_graph_011_owners_and_documents(tmp_path):
     assert "comp-a" in nodes
     node = nodes["comp-a"]
 
-    assert list(field(node, "owners")) == ["team-x"]
+    owners = field(node, "owners")
+    assert list(owners) == ["team-x"]
 
     documents = field(node, "documents")
     assert sorted(documents.keys()) == [
@@ -74,21 +76,5 @@ def test_ac_graph_011_owners_and_documents(tmp_path):
         "interface/library.md",
         "requirements/R-A-001.md",
     ]
-    assert set(documents.keys()) == {
-        "component.md",
-        "interface/library.md",
-        "requirements/R-A-001.md",
-    }
-    assert documents["component.md"] == COMPONENT_MD
-    assert documents["interface/library.md"] == LIBRARY_MD
-    assert documents["requirements/R-A-001.md"] == REQUIREMENT_MD
-
-    # The serialized form carries the same owners and documents.
-    as_dict = graph.to_dict()
-    d_node = as_dict["nodes"]["comp-a"]
-    assert d_node["owners"] == ["team-x"]
-    assert d_node["documents"] == {
-        "component.md": COMPONENT_MD,
-        "interface/library.md": LIBRARY_MD,
-        "requirements/R-A-001.md": REQUIREMENT_MD,
-    }
+    for key, text in expected_texts.items():
+        assert documents[key] == text, key

@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:07655f08ec2d95c39fc020ac3aba6201a3ee1f47cf4a57c9f507ca2cb0b303e8
-"""AC-LINT-004: a depends_on cycle (A -> B -> A) is a fail-severity
-R-LINT-004 finding naming both components by their comp-<slug> ids."""
+# hotdocs-criterion: sha256:341854bfc062bed7b9fc06545f3c2cdd4433b8067a2581ce924a906f07b0184a
+import json
 
 import spec_linter
 
@@ -130,97 +129,26 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _component_md(comp_id, title, depends_on):
-    return (
-        '---\n'
-        'id: ' + comp_id + '\n'
-        'title: ' + title + '\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: [' + depends_on + ']\n'
-        'realizes: [P-FOO]\n'
-        'sealed: false\n'
-        '---\n'
-        '\n'
-        '# ' + title + '\n'
-        '\n'
-        '## Purpose\n'
-        '\n'
-        'Makes a ' + title.lower() + '.\n'
-        '\n'
-        '## Scope\n'
-        '\n'
-        '**In scope:** making a thing. **Out of scope:** everything else.\n'
-        '\n'
-        '## Definitions\n'
-        '\n'
-        'No deltas from `specs/glossary.md`.\n'
-        '\n'
-        '## Behavior\n'
-        '\n'
-        'See `requirements/`.\n'
-        '\n'
-        '## Interfaces\n'
-        '\n'
-        'See `interface/`.\n'
-        '\n'
-        '## Data\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Acceptance criteria\n'
-        '\n'
-        'See `acceptance/`.\n'
-        '\n'
-        '## Non-functional constraints\n'
-        '\n'
-        'See `constraints.md`.\n'
-        '\n'
-        '## Open questions\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Change log\n'
-        '\n'
-        '- Initial draft.\n'
-    )
+def _to_bar(text):
+    return text.replace("foo", "bar").replace("FOO", "BAR").replace("Foo", "Bar")
 
 
-CYCLE_CHANGES = {
-    'specs/components/foo/component.md': _component_md('comp-foo', 'Foo', 'comp-bar'),
-    'specs/components/bar/component.md': _component_md('comp-bar', 'Bar', 'comp-foo'),
-    'specs/components/bar/requirements/R-BAR-001.md': (
-        '# R-BAR-001\n'
-        '\n'
-        '**R-BAR-001** — `make_bar()` MUST return the string `"bar"`.\n'
-    ),
-    'specs/components/bar/interface/library.md': (
-        '# Library\n'
-        '\n'
-        'One module file, `bar.py`.\n'
-        '\n'
-        '```\n'
-        'make_bar() -> str\n'
-        '```\n'
-    ),
-    'specs/components/bar/acceptance/AC-BAR-001.md': (
-        '# AC-BAR-001\n'
-        '\n'
-        'Covers: R-BAR-001\n'
-        'Kind: generated-test\n'
-        '\n'
-        '```gherkin\n'
-        'Given nothing\n'
-        'When make_bar() is called\n'
-        'Then the result is "bar"\n'
-        '```\n'
-    ),
-    'specs/components/bar/constraints.md': (
-        '# Bar — Non-Functional Constraints\n'
-        '\n'
-        '- **Pure.** No I/O.\n'
-    ),
-}
+def _changes(foo_deps, bar_deps):
+    """Clean corpus plus a second component comp-bar, both realizing P-FOO,
+    with the given depends_on lists."""
+    changes = {}
+    for rel, text in CLEAN_CORPUS.items():
+        if not rel.startswith("specs/components/foo/"):
+            continue
+        bar_rel = _to_bar(rel)
+        bar_text = _to_bar(text)
+        if rel.endswith("component.md"):
+            bar_text = bar_text.replace("realizes: [P-BAR]", "realizes: [P-FOO]")
+            bar_text = bar_text.replace("depends_on: []", "depends_on: [" + bar_deps + "]")
+            foo_text = text.replace("depends_on: []", "depends_on: [" + foo_deps + "]")
+            changes[rel] = foo_text
+        changes[bar_rel] = bar_text
+    return changes
 
 
 def _cycle_findings(report):
@@ -230,28 +158,45 @@ def _cycle_findings(report):
     ]
 
 
-def test_clean_corpus_has_no_cycle_finding(tmp_path):
-    write_corpus(tmp_path)
-    report = spec_linter.lint(None, tmp_path)
-    assert _cycle_findings(report) == []
-
-
-def test_two_component_cycle_is_fail_finding_naming_both(tmp_path):
-    write_corpus(tmp_path, CYCLE_CHANGES)
+def test_cycle_between_two_components_is_fail_finding_naming_both(tmp_path):
+    write_corpus(tmp_path, _changes("comp-bar", "comp-foo"))
 
     report = spec_linter.lint(None, tmp_path)
 
     cycle = _cycle_findings(report)
     assert cycle, "expected an R-LINT-004 finding, got: " + repr(field(report, "findings"))
-
     naming_both = [
         f for f in cycle
         if field(f, "severity") == "fail"
         and "comp-foo" in field(f, "message")
         and "comp-bar" in field(f, "message")
     ]
-    assert naming_both, (
-        "expected a fail-severity R-LINT-004 finding naming comp-foo and comp-bar, got: "
-        + repr(cycle)
-    )
+    assert naming_both, "no fail R-LINT-004 finding names both comp-foo and comp-bar: " + repr(cycle)
     assert field(report, "hard_failures") >= 1
+
+
+def test_acyclic_dependency_has_no_cycle_finding(tmp_path):
+    write_corpus(tmp_path, _changes("comp-bar", ""))
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert _cycle_findings(report) == []
+
+
+def test_cli_reports_cycle_in_json_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, _changes("comp-bar", "comp-foo"))
+
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+
+    out = capsys.readouterr().out
+    assert code == 1
+    doc = json.loads(out)
+    matching = [
+        f for f in doc["findings"]
+        if f["rule_id"] == "R-LINT-004"
+        and f["severity"] == "fail"
+        and "comp-foo" in f["message"]
+        and "comp-bar" in f["message"]
+    ]
+    assert matching, "no fail R-LINT-004 finding naming both components: " + out
+    assert doc["summary"]["hard_failures"] >= 1

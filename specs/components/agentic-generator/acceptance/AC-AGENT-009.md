@@ -25,7 +25,7 @@ Then the recorded (text, is_error) pairs are, in order:
   work/pkg/b.py", false); ("wrote scratch/f198.py", false);
   ("finished", false)
 
-Given SANDBOX_EXEC and BWRAP set to "/nonexistent/sandbox" and a script
+Given CONTAINER_ENGINES set to ("/nonexistent/engine",) and a script
   that writes "work/widget.py" with "A = 1", calls check_import, then
   finish
 When generate_agentic(bundle for comp-widget, "m", repo_root=<tmp>,

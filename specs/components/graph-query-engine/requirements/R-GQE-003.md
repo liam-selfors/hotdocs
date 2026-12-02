@@ -1,7 +1,7 @@
 # R-GQE-003
 
-**R-GQE-003** — The `component_docs` view MUST return one row per
-  component, its frontmatter fields joined with its full raw text:
+**R-GQE-003** — The `component_docs` view, statement 3 of
+  `sql/views.sql`, MUST return one row per component, its frontmatter fields joined with its full raw text:
 
 ```sql
 CREATE OR REPLACE VIEW component_docs AS

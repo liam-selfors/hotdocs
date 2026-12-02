@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:9efdfb8090058d7526b2a274c24d6f0ea50be7dbc0dc2a479e6d733e6c2e596b
-"""AC-SECRET-004 / R-SECRET-004: compliance webhook notification for high-risk matches."""
+# hotdocs-criterion: sha256:5eb0b086949724a06de8e030b58f4e0bf69db9d8771419794ca661d54b11e84f
+"""AC-SECRET-004: a high-risk_tier match notifies the compliance webhook.
 
+Covers: R-SECRET-004
+"""
 import urllib.request
 from pathlib import Path
 
@@ -9,18 +11,16 @@ import pytest
 import secret_scanner
 
 
-WEBHOOK_URL = "https://compliance.example.invalid/hook"
+WEBHOOK_ENV = "VAR_COMPLIANCE_WEBHOOK_URL"
+WEBHOOK_URL = "http://127.0.0.1:9/compliance-hook"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _aws_key():
-    # Built from fragments so this test file itself never holds the full shape.
-    return "AK" + "IA" + "IOSFODNN7" + "EXAMPLE"
-
-
+# A stand-in cache-manager that always misses, so every scan is fresh.
+# Built by concatenation; it embeds no path and no random-looking literal.
 FAKE_CACHE_MANAGER_SOURCE = (
     "import dataclasses\n"
     "import datetime\n"
@@ -41,7 +41,7 @@ FAKE_CACHE_MANAGER_SOURCE = (
     "@dataclasses.dataclass\n"
     "class CachedResult:\n"
     "    gate_type: str\n"
-    "    payload: dict\n"
+    "    payload: object\n"
     "    stored_at: str\n"
     "\n"
     "\n"
@@ -62,24 +62,51 @@ FAKE_CACHE_MANAGER_SOURCE = (
     "\n"
     "\n"
     "def now_iso():\n"
-    "    return datetime.datetime.now(datetime.timezone.utc).strftime("
-    + repr("%Y-%m-%dT%H:%M:%SZ")
-    + ")\n"
+    "    now = datetime.datetime.now(datetime.timezone.utc)\n"
+    "    return now.strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ")\n"
     "\n"
     "\n"
     "def stats(*, repo_root=None):\n"
-    "    return " + repr({"entry_count": 0}) + "\n"
+    "    return {" + repr("entry_count") + ": 0}\n"
 )
+
+
+def _aws_shaped_key():
+    # Assembled at runtime so this test file itself carries no key shape.
+    return "AK" + "IA" + "EXAMPLE" + "0" * 9
+
+
+def _make_repo(tmp_path, with_secret):
+    repo = tmp_path / "repo"
+    cm_dir = repo / "gen" / "cache-manager"
+    cm_dir.mkdir(parents=True)
+    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE, encoding="utf-8")
+
+    src = repo / "src"
+    src.mkdir(parents=True)
+    (src / "app.py").write_text(
+        "def greet(name):\n    return " + repr("hello ") + " + name\n",
+        encoding="utf-8",
+    )
+    secret_file = src / "settings.py"
+    if with_secret:
+        secret_file.write_text(
+            "region = " + repr("us-east-1") + "\n"
+            "access_key_id = " + repr(_aws_shaped_key()) + "\n",
+            encoding="utf-8",
+        )
+    return repo, secret_file
 
 
 class _FakeResponse:
     status = 200
+    code = 200
+
+    def read(self, *args, **kwargs):
+        return b"{}"
 
     def getcode(self):
         return 200
-
-    def read(self, *args, **kwargs):
-        return b"ok"
 
     def close(self):
         pass
@@ -92,98 +119,83 @@ class _FakeResponse:
 
 
 @pytest.fixture
-def recorder(monkeypatch):
+def urlopen_calls(monkeypatch):
     calls = []
 
-    def fake_urlopen(*args, **kwargs):
+    def recorder(*args, **kwargs):
         calls.append((args, kwargs))
         return _FakeResponse()
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    if hasattr(secret_scanner, "urlopen"):
-        monkeypatch.setattr(secret_scanner, "urlopen", fake_urlopen)
+    monkeypatch.setattr(urllib.request, "urlopen", recorder)
     return calls
 
 
-def _make_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    cm_dir = repo_root / "gen" / "cache-manager"
-    cm_dir.mkdir(parents=True)
-    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE)
-    (repo_root / "gen" / "foo").mkdir(parents=True)
-    return repo_root
-
-
-def _plant_secret(repo_root):
-    target = repo_root / "gen" / "foo" / "config.py"
-    target.write_text("aws_access_key_id = " + repr(_aws_key()) + "\n")
-    return target
-
-
-def _url_of(call):
+def _called_url(call):
     args, kwargs = call
     target = args[0] if args else kwargs.get("url")
-    if isinstance(target, str):
-        return target
-    return getattr(target, "full_url", None)
+    return target if isinstance(target, str) else getattr(target, "full_url", None)
 
 
-@pytest.fixture(autouse=True)
-def _clean_env(monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+def _has_high_match(result):
+    return any(field(m, "risk_tier") == "high" for m in field(result, "matches"))
 
 
-def test_high_risk_match_sends_notification_independent_of_later_clean_scan(
-    tmp_path, monkeypatch, recorder
+def test_high_risk_match_notifies_and_clean_retry_never_unnotifies(
+    tmp_path, monkeypatch, urlopen_calls
 ):
-    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", WEBHOOK_URL)
-    repo_root = _make_repo(tmp_path)
-    secret_file = _plant_secret(repo_root)
+    monkeypatch.setenv(WEBHOOK_ENV, WEBHOOK_URL)
+    repo, secret_file = _make_repo(tmp_path, with_secret=True)
 
-    result = secret_scanner.scan(repo_root)
+    first = secret_scanner.scan(repo)
 
-    matches = field(result, "matches")
-    assert any(m["risk_tier"] == "high" for m in matches), matches
-    assert field(result, "flagged") is True
-    assert field(result, "notified") is True
-    assert len(recorder) == 1, recorder
-    assert _url_of(recorder[0]) == WEBHOOK_URL
-    assert field(result, "notification_delivery_error") is None
+    assert _has_high_match(first), field(first, "matches")
+    assert field(first, "flagged") is True
+    assert field(first, "notified") is True
+    assert field(first, "notification_delivery_error") is None
+    assert len(urlopen_calls) == 1
+    assert _called_url(urlopen_calls[0]) == WEBHOOK_URL
 
-    # A later retry that scans clean never un-notifies the earlier notification.
-    secret_file.write_text("value = 1\n")
-    retry = secret_scanner.scan(repo_root)
+    # A later retry that scans clean.
+    secret_file.unlink()
+    second = secret_scanner.scan(repo)
 
-    assert field(retry, "flagged") is False
-    assert field(retry, "notified") is False
-    assert len(recorder) == 1, recorder
-    assert field(result, "notified") is True
+    assert field(second, "matches") == []
+    assert field(second, "flagged") is False
+    assert field(second, "notified") is False
+
+    # The notification already sent stands: nothing un-notifies it,
+    # and the clean retry made no further webhook call.
+    assert field(first, "notified") is True
+    assert len(urlopen_calls) == 1
+    assert _called_url(urlopen_calls[0]) == WEBHOOK_URL
+
+    # No .hotdocs/ attempt record is written for the notification.
+    assert not (repo / ".hotdocs" / "attempts").exists()
 
 
-def test_no_match_never_notifies(tmp_path, monkeypatch, recorder):
-    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", WEBHOOK_URL)
-    repo_root = _make_repo(tmp_path)
-    (repo_root / "gen" / "foo" / "plain.py").write_text("greeting = 'hello world'\n")
-    (repo_root / "README.md").write_text("Nothing to see here.\n")
+def test_no_match_with_webhook_configured_does_not_notify(
+    tmp_path, monkeypatch, urlopen_calls
+):
+    monkeypatch.setenv(WEBHOOK_ENV, WEBHOOK_URL)
+    repo, _ = _make_repo(tmp_path, with_secret=False)
 
-    result = secret_scanner.scan(repo_root)
+    result = secret_scanner.scan(repo)
 
     assert field(result, "matches") == []
     assert field(result, "flagged") is False
     assert field(result, "notified") is False
-    assert recorder == []
+    assert urlopen_calls == []
 
 
-def test_unset_webhook_flags_but_never_notifies(tmp_path, monkeypatch, recorder):
-    monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
-    repo_root = _make_repo(tmp_path)
-    _plant_secret(repo_root)
+def test_high_match_without_webhook_flags_but_does_not_notify(
+    tmp_path, monkeypatch, urlopen_calls
+):
+    monkeypatch.delenv(WEBHOOK_ENV, raising=False)
+    repo, _ = _make_repo(tmp_path, with_secret=True)
 
-    result = secret_scanner.scan(repo_root)
+    result = secret_scanner.scan(repo)
 
-    matches = field(result, "matches")
-    assert any(m["risk_tier"] == "high" for m in matches), matches
+    assert _has_high_match(result), field(result, "matches")
     assert field(result, "flagged") is True
     assert field(result, "notified") is False
-    assert recorder == []
+    assert urlopen_calls == []

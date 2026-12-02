@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import fnmatch
 import importlib.util
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import duckdb
 
@@ -18,25 +19,25 @@ __all__ = ["Doc", "Component", "Corpus", "load_corpus"]
 class Doc:
     path: Path
     rel_path: str
-    doc_id: Optional[str]
+    doc_id: Any
     frontmatter: dict
     body: str
     doc_type: str
-    component: Optional[str] = None
+    component: Any = None
     has_frontmatter: bool = False
 
 
 @dataclass
 class Component:
     name: str
-    root: Optional[Doc]
+    root: Any
     requirements: dict
-    interface_cli: Optional[Doc]
-    interface_library: Optional[Doc]
+    interface_cli: Any
+    interface_library: Any
     interface_data: dict
     interface_guarantees: dict
     acceptance: dict
-    constraints: Optional[Doc]
+    constraints: Any
 
 
 @dataclass
@@ -50,12 +51,23 @@ class Corpus:
     graph: Any
 
 
-_TOP_LEVEL_TYPES = {
+_TOP_LEVEL = {
     "product": "product",
     "architecture": "architecture",
     "vars": "var",
     "decisions": "decision",
 }
+
+_COMPONENT_PATTERNS = [
+    (("component.md",), "component-root"),
+    (("requirements", "R-*.md"), "component-requirement"),
+    (("interface", "cli.md"), "component-interface-cli"),
+    (("interface", "library.md"), "component-interface-library"),
+    (("interface", "data", "*.md"), "component-interface-data"),
+    (("interface", "guarantees", "G-*.md"), "component-interface-guarantee"),
+    (("acceptance", "AC-*.md"), "component-acceptance"),
+    (("constraints.md",), "component-constraints"),
+]
 
 _STEM_ID_TYPES = {
     "component-requirement",
@@ -63,53 +75,27 @@ _STEM_ID_TYPES = {
     "component-interface-guarantee",
 }
 
-_ID_INDEX_TYPES = {
-    "component-root",
-    "product",
-    "architecture",
-    "var",
-    "decision",
-}
+_INDEXED_TYPES = {"component-root", "product", "architecture", "var", "decision"}
 
-_ENTRY_RE = re.compile(r"^- \*\*(.+?)\*\*(.*)$")
-_LEADING_RE = re.compile(r"^[\s\u2014-]+")
+_GLOSSARY_ENTRY = re.compile(r"^- \*\*(.+?)\*\*(.*)$")
 
 
-def _classify(parts: tuple) -> tuple:
-    """Return (doc_type, component) for a path relative to specs/, or (None, None)."""
-    name = parts[-1]
-    if len(parts) == 2 and parts[0] in _TOP_LEVEL_TYPES:
-        return _TOP_LEVEL_TYPES[parts[0]], None
-    if parts[0] != "components" or len(parts) < 3:
+def _classify(parts):
+    """Return (doc_type, component_name) for a path's parts under specs/."""
+    if len(parts) == 2:
+        return _TOP_LEVEL.get(parts[0]), None
+    if len(parts) < 3 or parts[0] != "components":
         return None, None
-    comp = parts[1]
-    sub = parts[2:]
-    doc_type = None
-    if len(sub) == 1:
-        if name == "component.md":
-            doc_type = "component-root"
-        elif name == "constraints.md":
-            doc_type = "component-constraints"
-    elif len(sub) == 2:
-        if sub[0] == "requirements" and name.startswith("R-"):
-            doc_type = "component-requirement"
-        elif sub[0] == "acceptance" and name.startswith("AC-"):
-            doc_type = "component-acceptance"
-        elif sub[0] == "interface" and name == "cli.md":
-            doc_type = "component-interface-cli"
-        elif sub[0] == "interface" and name == "library.md":
-            doc_type = "component-interface-library"
-    elif len(sub) == 3 and sub[0] == "interface":
-        if sub[1] == "data":
-            doc_type = "component-interface-data"
-        elif sub[1] == "guarantees" and name.startswith("G-"):
-            doc_type = "component-interface-guarantee"
-    if doc_type is None:
-        return None, None
-    return doc_type, comp
+    rest = parts[2:]
+    for pattern, doc_type in _COMPONENT_PATTERNS:
+        if len(pattern) == len(rest) and all(
+            fnmatch.fnmatchcase(p, pat) for p, pat in zip(rest, pattern)
+        ):
+            return doc_type, parts[1]
+    return None, None
 
 
-def _parse_value(raw: str) -> Any:
+def _parse_value(raw):
     value = raw.strip()
     if value.startswith("[") and value.endswith("]"):
         inner = value[1:-1]
@@ -120,12 +106,12 @@ def _parse_value(raw: str) -> Any:
         return True
     if value == "false":
         return False
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("\"", "'"):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         return value[1:-1]
     return value
 
 
-def _parse(text: str) -> tuple:
+def _parse_text(text):
     """Return (frontmatter, body, has_frontmatter)."""
     lines = text.splitlines()
     if lines and lines[0].strip() == "---":
@@ -133,148 +119,153 @@ def _parse(text: str) -> tuple:
             if lines[j].strip() == "---":
                 frontmatter = {}
                 for line in lines[1:j]:
-                    if ":" in line:
-                        key, raw = line.split(":", 1)
-                        frontmatter[key.strip()] = _parse_value(raw)
+                    key, sep, val = line.partition(":")
+                    if not sep:
+                        continue
+                    frontmatter[key.strip()] = _parse_value(val)
                 return frontmatter, "\n".join(lines[j + 1:]), True
     return {}, text, False
 
 
-def _parse_glossary(text: str, defs: dict) -> None:
-    term = None
-    chunk: list = []
+def _parse_glossary(text, defs):
+    current_term = None
+    current_lines = []
 
-    def flush() -> None:
-        if term is not None:
-            joined = "\n".join(chunk)
-            defs[term] = _LEADING_RE.sub("", joined).strip()
+    def flush():
+        if current_term is not None:
+            defs[current_term] = "\n".join(current_lines).strip()
 
     for line in text.splitlines():
-        match = _ENTRY_RE.match(line)
+        match = _GLOSSARY_ENTRY.match(line)
         if match:
             flush()
-            term = match.group(1).strip().lower()
-            chunk = [match.group(2)]
-        elif term is not None:
-            if line.strip() and not line[0].isspace():
-                flush()
-                term = None
-                chunk = []
-            else:
-                chunk.append(line)
+            current_term = match.group(1).strip().lower()
+            current_lines = [match.group(2).lstrip("—- \t")]
+        elif current_term is not None and (not line.strip() or line[:1].isspace()):
+            current_lines.append(line)
+        else:
+            flush()
+            current_term = None
+            current_lines = []
     flush()
 
 
-def _tool_root() -> Path:
-    here = Path(__file__).resolve()
-    for parent in here.parents:
+def _tool_root():
+    for parent in Path(__file__).resolve().parents:
         if parent.name == "gen":
             return parent.parent
-    return here.parent
+    return None
 
 
-def _load_graph_query_engine(repo_root: Path):
+def _load_graph_query_engine(repo_root):
     rel = Path("gen") / "graph-query-engine"
     base = repo_root / rel
     if not base.is_dir():
         base = _tool_root() / rel
+    package_init = base / "graph_query_engine" / "__init__.py"
     name = "graph_query_engine"
-    package_init = base / name / "__init__.py"
     if package_init.is_file():
         spec = importlib.util.spec_from_file_location(
-            name, package_init, submodule_search_locations=[str(base / name)]
+            name, package_init, submodule_search_locations=[str(package_init.parent)]
         )
     else:
-        spec = importlib.util.spec_from_file_location(name, base / f"{name}.py")
+        spec = importlib.util.spec_from_file_location(name, base / "graph_query_engine.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
-    spec.loader.exec_module(module)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
     return module
 
 
-def _new_component(name: str) -> Component:
-    return Component(
-        name=name,
-        root=None,
-        requirements={},
-        interface_cli=None,
-        interface_library=None,
-        interface_data={},
-        interface_guarantees={},
-        acceptance={},
-        constraints=None,
-    )
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj[name]
+    return getattr(obj, name)
 
 
 def load_corpus(repo_root: Path) -> Corpus:
-    repo_root = Path(repo_root)
-    root_abs = repo_root.absolute()
-    specs = root_abs / "specs"
+    repo_root = Path(repo_root).absolute()
+    specs = repo_root / "specs"
 
-    docs: list = []
-    components: dict = {}
-    id_index: dict = {}
+    docs = []
+    components = {}
+    id_index = {}
 
-    for path in sorted(specs.rglob("*.md")):
-        parts = path.relative_to(specs).parts
+    for path in sorted(specs.glob("**/*.md")):
         if path.name == "README.md":
             continue
-        doc_type, comp = _classify(parts)
+        parts = path.relative_to(specs).parts
+        doc_type, comp_name = _classify(parts)
         if doc_type is None:
             continue
         text = path.read_text(encoding="utf-8")
-        frontmatter, body, has_fm = _parse(text)
+        frontmatter, body, has_fm = _parse_text(text)
         if doc_type in _STEM_ID_TYPES:
             doc_id = path.stem
         else:
             doc_id = frontmatter.get("id")
         doc = Doc(
             path=path,
-            rel_path=path.relative_to(root_abs).as_posix(),
+            rel_path=path.relative_to(repo_root).as_posix(),
             doc_id=doc_id,
             frontmatter=frontmatter,
             body=body,
             doc_type=doc_type,
-            component=comp,
+            component=comp_name,
             has_frontmatter=has_fm,
         )
         docs.append(doc)
 
-        if doc_type in _ID_INDEX_TYPES:
+        if doc_type in _INDEXED_TYPES:
             id_index[doc_id] = doc
 
-        if comp is not None:
-            component = components.get(comp)
-            if component is None:
-                component = _new_component(comp)
-                components[comp] = component
-            if doc_type == "component-root":
-                component.root = doc
-            elif doc_type == "component-requirement":
-                component.requirements[doc_id] = doc
-            elif doc_type == "component-interface-cli":
-                component.interface_cli = doc
-            elif doc_type == "component-interface-library":
-                component.interface_library = doc
-            elif doc_type == "component-interface-data":
-                component.interface_data[path.stem] = doc
-            elif doc_type == "component-interface-guarantee":
-                component.interface_guarantees[doc_id] = doc
-            elif doc_type == "component-acceptance":
-                component.acceptance[doc_id] = doc
-            else:
-                component.constraints = doc
+        if comp_name is None:
+            continue
+        comp = components.get(comp_name)
+        if comp is None:
+            comp = Component(
+                name=comp_name,
+                root=None,
+                requirements={},
+                interface_cli=None,
+                interface_library=None,
+                interface_data={},
+                interface_guarantees={},
+                acceptance={},
+                constraints=None,
+            )
+            components[comp_name] = comp
+        if doc_type == "component-root":
+            comp.root = doc
+        elif doc_type == "component-requirement":
+            comp.requirements[doc_id] = doc
+        elif doc_type == "component-interface-cli":
+            comp.interface_cli = doc
+        elif doc_type == "component-interface-library":
+            comp.interface_library = doc
+        elif doc_type == "component-interface-data":
+            comp.interface_data[path.stem] = doc
+        elif doc_type == "component-interface-guarantee":
+            comp.interface_guarantees[doc_id] = doc
+        elif doc_type == "component-acceptance":
+            comp.acceptance[doc_id] = doc
+        else:
+            comp.constraints = doc
 
     glossary_files = sorted(specs.glob("glossary*.md"))
-    glossary_defs: dict = {}
+    glossary_defs = {}
     for gpath in glossary_files:
         _parse_glossary(gpath.read_text(encoding="utf-8"), glossary_defs)
 
+    gqe = _load_graph_query_engine(repo_root)
     con = duckdb.connect()
     con.execute("INSTALL yaml FROM community")
     con.execute("LOAD yaml")
-    gqe = _load_graph_query_engine(repo_root)
-    gqe.load_views(con, repo_root)
+    _get(gqe, "load_views")(con, repo_root)
 
     return Corpus(
         repo_root=repo_root,
