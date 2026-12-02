@@ -33,3 +33,28 @@ The manifest's definition: its top-level keys are exactly these
 
 `assets` and `drivers` are the `verification_report`'s, verbatim
 (`R-PROV-022`).
+
+**Shape.** Every key shown is always present, in every object, and no
+other key appears in the manifest, `spec_bundle_parts`, `generation`, an
+`attempt_history` entry, an `assets` entry or a `drivers` entry. A copied
+value absent from its source is `null`, so these may be `null`, and are
+otherwise of the type given: `spec_bundle_hash`, `model_pin`,
+`prompt_version` (strings), `spec_bundle_parts` (an object of two
+strings), `retry_feedback` (a list of strings), `verification_report`
+(an object); in `generation`, `generator_version`, `transcript_sha256`,
+`isolation` (strings) and `turns`, `tool_calls` (integers). Nothing else
+is ever `null`: `generation.mode`, `pipeline_version`, `generated_at`
+(`YYYY-MM-DDTHH:MM:SSZ`) and `verification_run_id`
+(`<slug>-attempt-<attempts>`) are strings; `attempts` an integer;
+`provenance_hit` a boolean; `gate_versions` an object whose values are
+strings; `license_scan` and `secret_scan` objects, their content their
+producers'. An `attempt_history` entry has `number` (integer), `outcome`
+(string), `retry_feedback` and `failed_requirements` (lists of strings),
+`error_category` and `transcript_sha256` (string or `null`). An `assets`
+entry has `kind`, `path`, `adapter_sha256` (strings), `definition_sha256`
+and `lockfile_sha256` (string or `null`) and `versions` (an object whose
+values are strings); a `drivers` entry has `name` and the same five
+others. No string here is a closed set: `mode`, `outcome`,
+`error_category` and `isolation` take whatever their producers give.
+`schemas/manifest.schema.json` states this shape
+(`interface/assets/manifest.schema.json.md`).

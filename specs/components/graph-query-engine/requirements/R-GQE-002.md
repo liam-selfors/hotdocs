@@ -1,7 +1,7 @@
 # R-GQE-002
 
-**R-GQE-002** — The `edges` view MUST return one row per
-  `(source_id, target_id, edge_type)`:
+**R-GQE-002** — The `edges` view, statement 2 of `sql/views.sql`,
+  MUST return one row per `(source_id, target_id, edge_type)`:
 
 ```sql
 CREATE OR REPLACE VIEW edges AS

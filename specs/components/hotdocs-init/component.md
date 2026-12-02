@@ -3,10 +3,11 @@ id: comp-hotdocs-init
 title: Hotdocs Init
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-llm-endpoint]
+depends_on: [comp-llm-endpoint, comp-kind-data-schema]
 realizes: [P-ZERO-EDIT]
 model_pin: claude-opus-5-5
 sealed: false
+assets: [data-schema:schemas/hotdocs-toml.schema.json]
 ---
 
 # Hotdocs Init
@@ -42,7 +43,7 @@ See `interface/`.
 
 ## Data
 
-None.
+See `interface/data/`.
 
 ## Acceptance criteria
 

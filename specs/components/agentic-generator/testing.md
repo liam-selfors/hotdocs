@@ -30,3 +30,21 @@ contains `bad`, else `(None, [])`, and
 `("environment", ["fake needs fakeprog >= 2"])` when
 `<repo_root>/NO_ENV` exists, else `(None, [])`. A bundle is any mapping with `component_id`,
 `spec_bundle_hash` and `hint_code`.
+
+**Engines.** Unless a criterion says otherwise, a test sets
+`agentic_generator.CONTAINER_ENGINES` to `("/nonexistent/engine",)`
+before calling, so no image is made and isolation is `none`. A
+criterion that names the **real engine** leaves `CONTAINER_ENGINES` at
+its default and needs `podman` or `docker` running; without one the
+test fails, never skips.
+
+An **engine stand-in** is an executable script `<tmp>/bin/engine`
+(first line `#!` and the test's `sys.executable`, mode `0o755`), named
+by setting `CONTAINER_ENGINES` to `(str(<tmp>/bin/engine),)`. It
+appends `json.dumps(sys.argv[1:])` and `\n` to `<tmp>/engine.log`, then:
+for `--version` prints `podman version 6.2.1`; for `info` exits 0; for
+`image inspect` exits 1 when `<tmp>/NO_IMAGE` exists, else 0; for
+`build` appends the text of the file after `--file` to
+`<tmp>/containerfile.log` and exits 0, or, when `<tmp>/BUILD_FAILS`
+exists, prints `step 1` and `boom` on two lines and exits 1; for `run`
+prints `ran` and exits 0; for anything else exits 0.

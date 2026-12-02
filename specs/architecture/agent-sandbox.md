@@ -91,7 +91,8 @@ step says). `check_import` runs `python -c "import <module>"` and
 `specs/architecture/asset-kind-container-policy.md`'s Environment says,
 trying in order the names in the module's `CONTAINER_ENGINES`
 (`("podman", "docker")`). Before the first model call,
-`generate_agentic` makes the **agent image**: the text
+`generate_agentic` makes the **agent image**: the text, each line
+ending in `\n`,
 
 ```
 FROM docker.io/library/python:<major>.<minor>-slim
@@ -100,7 +101,7 @@ RUN pip install --no-cache-dir pytest==<version>
 
 `<major>.<minor>` and `<version>` printed by `<python> -I -c` for
 `sys.version_info` and `pytest.__version__`, followed, when the project
-commits `environments/python/requirements.lock`, by
+commits `environments/python/requirements.lock`, by the lines
 `COPY requirements.lock /tmp/requirements.lock` and
 `RUN pip install --no-cache-dir -r /tmp/requirements.lock`. Its tag is
 `localhost/hotdocs-agent:<the first 12 hex digits of the SHA-256 of that
@@ -112,15 +113,19 @@ before any model call with the category `environment` and the message
 `agentic sandbox: image build failed: <last non-empty output line>`.
 Each command then runs with the container-policy definition's run
 command: the policy `sandbox/policy.txt` beside the module (this
-component's declared asset), `<root>`'s `bundle` read-only and `work`,
-`scratch` and `tmp` writable, `--env=PYTHONPATH=/sandbox/work` and
+component's declared asset), the directories `bundle` (read-only),
+`work`, `scratch` and `tmp`, in that order, `--env=PYTHONPATH=/sandbox/work` and
 `--env=PYTHONDONTWRITEBYTECODE=1`, the agent image and the command.
+The engine's own commands (`info`, `image inspect`, `build`, `run`,
+`rm`) run with `generate_agentic`'s environment, which `podman` needs to
+reach its machine; `<root>`, from `tempfile.mkdtemp`, is on a path the
+engine shares with its virtual machine on macOS (`/var/folders`).
 Nothing else from the host is mounted or passed, so the repository,
 the home directory and every credential are absent from the container.
 After 60 seconds of wall time the container is removed and the result is
 `timeout\n<output so far>`.
 
-**Isolation** is the engine's name, `podman` or `docker`. With no
+**Isolation** is the engine's kind, `podman` or `docker`. With no
 engine usable, the two tools are answered `no container engine
 available: code is not run` as an error and isolation is `none`, no
 image is made, unless the caller passed `allow_unisolated_exec=True`:
