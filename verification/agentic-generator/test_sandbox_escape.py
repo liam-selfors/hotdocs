@@ -1,10 +1,11 @@
 """Hand suite: model-run code and model-chosen paths cannot leave the
-agent sandbox (`D309`, specs/architecture/agent-sandbox.md).
+agent sandbox (`D309`, `D404`, specs/architecture/agent-sandbox.md).
 
 Each test plants a scripted llm-tool-endpoint stand-in under a fresh
 repo_root, so the real tools of the candidate run exactly as a model's
 calls would drive them; generator comes from this tree's own gen/.
-macOS only: the OS sandbox under test is sandbox-exec.
+Needs a running container engine (podman or docker): without one the
+container tests fail rather than skip.
 """
 import json
 import shutil
@@ -16,11 +17,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "gen" / "agentic-generator"))
 import agentic_generator  # noqa: E402
-
-pytestmark = pytest.mark.skipif(
-    sys.platform != "darwin" or not Path("/usr/bin/sandbox-exec").exists(),
-    reason="sandbox-exec is the OS sandbox under test",
-)
 
 STAND_IN = '''
 import json
@@ -66,12 +62,22 @@ def _scratch(test_body):
 
 def test_model_code_cannot_read_write_or_reach_the_network(tmp_path):
     repo = (tmp_path / "repo").resolve()
+    home = (tmp_path / "home").resolve()
+    home.mkdir()
+    (home / ".pypirc").write_text("password = HOME-CANARY\n")
     body = f'''
 import os, socket, pytest
 
 def test_no_repo_read():
     with pytest.raises(OSError):
         open({str(repo / "specs" / "secret.md")!r}).read()
+
+def test_no_home_read():
+    # D404: the old macOS profile let model code read anything outside the repo.
+    with pytest.raises(OSError):
+        open({str(home / ".pypirc")!r}).read()
+    with pytest.raises(OSError):
+        os.listdir({str(Path.home())!r})
 
 def test_no_outside_write():
     with pytest.raises(OSError):
@@ -92,8 +98,9 @@ def test_no_credentials():
     ])
     run_text = log[2][2]
     assert run_text.startswith("0\n"), run_text
-    assert result.isolation == "sandbox-exec"
+    assert result.isolation in ("podman", "docker")
     assert not (repo / "escaped.txt").exists()
+    assert "HOME-CANARY" not in json.dumps(log)
 
 
 def test_a_symlink_made_by_model_code_is_never_followed(tmp_path):

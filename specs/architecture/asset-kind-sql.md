@@ -34,16 +34,19 @@ caller replaces each with its value before running anything.
 
 `layout_errors` returns `["parse error: not UTF-8"]` alone for a file
 that is not UTF-8. Otherwise, in order: `parse error: line <n>:
-unclosed string` or `unclosed comment` and nothing more; then
-`parse error: line <n>: text after the last ;`; then, per statement in
+unclosed string` (a `'` or `"` never closed) or `unclosed comment` and
+nothing more; then `parse error: line <n>: text after the last ;` when
+anything but whitespace and comments follows it; then, per statement in
 order, the first that applies of `line <n>: unexpected statement`
 (neither form above), `line <n>: duplicate name <name>` and `line <n>:
 parse error: <message>`, the last from DuckDB's parser
 (`json_serialize_sql`) on the query with each placeholder replaced by
 `x`; then one `forbidden: <scheme>` per string starting `http://`,
-`https://` or `s3://` (case-insensitive), `<scheme>` as written.
-`<n>` is 1 plus the number of `\n` before the statement's (or the
-problem's) first character. An empty list means the layout is valid.
+`https://` or `s3://` (case-insensitive), `<scheme>` as written
+through its `://`. `<n>` is 1 plus the number of `\n` before the
+problem's first character: the statement's after its leading
+whitespace and comments, the unclosed quote or `/*`, or the first such
+text after the last `;`. An empty list means the layout is valid.
 
 ## Environment
 
@@ -54,8 +57,8 @@ The DuckDB command-line program, minimum version 2.0.0, version from
 when the project commits it: one extension per line, `<name>` or
 `<name> FROM community`. `provision` installs each into
 `<repo_root>/.hotdocs/env/sql/extensions/` with
-`SET extension_directory=...` then `INSTALL ...` (the one step allowed
-the network), reporting `sql environment: install <line> failed:
+`SET extension_directories=['<dir>']` then `INSTALL ...` (the one step
+allowed the network), reporting `sql environment: install <line> failed:
 <message>`. Without the file there are no extensions and
 `lockfile_sha256` is null.
 
@@ -86,7 +89,7 @@ line in a fenced block, with its columns:
 
 `run` starts one `duckdb -json :memory:` process with a new empty
 current directory, environment `PATH` and `HOME` (that directory) only,
-and sends on standard input: `SET extension_directory`, autoinstall and
+and sends on standard input: `SET extension_directories`, autoinstall and
 autoload off, `LOAD` of each lockfile extension, then each table
 created with its columns and filled from a JSON file, then the file's
 views in order up to `name` (all of them for a named query), then
@@ -94,9 +97,11 @@ views in order up to `name` (all of them for a named query), then
 as dicts, as the CLI's JSON mode renders them: `DATE`, `DECIMAL` and
 `HUGEINT` (what `sum` of integers returns) come back as strings. A
 view's rows are sorted by `json.dumps(row, sort_keys=True)`; a named
-query's keep their order. A failing run raises `AssetError` with the
-first non-empty line of standard error (`Catalog Error: Table with name
-x does not exist!`); after 30 seconds, `AssetError("timed out after 30
+query's keep their order. The lockfile and extension directory are
+those of the parent of the nearest directory named `gen` above the
+asset (resolved); with none, no extension is loaded. A failing run
+raises `AssetError` with the first non-empty line of standard error
+(`Catalog Error: Table with name x does not exist!`); after 30 seconds, `AssetError("timed out after 30
 seconds")`; a name that is no view or named query,
 `AssetError("no entry <name>")`.
 
@@ -107,19 +112,25 @@ seconds")`; a name that is no view or named query,
 
 Mutation. The scan's tokens outside strings, quoted identifiers and
 comments are read left to right, longest operator first (`<=`, `>=`,
-`<>`, `!=`, `:=`, `->>`, `->`, `||`, `::`). Each of these is a site:
+`<>`, `!=`, `:=`, `->>`, `->`, `||`, `::`). Each of these in a view's
+or named query's query (never in `CREATE OR REPLACE VIEW <name> AS`) is
+a site:
 
 - `=`→`<>`, `<>`→`=`, `!=`→`=`, `<`→`>=`, `>`→`<=`, `<=`→`>`, `>=`→`<`;
-- the words, case-insensitive: `AND`↔`OR`, `TRUE`↔`FALSE`, `min(`↔`max(`,
-  `NOT` removed, `DISTINCT` removed, `IS NULL`→`IS NOT NULL`,
-  `LEFT JOIN`→`JOIN`, and a `JOIN` with no join word before it→`LEFT JOIN`;
+- the words, case-insensitive, each swap lowercase when the word is
+  and uppercase otherwise: `AND`↔`OR`, `TRUE`↔`FALSE`, `min`↔`max`
+  before `(`, `NOT` removed, `DISTINCT` removed, `NULL` after `IS`→`NOT
+  NULL`, `LEFT` before `JOIN` removed, and a `JOIN` not after `LEFT`,
+  `RIGHT`, `FULL`, `INNER`, `OUTER`, `CROSS`, `NATURAL`, `SEMI`, `ANTI`,
+  `ASOF` or `POSITIONAL`→`LEFT JOIN`;
 - an integer literal `n` (digits not touching a letter, `_` or `.`)→`n+1`;
 - `+`↔`-` after a number, `)`, `]` or a name other than `SELECT`,
   `WHERE`, `AND`, `OR`, `NOT`, `ON`, `WHEN`, `THEN`, `ELSE`, `AS`, `BY`,
   `IN`, `IS`, `CASE` or `HAVING`.
 
 Sites are listed in text order; each `description` is
-`<line>: <token> -> <swap>`, `(removed)` for a removal.
+`<line>: <token> -> <swap>`, the token as written, `(removed)` for a
+removal.
 
 ## Test author guidance
 
@@ -127,7 +138,8 @@ Call SQL through the component's own functions as its interface says,
 or through the `asset_runner` fixture: `run = asset_runner("<declared
 path>")`, then `run("<name>", [params, tables])` with plain JSON
 fixtures, comparing the rows with exact expected values. Build every
-table a query reads; give `{"columns": ..., "rows": []}` for an empty
+table a query reads, and for a named query every table the file's views
+read, since they all run first; give `{"columns": ..., "rows": []}` for an empty
 one. Expect a `sum` of integers, a `DATE` and a `DECIMAL` as strings,
 as Running criteria says. Never start
 `duckdb` yourself or search the `.sql` text for words: a test that

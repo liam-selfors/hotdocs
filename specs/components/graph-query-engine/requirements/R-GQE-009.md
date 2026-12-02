@@ -1,13 +1,13 @@
 # R-GQE-009
 
-**R-GQE-009** — The `bundle_size` view MUST return one row per
-  component (`D380`): `component_id` (the bare slug), `generator_words`,
+**R-GQE-009** — The `bundle_size` view, statement 8 of `sql/views.sql`,
+  MUST return one row per component (`D380`): `component_id` (the bare slug), `generator_words`,
   the words of what its generator reads, and `criterion_words_max`, the
   words of its largest criterion's test-author bundle, `0` with no
   criteria. Words are counted as in `R-GQE-006`; a `component.md`
   drops its `## Rationale`, `## Open questions` and `## Change log`
   sections, and a dependency's `## Purpose` counts with its heading
-  word; `\n` is a newline only inside the regular-expression functions; the glossary, `vars` and appended type files are not
+  word; the glossary, `vars` and appended type files are not
   counted:
 
 ```sql

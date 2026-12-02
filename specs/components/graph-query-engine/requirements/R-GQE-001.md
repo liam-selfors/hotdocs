@@ -1,6 +1,7 @@
 # R-GQE-001
 
-**R-GQE-001** — The `nodes` view MUST return one row per spec id across
+**R-GQE-001** — The `nodes` view, statement 1 of `sql/views.sql`
+  (`R-GQE-007`), MUST return one row per spec id across
   eight kinds (`component`, `capability`, `var`, `decision`,
   `guarantee`, `requirement`, `acceptance`, `capability_scenario`).
   `decision` rows may use `read_yaml_frontmatter` despite `D13`'s

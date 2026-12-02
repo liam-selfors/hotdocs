@@ -18,8 +18,10 @@ policy (`specs/architecture/agent-sandbox.md`).
 ## Layout
 
 The asset is one UTF-8 file, usually `sandbox/policy.txt`, one option
-per line; a blank line or one starting `#` is skipped. Every option is
-one of these, each at most once:
+per line. Each line is stripped of surrounding whitespace first; a
+blank line or one starting `#` is skipped, and `<n>` below counts every
+line, skipped ones included, from 1. Every option is one of these, each
+at most once:
 
 | Option | Value |
 | --- | --- |
@@ -45,14 +47,17 @@ variable or a user, is not allowed: the caller alone adds those.
 A container engine: `podman`, minimum 4.0, version from
 `podman --version` (`podman version 6.2.1` reports `6.2.1`), else
 `docker`, minimum 24.0 (`Docker version 27.3.1, build ...` reports
-`27.3.1`), the first found on `PATH`, and `<engine> info` must exit 0.
+`27.3.1`): the first found on `PATH` whose version meets its minimum,
+and `<engine> info` must exit 0.
 `provision` reports `container-policy needs podman >= 4.0 or docker >=
 24.0` when neither is usable by version, and `container-policy
-environment: <engine> is not running` when `info` fails. It pulls the
-**probe image**, `docker.io/library/python:<major>.<minor>-slim` for the
-Python running the adapter (`<engine> pull`, the one step allowed the
-network), reporting `container-policy environment: pull failed:
-<last line>`. `versions` is `{<engine>: <version>}`; no lockfile.
+environment: <engine> is not running` when `info` fails. Unless
+`<engine> image inspect <image>` exits 0, it pulls the **probe image**,
+always `docker.io/library/python:3.13-slim` (the probe needs no
+particular Python, and the process that provisions and the one that
+runs criteria may run different ones), with `<engine> pull`, the one
+step allowed the network, reporting `container-policy environment: pull
+failed: <last line>`. `versions` is `{<engine>: <version>}`; no lockfile.
 
 ## Surface
 
@@ -76,15 +81,18 @@ other `--env=` values; the image; the command. `<name>` is
 
 `asset_runner(path)` returns `run(entry, args)`. The one entry is
 `probe`: `run("probe", [])` writes the adapter's probe program to
-`<root>/work/probe.py` in a new temporary `<root>` also holding empty
+`<root>/work/probe.py` in a new temporary `<root>` (`tempfile.mkdtemp()`,
+which on macOS is under `/var/folders`, a path `podman machine` and
+Docker Desktop share by default; removed afterwards) also holding empty
 `bundle/` (read-only) and `tmp/`, runs `python /sandbox/work/probe.py`
-in the probe image with the run command, and returns its JSON:
+in the probe image with the run command, and returns the JSON object on
+the last non-empty line it prints:
 
 | Key | Value inside the container |
 | --- | --- |
 | `network` | true when `/sys/class/net` names an interface other than `lo` |
 | `root_mount` | the first option of the last `/proc/mounts` line whose mount point is `/`: `"ro"` or `"rw"` |
-| `bundle_writable`, `work_writable` | the same for `/sandbox/bundle/x`, `/sandbox/work/x` |
+| `bundle_writable`, `work_writable` | true when opening `/sandbox/bundle/x`, `/sandbox/work/x` for writing succeeds, false when it raises `OSError` |
 | `cap_bnd` | `CapBnd` from `/proc/self/status`, a 16-digit hex string |
 | `no_new_privs` | `NoNewPrivs` from `/proc/self/status`, an integer |
 | `memory_max`, `swap_max`, `pids_max` | `/sys/fs/cgroup/memory.max`, `memory.swap.max`, `pids.max`: an integer, or `"max"` |
@@ -92,8 +100,11 @@ in the probe image with the run command, and returns its JSON:
 | `nofile` | `[soft, hard]` of `RLIMIT_NOFILE` |
 | `uid` | `os.getuid()` |
 
-A file that cannot be read gives `null`. A non-zero exit raises
-`AssetError` with the output's last non-empty line; after 30 seconds,
+`uid` is the calling process's own uid for both engines. A file that
+cannot be read gives `null`. A non-zero exit raises `AssetError` with
+the last non-empty line of the engine's stderr, else of its stdout
+(`podman` prints `Error: ... cannot set swap limit without the memory
+limit ...` and exits 126 for `--memory-swap` without `--memory`); after 30 seconds,
 `AssetError("timed out after 30 seconds")`; another entry,
 `AssetError("no entry <entry>")`.
 
@@ -103,14 +114,16 @@ A file that cannot be read gives `null`. A non-zero exit raises
 ## Strength check
 
 Perturbation. Each option line, in file order, is one site: the mutant
-deletes that line. Its `description` is `<line>: <option> removed`.
+deletes that line. Its `description` is `<n>: <option> removed`, `<n>`
+the line's number as Layout counts it and `<option>` the stripped line
+(`2: --network=none removed`).
 
 ## Test author guidance
 
 Call the policy only through the `asset_runner` fixture:
 `probe = asset_runner("<declared path>")("probe", [])`, then compare
 `probe` with one exact expected dict, every key Running criteria lists,
-written out in the test: each option the interface names moves exactly
+written out in the test, `uid` as `os.getuid()`: each option the interface names moves exactly
 one key (`--memory=512m` makes `memory_max` 536870912, `--cpus=1` makes
 `cpu_max` `"100000 100000"`). Never read the policy file's lines and
 never start `podman` or `docker` yourself. A run takes about a second:

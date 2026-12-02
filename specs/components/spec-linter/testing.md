@@ -137,3 +137,28 @@ requirement) gives exactly one `warn`, `R-LINT-031`; deleting the
 `R-LINT-010`. Every acceptance file needs both its `Covers:` and `Kind:`
 lines, and every requirement an RFC 2119 keyword, or the corpus has
 fail findings a criterion did not ask for.
+
+**Running a named query.** A test of one of `sql/rules.sql`'s queries
+calls it as `run = asset_runner("sql/rules.sql")`, then
+`run(name, [{}, {"nodes": nodes(...), "edges": edges(...)}])`, always
+passing both tables, built with these helpers copied exactly:
+
+```python
+NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
+EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
+
+
+def nodes(*rows):
+    return {"columns": {c: "VARCHAR" for c in NODE_COLUMNS},
+            "rows": [dict(zip(NODE_COLUMNS, r)) for r in rows]}
+
+
+def edges(*rows):
+    return {"columns": {c: "VARCHAR" for c in EDGE_COLUMNS},
+            "rows": [dict(zip(EDGE_COLUMNS, r)) for r in rows]}
+```
+
+Each row is a tuple in column order, `None` for null. The result is a
+list of dicts keyed by the query's columns
+(`interface/assets/rules.sql.md`), in the query's own order; compare
+it with `==` to the whole expected list.
