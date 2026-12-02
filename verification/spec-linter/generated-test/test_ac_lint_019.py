@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:b051479f62ab625193a4e15905f71078755f2f186453538124ef2bc83a05a81c
-from pathlib import Path
+# hotdocs-criterion: sha256:6c16b2934239570cbce2c637cb18795118febd5b977a480a9e49bd1d8db5279c
+"""AC-LINT-019: a line ending in two trailing spaces yields a fail-severity
+R-LINT-019 finding naming that line."""
+
+import pytest
 
 import spec_linter
 
@@ -129,75 +132,59 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-TARGET_REL = 'specs/components/foo/requirements/R-FOO-001.md'
-
-
-def _norm(p):
-    return str(p).replace('\\', '/')
+def _norm(path):
+    return str(path).replace("\\", "/")
 
 
 def _r019(report):
-    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-019']
+    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-019"]
+
+
+REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
+COMP_PATH = 'specs/components/foo/component.md'
 
 
 def test_clean_corpus_has_no_trailing_whitespace_finding(tmp_path):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    write_corpus(repo_root)
-    report = spec_linter.lint(None, repo_root)
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
     assert _r019(report) == []
 
 
-def test_trailing_two_spaces_reports_fail_finding_on_that_line(tmp_path):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    changed = (
-        '# R-FOO-001\n'
-        '\n'
-        '**R-FOO-001** — `make_foo()` MUST return the string `"foo"`.  \n'
-    )
-    write_corpus(repo_root, {TARGET_REL: changed})
+@pytest.mark.parametrize(
+    "rel, new_text, expected_line",
+    [
+        (
+            REQ_PATH,
+            CLEAN_CORPUS[REQ_PATH].replace(
+                '`"foo"`.\n', '`"foo"`.  \n'
+            ),
+            3,
+        ),
+        (
+            COMP_PATH,
+            CLEAN_CORPUS[COMP_PATH].replace(
+                'Makes a foo.\n', 'Makes a foo.  \n'
+            ),
+            15,
+        ),
+    ],
+    ids=["requirement-file", "component-root"],
+)
+def test_two_trailing_spaces_reported_as_fail(tmp_path, rel, new_text, expected_line):
+    # Sanity: exactly one line of the changed file ends in trailing whitespace,
+    # and it is the expected one.
+    lines = new_text.splitlines()
+    trailing = [i + 1 for i, ln in enumerate(lines) if ln != ln.rstrip()]
+    assert trailing == [expected_line]
+    assert lines[expected_line - 1].endswith("  ")
 
-    report = spec_linter.lint(None, repo_root)
-    findings = _r019(report)
+    write_corpus(tmp_path, {rel: new_text})
+    report = spec_linter.lint(None, tmp_path)
 
-    assert len(findings) == 1, findings
-    finding = findings[0]
-    assert field(finding, 'severity') == 'fail'
-    file_value = _norm(field(finding, 'file'))
-    assert file_value == TARGET_REL or file_value.endswith('/' + TARGET_REL)
-    assert field(finding, 'line') == 3
-    assert field(report, 'hard_failures') >= 1
-
-
-def test_trailing_spaces_in_frontmatter_also_fail(tmp_path):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    rel = 'specs/components/foo/component.md'
-    original = CLEAN_CORPUS[rel]
-    changed = original.replace('title: Foo\n', 'title: Foo  \n', 1)
-    assert changed != original
-    write_corpus(repo_root, {rel: changed})
-
-    report = spec_linter.lint(None, repo_root)
-    findings = _r019(report)
-
-    assert len(findings) == 1, findings
-    finding = findings[0]
-    assert field(finding, 'severity') == 'fail'
-    file_value = _norm(field(finding, 'file'))
-    assert file_value == rel or file_value.endswith('/' + rel)
-    assert field(finding, 'line') == 3
-
-
-def test_cli_exits_1_on_trailing_whitespace(tmp_path, capsys):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    changed = (
-        '# R-FOO-001\n'
-        '\n'
-        '**R-FOO-001** — `make_foo()` MUST return the string `"foo"`.  \n'
-    )
-    write_corpus(repo_root, {TARGET_REL: changed})
-    code = spec_linter.main(['--format=json', '--repo-root=' + str(repo_root)])
-    assert code == 1
+    found = _r019(report)
+    assert len(found) == 1, found
+    finding = found[0]
+    assert field(finding, "severity") == "fail"
+    assert _norm(field(finding, "file")) == rel
+    assert field(finding, "line") == expected_line
+    assert field(report, "hard_failures") >= 1
