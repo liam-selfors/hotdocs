@@ -26,13 +26,15 @@ A dataclass with these fields in this order that also reads as a mapping
 
 - `findings` holds the deterministic checks' results; `kind` is
   `asset_interface_missing`, `bundle_unavailable` (`R-REVIEW-009`),
-  `invisible_reference` or `model_unparseable`. An `asset_interface_missing` finding belongs to
+  `invisible_reference`, `model_call_error` (`R-REVIEW-010`) or
+  `model_unparseable`. An `asset_interface_missing` finding belongs to
   no criterion: its `criterion_id` is the component's id (`comp-foo`)
   and its `token` the asset's path, such as `static/app.js`
   (`R-REVIEW-008`).
 - `gaps` holds the model's; `kind` is `guess` or `unstated_behavior`.
 - `writable` maps each checked criterion to the model's verdict, or
-  `null` without a model or for an unparseable reply.
+  `null` without a model, for an unparseable reply, or when the model
+  could not be called.
 - `lint_findings` holds `spec-linter`'s findings for the named components,
   each as its `Finding`'s fields in a dict.
 - `proposals` lists the files written under `.hotdocs/proposals/`,

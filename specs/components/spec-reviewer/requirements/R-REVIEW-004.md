@@ -21,9 +21,9 @@
   The reply's JSON is the text from its first `{` to its last `}`. A
   parsed object sets `writable[<criterion_id>]` and adds each gap, with
   `criterion_id` set, to `gaps`; a gap whose `kind` is neither allowed
-  value is dropped. A reply that does not parse, lacks a bool `writable`,
-  or carries a `model_call_error` sets `writable[<criterion_id>]` to
-  `None` and adds one finding of kind `model_unparseable` whose `token` is
-  `""` and whose `message` is the error, or `reply was not the JSON
-  object asked for`. Without a `model`, every `writable` value is `None`,
+  value is dropped. A reply that does not parse or lacks a bool
+  `writable` sets `writable[<criterion_id>]` to `None` and adds one
+  finding of kind `model_unparseable` whose `token` is `""` and whose
+  `message` is `reply was not the JSON object asked for`. A
+  `model_call_error` is not a reply (`R-REVIEW-010`). Without a `model`, every `writable` value is `None`,
   `gaps` is empty, no `complete` call is made and `degraded` is `true`.
