@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:a9cf2ff540b3fd9acfde2ce8e56057eef4672f8cafcecb18a45b63fa984ad0da
-"""AC-SECRET-014 (covers R-SECRET-012): exact, sealed allowlist entries
-suppress findings, unused entries are reported, and scan_files only
-honors the allowlist when given a repo_root."""
+# hotdocs-criterion: sha256:8db06d6d85348b61488581e767aee7e65b969b8008eed20f14a87e893ea367b6
+"""AC-SECRET-014 (R-SECRET-012): a sealed, exact allowlist entry suppresses a
+finding; an unused entry is reported and never blocks; scan_files honors the
+allowlist only when given repo_root."""
 
 import hashlib
 import json
@@ -23,149 +23,77 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def sha1_tag(secret):
+def sha1_hash(secret):
     return "sha1:" + hashlib.sha1(secret.encode("utf-8")).hexdigest()
 
 
-FAKE_CACHE_MANAGER_SOURCE = "\n".join([
-    "import dataclasses",
-    "from datetime import datetime, timezone",
-    "",
-    "",
-    "class SchemaValidationError(ValueError):",
-    "    pass",
-    "",
-    "",
-    "class Miss:",
-    "    def __eq__(self, other):",
-    "        return isinstance(other, Miss)",
-    "",
-    "    def __hash__(self):",
-    "        return 0",
-    "",
-    "",
-    "@dataclasses.dataclass",
-    "class CacheKey:",
-    "    spec_bundle_hash: str",
-    "    gate_inputs_hash: str",
-    "    gate_version: str",
-    "    model_pin: str",
-    "",
-    "",
-    "@dataclasses.dataclass",
-    "class CachedResult:",
-    "    gate_type: str",
-    "    payload: dict",
-    "    stored_at: str",
-    "",
-    "",
-    "def get(cache_key, *, repo_root=None):",
-    "    return Miss()",
-    "",
-    "",
-    "def put(cache_key, result, *, repo_root=None):",
-    "    return None",
-    "",
-    "",
-    "def now_iso():",
-    "    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')",
-    "",
-    "",
-    "def stats(*, repo_root=None):",
-    "    return {'entry_count': 0}",
-    "",
-])
-
-
-def write(repo_root, rel, text):
-    path = repo_root / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-def install_fake_cache_manager(repo_root):
-    write(repo_root, "gen/cache-manager/cache_manager.py", FAKE_CACHE_MANAGER_SOURCE)
-
-
-def write_sealed_allowlist(repo_root, entries):
+def write_allowlist_and_seal(repo_root, entries):
     data = {"version": 1, "entries": entries}
     raw = (json.dumps(data, indent=2) + "\n").encode("utf-8")
     (repo_root / ".secret-allowlist.json").write_bytes(raw)
-    digest = hashlib.sha256(raw).hexdigest()
-    decision = "\n".join([
-        "---",
-        "id: D1",
-        "title: Seal the secret allowlist",
-        "status: ratified",
-        "owners: [security-team]",
-        "last_ratified_commit: 0000000",
-        "allowlist_sha256: sha256:" + digest,
-        "---",
-        "",
-        "# D1",
-        "",
-        "Seals the current secret allowlist.",
-        "",
-    ])
-    write(repo_root, "specs/decisions/D1.md", decision)
+    digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+    decisions = repo_root / "specs" / "decisions"
+    decisions.mkdir(parents=True, exist_ok=True)
+    text = (
+        "---\n"
+        + "id: D1\n"
+        + "title: Seal the secret allowlist\n"
+        + "status: ratified\n"
+        + "owners: [security-team]\n"
+        + "last_ratified_commit: 0000000\n"
+        + "allowlist_sha256: " + digest + "\n"
+        + "---\n"
+        + "\n"
+        + "# D1\n"
+        + "\n"
+        + "Seals the allowlist.\n"
+    )
+    (decisions / "D1.md").write_text(text, encoding="utf-8")
 
 
-def aws_entry(file_rel=AWS_FILE):
-    return {
-        "file": file_rel,
-        "type": "AWS Access Key",
-        "hashed_secret": sha1_tag(AWS_SECRET),
-        "reason": "planted-fixture",
-    }
-
-
-def build_aws_repo(repo_root):
-    write(repo_root, AWS_FILE, "K = " + repr(AWS_SECRET).replace("'", '"') + "\n")
-    write_sealed_allowlist(repo_root, [aws_entry()])
-
-
-class Recorder:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, *args, **kwargs):
-        self.calls.append((args, kwargs))
-
-        class _Resp:
-            status = 200
-
-            def read(self):
-                return b""
-
-            def getcode(self):
-                return 200
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-        return _Resp()
+def write_source(repo_root, rel, name, secret):
+    path = repo_root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(name + " = " + repr(secret) + "\n", encoding="utf-8")
+    return path
 
 
 @pytest.fixture
 def recorder(monkeypatch):
-    rec = Recorder()
-    monkeypatch.setattr(urllib.request, "urlopen", rec)
-    monkeypatch.setattr(secret_scanner, "urlopen", rec, raising=False)
+    calls = []
+
+    def fake_urlopen(*args, **kwargs):
+        calls.append((args, kwargs))
+        raise AssertionError("urlopen must not be called")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    if hasattr(secret_scanner, "urlopen"):
+        monkeypatch.setattr(secret_scanner, "urlopen", fake_urlopen)
+    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", "http://127.0.0.1:9/hook")
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
-    return rec
+    return calls
 
 
-def test_exact_entry_suppresses_aws_key_without_notification(tmp_path, monkeypatch, recorder):
+def build_first_scenario(repo_root):
+    path = write_source(repo_root, AWS_FILE, "K", AWS_SECRET)
+    write_allowlist_and_seal(
+        repo_root,
+        [
+            {
+                "file": AWS_FILE,
+                "type": "AWS Access Key",
+                "hashed_secret": sha1_hash(AWS_SECRET),
+                "reason": "planted-fixture",
+            }
+        ],
+    )
+    return path
+
+
+def test_exact_sealed_entry_suppresses_aws_key(tmp_path, recorder):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    install_fake_cache_manager(repo_root)
-    build_aws_repo(repo_root)
-    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", "http://example.invalid/hook")
+    build_first_scenario(repo_root)
 
     result = secret_scanner.scan(repo_root)
 
@@ -178,20 +106,24 @@ def test_exact_entry_suppresses_aws_key_without_notification(tmp_path, monkeypat
     assert field(entry, "file") == AWS_FILE
     assert field(entry, "line") == 1
     assert field(result, "notified") is False
-    assert recorder.calls == []
+    assert recorder == []
 
 
 def test_public_constant_entry_suppresses_hex_string(tmp_path, recorder):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    install_fake_cache_manager(repo_root)
-    write(repo_root, HEX_FILE, "EMPTY = " + repr(HEX_SECRET).replace("'", '"') + "\n")
-    write_sealed_allowlist(repo_root, [{
-        "file": HEX_FILE,
-        "type": "Hex High Entropy String",
-        "hashed_secret": sha1_tag(HEX_SECRET),
-        "reason": "public-constant",
-    }])
+    write_source(repo_root, HEX_FILE, "EMPTY", HEX_SECRET)
+    write_allowlist_and_seal(
+        repo_root,
+        [
+            {
+                "file": HEX_FILE,
+                "type": "Hex High Entropy String",
+                "hashed_secret": sha1_hash(HEX_SECRET),
+                "reason": "public-constant",
+            }
+        ],
+    )
 
     result = secret_scanner.scan(repo_root)
 
@@ -205,12 +137,21 @@ def test_public_constant_entry_suppresses_hex_string(tmp_path, recorder):
     assert field(entry, "line") == 1
 
 
-def test_entry_matching_nothing_is_reported_unused(tmp_path, recorder):
+def test_unused_entry_is_reported_and_never_blocks(tmp_path, recorder):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    install_fake_cache_manager(repo_root)
-    write(repo_root, "verification/foo/old.py", "X = 1\n")
-    write_sealed_allowlist(repo_root, [aws_entry("verification/foo/old.py")])
+    (repo_root / "README.md").write_text("# Nothing secret here\n", encoding="utf-8")
+    write_allowlist_and_seal(
+        repo_root,
+        [
+            {
+                "file": "verification/foo/old.py",
+                "type": "AWS Access Key",
+                "hashed_secret": sha1_hash(AWS_SECRET),
+                "reason": "planted-fixture",
+            }
+        ],
+    )
 
     result = secret_scanner.scan(repo_root)
 
@@ -223,17 +164,13 @@ def test_entry_matching_nothing_is_reported_unused(tmp_path, recorder):
     assert field(unused[0], "type") == "AWS Access Key"
 
 
-def test_scan_files_honors_allowlist_only_with_repo_root(tmp_path, monkeypatch, recorder):
+def test_scan_files_honors_allowlist_only_with_repo_root(tmp_path, recorder):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_aws_repo(repo_root)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-    target = repo_root / AWS_FILE
+    path = build_first_scenario(repo_root)
 
-    with_root = secret_scanner.scan_files([target], repo_root=repo_root)
-    without_root = secret_scanner.scan_files([target])
+    with_root = secret_scanner.scan_files([path], repo_root=repo_root)
+    without_root = secret_scanner.scan_files([path])
 
     assert field(with_root, "flagged") is False
     assert field(without_root, "flagged") is True

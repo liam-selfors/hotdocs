@@ -22,5 +22,7 @@ import graph_query_engine  # noqa: E402
 @pytest.fixture
 def con():
     c = duckdb.connect()
+    c.execute("INSTALL yaml FROM community")
+    c.execute("LOAD yaml")
     graph_query_engine.load_views(c, REPO_ROOT)
     return c

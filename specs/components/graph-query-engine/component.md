@@ -3,9 +3,10 @@ id: comp-graph-query-engine
 title: Graph Query Engine
 status: draft
 owners: [pipeline-team]
-depends_on: []
+depends_on: [comp-kind-sql]
 realizes: [P-ZERO-EDIT]
 sealed: false
+assets: [sql:sql/views.sql]
 ---
 
 # Graph Query Engine
@@ -19,12 +20,13 @@ parsing, file globbing, or text extraction.
 
 ## Rationale
 
-See `D13`.
+See `D13`; the views are an `sql` asset so mutation reaches them (`D405`).
 
 ## Scope
 
-**In scope:** the eight views' exact `CREATE VIEW` SQL; the loader
-contract a consumer calls to create them against a given repo root.
+**In scope:** the eight views' exact SQL, in the asset
+`sql/views.sql`; the loader a consumer calls to create them against a
+given repo root; splitting an `sql` asset into its statements.
 
 **Out of scope:** deciding which queries a consumer runs against these
 views once loaded (that's each consumer's own requirement, e.g.

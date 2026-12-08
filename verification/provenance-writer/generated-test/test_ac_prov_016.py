@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:c903394f07a6ef8d3665e93cf7e4e1affc545584036a4dfc6d166a6bdee77ea7
+# hotdocs-criterion: sha256:6f92849ff28bdd1bea4150a52b437d2b9c1b242108e9443a92903c90e34b84a1
+"""AC-PROV-016: nested scan results given as plain-attribute objects
+(types.SimpleNamespace, or any object exposing fields as attributes) are
+converted from their public, non-callable attributes into the manifest."""
+
 import json
 import types
 
@@ -9,8 +13,32 @@ COMPONENT_ID = "comp-foo"
 SLUG = "foo"
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _manifest_paths(repo_root):
+    return [
+        repo_root / "gen" / SLUG / ".provenance.json",
+        repo_root / "verification" / SLUG / ".provenance.json",
+    ]
+
+
+def _read_manifests(repo_root):
+    manifests = []
+    for path in _manifest_paths(repo_root):
+        assert path.is_file(), "manifest not written at " + str(path)
+        manifests.append(json.loads(path.read_text(encoding="utf-8")))
+    return manifests
+
+
+def _inputs(license_scan_result, secret_scan_result):
+    return {
+        "component_id": COMPONENT_ID,
+        "generation_result": {"files": {}},
+        "verification_report": None,
+        "license_scan_result": license_scan_result,
+        "secret_scan_result": secret_scan_result,
+        "provenance_hit": False,
+        "attempts": 1,
+        "gate_versions": {},
+    }
 
 
 def _license_fields():
@@ -65,37 +93,13 @@ def _secret_fields():
     }
 
 
-def _inputs(license_scan_result, secret_scan_result):
-    return {
-        "component_id": COMPONENT_ID,
-        "generation_result": {"files": {}},
-        "verification_report": None,
-        "license_scan_result": license_scan_result,
-        "secret_scan_result": secret_scan_result,
-        "provenance_hit": False,
-        "attempts": 1,
-        "attempt_history": [],
-        "gate_versions": {},
-    }
-
-
-def _read_manifests(repo_root):
-    gen_path = repo_root / "gen" / SLUG / ".provenance.json"
-    ver_path = repo_root / "verification" / SLUG / ".provenance.json"
-    assert gen_path.is_file(), "manifest missing at " + str(gen_path)
-    assert ver_path.is_file(), "manifest missing at " + str(ver_path)
-    return [
-        json.loads(gen_path.read_text(encoding="utf-8")),
-        json.loads(ver_path.read_text(encoding="utf-8")),
-    ]
-
-
-def test_simplenamespace_scan_results_are_written_with_every_field(tmp_path):
+def test_simplenamespace_scan_results_are_written_field_for_field(tmp_path):
     license_fields = _license_fields()
     secret_fields = _secret_fields()
-    license_ns = types.SimpleNamespace(**license_fields)
-    secret_ns = types.SimpleNamespace(**secret_fields)
+    license_ns = types.SimpleNamespace(**_license_fields())
+    secret_ns = types.SimpleNamespace(**_secret_fields())
 
+    # Must not raise.
     provenance_writer.write_provenance(
         COMPONENT_ID, _inputs(license_ns, secret_ns), tmp_path
     )
@@ -106,28 +110,25 @@ def test_simplenamespace_scan_results_are_written_with_every_field(tmp_path):
         assert isinstance(license_scan, dict)
         assert isinstance(secret_scan, dict)
         for name, value in license_fields.items():
-            assert name in license_scan, "license_scan lacks " + repr(name)
-            assert license_scan[name] == value, name
+            assert name in license_scan, "license_scan lacks " + name
+            assert license_scan[name] == value, "license_scan." + name
         for name, value in secret_fields.items():
-            assert name in secret_scan, "secret_scan lacks " + repr(name)
-            assert secret_scan[name] == value, name
+            assert name in secret_scan, "secret_scan lacks " + name
+            assert secret_scan[name] == value, "secret_scan." + name
 
 
-class _AttributeLicenseResult:
+class _LicenseObject:
     def __init__(self):
         self.blocked = True
-        self._cache = {"hidden": "value"}
+        self._cache = {"hidden": 1}
 
     def describe(self):
-        return "blocked" if self.blocked else "clean"
+        return "a license scan result"
 
 
-def test_object_converted_from_public_non_callable_attributes_only(tmp_path):
-    license_obj = _AttributeLicenseResult()
-    secret_ns = types.SimpleNamespace(**_secret_fields())
-
+def test_plain_object_converted_from_public_non_callable_attributes(tmp_path):
     provenance_writer.write_provenance(
-        COMPONENT_ID, _inputs(license_obj, secret_ns), tmp_path
+        COMPONENT_ID, _inputs(_LicenseObject(), {}), tmp_path
     )
 
     for manifest in _read_manifests(tmp_path):

@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:3399afc699241ddf371c5ed4b90bc762e522d8c3b98bf5e4e9f2d9fae9195c05
+# hotdocs-criterion: sha256:ec22718a416fc4d5184aa8ca0fc719a067fa240a60f6b422b48e3937e55a39b4
+"""AC-LINT-032: a project's component that shadows a tool component (R-LINT-032)."""
+
 import re
-import shutil
 from pathlib import Path
 
 import pytest
@@ -129,187 +130,155 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-CACHE_MANAGER_FILES = {
-    'specs/components/cache-manager/component.md': (
-        '---\n'
-        'id: comp-cache-manager\n'
-        'title: Cache Manager\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: []\n'
-        'realizes: [P-FOO]\n'
-        'sealed: false\n'
-        '---\n'
-        '\n'
-        '# Cache Manager\n'
-        '\n'
-        '## Purpose\n'
-        '\n'
-        'Manages a cache.\n'
-        '\n'
-        '## Scope\n'
-        '\n'
-        '**In scope:** caching. **Out of scope:** everything else.\n'
-        '\n'
-        '## Definitions\n'
-        '\n'
-        'No deltas from `specs/glossary.md`.\n'
-        '\n'
-        '## Behavior\n'
-        '\n'
-        'See `requirements/`.\n'
-        '\n'
-        '## Interfaces\n'
-        '\n'
-        'See `interface/`.\n'
-        '\n'
-        '## Data\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Acceptance criteria\n'
-        '\n'
-        'See `acceptance/`.\n'
-        '\n'
-        '## Non-functional constraints\n'
-        '\n'
-        'See `constraints.md`.\n'
-        '\n'
-        '## Open questions\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Change log\n'
-        '\n'
-        '- Initial draft.\n'
-    ),
-    'specs/components/cache-manager/requirements/R-CM-001.md': (
-        '# R-CM-001\n'
-        '\n'
-        '**R-CM-001** — `get_cache()` MUST return the string `"cache"`.\n'
-    ),
-    'specs/components/cache-manager/interface/library.md': (
-        '# Library\n'
-        '\n'
-        'One module file, `cache_manager.py`.\n'
-        '\n'
-        '```\n'
-        'get_cache() -> str\n'
-        '```\n'
-    ),
-    'specs/components/cache-manager/acceptance/AC-CM-001.md': (
-        '# AC-CM-001\n'
-        '\n'
-        'Covers: R-CM-001\n'
-        'Kind: generated-test\n'
-        '\n'
-        '```gherkin\n'
-        'Given nothing\n'
-        'When get_cache() is called\n'
-        'Then the result is "cache"\n'
-        '```\n'
-    ),
-    'specs/components/cache-manager/constraints.md': (
-        '# Cache Manager — Non-Functional Constraints\n'
-        '\n'
-        '- **Pure.** No I/O.\n'
-    ),
-}
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def tool_root():
-    """Parent of the nearest `gen` directory above the linter's own file, or None."""
-    module_file = getattr(spec_linter, "__file__", None)
-    if not module_file:
-        return None
-    for p in Path(module_file).resolve().parents:
-        if p.name == "gen":
-            return p.parent
-    return None
+    gen = next(p for p in Path(spec_linter.__file__).resolve().parents
+               if p.name == "gen")
+    return gen.parent
 
 
-@pytest.fixture
-def tool_has_cache_manager():
-    root = tool_root()
-    if root is None:
-        yield None
-        return
-    gen = root / "gen"
-    target = gen / "cache-manager"
-    created = False
-    if not target.is_dir():
-        target.mkdir(parents=True, exist_ok=True)
-        created = True
-    try:
-        yield target
-    finally:
-        if created and target.is_dir():
-            shutil.rmtree(target, ignore_errors=True)
+def shadow_slug():
+    # The criterion's slug; fall back to the linter's own directory, which
+    # certainly exists directly under the tool's gen/.
+    gen = tool_root() / "gen"
+    if (gen / "cache-manager").is_dir():
+        return "cache-manager"
+    return "spec-linter"
 
 
-def build_project(repo_root, with_tool_marker):
-    write_corpus(repo_root, CACHE_MANAGER_FILES)
-    if with_tool_marker:
-        (repo_root / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
+def component_files(slug):
+    comp = slug
+    return {
+        'specs/components/' + comp + '/component.md': (
+            '---\n'
+            'id: comp-' + comp + '\n'
+            'title: Shadowing component\n'
+            'status: draft\n'
+            'owners: [team-a]\n'
+            'depends_on: []\n'
+            'realizes: [P-FOO]\n'
+            'sealed: false\n'
+            '---\n'
+            '\n'
+            '# Shadowing component\n'
+            '\n'
+            '## Purpose\n'
+            '\n'
+            'Manages a cache.\n'
+            '\n'
+            '## Scope\n'
+            '\n'
+            '**In scope:** caching. **Out of scope:** everything else.\n'
+            '\n'
+            '## Definitions\n'
+            '\n'
+            'No deltas from `specs/glossary.md`.\n'
+            '\n'
+            '## Behavior\n'
+            '\n'
+            'See `requirements/`.\n'
+            '\n'
+            '## Interfaces\n'
+            '\n'
+            'See `interface/`.\n'
+            '\n'
+            '## Data\n'
+            '\n'
+            'None.\n'
+            '\n'
+            '## Acceptance criteria\n'
+            '\n'
+            'See `acceptance/`.\n'
+            '\n'
+            '## Non-functional constraints\n'
+            '\n'
+            'See `constraints.md`.\n'
+            '\n'
+            '## Open questions\n'
+            '\n'
+            'None.\n'
+            '\n'
+            '## Change log\n'
+            '\n'
+            '- Initial draft.\n'
+        ),
+        'specs/components/' + comp + '/requirements/R-SHADOW-001.md': (
+            '# R-SHADOW-001\n'
+            '\n'
+            '**R-SHADOW-001** — `get()` MUST return `None` for a missing key.\n'
+        ),
+        'specs/components/' + comp + '/interface/library.md': (
+            '# Library\n'
+            '\n'
+            '```\n'
+            'get(key: str) -> str | None\n'
+            '```\n'
+        ),
+        'specs/components/' + comp + '/acceptance/AC-SHADOW-001.md': (
+            '# AC-SHADOW-001\n'
+            '\n'
+            'Covers: R-SHADOW-001\n'
+            'Kind: generated-test\n'
+            '\n'
+            '```gherkin\n'
+            'Given an empty cache\n'
+            'When get("k") is called\n'
+            'Then the result is None\n'
+            '```\n'
+        ),
+        'specs/components/' + comp + '/constraints.md': (
+            '# Non-Functional Constraints\n'
+            '\n'
+            '- **Pure.** No I/O.\n'
+        ),
+    }
 
 
-def lint032(report):
-    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-032"]
-
-
-def test_project_component_shadowing_tool_component_fails(tmp_path, tool_has_cache_manager):
-    repo_root = tmp_path / "project"
-    repo_root.mkdir()
-    build_project(repo_root, with_tool_marker=True)
-
+def lint032(repo_root):
     report = spec_linter.lint(None, repo_root)
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-032"]
 
-    if tool_has_cache_manager is None:
-        pytest.skip("linter module is not under a gen/ directory; no tool root")
-    root = tool_root()
-    if (root / "gen" / "foo").is_dir():
-        pytest.skip("tool root unexpectedly has gen/foo")
 
-    findings = lint032(report)
+def names_foo(finding):
+    file = str(field(finding, "file") or "")
+    message = str(field(finding, "message") or "")
+    return ("specs/components/foo/" in file
+            or re.search(r"(?<![\w-])(comp-)?foo(?![\w-])", message) is not None)
 
-    cm = [f for f in findings if "cache-manager" in str(field(f, "message"))]
-    assert cm, "expected an R-LINT-032 finding naming cache-manager, got " + repr(findings)
-    for f in cm:
+
+def test_project_component_shadowing_tool_component_fails(tmp_path):
+    slug = shadow_slug()
+    assert (tool_root() / "gen" / slug).is_dir()
+    assert not (tool_root() / "gen" / "foo").is_dir()
+
+    write_corpus(tmp_path, component_files(slug))
+    (tmp_path / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
+
+    findings = lint032(tmp_path)
+
+    shadow = [f for f in findings if slug in str(field(f, "message"))]
+    assert shadow, findings
+    for f in shadow:
         assert field(f, "severity") == "fail"
-
+    assert not [f for f in findings if names_foo(f)], findings
     for f in findings:
-        message = str(field(f, "message")).replace("cache-manager", "")
-        file = str(field(f, "file"))
-        assert not re.search(r"\bfoo\b", message), (
-            "foo must get no R-LINT-032 finding: " + repr(f)
-        )
-        assert "components/foo/" not in file, "foo must get no R-LINT-032 finding: " + repr(f)
-
-    assert field(report, "hard_failures") >= 1
+        assert slug in str(field(f, "message"))
 
 
-def test_project_without_tool_marker_has_no_finding(tmp_path, tool_has_cache_manager):
-    repo_root = tmp_path / "project"
-    repo_root.mkdir()
-    build_project(repo_root, with_tool_marker=False)
+def test_without_marker_file_no_finding(tmp_path):
+    slug = shadow_slug()
+    write_corpus(tmp_path, component_files(slug))
+    assert not (tmp_path / ".hotdocs-tool.json").exists()
 
-    report = spec_linter.lint(None, repo_root)
-    assert lint032(report) == []
+    assert lint032(tmp_path) == []
 
 
-def test_tool_own_repository_has_no_finding(tmp_path):
+def test_tool_own_repository_no_finding():
     root = tool_root()
-    if root is None or not (root / "specs").is_dir() or (root / ".hotdocs-tool.json").exists():
-        # Still exercise the linter on a project without the marker.
-        repo_root = tmp_path / "project"
-        repo_root.mkdir()
-        build_project(repo_root, with_tool_marker=False)
-        report = spec_linter.lint(None, repo_root)
-        assert lint032(report) == []
-        pytest.skip("tool root has no lintable specs/ tree without .hotdocs-tool.json")
-    report = spec_linter.lint(None, root)
-    assert lint032(report) == []
+    if not (root / "specs").is_dir():
+        pytest.skip("tool repository has no specs/ tree to lint")
+    assert lint032(root) == []

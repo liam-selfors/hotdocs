@@ -1,7 +1,7 @@
 # R-GQE-006
 
-**R-GQE-006** — The `component_size` view MUST return one row per
-  component, the word count of every doc under a component's directory:
+**R-GQE-006** — The `component_size` view, statement 6 of
+  `sql/views.sql`, MUST return one row per component, the word count of every doc under a component's directory:
 
 ```sql
 CREATE OR REPLACE VIEW component_size AS

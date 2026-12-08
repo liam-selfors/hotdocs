@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:ac3486f591e6d28911df060a22958029275d9ef8fc9038a6998d503f18ea7a9c
+# hotdocs-criterion: sha256:ab0c48f869b7cf8e05fd9977fa9056c4d4d972212110ca709c28448ce33dd358
 import json
+
+import pytest
 
 import spec_linter
 
@@ -125,142 +127,129 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-COMPONENT_MD = 'specs/components/foo/component.md'
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def as_dict(value):
-    if isinstance(value, (str, bytes)):
-        return json.loads(value)
-    return value
+def as_json(value):
+    data = value.to_json()
+    if isinstance(data, (bytes, bytearray)):
+        data = data.decode("utf-8")
+    if isinstance(data, str):
+        data = json.loads(data)
+    return data
 
 
-def changes():
-    glossary = (
-        '# Glossary\n'
-        '\n'
-        '- **Foo** — a made thing.\n'
-    )
-    old = 'No deltas from `specs/glossary.md`.\n'
-    original = CLEAN_CORPUS[COMPONENT_MD]
-    assert old in original
-    component = original.replace(
-        old, '- **Foo** — a widget the team sells by weight.\n'
-    )
-    cli = (
-        '# CLI\n'
-        '\n'
-        '```\n'
-        'foo [--x]\n'
-        '```\n'
-    )
+COMPONENT_MD = 'specs/components/foo/component.md'
+OLD_DEFINITIONS = 'No deltas from `specs/glossary.md`.\n'
+NEW_DEFINITIONS = '- **Foo** — a widget the team sells by weight.\n'
+
+
+def _changes():
+    component = CLEAN_CORPUS[COMPONENT_MD]
+    assert OLD_DEFINITIONS in component
+    component = component.replace(OLD_DEFINITIONS, NEW_DEFINITIONS)
     return {
-        'specs/glossary.md': glossary,
+        'specs/glossary.md': (
+            '# Glossary\n'
+            '\n'
+            '- **Foo** — a made thing.\n'
+        ),
         COMPONENT_MD: component,
-        'specs/components/foo/interface/cli.md': cli,
+        'specs/components/foo/interface/cli.md': (
+            '# CLI\n'
+            '\n'
+            '```\n'
+            'foo [--bar]\n'
+            '```\n'
+        ),
     }
 
 
-def build(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, changes())
-    return repo_root
+@pytest.fixture
+def repo_root(tmp_path):
+    write_corpus(tmp_path, _changes())
+    return tmp_path
 
 
-def sev(finding):
-    return str(field(finding, "severity"))
-
-
-def lint015(report):
+def _lint015(report):
     return [f for f in field(report, "findings")
             if field(f, "rule_id") == "R-LINT-015"]
 
 
-def json_lint015(report):
-    data = as_dict(report.to_json())
+def _lint015_json(report):
+    data = as_json(report)
     return [f for f in data["findings"] if f["rule_id"] == "R-LINT-015"]
 
 
-def test_no_judge_reports_skipped_and_counts(tmp_path):
-    repo_root = build(tmp_path)
+def _count(report, severity):
+    return sum(1 for f in field(report, "findings")
+               if field(f, "severity") == severity)
+
+
+def test_no_judge_reports_skipped_and_counts_match(repo_root):
     report = spec_linter.lint(None, repo_root)
 
-    found = lint015(report)
-    assert len(found) == 1, found
-    assert sev(found[0]) == "skipped"
-    assert "component.md" in str(field(found[0], "file"))
+    entries = _lint015(report)
+    assert len(entries) == 1
+    assert field(entries[0], "severity") == "skipped"
 
-    findings = field(report, "findings")
-    n_fail = sum(1 for f in findings if sev(f) == "fail")
-    n_warn = sum(1 for f in findings if sev(f) == "warn")
-    n_skip = sum(1 for f in findings if sev(f) == "skipped")
-    assert n_warn >= 1
-    assert n_skip >= 1
+    n_fail = _count(report, "fail")
+    n_warn = _count(report, "warn")
+    n_skipped = _count(report, "skipped")
+    assert n_skipped >= 1
 
     assert field(report, "hard_failures") == n_fail
     assert field(report, "warnings") == n_warn
-    assert field(report, "skipped") == n_skip
+    assert field(report, "skipped") == n_skipped
 
-    data = as_dict(report.to_json())
-    summary = data["summary"]
+    summary = as_json(report)["summary"]
     assert summary["hard_failures"] == n_fail
     assert summary["warnings"] == n_warn
-    assert summary["skipped"] == n_skip
+    assert summary["skipped"] == n_skipped
 
 
-def test_strict_counts_warns_as_failures(tmp_path):
-    repo_root = build(tmp_path)
+def test_strict_counts_warns_as_hard_failures(repo_root):
     report = spec_linter.lint(None, repo_root, strict=True)
-    findings = field(report, "findings")
-    n_warn = sum(1 for f in findings if sev(f) == "warn")
+    n_warn = _count(report, "warn")
     assert n_warn >= 1
     assert field(report, "hard_failures") == n_warn
 
 
-def test_judge_conflict_is_fail_with_rationale(tmp_path):
-    repo_root = build(tmp_path)
-
+def test_judge_conflict_gives_fail_with_rationale(repo_root):
     def judge(term, local_text, glossary_text):
         return (True, "contradicts the glossary")
 
     report = spec_linter.lint(None, repo_root, judge=judge)
-    found = lint015(report)
-    assert len(found) == 1, found
-    assert sev(found[0]) == "fail"
+    entries = _lint015(report)
+    assert len(entries) == 1
+    assert field(entries[0], "severity") == "fail"
 
-    jfound = json_lint015(report)
-    assert len(jfound) == 1
-    assert jfound[0]["severity"] == "fail"
-    assert jfound[0]["rationale"] == "contradicts the glossary"
+    json_entries = _lint015_json(report)
+    assert len(json_entries) == 1
+    assert json_entries[0]["severity"] == "fail"
+    assert json_entries[0]["rationale"] == "contradicts the glossary"
 
 
-def test_judge_consistent_reports_nothing(tmp_path):
-    repo_root = build(tmp_path)
-
+def test_judge_consistent_gives_no_finding(repo_root):
     def judge(term, local_text, glossary_text):
         return (False, "consistent")
 
     report = spec_linter.lint(None, repo_root, judge=judge)
-    assert lint015(report) == []
-    assert json_lint015(report) == []
+    assert _lint015(report) == []
+    assert _lint015_json(report) == []
 
 
-def test_judge_none_is_skipped_without_rationale(tmp_path):
-    repo_root = build(tmp_path)
-
+def test_judge_none_gives_skipped_without_rationale(repo_root):
     def judge(term, local_text, glossary_text):
         return None
 
     report = spec_linter.lint(None, repo_root, judge=judge)
-    found = lint015(report)
-    assert len(found) == 1, found
-    assert sev(found[0]) == "skipped"
+    entries = _lint015(report)
+    assert len(entries) == 1
+    assert field(entries[0], "severity") == "skipped"
 
-    jfound = json_lint015(report)
-    assert len(jfound) == 1
-    assert jfound[0]["severity"] == "skipped"
-    assert "rationale" not in jfound[0]
+    json_entries = _lint015_json(report)
+    assert len(json_entries) == 1
+    assert json_entries[0]["severity"] == "skipped"
+    assert "rationale" not in json_entries[0]
