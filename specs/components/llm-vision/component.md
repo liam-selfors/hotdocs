@@ -20,7 +20,7 @@ component's browser criteria left on screen.
 
 ## Rationale
 
-See `D396`. A separate component keeps `llm-endpoint`'s interface, read
+See `D396`, `D417`. A separate component keeps `llm-endpoint`'s interface, read
 by nine components, unchanged.
 
 ## Scope
@@ -63,4 +63,4 @@ See `constraints.md`.
 
 ## Change log
 
-`D396`.
+`D396`, `D417`.

@@ -66,13 +66,42 @@ The category is the first of these lists holding one of its markers in
 that text: `rate_limit` (`rate limit`,
 `rate_limit`, `429`), `auth` (`auth`, `login`, `api key`, `401`, `403`),
 `timeout` (`timed out`, `timeout`); otherwise `network`. A run past the
-timeout is `timeout`. The message is `claude command failed (<category>)`.
+timeout is `timeout`, and a command that cannot be started is `network`;
+for these two the message is `claude command failed (<category>)`.
+
+Otherwise the message carries what the command itself said (`D417`).
+Its **detail** is the first line of that same text that is not blank,
+with surrounding whitespace removed, cut to its first 200 characters,
+and with every occurrence of a non-empty `ANTHROPIC_API_KEY` value from
+this process's environment replaced by `[redacted]` (`R-ENDPOINT-005`).
+The message is `claude command failed (<category>): claude said: <detail>`,
+or `claude command failed (<category>)` when the text has no such line.
+
+When the category is `auth` and the auth flag was `--safe-mode`, the
+message gains, after the detail, this hint:
+
+```
+; sign in by running claude once in a terminal (a sandbox can keep claude from reading its saved login), or use an API key with auth = "key"
+```
 
 When the category is `auth`, `auth` is unset and the auth flag was
-`--bare`, the message is instead:
+`--bare`, the message is instead exactly:
 
 ```
 claude command failed (auth): ANTHROPIC_API_KEY is set, so claude used it instead of your claude.ai login; unset it, or set auth = "login" in hotdocs.toml's [llm] table
+```
+
+Examples, for a command that wrote `Not logged in · Please run /login`
+and exited `1` under `--safe-mode`:
+
+```
+claude command failed (auth): claude said: Not logged in · Please run /login; sign in by running claude once in a terminal (a sandbox can keep claude from reading its saved login), or use an API key with auth = "key"
+```
+
+and for one that wrote only `rate limit reached` to standard error:
+
+```
+claude command failed (rate_limit): claude said: rate limit reached
 ```
 
 ### Test fixtures
