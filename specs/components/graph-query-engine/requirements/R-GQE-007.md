@@ -22,3 +22,8 @@
   typed, always-empty relation for that one call site when it has zero
   matches, rather than letting the bind-time error propagate.
   Every view then still exists and returns zero rows.
+
+  Each `read_yaml_frontmatter('<glob>', filename:=true)` above is a
+  relation `load_views` builds with PyYAML, never DuckDB's `yaml`
+  extension, and it loads no extension (`D405`); `interface/library.md`
+  gives its columns.

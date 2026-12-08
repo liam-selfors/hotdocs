@@ -115,3 +115,9 @@ prose criteria still marked `compiled` (`D216`); seed 10's 0.5 came from
 a candidate with only two mutation sites, one of them equivalent. Lint
 over the whole corpus reports the same findings as before, apart from
 those the spec edits of this round changed.
+
+**D405 (issue #45):** `load_views` now builds each
+`read_yaml_frontmatter(...)` relation itself from PyYAML, inlined as a
+JSON literal, instead of needing DuckDB's `yaml` extension. Changed by
+hand like the rest of this component; the hand tests here no longer
+install the extension, and all 14 pass with no network.

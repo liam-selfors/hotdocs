@@ -1,9 +1,16 @@
-"""Graph Query Engine: the eight shared DuckDB views over the spec corpus."""
+"""Graph Query Engine: the eight shared DuckDB views over the spec corpus.
 
+Frontmatter is read with PyYAML, not DuckDB's `yaml` extension (D405): the
+view SQL keeps its `read_yaml_frontmatter(...)` calls as written in the
+spec, and `_prepare` replaces each with the parsed rows before running it.
+"""
+
+import json
 import re
 from pathlib import Path
 
 import duckdb
+import yaml
 
 _EMPTY_FRONTMATTER = (
     "(SELECT NULL::VARCHAR AS id, NULL::VARCHAR AS title, "
@@ -272,15 +279,55 @@ def _has_match(con, pattern):
     return con.execute("SELECT count(*) FROM glob(?)", [pattern]).fetchone()[0] > 0
 
 
+def _frontmatter(path):
+    """The YAML mapping between a file's opening `---` line and the next
+    `---` line, or None when the file has none or it is not a mapping."""
+    text = Path(path).read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        return None
+    end = text.find("\n---", 3)
+    if end == -1:
+        return None
+    try:
+        data = yaml.safe_load(text[4:end + 1])
+    except yaml.YAMLError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _sql_string(text):
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _frontmatter_relation(con, pattern):
+    """A relation with one row per file `pattern` matches: its frontmatter
+    fields as columns, then `filename` (D405). Parsed with PyYAML and
+    inlined as a JSON literal, so no DuckDB extension and no network is
+    needed; the shape is what `read_yaml_frontmatter(pattern,
+    filename:=true)` gave: strings as VARCHAR, lists as lists, booleans
+    as BOOLEAN, a field a file lacks as NULL."""
+    files = [r[0] for r in con.execute("SELECT file FROM glob(?) ORDER BY file", [pattern]).fetchall()]
+    rows = []
+    for name in files:
+        fm = _frontmatter(name)
+        if fm is None:
+            continue
+        row = {str(k): v for k, v in fm.items() if str(k) != "filename"}
+        row["filename"] = name
+        rows.append(row)
+    if not rows:
+        return _EMPTY_FRONTMATTER
+    payload = json.dumps(rows, default=str, ensure_ascii=False)
+    structure = json.loads(con.execute("SELECT json_structure(?::JSON)", [payload]).fetchone()[0])[0]
+    structure["filename"] = structure.pop("filename")
+    # A field only ever empty (`[]`, `~`) has no type to infer; VARCHAR it.
+    columns = json.dumps([structure]).replace('"NULL"', '"VARCHAR"')
+    return f"(SELECT unnest(from_json({_sql_string(payload)}, {_sql_string(columns)}), recursive := true))"
+
+
 def _prepare(con, sql, root):
     sql = sql.replace("{repo_root}", root)
-
-    def _sub(m):
-        if _has_match(con, m.group(1)):
-            return m.group(0)
-        return _EMPTY_FRONTMATTER
-
-    return _YAML_CALL.sub(_sub, sql)
+    return _YAML_CALL.sub(lambda m: _frontmatter_relation(con, m.group(1)), sql)
 
 
 def load_views(con: duckdb.DuckDBPyConnection, repo_root: Path) -> None:

@@ -80,6 +80,15 @@ list of dicts or a DataFrame as a queryable relation) instead of via
 resulting graph. Graph traversal without `duckpgq` would fall back to
 recursive CTEs — more verbose, not infeasible.
 
+**The `yaml` fallback was taken (`D405`).** Downloading the extension
+needs `community-extensions.duckdb.org`, which locked-down networks,
+CI runners and sandboxes cannot reach, and every corpus-loading verb
+failed there (issue #45). `graph-query-engine` now parses frontmatter
+with PyYAML, already a dependency, and inlines the rows where the view
+SQL names `read_yaml_frontmatter()`, so the views and their contracts
+are unchanged and no caller installs an extension. The text above
+about the `yaml` extension is kept as the history of the choice.
+
 ## Query surface
 
 Rather than let every adopting component write its own

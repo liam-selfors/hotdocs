@@ -23,9 +23,8 @@ if needed, and returns that path. `build_corpus_graph` writes nothing.
 ## graph-query-engine
 
 `graph-query-engine` is loaded by file path (`R-GRAPH-010`), then used
-on a fresh in-memory DuckDB connection: `INSTALL yaml FROM community`
-(an error from it ignored), `LOAD yaml`, then `load_views(con,
-repo_root)`.
+on a fresh in-memory DuckDB connection: `load_views(con, repo_root)`,
+with no extension installed or loaded first (`D405`).
 
 A test corpus therefore uses the files those views read, each opening
 with a `---` YAML frontmatter block holding at least `id`, `title` and
