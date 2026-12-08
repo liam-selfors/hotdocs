@@ -3,9 +3,10 @@ id: comp-corpus-graph-builder
 title: Corpus Graph Builder
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-graph-query-engine, comp-spec-linter, comp-provenance-writer, comp-verifier-orchestrator]
+depends_on: [comp-graph-query-engine, comp-spec-linter, comp-provenance-writer, comp-verifier-orchestrator, comp-kind-data-schema]
 realizes: [P-AMBIGUITY-GATE]
 sealed: false
+assets: [data-schema:schemas/graph.schema.json]
 ---
 
 # Corpus Graph Builder

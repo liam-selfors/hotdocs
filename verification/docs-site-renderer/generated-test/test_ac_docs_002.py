@@ -1,222 +1,263 @@
-# hotdocs-criterion: sha256:c7fe289b908e92d69d6ce7774f1c9d9226e2798fa6669bdf08873bcfcbc4bf99
-"""AC-DOCS-002: a component's detail view shows every value of its node.
+# hotdocs-criterion: sha256:b579a3ba744917a5942aa07df270141c65a7a97067dc9f6e10bf8537493b85cf
+"""AC-DOCS-002: a component's detail view shows every one of its node's values."""
 
-Given a component node whose documents, verification (criteria and
-requirement_results), provenance, size_status, sealed, pinned_overrides
-and owners each hold a distinctive value, when render_docs_site runs,
-then that component's detail view includes every one of those values.
-"""
-
-import dataclasses
-import json
-from html.parser import HTMLParser
+import html.parser
+import urllib.parse
+from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+import json
 
 import docs_site_renderer
-
-
-COMPONENT_ID = "comp-zedthing"
-
-
-@dataclasses.dataclass
-class FakeCorpusGraph:
-    """Stand-in with CorpusGraph's documented attributes and methods."""
-
-    nodes: dict
-    edges: list
-    aggregates: dict
-
-    def to_dict(self):
-        return {
-            "nodes": self.nodes,
-            "edges": self.edges,
-            "aggregates": self.aggregates,
-        }
-
-    def to_json_bytes(self):
-        return (
-            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True)
-            + "\n"
-        ).encode("utf-8")
-
-
-DOCUMENTS = {
-    "component.md": "# Zedthing\n\nThe zorblaxcomponentbody7731 marker lives here.\n",
-    "constraints.md": "# Constraints\n\nThe glimconstraint4410 marker lives here.\n",
-    "requirements/R-ZED-001.md": "# R-ZED-001\n\nThe quuxrequirementone2291 marker.\n",
-    "requirements/R-ZED-002.md": "# R-ZED-002\n\nThe quuxrequirementtwo8834 marker.\n",
-    "interface/library.md": "# Library\n\nThe frobinterface6620 marker lives here.\n",
-    "acceptance/AC-ZED-001.md": "# AC-ZED-001\n\nThe plinkacceptance1357 marker.\n",
-}
-
-DOCUMENT_MARKERS = [
-    "zorblaxcomponentbody7731",
-    "glimconstraint4410",
-    "quuxrequirementone2291",
-    "quuxrequirementtwo8834",
-    "frobinterface6620",
-    "plinkacceptance1357",
-]
-
-VERIFICATION = {
-    "requirement_results": {"R-ZED-001": "pass", "R-ZED-002": "fail"},
-    "criteria": [
-        {"id": "AC-ZED-001", "covers": "R-ZED-001", "kind": "generated-test", "result": "pass"},
-        {"id": "AC-ZED-002", "covers": "R-ZED-002", "kind": "compiled", "result": "fail"},
-        {"id": "AC-ZED-003", "covers": "R-ZED-002", "kind": "compiled", "result": "skipped"},
-    ],
-}
-
-PROVENANCE = {
-    "model": "anthropic:claude-quuxmodel-9",
-    "prompt_version": "promptver-48213",
-    "generated_at": "2026-03-14T15:09:26Z",
-}
-
-PINNED_OVERRIDES = ["zzpinnedfile5521.py"]
-OWNERS = ["owner-plumtree-team", "owner-glimfen-crew"]
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-class _TextCollector(HTMLParser):
-    """Collects visible text (charrefs unescaped), skipping script/style."""
+@dataclass
+class FakeCorpusGraph:
+    """Duck-typed stand-in carrying CorpusGraph's documented attributes."""
 
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts = []
-        self._skip = 0
-        self.spans = []  # (class attr, text) for each <span>
-        self._span_stack = []
+    nodes: dict
+    edges: list
+    aggregates: dict
 
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self._skip += 1
-        if tag == "span":
-            self._span_stack.append([dict(attrs).get("class") or "", []])
+    def to_dict(self):
+        return {"nodes": self.nodes, "edges": self.edges, "aggregates": self.aggregates}
 
-    def handle_endtag(self, tag):
-        if tag in ("script", "style") and self._skip:
-            self._skip -= 1
-        if tag == "span" and self._span_stack:
-            cls, texts = self._span_stack.pop()
-            self.spans.append((cls, " ".join(texts)))
-            if self._span_stack:
-                self._span_stack[-1][1].extend(texts)
+    def to_json_bytes(self):
+        return (
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
+        ).encode("utf-8")
 
-    def handle_data(self, data):
-        if self._skip:
-            return
-        self.parts.append(data)
-        if self._span_stack:
-            self._span_stack[-1][1].append(data)
+
+VOID = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+    "meta", "source", "track", "wbr",
+}
+
+
+class Node:
+    def __init__(self, tag, attrs, parent):
+        self.tag = tag
+        self.attrs = dict(attrs)
+        self.parent = parent
+        self.children = []
+
+    def classes(self):
+        return (self.attrs.get("class") or "").split()
 
     def text(self):
-        return " ".join(self.parts)
+        parts = []
+        for child in self.children:
+            if isinstance(child, str):
+                parts.append(child)
+            else:
+                if child.tag in ("script", "style"):
+                    continue
+                parts.append(child.text())
+        return " ".join(parts)
+
+    def iter(self):
+        yield self
+        for child in self.children:
+            if isinstance(child, Node):
+                yield from child.iter()
 
 
-class _DetailLinkFinder(HTMLParser):
-    """Finds the href of the first <a> inside the element with data-id."""
-
-    def __init__(self, target_id):
+class TreeBuilder(html.parser.HTMLParser):
+    def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.target_id = target_id
-        self.active = False
-        self.href = None
+        self.root = Node("#root", [], None)
+        self.cur = self.root
 
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if self.href is not None:
-            return
-        if attrs.get("data-id") == self.target_id:
-            self.active = True
-            return
-        if self.active and tag == "a" and attrs.get("href"):
-            self.href = attrs["href"]
+        node = Node(tag, attrs, self.cur)
+        self.cur.children.append(node)
+        if tag not in VOID:
+            self.cur = node
+
+    def handle_startendtag(self, tag, attrs):
+        node = Node(tag, attrs, self.cur)
+        self.cur.children.append(node)
+
+    def handle_endtag(self, tag):
+        n = self.cur
+        while n is not None and n.tag != tag:
+            n = n.parent
+        if n is not None and n.parent is not None:
+            self.cur = n.parent
+
+    def handle_data(self, data):
+        self.cur.children.append(data)
 
 
-def _build_graph():
-    node = {
-        "type": "component",
-        "verification": VERIFICATION,
-        "provenance": PROVENANCE,
-        "size_status": "over",
-        "sealed": True,
-        "pinned_overrides": PINNED_OVERRIDES,
-        "owners": OWNERS,
-        "documents": DOCUMENTS,
-    }
-    return FakeCorpusGraph(
-        nodes={COMPONENT_ID: node},
-        edges=[],
-        aggregates={
-            "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 1.0,
-            "orphan_var_rate": 0.0,
+def parse(path):
+    builder = TreeBuilder()
+    builder.feed(Path(path).read_text(encoding="utf-8"))
+    builder.close()
+    return builder.root
+
+
+COMP = "comp-widget"
+
+DOCS = {
+    "component.md": "# Widget\n\nZephyrcomponentmarker describes the widget.\n",
+    "constraints.md": "# Constraints\n\nQuokkaconstraintmarker applies here.\n",
+    "requirements/R-WID-001.md": "# R-WID-001\n\nMarmaladerequirementmarker one.\n",
+    "requirements/R-WID-002.md": "# R-WID-002\n\nNebulousrequirementmarker two.\n",
+    "interface/library.md": "# Library\n\nXylophoneinterfacemarker signature.\n",
+    "acceptance/AC-WID-001.md": "# AC-WID-001\n\nCovers: R-WID-001\n\nTangerineacceptancemarker.\n",
+    "acceptance/AC-WID-002.md": "# AC-WID-002\n\nCovers: R-WID-002\n\nVermilionacceptancemarker.\n",
+}
+DOC_MARKERS = [
+    "Zephyrcomponentmarker",
+    "Quokkaconstraintmarker",
+    "Marmaladerequirementmarker",
+    "Nebulousrequirementmarker",
+    "Xylophoneinterfacemarker",
+    "Tangerineacceptancemarker",
+    "Vermilionacceptancemarker",
+]
+
+REQUIREMENT_RESULTS = {"R-WID-001": "fail", "R-WID-002": "pass"}
+CRITERIA = [
+    {"id": "AC-WID-001", "covers": "R-WID-001", "kind": "generated-test", "result": "pass"},
+    {"id": "AC-WID-002", "covers": "R-WID-002", "kind": "compiled", "result": "fail"},
+    # No acceptance document exists for this one; it must still be shown.
+    {"id": "AC-WID-099", "covers": "R-WID-002", "kind": "judge", "result": "skipped"},
+]
+PROVENANCE = {
+    "model": "anthropic:claude-quasar-7731",
+    "prompt_version": "pv-orchid-4412",
+    "generated_at": "2026-03-04T05:06:07Z",
+}
+PINNED = ["src/handtuned_kestrel.py"]
+OWNERS = ["team-marmoset", "team-ocelot"]
+
+
+def build_graph():
+    nodes = {
+        COMP: {
+            "type": "component",
+            "verification": {
+                "requirement_results": dict(REQUIREMENT_RESULTS),
+                "criteria": [dict(c) for c in CRITERIA],
+            },
+            "provenance": dict(PROVENANCE),
+            "size_status": "over",
+            "sealed": True,
+            "pinned_overrides": list(PINNED),
+            "owners": list(OWNERS),
+            "documents": dict(sorted(DOCS.items())),
         },
-    )
+        "comp-other": {
+            "type": "component",
+            "verification": None,
+            "provenance": None,
+            "size_status": "ok",
+            "sealed": False,
+            "pinned_overrides": [],
+            "owners": ["team-unrelated"],
+            "documents": {"component.md": "# Other\n\nUnrelated text.\n"},
+        },
+        "P-WIDGETRY": {"type": "capability"},
+    }
+    edges = [
+        {"from": COMP, "to": "P-WIDGETRY", "kind": "realizes"},
+        {"from": "comp-other", "to": COMP, "kind": "depends_on"},
+    ]
+    aggregates = {
+        "orphan_capability_rate": 0.0,
+        "orphan_component_rate": 0.0,
+        "orphan_var_rate": 0.0,
+    }
+    return FakeCorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
 
 
-def _detail_page(out_dir):
-    index = out_dir / "index.html"
-    assert index.is_file(), "index.html was not written"
-    finder = _DetailLinkFinder(COMPONENT_ID)
-    finder.feed(index.read_text(encoding="utf-8"))
-    assert finder.href is not None, "no link to the component's detail page in index.html"
-    rel = unquote(urlsplit(finder.href).path)
-    page = (index.parent / rel).resolve()
-    assert page.is_file(), "detail page not found: " + str(page)
-    return page
+def detail_page_path(out_dir, node_id):
+    index = parse(out_dir / "index.html")
+    items = [
+        n for n in index.iter()
+        if "node" in n.classes() and n.attrs.get("data-id") == node_id
+    ]
+    assert len(items) == 1, "expected one .node item for " + node_id
+    links = [n for n in items[0].iter() if n.tag == "a" and n.attrs.get("href")]
+    assert links, "node item for " + node_id + " has no link"
+    href = links[0].attrs["href"]
+    href = href.split("#", 1)[0].split("?", 1)[0]
+    href = urllib.parse.unquote(href)
+    if href.startswith("file://"):
+        target = Path(urllib.parse.urlparse(href).path)
+    else:
+        target = (out_dir / href).resolve()
+    assert target.is_file(), "detail page missing: " + str(target)
+    return target
 
 
-def test_ac_docs_002_detail_view_shows_every_node_value(tmp_path):
+def has_element(root, must, exclude):
+    for node in root.iter():
+        if node.tag in ("#root", "html", "body", "script", "style"):
+            continue
+        t = node.text()
+        if all(m in t for m in must) and not any(x in t for x in exclude):
+            return True
+    return False
+
+
+def test_ac_docs_002_detail_view_shows_every_value(tmp_path):
     out_dir = tmp_path / "site"
-    docs_site_renderer.render_docs_site(_build_graph(), out_dir)
+    out_dir.mkdir()
+    docs_site_renderer.render_docs_site(build_graph(), out_dir)
 
-    page = _detail_page(out_dir)
-    collector = _TextCollector()
-    collector.feed(page.read_text(encoding="utf-8"))
-    text = collector.text()
-    lowered = text.lower()
+    page_path = detail_page_path(out_dir, COMP)
+    root = parse(page_path)
+    text = root.text()
 
-    # documents: rendered content of every spec file
-    for marker in DOCUMENT_MARKERS:
+    # Rendered document content.
+    for marker in DOC_MARKERS:
         assert marker in text, "document content missing: " + marker
 
-    # verification.requirement_results: each R-id with its live status
-    for rid, result in VERIFICATION["requirement_results"].items():
-        assert rid in text, "requirement id missing: " + rid
-        assert result in lowered, "requirement result missing: " + result
+    # Each R-id with its live status.
+    r_ids = list(REQUIREMENT_RESULTS)
+    ac_ids = [c["id"] for c in CRITERIA]
+    for r_id, status in REQUIREMENT_RESULTS.items():
+        assert r_id in text
+        others = [r for r in r_ids if r != r_id]
+        assert has_element(root, [r_id, status], others), (
+            "no element shows " + r_id + " with status " + status
+        )
 
-    # verification.criteria: each criterion, its kind and its result
-    for crit in VERIFICATION["criteria"]:
-        assert field(crit, "id") in text, "criterion id missing: " + crit["id"]
-        assert field(crit, "kind") in text, "criterion kind missing: " + crit["kind"]
-        assert field(crit, "result") in lowered, "criterion result missing: " + crit["result"]
+    # Each criterion, by kind, with its id and result.
+    for crit in CRITERIA:
+        assert crit["id"] in text, "criterion missing: " + crit["id"]
+        assert crit["kind"] in text, "kind missing: " + crit["kind"]
+        others = [a for a in ac_ids if a != crit["id"]]
+        assert has_element(root, [crit["id"], crit["result"]], others), (
+            "no row shows " + crit["id"] + " with result " + crit["result"]
+        )
 
-    # provenance: every value
+    # Provenance.
     for key, value in PROVENANCE.items():
         assert value in text, "provenance value missing: " + key + "=" + value
 
-    # size_status: shown in <span class="size tone-fail"> ("over" -> tone-fail)
-    size_spans = [
-        (cls, body)
-        for cls, body in collector.spans
-        if "size" in cls.split()
-    ]
-    assert len(size_spans) == 1, "expected exactly one size span, got " + repr(size_spans)
-    cls, body = size_spans[0]
-    assert cls.split() == ["size", "tone-fail"], "size span class: " + repr(cls)
-    assert "over" in body.lower(), "size status text missing from span: " + repr(body)
+    # Size: one span.size.tone-<tone>, the page's only tone- element.
+    toned = [n for n in root.iter() if any(c.startswith("tone-") for c in n.classes())]
+    assert len(toned) == 1, "expected exactly one tone- element, got " + str(len(toned))
+    size_el = toned[0]
+    assert size_el.tag == "span"
+    assert "size" in size_el.classes()
+    assert "tone-fail" in size_el.classes()
+    assert "over" in size_el.text()
 
-    # sealed and pinned_overrides: exemption status
-    assert "sealed" in lowered, "sealed exemption status missing"
-    for override in PINNED_OVERRIDES:
-        assert override in text, "pinned override missing: " + override
+    # Exemptions: sealed and pinned overrides.
+    assert "sealed" in text.lower()
+    for item in PINNED:
+        assert item in text, "pinned override missing: " + item
 
-    # owners
+    # Owners.
     for owner in OWNERS:
         assert owner in text, "owner missing: " + owner
+
+    # Another component's values do not leak into this detail view.
+    assert "team-unrelated" not in text

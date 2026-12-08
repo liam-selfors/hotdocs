@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:44b85fde140a55ff77cfdd7f62abe5b82b3d8267155075a06392cf5d6c109847
+# hotdocs-criterion: sha256:3d5ad10c538dffc18628bbb07d351e496dd613111315753bb4454b0cef998cf8
+"""AC-SECRET-012: gate_version matches scan's gate_version, and computing it
+never scans, never calls cache-manager, and never writes anything."""
+
 import os
-import sys
 import urllib.request
 from pathlib import Path
 
@@ -9,7 +11,7 @@ import pytest
 import secret_scanner
 
 
-LOG_ENV = "SECRET_SCANNER_TEST_CM_LOG"
+LOG_ENV = "SECRET_SCAN_AC012_LOG"
 
 
 def field(value, name):
@@ -17,19 +19,18 @@ def field(value, name):
 
 
 def _fake_cache_manager_source():
+    # The stand-in reads its log path from an environment variable so that it
+    # embeds no temporary-directory path or other random-looking literal.
     return (
         "import os\n"
         "from dataclasses import dataclass\n"
-        "from pathlib import Path\n"
-        "\n"
-        "_LOG_ENV = " + repr(LOG_ENV) + "\n"
         "\n"
         "\n"
         "def _log(name):\n"
-        "    path = os.environ.get(_LOG_ENV)\n"
+        "    path = os.environ.get(" + repr(LOG_ENV) + ")\n"
         "    if path:\n"
-        "        with open(path, 'a', encoding='utf-8') as fh:\n"
-        "            fh.write(name + '\\n')\n"
+        "        with open(path, " + repr("a") + ") as fh:\n"
+        "            fh.write(name + " + repr("\n") + ")\n"
         "\n"
         "\n"
         "class SchemaValidationError(ValueError):\n"
@@ -41,7 +42,7 @@ def _fake_cache_manager_source():
         "        return isinstance(other, Miss)\n"
         "\n"
         "    def __hash__(self):\n"
-        "        return hash('Miss')\n"
+        "        return 0\n"
         "\n"
         "\n"
         "@dataclass\n"
@@ -52,60 +53,66 @@ def _fake_cache_manager_source():
         "    model_pin: str\n"
         "\n"
         "    def __post_init__(self):\n"
-        "        _log('CacheKey')\n"
+        "        _log(" + repr("CacheKey") + ")\n"
         "\n"
         "\n"
         "@dataclass\n"
         "class CachedResult:\n"
         "    gate_type: str\n"
-        "    payload: dict\n"
+        "    payload: object\n"
         "    stored_at: str\n"
         "\n"
         "    def __post_init__(self):\n"
-        "        _log('CachedResult')\n"
+        "        _log(" + repr("CachedResult") + ")\n"
         "\n"
         "\n"
         "def get(cache_key, *, repo_root=None):\n"
-        "    _log('get')\n"
+        "    _log(" + repr("get") + ")\n"
         "    return Miss()\n"
         "\n"
         "\n"
         "def put(cache_key, result, *, repo_root=None):\n"
-        "    _log('put')\n"
+        "    _log(" + repr("put") + ")\n"
         "    return None\n"
         "\n"
         "\n"
         "def now_iso():\n"
-        "    _log('now_iso')\n"
-        "    return '2026-01-01T00:00:00Z'\n"
+        "    _log(" + repr("now_iso") + ")\n"
+        "    return " + repr("2026-01-01T00:00:00Z") + "\n"
         "\n"
         "\n"
         "def stats(*, repo_root=None):\n"
-        "    _log('stats')\n"
-        "    return {'entry_count': 0}\n"
+        "    _log(" + repr("stats") + ")\n"
+        "    return {" + repr("entry_count") + ": 0}\n"
+        "\n"
+        "\n"
+        "def main(argv=None):\n"
+        "    _log(" + repr("main") + ")\n"
+        "    return 0\n"
     )
 
 
 def _write_fake_cache_manager(repo_root):
-    target = repo_root / "gen" / "cache-manager" / "cache_manager.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(_fake_cache_manager_source(), encoding="utf-8")
-    return target
+    d = repo_root / "gen" / "cache-manager"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "cache_manager.py").write_text(_fake_cache_manager_source(), encoding="utf-8")
+
+
+def _secret_value():
+    # Built at runtime so this test file carries no literal key.
+    return "AKIA" + "IOSFODNN7" + "EXAMPLE"
 
 
 def _snapshot(root):
     snap = {}
     for dirpath, dirnames, filenames in os.walk(root):
-        d = Path(dirpath)
-        snap[("dir", str(d.relative_to(root)))] = None
+        for name in dirnames:
+            p = Path(dirpath) / name
+            snap[str(p.relative_to(root))] = ("dir",)
         for name in filenames:
-            p = d / name
+            p = Path(dirpath) / name
             st = p.stat()
-            snap[("file", str(p.relative_to(root)))] = (
-                p.read_bytes(),
-                st.st_mtime_ns,
-                st.st_size,
-            )
+            snap[str(p.relative_to(root))] = ("file", p.read_bytes(), st.st_mtime_ns, st.st_size)
     return snap
 
 
@@ -113,64 +120,60 @@ def _snapshot(root):
 def isolated_env(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    log_path = tmp_path / "calls.log"
+    monkeypatch.setenv(LOG_ENV, str(log_path))
 
-    webhook_calls = []
+    def _no_network(*args, **kwargs):
+        raise AssertionError("no webhook should be posted in this test")
 
-    def fake_urlopen(*args, **kwargs):
-        webhook_calls.append((args, kwargs))
-        raise OSError("network disabled in test")
+    monkeypatch.setattr(urllib.request, "urlopen", _no_network)
+    return log_path
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    log_file = log_dir / "cache_manager_calls.log"
-    monkeypatch.setenv(LOG_ENV, str(log_file))
-
-    repo_root = tmp_path / "repo"
+def _make_repo(tmp_path, name, with_secret):
+    repo_root = tmp_path / name
     repo_root.mkdir()
-    return repo_root, log_file, webhook_calls
-
-
-def _read_log(log_file):
-    if not log_file.exists():
-        return []
-    return [line for line in log_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def test_gate_version_matches_scan_result(isolated_env):
-    repo_root, log_file, _ = isolated_env
+    (repo_root / "README.md").write_text("# a plain repo\n\nNothing here.\n", encoding="utf-8")
+    if with_secret:
+        src = repo_root / "src"
+        src.mkdir()
+        (src / "config.py").write_text(
+            "AWS_ACCESS_KEY_ID = " + repr(_secret_value()) + "\n", encoding="utf-8"
+        )
     _write_fake_cache_manager(repo_root)
-    (repo_root / "README.md").write_text("hello world\n", encoding="utf-8")
+    return repo_root
 
-    version = secret_scanner.gate_version(repo_root)
+
+@pytest.mark.parametrize("with_secret", [False, True])
+def test_gate_version_equals_scan_gate_version(tmp_path, isolated_env, monkeypatch, with_secret):
+    repo_root = _make_repo(tmp_path, "repo", with_secret)
+    monkeypatch.chdir(tmp_path)
+
+    gv = secret_scanner.gate_version(repo_root)
     result = secret_scanner.scan(repo_root)
 
-    assert isinstance(version, str)
-    assert version
-    assert version == field(result, "gate_version")
+    assert isinstance(gv, str)
+    assert gv == field(result, "gate_version")
 
 
-def test_gate_version_does_not_call_cache_manager_or_write(isolated_env):
-    repo_root, log_file, webhook_calls = isolated_env
-    _write_fake_cache_manager(repo_root)
-
-    secret_dir = repo_root / "gen" / "foo"
-    secret_dir.mkdir(parents=True, exist_ok=True)
-    aws_key = "AKIA" + "IOSFODNN7" + "EXAMPLE"
-    (secret_dir / "config.py").write_text(
-        "AWS_ACCESS_KEY_ID = " + repr(aws_key) + "\n", encoding="utf-8"
-    )
+def test_gate_version_scans_nothing_calls_no_cache_and_writes_nothing(
+    tmp_path, isolated_env, monkeypatch
+):
+    log_path = isolated_env
+    repo_root = _make_repo(tmp_path, "repo", with_secret=True)
+    monkeypatch.chdir(tmp_path)
 
     before = _snapshot(repo_root)
 
-    version = secret_scanner.gate_version(repo_root)
+    gv = secret_scanner.gate_version(repo_root)
 
     after = _snapshot(repo_root)
 
-    assert isinstance(version, str)
-    assert version
-    assert _read_log(log_file) == [], "cache-manager stand-in was called"
-    assert after == before, "gate_version created or changed files under repo_root"
-    assert webhook_calls == []
+    assert isinstance(gv, str)
+
+    calls = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
+    assert calls == [], "cache-manager stand-in was called: " + repr(calls)
+
+    assert sorted(after) == sorted(before), "files or directories created/removed under repo_root"
+    for rel, state in before.items():
+        assert after[rel] == state, "changed under repo_root: " + rel

@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=68"]
-# An in-tree backend (D404): a wheel or sdist, from `pip install .`,
+# An in-tree backend (D413): a wheel or sdist, from `pip install .`,
 # `pip install git+…` or `python -m build`, is built from the package
 # `tools/build_dist.py` stages, tool root included; `pip install -e .`
 # builds from this file as before.
@@ -37,7 +37,7 @@ dependencies = {file = ["requirements.txt"]}
 # pipeline/; they are DATA found by path (a project's components fall back to
 # them, D199), not importable packages. Only the tiny entry module is. This
 # table describes the editable install only; a wheel's layout is
-# `tools/build_dist.py`'s (D358, D404).
+# `tools/build_dist.py`'s (D358, D413).
 [tool.setuptools]
 py-modules = ["hotdocs_entry"]
 

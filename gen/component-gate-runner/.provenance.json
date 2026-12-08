@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3284f4bf64adb3ad4137113e17360ddf814798b15e8d5385ba8cfeafbe3153f0",
+  "spec_bundle_hash": "sha256:27943004018b2cb181ddbbac0976c61a8619b35887364a39261c1691392b2f1d",
   "spec_bundle_parts": {
-    "spec": "sha256:39e0c933ca35add67404732453d902420429b22369149cdda4c4e2fa7676e66f",
-    "dependency_code": "sha256:f65da746ff9e15d2ef0877499e9ec3f7946f20c87d52bd0c69dbc90beba18fea"
+    "spec": "sha256:d148b482c47d2dcc1e0f8c2c5300bb400c4555b0b018b86677d9b34a4566a1d3",
+    "dependency_code": "sha256:0e436ed95c74935fe070df6e47ee4ff9b75dc01a6b04d78964cf01ba2d9c555e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T18:55:31Z",
+  "generated_at": "2026-12-02T21:29:37Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -144,7 +144,7 @@
       "R-GATE-012": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8235294117647058,
+    "mutation_score": 0.8557692307692307,
     "mutation_error": null,
     "assets": [
       {
@@ -178,8 +178,21 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      }
+    ],
     "allowed": [
       {
         "rule_id": "AWS Access Key",

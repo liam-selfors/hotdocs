@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:5b603edac327352a5a981ae8066999ed6d10b5f8de5f84e73307e2efd69da147
-"""AC-SECRET-010: high-entropy findings are low-tier; unquoted token is a known gap."""
+# hotdocs-criterion: sha256:add13d21412e4f507ab01fa2e923cff1abad1ad43e89748f838baa9c742b996f
+"""AC-SECRET-010: high-entropy quoted strings are reported as low-tier
+Base64/Hex findings; the same token unquoted is not detected (known gap)."""
 
 import urllib.request
 from pathlib import Path
@@ -13,22 +14,12 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-# Built from short chunks so this test file itself holds no long
-# random-looking literal for a scanner to flag.
-TOKEN = "".join([
-    "aB3dE5", "gH7jK9", "mN1pQ3", "sT5vW7", "yZ9bD1", "fH3jL5", "nP7r",
-])
-SHA = "".join([
-    "9f86d0", "81884c", "7d659a", "2feaa0", "c55ad0", "15a3bf", "4f1b",
-])
-
-
-FAKE_CACHE_MANAGER = "\n".join([
-    "from dataclasses import dataclass",
-    "from datetime import datetime, timezone",
+FAKE_CACHE_MANAGER_LINES = [
+    "import dataclasses",
+    "import datetime",
     "",
     "",
-    "@dataclass",
+    "@dataclasses.dataclass",
     "class CacheKey:",
     "    spec_bundle_hash: str",
     "    gate_inputs_hash: str",
@@ -36,7 +27,7 @@ FAKE_CACHE_MANAGER = "\n".join([
     "    model_pin: str",
     "",
     "",
-    "@dataclass",
+    "@dataclasses.dataclass",
     "class CachedResult:",
     "    gate_type: str",
     "    payload: dict",
@@ -64,22 +55,25 @@ FAKE_CACHE_MANAGER = "\n".join([
     "",
     "",
     "def now_iso():",
-    "    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')",
+    "    now = datetime.datetime.now(datetime.timezone.utc)",
+    "    return now.strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ")",
     "",
     "",
     "def stats(*, repo_root=None):",
-    "    return dict(entry_count=0)",
+    "    return {" + repr("entry_count") + ": 0}",
     "",
-])
+]
 
 
-def _make_repo(root: Path, content: str) -> Path:
-    cache_dir = root / "gen" / "cache-manager"
-    cache_dir.mkdir(parents=True)
-    (cache_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER, encoding="utf-8")
-    target = root / "gen" / "foo" / "e.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+def _make_repo(root: Path, e_py_text: str) -> Path:
+    cm_dir = root / "gen" / "cache-manager"
+    cm_dir.mkdir(parents=True)
+    (cm_dir / "cache_manager.py").write_text(
+        "\n".join(FAKE_CACHE_MANAGER_LINES), encoding="utf-8"
+    )
+    foo = root / "gen" / "foo"
+    foo.mkdir(parents=True)
+    (foo / "e.py").write_text(e_py_text, encoding="utf-8")
     return root
 
 
@@ -94,32 +88,49 @@ def _isolate(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", _no_network)
 
 
-def test_quoted_high_entropy_strings_are_low_tier(tmp_path):
-    content = 'token = "' + TOKEN + '"\n' + 'sha = "' + SHA + '"\n'
-    repo_root = _make_repo(tmp_path / "repo", content)
-
-    result = secret_scanner.scan(repo_root)
-    matches = list(field(result, "matches"))
-
-    assert len(matches) == 2, matches
-
-    first, second = matches
-    assert field(first, "file") == "gen/foo/e.py"
-    assert field(first, "line") == 1
-    assert field(first, "rule_id") == "Base64 High Entropy String"
-    assert field(first, "risk_tier") == "low"
-
-    assert field(second, "file") == "gen/foo/e.py"
-    assert field(second, "line") == 2
-    assert field(second, "rule_id") == "Hex High Entropy String"
-    assert field(second, "risk_tier") == "low"
+def _matches(result):
+    out = []
+    for m in field(result, "matches"):
+        out.append(
+            {
+                "file": field(m, "file"),
+                "line": field(m, "line"),
+                "rule_id": field(m, "rule_id"),
+                "risk_tier": field(m, "risk_tier"),
+            }
+        )
+    return out
 
 
-def test_unquoted_token_is_not_found(tmp_path):
-    content = "token = " + TOKEN + "\n"
-    repo_root = _make_repo(tmp_path / "repo", content)
+def test_quoted_high_entropy_strings_are_low_tier_matches(tmp_path):
+    text = (
+        'token = "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bD1fH3jL5nP7r"\n'
+        'sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\n'
+    )
+    repo = _make_repo(tmp_path / "repo", text)
 
-    result = secret_scanner.scan(repo_root)
-    matches = list(field(result, "matches"))
+    result = secret_scanner.scan(repo)
 
-    assert matches == [], matches
+    assert _matches(result) == [
+        {
+            "file": "gen/foo/e.py",
+            "line": 1,
+            "rule_id": "Base64 High Entropy String",
+            "risk_tier": "low",
+        },
+        {
+            "file": "gen/foo/e.py",
+            "line": 2,
+            "rule_id": "Hex High Entropy String",
+            "risk_tier": "low",
+        },
+    ]
+
+
+def test_unquoted_token_is_not_detected(tmp_path):
+    text = "token = aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bD1fH3jL5nP7r\n"
+    repo = _make_repo(tmp_path / "repo", text)
+
+    result = secret_scanner.scan(repo)
+
+    assert _matches(result) == []

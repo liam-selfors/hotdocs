@@ -268,6 +268,24 @@ def _consumer_names(slug: str) -> dict[str, list[str]]:
     return found
 
 
+def _asset_surface_ok(component_id: str, sandbox: Path) -> bool:
+    """surface-checker's asset findings for the candidate in `sandbox` (D408).
+
+    The two gates above are this tool's own ports of surface-checker's
+    import and dependency checks; declared assets were never checked here,
+    which let an interface state names its asset's adapter never reports."""
+    fm = (sandbox / "specs" / "components" / _slug(component_id) / "component.md").read_text(encoding="utf-8")
+    if not re.search(r"(?m)^assets:\s*\[\s*\S", fm.split("\n---", 1)[0]):
+        return True
+    checker = _load_real("surface-checker")
+    report = checker.check_surface(component_id, sandbox, sandbox / "gen" / _slug(component_id))
+    findings = [f for f in (_get(report, "findings") or [])
+                if _get(f, "kind") in ("asset_error", "asset_name_missing")]
+    for f in findings:
+        print(f"asset surface: {_get(f, 'kind')}: {_get(f, 'message')}")
+    return not findings
+
+
 def _consumer_surface_ok(component_id: str, code_dir: Path) -> bool:
     slug = _slug(component_id)
     module_name = slug.replace("-", "_")
@@ -745,6 +763,10 @@ def run(component_id: str, model: str, seed: int, retry_feedback: list[str] | No
         return 1
     if not _dependency_surface_ok(component_id, sandbox / "gen" / _slug(component_id)):
         print("FAIL: the candidate uses names its dependencies lack -- nothing swapped.")
+        print(f"Sandbox kept at {sandbox} for inspection.")
+        return 1
+    if not _asset_surface_ok(component_id, sandbox):
+        print("FAIL: a declared asset lacks a name its interface states -- nothing swapped.")
         print(f"Sandbox kept at {sandbox} for inspection.")
         return 1
 

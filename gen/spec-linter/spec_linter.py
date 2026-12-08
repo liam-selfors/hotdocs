@@ -1,48 +1,32 @@
 """Spec linter: mechanically validates a spec corpus before anything downstream runs."""
-
 from __future__ import annotations
 
 import importlib.util
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_HERE = Path(__file__).resolve()
-_TOOL_ROOT = next((p.parent for p in _HERE.parents if p.name == "gen"), _HERE.parent)
-_LOADED: dict = {}
+USAGE = "usage: hotdocs lint [<path>...] [--format=json|text] [--strict] [--repo-root=<dir>]"
+
+_RFC2119 = re.compile(r"\b(MUST|SHOULD|MAY|SHALL|REQUIRED|RECOMMENDED|OPTIONAL)\b")
+_NAME = re.compile(r"[a-z][a-z0-9-]*")
+_FM_TYPES = ("component-root", "product", "architecture", "var", "decision")
+_LIST_FIELDS = ("depends_on", "realizes", "uses_var", "depends_on_guarantees", "builds_on")
+_KIND_SECTIONS = (
+    "Layout",
+    "Environment",
+    "Surface",
+    "Running criteria",
+    "Strength check",
+    "Test author guidance",
+    "Generator guidance",
+)
 
 
-def _load_module(base: Path, slug: str, mod: str):
-    """Load a dependency by path: <base>/gen/<slug>/, else <tool_root>/gen/<slug>/."""
-    d = Path(base) / "gen" / slug
-    if not d.is_dir():
-        d = _TOOL_ROOT / "gen" / slug
-    file = d / f"{mod}.py"
-    search = None
-    if not file.is_file():
-        file = d / mod / "__init__.py"
-        search = [str(d / mod)]
-    key = str(file.resolve())
-    module = _LOADED.get(key)
-    if module is None:
-        spec = importlib.util.spec_from_file_location(mod, file, submodule_search_locations=search)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[mod] = module
-        spec.loader.exec_module(module)
-        _LOADED[key] = module
-    sys.modules[mod] = module
-    return module
-
-
-def _get(obj, name, default=None):
-    if isinstance(obj, dict):
-        return obj.get(name, default)
-    return getattr(obj, name, default)
-
-
-load_corpus = _get(_load_module(_TOOL_ROOT, "corpus-loader", "corpus_loader"), "load_corpus")
+# --------------------------------------------------------------------------- report
 
 
 @dataclass
@@ -52,10 +36,10 @@ class Finding:
     file: str
     line: int
     message: str
-    rationale: object = None
+    rationale: str | None = None
 
     def to_json(self) -> dict:
-        d = {
+        out = {
             "rule_id": self.rule_id,
             "severity": self.severity,
             "file": self.file,
@@ -63,27 +47,27 @@ class Finding:
             "message": self.message,
         }
         if self.rationale is not None:
-            d["rationale"] = self.rationale
-        return d
+            out["rationale"] = self.rationale
+        return out
 
 
 @dataclass
 class LintReport:
     findings: list = field(default_factory=list)
-    strict: bool = False
+    strict: bool = field(default=False, repr=False)
 
     @property
     def hard_failures(self) -> int:
         counted = ("fail", "warn") if self.strict else ("fail",)
-        return sum(f.severity in counted for f in self.findings)
+        return sum(1 for f in self.findings if f.severity in counted)
 
     @property
     def warnings(self) -> int:
-        return sum(f.severity == "warn" for f in self.findings)
+        return sum(1 for f in self.findings if f.severity == "warn")
 
     @property
     def skipped(self) -> int:
-        return sum(f.severity == "skipped" for f in self.findings)
+        return sum(1 for f in self.findings if f.severity == "skipped")
 
     def to_json(self) -> dict:
         return {
@@ -96,48 +80,52 @@ class LintReport:
         }
 
 
-# ---------------------------------------------------------------- helpers
+# --------------------------------------------------------------------------- dependencies
 
-_FM_TYPES = ("component-root", "product", "architecture", "var", "decision")
-_LIST_FIELDS = ("depends_on", "realizes", "uses_var", "depends_on_guarantees", "builds_on")
-_RFC = re.compile(r"\b(MUST|SHALL|SHOULD|MAY|REQUIRED|RECOMMENDED|OPTIONAL)\b")
-_KIND = re.compile(r"^Kind:\s*(compiled|generated-test|llm-judge)$")
-_ENTRY = re.compile(r"^-\s+\*\*(.+?)\*\*(.*)$")
-_BULLET = re.compile(r"^\s*[-*]\s+[`*]*([A-Za-z_]+)[`*]*\s*:\s*(.*)$")
-_NAME = re.compile(r"[a-z][a-z0-9-]*")
-_SECTIONS = (
-    "Layout",
-    "Environment",
-    "Surface",
-    "Running criteria",
-    "Strength check",
-    "Test author guidance",
-    "Generator guidance",
-)
+_MODULES: dict = {}
 
 
-def _fm(d) -> dict:
-    return _get(d, "frontmatter") or {}
+def _get(obj, name, default=None):
+    if isinstance(obj, dict):
+        return obj.get(name, default)
+    return getattr(obj, name, default)
 
 
-def _rel(d) -> str:
-    return _get(d, "rel_path")
+def _tool_root() -> Path:
+    return next(p.parent for p in Path(__file__).resolve().parents if p.name == "gen")
 
 
-def _type(d) -> str:
-    return _get(d, "doc_type")
+def _load_dep(repo_root, slug):
+    name = slug.replace("-", "_")
+    base = Path(repo_root) / "gen" / slug
+    if not base.is_dir():
+        base = _tool_root() / "gen" / slug
+    init = base / name / "__init__.py"
+    if init.is_file():
+        spec = importlib.util.spec_from_file_location(
+            name, init, submodule_search_locations=[str(init.parent)]
+        )
+    else:
+        spec = importlib.util.spec_from_file_location(name, base / f"{name}.py")
+    key = spec.origin
+    if key not in _MODULES:
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        _MODULES[key] = module
+    return _MODULES[key]
 
 
-def _as_list(v) -> list:
-    return v if isinstance(v, list) else []
+def __getattr__(name):
+    if name == "load_corpus":
+        return getattr(_load_dep(_tool_root(), "corpus-loader"), "load_corpus")
+    raise AttributeError(name)
 
 
-def _slug(cid) -> str:
-    cid = cid or ""
-    return cid[5:] if cid.startswith("comp-") else cid
+# --------------------------------------------------------------------------- text helpers
 
 
-def _fm_end(lines) -> int:
+def _fm_close(lines) -> int:
     if lines and lines[0].strip() == "---":
         for i in range(1, len(lines)):
             if lines[i].strip() == "---":
@@ -145,683 +133,654 @@ def _fm_end(lines) -> int:
     return 0
 
 
+def _key_value(lines, key):
+    for i in range(1, _fm_close(lines)):
+        if lines[i].startswith(key + ":"):
+            return lines[i][len(key) + 1:]
+    return None
+
+
 def _key_line(lines, key) -> int:
-    for i, line in enumerate(lines[1:_fm_end(lines)], start=2):
-        if line.startswith(key + ":"):
-            return i
+    for i in range(1, _fm_close(lines)):
+        if lines[i].startswith(key + ":"):
+            return i + 1
     return 1
 
 
 def _section(lines, name):
-    """(heading line number, [(line number, text), ...]) up to the next `## ` line, or None."""
     for i, line in enumerate(lines):
-        if line.strip() == f"## {name}":
-            body = []
+        if line.rstrip() == "## " + name:
+            out = []
             for j in range(i + 1, len(lines)):
                 if lines[j].startswith("## "):
                     break
-                body.append((j + 1, lines[j]))
-            return i + 1, body
+                out.append((j + 1, lines[j]))
+            return out
     return None
 
 
-def _adapter_exists(ctx, prefix: str, name: str) -> bool:
-    rel = Path("gen") / f"{prefix}-{name}" / f"{prefix}_{name.replace('-', '_')}.py"
-    return (ctx.repo_root / rel).is_file() or (_TOOL_ROOT / rel).is_file()
+def _one_line_list(value):
+    v = value.strip()
+    if v.startswith("[") and v.endswith("]"):
+        inner = v[1:-1]
+        return [s.strip() for s in inner.split(",")] if inner.strip() else []
+    return None
 
 
-def _cycle_groups(pairs) -> list:
+def _as_list(value):
+    return value if isinstance(value, list) else []
+
+
+def _slug(comp_id) -> str:
+    return str(comp_id).removeprefix("comp-")
+
+
+def _comp_file(comp_id) -> str:
+    return f"specs/components/{_slug(comp_id)}/component.md"
+
+
+def _rel(repo_root: Path, path) -> str:
+    return Path(path).resolve().relative_to(repo_root.resolve()).as_posix()
+
+
+def _first_line(lines, pred, start) -> int:
+    return next((i + 1 for i in range(start, len(lines)) if pred(lines[i])), start + 1)
+
+
+def _tokens(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _overlap(local, gloss) -> float:
+    g = _tokens(gloss)
+    return len(_tokens(local) & g) / max(len(g), 1)
+
+
+def _adapter_exists(repo_root: Path, rel: Path) -> bool:
+    return (repo_root / rel).is_file() or (_tool_root() / rel).is_file()
+
+
+def _cycle_groups(pairs):
+    parent: dict = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    for s, t in pairs:
+        parent[find(s)] = find(t)
     groups: dict = {}
-    for a, b in pairs:
-        groups.setdefault(a, set()).add(b)
-    return sorted({tuple(sorted(g)) for g in groups.values()})
+    for x in list(parent):
+        groups.setdefault(find(x), set()).add(x)
+    return sorted(sorted(g) for g in groups.values())
+
+
+def _reach(adj, start):
+    seen, stack = set(), list(adj.get(start, []))
+    while stack:
+        node = stack.pop()
+        if node not in seen:
+            seen.add(node)
+            stack.extend(adj.get(node, []))
+    return seen
+
+
+# --------------------------------------------------------------------------- context
 
 
 class _Ctx:
-    def __init__(self, repo_root: Path, corpus, judge, paths):
+    def __init__(self, repo_root, corpus, queries, judge):
         self.repo_root = repo_root
+        self.corpus = corpus
+        self.queries = queries
         self.judge = judge
-        self.con = _get(corpus, "graph")
-        self.glossary_defs = _get(corpus, "glossary_defs") or {}
-        self.glossary_files = _get(corpus, "glossary_files") or []
-        comps_dir = repo_root / "specs" / "components"
-        self.orphans = sorted(
-            d.name
-            for d in comps_dir.glob("*")
-            if d.is_dir()
-            and not (d / "component.md").is_file()
-            and any(f.is_file() for f in d.rglob("*"))
-        )
-        self.prefixes = tuple(f"specs/components/{n}/" for n in self.orphans)
-        self.docs = [d for d in (_get(corpus, "docs") or []) if not _rel(d).startswith(self.prefixes)]
-        self.components = [
-            (name, c)
-            for name, c in sorted((_get(corpus, "components") or {}).items())
-            if name not in self.orphans and _get(c, "root") is not None
-        ]
-        self.doc_by_id = {_get(d, "doc_id"): d for d in self.docs if _type(d) in _FM_TYPES}
-        self.paths = None if paths is None else [
-            (Path(p) if Path(p).is_absolute() else repo_root / p).resolve() for p in paths
-        ]
+        self.graph = _get(corpus, "graph")
+        self.findings: list = []
         self._lines: dict = {}
 
-    def lines(self, rel: str) -> list:
+    def lines(self, rel):
         if rel not in self._lines:
-            self._lines[rel] = (self.repo_root / rel).read_text(encoding="utf-8").splitlines()
+            path = self.repo_root / rel
+            self._lines[rel] = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
         return self._lines[rel]
 
-    def query(self, sql: str) -> list:
-        return self.con.execute(sql).fetchall()
+    def add(self, rule, file, line, message, severity="fail", rationale=None):
+        self.findings.append(Finding(rule, severity, file, line, message, rationale))
 
-    def keep(self, f: Finding) -> bool:
-        if f.rule_id != "R-LINT-037" and str(f.file).startswith(self.prefixes):
-            return False
-        if self.paths is None:
-            return True
-        target = (self.repo_root / f.file).resolve()
-        return any(target == p or p in target.parents for p in self.paths)
+    def query(self, name):
+        return self.graph.execute(self.queries[name]).fetchall()
+
+    def docs(self, *types):
+        return [d for d in _get(self.corpus, "docs") if _get(d, "doc_type") in types]
+
+    def roots(self):
+        out = []
+        for name, comp in sorted(_get(self.corpus, "components").items()):
+            root = _get(comp, "root")
+            if root is not None:
+                out.append((name, comp, _get(root, "rel_path"), _get(root, "frontmatter")))
+        return out
 
 
-# ---------------------------------------------------------------- rules
+# --------------------------------------------------------------------------- rules
 
 
-def _rule_001(ctx):
-    out = []
-    for d in ctx.docs:
-        if _type(d) not in _FM_TYPES:
-            continue
-        rel, fm = _rel(d), _fm(d)
+def _r001(ctx):
+    for doc in ctx.docs(*_FM_TYPES):
+        rel, fm = _get(doc, "rel_path"), _get(doc, "frontmatter")
         lines = ctx.lines(rel)
         for key in ("id", "title", "status", "owners"):
-            if key not in fm:
-                out.append(Finding("R-LINT-001", "fail", rel, 1, f"frontmatter lacks required field '{key}'"))
+            if not fm.get(key):
+                ctx.add("R-LINT-001", rel, 1, f"frontmatter lacks required field '{key}'")
         for key in _LIST_FIELDS:
             if key in fm and not isinstance(fm[key], list):
-                out.append(Finding("R-LINT-001", "fail", rel, _key_line(lines, key),
-                                   f"frontmatter field '{key}' must be a list"))
+                ctx.add("R-LINT-001", rel, _key_line(lines, key), f"frontmatter field '{key}' must be a list")
         if "sealed" in fm and not isinstance(fm["sealed"], bool):
-            out.append(Finding("R-LINT-001", "fail", rel, _key_line(lines, "sealed"),
-                               "frontmatter field 'sealed' must be a boolean"))
-    return out
+            ctx.add("R-LINT-001", rel, _key_line(lines, "sealed"), "frontmatter field 'sealed' must be a boolean")
 
 
-def _rule_002(ctx):
-    out = []
-    for d in ctx.docs:
-        fm = _fm(d)
-        if _type(d) not in _FM_TYPES or fm.get("status") != "ratified":
+def _r002(ctx):
+    for doc in ctx.docs(*_FM_TYPES):
+        rel, fm = _get(doc, "rel_path"), _get(doc, "frontmatter")
+        if fm.get("status") != "ratified":
             continue
-        rel = _rel(d)
         lines = ctx.lines(rel)
-        sec = _section(lines, "Open questions")
-        if sec and any(t.strip() for _, t in sec[1]):
-            out.append(Finding("R-LINT-002", "fail", rel, sec[0],
-                               "status is ratified but the Open questions section is not empty"))
+        sec = _section(lines, "Open questions") or []
+        filled = [no for no, text in sec if text.strip()]
+        if filled:
+            ctx.add("R-LINT-002", rel, filled[0], "status: ratified with a non-empty Open questions section")
         if not fm.get("last_ratified_commit"):
-            out.append(Finding("R-LINT-002", "fail", rel, _key_line(lines, "status"),
-                               "status is ratified but last_ratified_commit is missing"))
-    return out
+            ctx.add("R-LINT-002", rel, _key_line(lines, "status"), "status: ratified without last_ratified_commit")
 
 
-def _rule_003(ctx):
-    out = []
-    status = {
-        nid: dep
-        for nid, dep in ctx.query(
-            "SELECT id, bool_or(coalesce(status, '') = 'deprecated') FROM nodes GROUP BY id"
-        )
-    }
-
-    def problem(tgt):
-        if tgt in status:
-            dep = status[tgt]
-        elif tgt in ctx.doc_by_id:
-            dep = _fm(ctx.doc_by_id[tgt]).get("status") == "deprecated"
+def _r003(ctx):
+    deprecated = {row[0]: row[1] for row in ctx.query("deprecated_status")}
+    for src, etype, tgt in ctx.query("reference_edges"):
+        if tgt not in deprecated:
+            reason = "does not exist"
+        elif deprecated[tgt]:
+            reason = "is deprecated"
         else:
-            return "does not exist"
-        return "is deprecated" if dep else None
-
-    rows = [
-        (ctx.doc_by_id[src], etype, tgt)
-        for src, etype, tgt in ctx.query(
-            "SELECT DISTINCT source_id, edge_type, target_id FROM edges "
-            "WHERE edge_type IN ('depends_on', 'realizes', 'uses_var') "
-            "ORDER BY source_id, edge_type, target_id"
-        )
-    ]
-    # D13 residual: architecture-doc depends_on is not in nodes/edges.
-    rows += [
-        (d, "depends_on", t)
-        for d in ctx.docs
-        if _type(d) == "architecture"
-        for t in _as_list(_fm(d).get("depends_on"))
-    ]
-    for doc, etype, tgt in rows:
-        p = problem(tgt)
-        if p:
-            rel = _rel(doc)
-            out.append(Finding("R-LINT-003", "fail", rel, _key_line(ctx.lines(rel), etype),
-                               f"{etype} references '{tgt}', which {p}"))
-    return out
+            continue
+        rel = _comp_file(src)
+        ctx.add("R-LINT-003", rel, _key_line(ctx.lines(rel), etype), f"{etype} references '{tgt}', which {reason}")
+    id_index = _get(ctx.corpus, "id_index")
+    for doc in ctx.docs("architecture"):
+        rel = _get(doc, "rel_path")
+        for tgt in _as_list(_get(doc, "frontmatter").get("depends_on")):
+            target = id_index.get(tgt)
+            if target is None:
+                reason = "does not exist"
+            elif _get(target, "frontmatter").get("status") == "deprecated":
+                reason = "is deprecated"
+            else:
+                continue
+            ctx.add(
+                "R-LINT-003", rel, _key_line(ctx.lines(rel), "depends_on"),
+                f"depends_on references '{tgt}', which {reason}",
+            )
 
 
-def _rule_004(ctx):
-    out = []
-    pairs = ctx.query(
-        """
-        WITH RECURSIVE dep AS (
-            SELECT DISTINCT source_id AS s, target_id AS t FROM edges WHERE edge_type = 'depends_on'
-        ),
-        reach(s, t) AS (
-            SELECT s, t FROM dep
-            UNION
-            SELECT r.s, d.t FROM reach r JOIN dep d ON r.t = d.s
-        )
-        SELECT a.s, a.t FROM reach a JOIN reach b ON a.s = b.t AND a.t = b.s
-        ORDER BY a.s, a.t
-        """
-    )
-    groups = _cycle_groups(pairs)
-    # D13 residual: cycles among architecture docs' depends_on.
-    arch = {_get(d, "doc_id"): d for d in ctx.docs if _type(d) == "architecture"}
-    adj = {a: [t for t in _as_list(_fm(d).get("depends_on")) if t in arch] for a, d in arch.items()}
-    reach = {}
-    for a in adj:
-        seen: set = set()
-        stack = list(adj[a])
-        while stack:
-            x = stack.pop()
-            if x not in seen:
-                seen.add(x)
-                stack.extend(adj[x])
-        reach[a] = seen
-    groups += _cycle_groups((a, b) for a in reach for b in reach[a] if a in reach[b])
-    for members in groups:
-        rel = _rel(ctx.doc_by_id[members[0]])
-        out.append(Finding("R-LINT-004", "fail", rel, _key_line(ctx.lines(rel), "depends_on"),
-                           f"depends_on cycle through {', '.join(members)}"))
-    return out
+def _r004(ctx):
+    for group in _cycle_groups(ctx.query("dependency_cycles")):
+        rel = _comp_file(group[0])
+        ctx.add("R-LINT-004", rel, _key_line(ctx.lines(rel), "depends_on"), f"depends_on cycle: {', '.join(group)}")
+    arch = {_get(d, "doc_id"): d for d in ctx.docs("architecture")}
+    adj = {i: _as_list(_get(d, "frontmatter").get("depends_on")) for i, d in arch.items()}
+    reach = {s: _reach(adj, s) for s in adj}
+    pairs = [(s, t) for s in adj for t in reach[s] if s in reach.get(t, set())]
+    for group in _cycle_groups(pairs):
+        rel = _get(arch[group[0]], "rel_path")
+        ctx.add("R-LINT-004", rel, _key_line(ctx.lines(rel), "depends_on"), f"depends_on cycle: {', '.join(group)}")
 
 
-def _rule_005(ctx):
-    out = []
-    for _, c in ctx.components:
-        root = _get(c, "root")
-        rel, fm = _rel(root), _fm(root)
+def _r005_006(ctx):
+    for _name, _comp, rel, fm in ctx.roots():
         lines = ctx.lines(rel)
         sealed = fm.get("sealed") is True
         if sealed and not fm.get("source_path"):
-            out.append(Finding("R-LINT-005", "fail", rel, _key_line(lines, "sealed"),
-                               "sealed: true but no source_path"))
-        if fm.get("source_path") and not sealed:
-            out.append(Finding("R-LINT-005", "fail", rel, _key_line(lines, "source_path"),
-                               "source_path is set but sealed is not true"))
-    return out
+            ctx.add("R-LINT-005", rel, _key_line(lines, "sealed"), "sealed: true requires a source_path")
+        if "source_path" in fm and not sealed:
+            ctx.add("R-LINT-005", rel, _key_line(lines, "source_path"), "source_path is set but sealed is not true")
+        if not sealed and not _as_list(fm.get("realizes")):
+            ctx.add("R-LINT-006", rel, _key_line(lines, "realizes"), "non-sealed component has no realizes entries")
 
 
-def _rule_006(ctx):
-    out = []
-    for _, c in ctx.components:
-        root = _get(c, "root")
-        fm = _fm(root)
-        if fm.get("sealed") is not True and not fm.get("realizes"):
-            out.append(Finding("R-LINT-006", "fail", _rel(root), 1,
-                               "non-sealed component has no realizes entries"))
-    return out
-
-
-def _unit_ids(ctx, rule, subdir, prefix, what):
-    out = []
-    pat = re.compile(rf"^{prefix}-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{{3}}$")
+def _unit_ids(ctx, rule, sub, prefix):
+    pattern = re.compile(rf"{prefix}-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{{3}}")
     seen: dict = {}
-    for name, _ in ctx.components:
-        base = ctx.repo_root / "specs" / "components" / name / subdir
-        for p in sorted(base.rglob("*.md")):
-            if p.name == "README.md":
+    for name, _comp, _rel_root, _fm in ctx.roots():
+        base = ctx.repo_root / "specs" / "components" / name / sub
+        for path in sorted(base.glob("*.md")):
+            if path.name == "README.md":
                 continue
-            rel = p.relative_to(ctx.repo_root).as_posix()
+            rel = _rel(ctx.repo_root, path)
+            stem = path.stem
             lines = ctx.lines(rel)
-            stem = p.stem
-            if not pat.match(stem):
-                out.append(Finding(rule, "fail", rel, 1,
-                                   f"{what} file name '{stem}' is not a {prefix}-<comp>-NNN id"))
-            if stem in seen:
-                out.append(Finding(rule, "fail", rel, 1,
-                                   f"duplicate {what} id '{stem}' (also {seen[stem]})"))
-            seen.setdefault(stem, rel)
-            head = next(((i + 1, l) for i, l in enumerate(lines) if l.startswith("# ")), (1, ""))
-            if head[1].strip() != f"# {stem}":
-                out.append(Finding(rule, "fail", rel, head[0],
-                                   f"{what} heading '{head[1].strip()}' does not match file name '{stem}'"))
-            if not _RFC.search("\n".join(lines)):
-                out.append(Finding(rule, "fail", rel, 1, f"{what} '{stem}' uses no RFC 2119 keyword"))
-    return out
+            if not pattern.fullmatch(stem):
+                ctx.add(rule, rel, 1, f"{rel}: filename is not a {prefix}-<comp>-NNN id")
+            elif stem in seen:
+                ctx.add(rule, rel, 1, f"{stem} is not unique (also {seen[stem]})")
+            else:
+                seen[stem] = rel
+            heading = next((line for line in lines if line.startswith("# ")), "")
+            if heading.strip() != f"# {stem}":
+                ctx.add(rule, rel, 1, f"{rel}: heading must be '# {stem}'")
+            if not _RFC2119.search("\n".join(lines)):
+                ctx.add(rule, rel, 1, f"{stem} uses no RFC 2119 keyword")
 
 
-def _rule_007(ctx):
-    return _unit_ids(ctx, "R-LINT-007", "requirements", "R", "requirement")
+def _r007(ctx):
+    _unit_ids(ctx, "R-LINT-007", "requirements", "R")
 
 
-def _rule_008(ctx):
-    out = []
-    rows = ctx.query(
-        "SELECT DISTINCT n.id, n.owner_component_id FROM nodes n "
-        "WHERE n.kind = 'requirement' AND NOT EXISTS ("
-        "SELECT 1 FROM edges e WHERE e.edge_type = 'covers' AND e.target_id = n.id) "
-        "ORDER BY n.owner_component_id, n.id"
-    )
-    for rid, owner in rows:
+def _r008(ctx):
+    for rid, owner in ctx.query("uncovered_requirements"):
         rel = f"specs/components/{_slug(owner)}/requirements/{rid}.md"
-        out.append(Finding("R-LINT-008", "fail", rel, 1, f"{rid} has no covering acceptance criterion"))
-    return out
+        ctx.add("R-LINT-008", rel, 1, f"{rid} has no covering acceptance criterion")
 
 
-def _rule_009(ctx):
-    out = []
-    cs_where = {}
-    for d in ctx.docs:
-        if _type(d) == "product":
-            for i, l in enumerate(ctx.lines(_rel(d))):
-                m = re.match(r"^###\s+(CS-[A-Za-z0-9-]+)", l)
-                if m:
-                    cs_where.setdefault(m.group(1), (_rel(d), i + 2))
-    rows = ctx.query(
-        "SELECT DISTINCT e.source_id, e.target_id, s.owner_component_id FROM edges e "
-        "LEFT JOIN (SELECT DISTINCT id, owner_component_id FROM nodes "
-        "WHERE kind IN ('acceptance', 'capability_scenario')) s ON s.id = e.source_id "
-        "WHERE e.edge_type = 'covers' AND NOT EXISTS ("
-        "SELECT 1 FROM nodes t WHERE t.id = e.target_id AND t.kind IN ('requirement', 'capability')) "
-        "ORDER BY e.source_id, e.target_id"
-    )
-    for src, tgt, owner in rows:
-        if owner:
-            rel = f"specs/components/{_slug(owner)}/acceptance/{src}.md"
-            if rel.startswith(ctx.prefixes):
-                continue
-            lines = ctx.lines(rel)
-            line = next((i + 1 for i, l in enumerate(lines) if "Covers:" in l), 1)
+def _covers_location(ctx, src, owner):
+    if owner:
+        rel = f"specs/components/{_slug(owner)}/acceptance/{src}.md"
+        return rel, _first_line(ctx.lines(rel), lambda line: "Covers:" in line, 0)
+    heading = re.compile(rf"###\s+{re.escape(src)}\b")
+    for doc in ctx.docs("product"):
+        rel = _get(doc, "rel_path")
+        lines = ctx.lines(rel)
+        head = next((i for i, line in enumerate(lines) if heading.match(line)), None)
+        if head is not None:
+            return rel, _first_line(lines, lambda line: "Covers:" in line, head)
+    return "specs/product/", 1
+
+
+def _r009(ctx):
+    for src, tgt, owner in ctx.query("dangling_covers"):
+        looks = "R-id" if tgt.startswith("R-") else "P-id" if tgt.startswith("P-") else None
+        if looks:
+            message = f"Covers: {tgt} does not resolve to a real {looks}"
         else:
-            rel, line = cs_where.get(src, ("specs/product", 1))
-        if tgt.startswith("R-"):
-            msg = f"Covers: '{tgt}' looks like an R-id but no such requirement exists"
-        elif tgt.startswith("P-"):
-            msg = f"Covers: '{tgt}' looks like a P-id but no such capability exists"
-        else:
-            msg = f"Covers: '{tgt}' is neither an R-id nor a P-id"
-        out.append(Finding("R-LINT-009", "fail", rel, line, msg))
-    return out
+            message = f"Covers: {tgt} is neither an R-id nor a P-id"
+        rel, line = _covers_location(ctx, src, owner)
+        ctx.add("R-LINT-009", rel, line, message)
 
 
-def _rule_010(ctx):
-    out = []
-    for d in ctx.docs:
-        if _type(d) != "component-acceptance":
-            continue
-        rel, aid = _rel(d), _get(d, "doc_id")
-        stripped = [l.strip() for l in ctx.lines(rel)]
-        if not any(_KIND.match(s) for s in stripped):
-            out.append(Finding("R-LINT-010", "fail", rel, 1,
-                               f"{aid} has no Kind: line (compiled, generated-test or llm-judge)"))
+def _r010(ctx):
+    kind = re.compile(r"Kind:\s*(compiled|generated-test|llm-judge)\b")
+    for doc in ctx.docs("component-acceptance"):
+        rel, cid = _get(doc, "rel_path"), _get(doc, "doc_id")
+        stripped = [line.strip() for line in ctx.lines(rel)]
+        if not any(kind.match(s) for s in stripped):
+            ctx.add("R-LINT-010", rel, 1, f"{cid} has no Kind: line (compiled, generated-test or llm-judge)")
         missing = [w for w in ("Given", "When", "Then") if not any(s.startswith(w) for s in stripped)]
         if missing:
-            out.append(Finding("R-LINT-010", "fail", rel, 1,
-                               f"{aid} lacks a complete Given/When/Then block (missing {', '.join(missing)})"))
-    return out
+            ctx.add(
+                "R-LINT-010", rel, 1,
+                f"{cid} lacks a complete Given/When/Then block (missing {', '.join(missing)})",
+            )
 
 
-def _glossary_entries(ctx):
-    """(rel, line, term, local_text, glossary_text, overlap) for each Definitions entry naming a glossary term."""
-    result = []
-    for _, c in ctx.components:
-        rel = _rel(_get(c, "root"))
-        sec = _section(ctx.lines(rel), "Definitions")
-        entries: list = []
-        for lineno, text in (sec[1] if sec else []):
-            m = _ENTRY.match(text)
-            if m:
-                entries.append([lineno, m.group(1).strip(), [m.group(2)]])
-            elif entries:
-                entries[-1][2].append(text)
-        for lineno, term, parts in entries:
-            gdef = ctx.glossary_defs.get(term.lower())
-            if gdef is None:
+def _definition_entries(lines):
+    entries: list = []
+    for no, text in _section(lines, "Definitions") or []:
+        m = re.match(r"- \*\*(.+?)\*\*(.*)", text)
+        if m:
+            entries.append((no, m.group(1), [m.group(2)]))
+        elif entries:
+            entries[-1][2].append(text)
+    return [(no, term, re.sub(r"^[\s—-]+", "", "\n".join(parts)).strip()) for no, term, parts in entries]
+
+
+def _r011_015(ctx):
+    glossary = _get(ctx.corpus, "glossary_defs")
+    for _name, _comp, rel, _fm in ctx.roots():
+        for no, term, text in _definition_entries(ctx.lines(rel)):
+            gloss = glossary.get(term.lower())
+            if gloss is None:
                 continue
-            local = re.sub(r"^[\s—-]+", "", "\n".join(parts)).strip()
-            lt = set(re.findall(r"\w+", local.lower()))
-            gt = set(re.findall(r"\w+", gdef.lower()))
-            result.append((rel, lineno, term, local, gdef, len(lt & gt) / max(len(gt), 1)))
-    return result
+            ratio = _overlap(text, gloss)
+            if ratio >= 0.8:
+                ctx.add(
+                    "R-LINT-011", rel, no,
+                    f"Definitions entry '{term}' is a near-verbatim copy of the glossary's definition "
+                    f"(token overlap {ratio:.2f}); only deltas belong here",
+                )
+            elif ctx.judge is None:
+                ctx.add(
+                    "R-LINT-015", rel, no,
+                    f"R-LINT-015 skipped for '{term}': no model configured", severity="skipped",
+                )
+            else:
+                verdict = ctx.judge(term, text, gloss)
+                if verdict is None:
+                    ctx.add(
+                        "R-LINT-015", rel, no,
+                        f"R-LINT-015 skipped for '{term}': the model could not judge", severity="skipped",
+                    )
+                elif verdict[0]:
+                    ctx.add(
+                        "R-LINT-015", rel, no,
+                        f"Definitions entry '{term}' conflicts with the glossary's definition",
+                        rationale=verdict[1],
+                    )
 
 
-def _rule_011(ctx):
-    return [
-        Finding("R-LINT-011", "fail", rel, line,
-                f"Definitions entry '{term}' is a near-verbatim copy of the glossary's definition; "
-                "record only deltas")
-        for rel, line, term, _, _, ratio in _glossary_entries(ctx)
-        if ratio >= 0.8
-    ]
-
-
-def _rule_013(ctx):
-    out = []
-    for d in ctx.docs:
-        if _type(d) != "var":
-            continue
-        rel = _rel(d)
+def _r013(ctx):
+    for doc in ctx.docs("var"):
+        rel, vid = _get(doc, "rel_path"), _get(doc, "doc_id")
+        lines = ctx.lines(rel)
+        close = _fm_close(lines)
         fields: dict = {}
-        for i, l in enumerate(ctx.lines(rel)):
-            m = _BULLET.match(l)
+        for i in range(close + 1 if close else 0, len(lines)):
+            s = re.sub(r"^[-*]\s+", "", lines[i].strip()).replace("*", "").replace("`", "")
+            m = re.match(r"(\w+)\s*:\s*(.*)", s)
             if m:
-                fields.setdefault(m.group(1).lower(), (i + 1, m.group(2).strip(" `*\"'")))
-        if fields.get("sensitivity", (0, ""))[1] == "secret":
-            for key in ("example", "default"):
-                if key in fields:
-                    out.append(Finding("R-LINT-013", "fail", rel, fields[key][0],
-                                       f"secret var declaration carries a '{key}' field"))
-    return out
+                fields.setdefault(m.group(1).lower(), (i + 1, m.group(2).strip()))
+        if fields.get("sensitivity", (0, ""))[1] != "secret":
+            continue
+        for key in ("example", "default"):
+            if key in fields:
+                ctx.add("R-LINT-013", rel, fields[key][0], f"{vid}: a secret var must not carry '{key}'")
 
 
-def _rule_014(ctx):
-    out = []
-    files = sorted(Path(p).resolve().relative_to(ctx.repo_root.resolve()).as_posix()
-                   for p in ctx.glossary_files)
+def _r014(ctx):
+    files = _get(ctx.corpus, "glossary_files")
     split = any(
-        re.search(r"bounded[ -]context", _get(d, "body") or "", re.IGNORECASE)
-        for d in ctx.docs
-        if _type(d) == "architecture"
+        re.search(r"bounded[ -]context", _get(d, "body"), re.IGNORECASE) for d in ctx.docs("architecture")
     )
     if len(files) > 1 and not split:
-        for rel in files:
+        for path in sorted(files):
+            rel = _rel(ctx.repo_root, path)
             if rel != "specs/glossary.md":
-                out.append(Finding("R-LINT-014", "fail", rel, 1,
-                                   f"{rel} is a second glossary-like file with no architecture-level "
-                                   "bounded-context split decision"))
-    return out
+                ctx.add(
+                    "R-LINT-014", rel, 1,
+                    f"{rel} is a second glossary-like file with no architecture-level bounded-context split decision",
+                )
 
 
-def _rule_015(ctx):
-    out = []
-    for rel, line, term, local, gdef, ratio in _glossary_entries(ctx):
-        if ratio >= 0.8:
-            continue
-        if ctx.judge is None:
-            out.append(Finding("R-LINT-015", "skipped", rel, line,
-                               f"R-LINT-015 skipped for '{term}': no model configured"))
-            continue
-        verdict = ctx.judge(term, local, gdef)
-        if verdict is None:
-            out.append(Finding("R-LINT-015", "skipped", rel, line,
-                               f"R-LINT-015 skipped for '{term}': the judge could not judge"))
-        elif verdict[0]:
-            out.append(Finding("R-LINT-015", "fail", rel, line,
-                               f"Definitions entry '{term}' conflicts with the glossary's definition",
-                               verdict[1]))
-    return out
-
-
-def _rule_016(ctx):
-    out = []
-    for name, _ in ctx.components:
+def _r016(ctx):
+    for name, _comp, _rel_root, _fm in ctx.roots():
         base = ctx.repo_root / "specs" / "components" / name
-        files = [p for sub in ("requirements", "interface", "acceptance") for p in sorted((base / sub).rglob("*.md"))]
-        files += [p for p in [base / "constraints.md"] if p.is_file()]
-        for p in files:
-            if p.name == "README.md":
-                continue
-            rel = p.relative_to(ctx.repo_root).as_posix()
-            if _fm_end(ctx.lines(rel)):
-                out.append(Finding("R-LINT-016", "fail", rel, 1,
-                                   "unit file carries a frontmatter block; frontmatter lives only on component.md"))
-    return out
+        files = [base / "constraints.md"]
+        for sub in ("requirements", "interface", "acceptance"):
+            files.extend(sorted((base / sub).rglob("*.md")))
+        for path in files:
+            if path.is_file() and path.name != "README.md":
+                rel = _rel(ctx.repo_root, path)
+                if _fm_close(ctx.lines(rel)):
+                    ctx.add("R-LINT-016", rel, 1, f"{rel} carries a frontmatter block; only component.md has frontmatter")
 
 
-def _rule_017(ctx):
-    return _unit_ids(ctx, "R-LINT-017", "interface/guarantees", "G", "guarantee")
+def _r017(ctx):
+    _unit_ids(ctx, "R-LINT-017", "interface/guarantees", "G")
 
 
-def _rule_018(ctx):
-    out = []
-    rows = ctx.query(
-        "SELECT DISTINCT e.source_id, e.target_id, g.id, g.owner_component_id, "
-        "EXISTS (SELECT 1 FROM edges d WHERE d.edge_type = 'depends_on' "
-        "AND d.source_id = e.source_id AND d.target_id = g.owner_component_id) "
-        "FROM edges e LEFT JOIN (SELECT DISTINCT id, owner_component_id FROM nodes "
-        "WHERE kind = 'guarantee') g ON g.id = e.target_id "
-        "WHERE e.edge_type = 'depends_on_guarantees' ORDER BY e.source_id, e.target_id"
-    )
-    for src, tgt, gid, owner, listed in rows:
-        rel = _rel(ctx.doc_by_id[src])
+def _r018(ctx):
+    for src, tgt, gid, owner, listed in ctx.query("guarantee_references"):
+        rel = _comp_file(src)
         line = _key_line(ctx.lines(rel), "depends_on_guarantees")
         if gid is None:
-            out.append(Finding("R-LINT-018", "fail", rel, line,
-                               f"depends_on_guarantees references '{tgt}', which does not exist"))
+            ctx.add("R-LINT-018", rel, line, f"depends_on_guarantees references '{tgt}', which is not an existing G-id")
         elif not listed:
-            out.append(Finding("R-LINT-018", "fail", rel, line,
-                               f"depends_on_guarantees references '{tgt}', owned by {owner}, "
-                               "which depends_on does not list"))
-    return out
+            ctx.add(
+                "R-LINT-018", rel, line,
+                f"depends_on_guarantees entry '{tgt}' belongs to {owner}, which depends_on does not list",
+            )
 
 
-def _rule_019(ctx):
-    out = []
-    rels = [_rel(d) for d in ctx.docs]
-    rels += [r for r in ["specs/glossary.md"] if (ctx.repo_root / r).is_file()]
+def _r019(ctx):
+    rels = {_get(d, "rel_path") for d in _get(ctx.corpus, "docs")}
+    rels |= {_rel(ctx.repo_root, p) for p in _get(ctx.corpus, "glossary_files")}
     for rel in sorted(rels):
-        for i, l in enumerate(ctx.lines(rel)):
-            if l != l.rstrip():
-                out.append(Finding("R-LINT-019", "fail", rel, i + 1, "line ends in trailing whitespace"))
-    return out
+        for i, line in enumerate(ctx.lines(rel)):
+            if line != line.rstrip():
+                ctx.add("R-LINT-019", rel, i + 1, "line ends in trailing whitespace")
 
 
-def _rule_024(ctx):
-    out = []
-    for _, c in ctx.components:
-        rel = _rel(_get(c, "root"))
-        sec = _section(ctx.lines(rel), "Purpose")
-        for lineno, text in (sec[1] if sec else []):
+def _r024(ctx):
+    for _name, _comp, rel, _fm in ctx.roots():
+        for no, text in _section(ctx.lines(rel), "Purpose") or []:
             for m in re.finditer(r"\bD\d+\b", text):
-                out.append(Finding("R-LINT-024", "fail", rel, lineno,
-                                   f"Purpose cites decision {m.group()}; decision citations belong in Rationale"))
-    return out
+                ctx.add("R-LINT-024", rel, no, f"Purpose cites decision {m.group(0)}; decision citations belong in Rationale")
 
 
-def _rule_031(ctx):
-    out = []
-    covered = {t for (t,) in ctx.query("SELECT DISTINCT target_id FROM edges WHERE edge_type = 'covers'")}
-    for name, c in ctx.components:
-        cli = _get(c, "interface_cli")
+def _r031(ctx):
+    covered = {row[0] for row in ctx.query("covered_targets")}
+    for name, comp, _rel_root, _fm in ctx.roots():
+        cli = _get(comp, "interface_cli")
         if cli is None:
             continue
-        reqs = _get(c, "requirements") or {}
-        ok = any("interface/cli.md" in (_get(r, "body") or "") and rid in covered for rid, r in reqs.items())
+        ok = any(
+            rid in covered and "interface/cli.md" in "\n".join(ctx.lines(_get(doc, "rel_path")))
+            for rid, doc in _get(comp, "requirements").items()
+        )
         if not ok:
-            out.append(Finding("R-LINT-031", "warn", _rel(cli), 1,
-                               f"comp-{name} has interface/cli.md, but no requirement citing interface/cli.md "
-                               "is covered by a criterion (specs/architecture/acceptance-criteria.md)"))
-    return out
+            ctx.add(
+                "R-LINT-031", _get(cli, "rel_path"), 1,
+                f"comp-{name} has no requirement citing interface/cli.md that a criterion covers "
+                f"(specs/architecture/acceptance-criteria.md)",
+                severity="warn",
+            )
 
 
-def _rule_032(ctx):
-    out = []
-    if (ctx.repo_root / ".hotdocs-tool.json").is_file():
-        for name, c in ctx.components:
-            if (_TOOL_ROOT / "gen" / name).is_dir():
-                out.append(Finding("R-LINT-032", "fail", _rel(_get(c, "root")), 1,
-                                   f"component '{name}' shadows the tool's gen/{name}/; rename it"))
-    return out
+def _r032(ctx):
+    if not (ctx.repo_root / ".hotdocs-tool.json").exists():
+        return
+    tool_gen = _tool_root() / "gen"
+    for name, _comp, rel, _fm in ctx.roots():
+        if (tool_gen / name).is_dir():
+            ctx.add("R-LINT-032", rel, 1, f"component '{name}' would shadow the tool's gen/{name}/")
 
 
-def _rule_034(ctx):
-    out = []
-    for _, c in ctx.components:
-        root = _get(c, "root")
-        fm = _fm(root)
-        if "assets" not in fm:
+def _r034(ctx):
+    arch = ctx.repo_root / "specs" / "architecture"
+    for _name, _comp, rel, fm in ctx.roots():
+        lines = ctx.lines(rel)
+        value = _key_value(lines, "assets")
+        if value is None:
             continue
-        rel = _rel(root)
-        line = _key_line(ctx.lines(rel), "assets")
-
-        def fail(msg):
-            out.append(Finding("R-LINT-034", "fail", rel, line, msg))
-
-        assets = fm["assets"]
-        if not isinstance(assets, list):
-            fail("assets must be a list of <kind>:<path> strings")
+        line = _key_line(lines, "assets")
+        items = _one_line_list(value)
+        if items is None:
+            ctx.add("R-LINT-034", rel, line, "assets must be a list of <kind>:<path> strings")
             continue
         deps = _as_list(fm.get("depends_on"))
         seen: set = set()
-        for entry in [e for e in assets if e]:
+        for entry in items:
             kind, sep, path = entry.partition(":")
             if not sep or not _NAME.fullmatch(kind) or not path:
-                fail(f"asset '{entry}' is not <kind>:<path>")
+                ctx.add("R-LINT-034", rel, line, f"asset '{entry}' is not <kind>:<path>")
                 continue
             if path.startswith("/") or "\\" in path:
-                fail(f"asset '{entry}': path must be relative with / separators")
+                ctx.add("R-LINT-034", rel, line, f"asset '{entry}': path must be relative with / separators")
             if ".." in path.split("/"):
-                fail(f"asset '{entry}': path contains ..")
+                ctx.add("R-LINT-034", rel, line, f"asset '{entry}': path contains ..")
             if path.endswith(".py"):
-                fail(f"asset '{entry}': path ends in .py")
+                ctx.add("R-LINT-034", rel, line, f"asset '{entry}': path ends in .py")
             if kind == "python":
-                fail(f"asset '{entry}': python is never declared")
+                ctx.add("R-LINT-034", rel, line, f"asset '{entry}': python is never declared")
                 continue
             if kind in seen:
                 continue
             seen.add(kind)
-            definition = ctx.repo_root / "specs" / "architecture" / f"asset-kind-{kind}.md"
-            if not definition.is_file() and not _adapter_exists(ctx, "kind", kind):
-                fail(f"asset kind '{kind}' has no definition; run hotdocs kind new {kind}")
+            definition = arch / f"asset-kind-{kind}.md"
+            adapter = Path("gen") / f"kind-{kind}" / f"kind_{kind.replace('-', '_')}.py"
+            if not definition.is_file() and not _adapter_exists(ctx.repo_root, adapter):
+                ctx.add(
+                    "R-LINT-034", rel, line,
+                    f"asset kind '{kind}' has no definition; run hotdocs kind new {kind}",
+                )
             if definition.is_file():
                 dlines = definition.read_text(encoding="utf-8").splitlines()
-                for name in _SECTIONS:
-                    sec = _section(dlines, name)
+                for sname in _KIND_SECTIONS:
+                    sec = _section(dlines, sname)
                     if sec is None:
-                        fail(f"asset kind '{kind}' definition lacks section '{name}'")
-                    elif not any(t.strip() for _, t in sec[1]):
-                        fail(f"asset kind '{kind}' definition has empty section '{name}'")
+                        ctx.add("R-LINT-034", rel, line, f"asset kind '{kind}' definition lacks section '{sname}'")
+                    elif not any(text.strip() for _, text in sec):
+                        ctx.add("R-LINT-034", rel, line, f"asset kind '{kind}' definition has empty section '{sname}'")
                 if f"comp-kind-{kind}" not in deps:
-                    fail(f"asset kind '{kind}' is defined in this repository; "
-                         f"depends_on must list comp-kind-{kind}")
-    return out
+                    ctx.add(
+                        "R-LINT-034", rel, line,
+                        f"asset kind '{kind}' is defined in this repository; depends_on must list comp-kind-{kind}",
+                    )
 
 
-def _rule_036(ctx):
-    out = []
-    for d in ctx.docs:
-        fm = _fm(d)
-        if _type(d) not in ("component-root", "product") or "drivers" not in fm:
+def _r036(ctx):
+    arch = ctx.repo_root / "specs" / "architecture"
+    targets = [(rel, fm, True) for _n, _c, rel, fm in ctx.roots()]
+    targets += [(_get(d, "rel_path"), _get(d, "frontmatter"), False) for d in ctx.docs("product")]
+    for rel, fm, is_component in targets:
+        lines = ctx.lines(rel)
+        value = _key_value(lines, "drivers")
+        if value is None:
             continue
-        rel = _rel(d)
-        line = _key_line(ctx.lines(rel), "drivers")
-
-        def fail(msg):
-            out.append(Finding("R-LINT-036", "fail", rel, line, msg))
-
-        items = fm["drivers"]
-        if not isinstance(items, list):
-            fail("drivers must be one line: [a, b]")
+        line = _key_line(lines, "drivers")
+        items = _one_line_list(value)
+        if items is None:
+            ctx.add("R-LINT-036", rel, line, "drivers must be one line: [a, b]")
             continue
         deps = _as_list(fm.get("depends_on"))
-        for item in [i for i in items if i]:
+        for item in items:
             if not _NAME.fullmatch(item):
-                fail(f"driver '{item}' is not a driver name")
+                ctx.add("R-LINT-036", rel, line, f"driver '{item}' is not a driver name")
                 continue
-            definition = ctx.repo_root / "specs" / "architecture" / f"test-driver-{item}.md"
-            if not definition.is_file() and not _adapter_exists(ctx, "driver", item):
-                fail(f"test driver '{item}' has no definition or adapter")
-            if _type(d) == "component-root" and definition.is_file() and f"comp-driver-{item}" not in deps:
-                fail(f"test driver '{item}' is defined in this repository; "
-                     f"depends_on must list comp-driver-{item}")
-    return out
+            definition = arch / f"test-driver-{item}.md"
+            adapter = Path("gen") / f"driver-{item}" / f"driver_{item.replace('-', '_')}.py"
+            if not definition.is_file() and not _adapter_exists(ctx.repo_root, adapter):
+                ctx.add("R-LINT-036", rel, line, f"test driver '{item}' has no definition or adapter")
+            if is_component and definition.is_file() and f"comp-driver-{item}" not in deps:
+                ctx.add(
+                    "R-LINT-036", rel, line,
+                    f"test driver '{item}' is defined in this repository; depends_on must list comp-driver-{item}",
+                )
 
 
-def _rule_037(ctx):
-    return [
-        Finding("R-LINT-037", "fail", f"specs/components/{name}/", 1,
-                f"specs/components/{name}/ has no component.md")
-        for name in ctx.orphans
-    ]
+def _r037(ctx):
+    orphans = []
+    base = ctx.repo_root / "specs" / "components"
+    for d in sorted(base.iterdir()) if base.is_dir() else []:
+        if d.is_dir() and not (d / "component.md").exists() and any(p.is_file() for p in d.rglob("*")):
+            prefix = f"specs/components/{d.name}/"
+            orphans.append(prefix)
+            ctx.add("R-LINT-037", prefix, 1, f"{prefix} has no component.md")
+    return orphans
 
 
 _RULES = (
-    _rule_001, _rule_002, _rule_003, _rule_004, _rule_005, _rule_006, _rule_007,
-    _rule_008, _rule_009, _rule_010, _rule_011, _rule_013, _rule_014, _rule_015,
-    _rule_016, _rule_017, _rule_018, _rule_019, _rule_024, _rule_031, _rule_032,
-    _rule_034, _rule_036, _rule_037,
+    _r001, _r002, _r003, _r004, _r005_006, _r007, _r008, _r009, _r010, _r011_015,
+    _r013, _r014, _r016, _r017, _r018, _r019, _r024, _r031, _r032, _r034, _r036,
 )
 
 
-def lint(paths, repo_root: Path, strict: bool = False, judge=None) -> LintReport:
+# --------------------------------------------------------------------------- library
+
+
+def _in_paths(file, paths, repo_root) -> bool:
+    if paths is None:
+        return True
+    target = (repo_root / file).resolve()
+    for p in paths:
+        base = (repo_root / p).resolve()
+        if target == base or base in target.parents:
+            return True
+    return False
+
+
+def lint(paths, repo_root, strict=False, judge=None) -> LintReport:
     repo_root = Path(repo_root)
-    loader = _load_module(repo_root, "corpus-loader", "corpus_loader")
-    corpus = _get(loader, "load_corpus")(repo_root)
-    ctx = _Ctx(repo_root, corpus, judge, paths)
-    findings = []
+    corpus = _load_dep(repo_root, "corpus-loader").load_corpus(repo_root)
+    gqe = _load_dep(repo_root, "graph-query-engine")
+    text = (Path(__file__).parent / "sql" / "rules.sql").read_text(encoding="utf-8")
+    queries = {_get(s, "name"): _get(s, "sql") for s in gqe.split_sql(text)}
+    ctx = _Ctx(repo_root, corpus, queries, judge)
     for rule in _RULES:
-        findings.extend(rule(ctx))
-    for slug, mod in (("citation-checker", "citation_checker"), ("size-checker", "size_checker")):
-        for item in _get(_load_module(repo_root, slug, mod), "check")(repo_root):
-            findings.append(Finding(_get(item, "rule_id"), _get(item, "severity"), _get(item, "file"),
-                                    _get(item, "line"), _get(item, "message")))
-    return LintReport([f for f in findings if ctx.keep(f)], strict)
+        rule(ctx)
+    orphans = _r037(ctx)
+    findings = list(ctx.findings)
+    for slug in ("citation-checker", "size-checker"):
+        for item in _load_dep(repo_root, slug).check(repo_root):
+            findings.append(
+                Finding(
+                    _get(item, "rule_id"), _get(item, "severity"), _get(item, "file"),
+                    _get(item, "line"), _get(item, "message"),
+                )
+            )
+    kept = [
+        f for f in findings
+        if _in_paths(f.file, paths, repo_root)
+        and (f.rule_id == "R-LINT-037" or not any(str(f.file).startswith(o) for o in orphans))
+    ]
+    return LintReport(kept, strict)
 
 
-# ---------------------------------------------------------------- CLI
-
-USAGE = "usage: hotdocs lint [<path>...] [--format=json|text] [--strict] [--repo-root=<dir>]"
+# --------------------------------------------------------------------------- CLI
 
 
-def _usage_error(cause: str) -> int:
+def _usage_error(cause) -> int:
     print(f"usage error: {cause}", file=sys.stderr)
     print(USAGE, file=sys.stderr)
     return 2
 
 
-def _git_root(start: Path) -> Path:
-    return next((p for p in (start, *start.parents) if (p / ".git").exists()), start)
+def _text(report: LintReport) -> str:
+    out = []
+    for f in report.findings:
+        out.append(f"{f.file}:{f.line}: {f.severity}: {f.rule_id}: {f.message}")
+        if f.rationale is not None:
+            out.append(f"    rationale: {f.rationale}")
+    out.append(
+        f"{report.hard_failures} hard failure(s), {report.warnings} warning(s), {report.skipped} skipped"
+    )
+    return "\n".join(out)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
-    fmt, strict, repo_root, paths = "text", False, None, []
+    argv = sys.argv[1:] if argv is None else list(argv)
+    fmt, strict, root, paths = "text", False, None, []
     i = 0
-    while i < len(args):
-        tok = args[i]
-        i += 1
+    while i < len(argv):
+        tok = argv[i]
         name, eq, value = tok.partition("=")
         if name in ("--format", "--repo-root"):
             if not eq:
-                if i >= len(args):
+                if i + 1 >= len(argv):
                     return _usage_error(f"{name} needs a value")
-                value = args[i]
                 i += 1
+                value = argv[i]
             if name == "--format":
-                if value not in ("json", "text"):
-                    return _usage_error(f"--format must be json or text, not {value!r}")
                 fmt = value
             else:
-                repo_root = Path(value)
+                root = value
         elif tok == "--strict":
             strict = True
         elif tok.startswith("-"):
-            return _usage_error(f"unknown argument {tok!r}")
+            return _usage_error(f"unknown argument {tok}")
         else:
-            paths.append(Path(tok))
-    if repo_root is None:
-        repo_root = _git_root(Path.cwd())
-    for p in paths:
+            paths.append(tok)
+        i += 1
+    if fmt not in ("json", "text"):
+        return _usage_error(f"--format must be json or text, not {fmt!r}")
+    if root is None:
+        proc = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        if proc.returncode != 0:
+            return _usage_error("not in a git repository; pass --repo-root")
+        root = proc.stdout.strip()
+    repo_root = Path(root)
+    if not repo_root.is_dir():
+        return _usage_error(f"cannot read --repo-root {root}")
+    targets = [Path(p) for p in paths]
+    for p in targets:
         if not (repo_root / p).exists():
-            return _usage_error(f"cannot read path {str(p)!r}")
-    report = lint(paths or None, repo_root, strict=strict)
+            return _usage_error(f"cannot read {p}")
+    report = lint(targets or None, repo_root, strict=strict)
     if fmt == "json":
         print(json.dumps(report.to_json(), indent=2))
     else:
-        for f in report.findings:
-            print(f"{f.file}:{f.line}: {f.severity}: {f.rule_id}: {f.message}")
-        print(f"{report.hard_failures} hard failure(s), {report.warnings} warning(s), "
-              f"{report.skipped} skipped")
+        print(_text(report))
     return 1 if report.hard_failures else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    raise SystemExit(main(sys.argv[1:]))

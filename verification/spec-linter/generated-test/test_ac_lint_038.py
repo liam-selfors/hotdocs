@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:2dc412cdc5a8e01ac6a2d269d06c70aaa7f5497c5542aa554c996f1f3b0a97b8
-"""AC-LINT-038 — R-LINT-004: the corpus-wide depends_on graph has no cycles;
-a cycle's finding names every node on it."""
+# hotdocs-criterion: sha256:c1450be0bc85a7f58564db45716c1a09594d364866af71fbbe50e08165f82df4
+from pathlib import Path
 
 import spec_linter
 
@@ -134,13 +133,13 @@ def arch_doc(doc_id, depends_on):
     return (
         '---\n'
         'id: ' + doc_id + '\n'
-        'title: Architecture ' + doc_id + '\n'
+        'title: ' + doc_id + ' title\n'
         'status: draft\n'
         'owners: [team-a]\n'
         'depends_on: [' + ', '.join(depends_on) + ']\n'
         '---\n'
         '\n'
-        '# Architecture ' + doc_id + '\n'
+        '# ' + doc_id + '\n'
         '\n'
         '## Purpose\n'
         '\n'
@@ -148,30 +147,41 @@ def arch_doc(doc_id, depends_on):
     )
 
 
-def r004(report):
+def lint_004_findings(report):
     return [f for f in field(report, "findings")
             if field(f, "rule_id") == "R-LINT-004"]
 
 
-def test_cycle_between_arch_a_and_arch_b_reported_once(tmp_path):
-    write_corpus(tmp_path, {
+def test_cycle_among_architecture_docs_names_only_cycle_members(tmp_path):
+    repo_root = tmp_path
+    write_corpus(repo_root, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', ['arch-b']),
         'specs/architecture/arch-b.md': arch_doc('arch-b', ['arch-a']),
         'specs/architecture/arch-c.md': arch_doc('arch-c', ['arch-a']),
     })
-    report = spec_linter.lint(None, tmp_path)
-    fails = [f for f in r004(report) if field(f, "severity") == "fail"]
-    assert len(fails) == 1, [field(f, "message") for f in r004(report)]
-    message = field(fails[0], "message")
+
+    report = spec_linter.lint(None, repo_root)
+
+    found = [
+        f for f in lint_004_findings(report)
+        if field(f, "severity") == "fail"
+        and (str(field(f, "file")).startswith("specs/architecture/")
+             or "arch-" in field(f, "message"))
+    ]
+    assert len(found) == 1, [field(f, "message") for f in found]
+    message = field(found[0], "message")
     assert "arch-a" in message
     assert "arch-b" in message
     assert "arch-c" not in message
 
 
-def test_acyclic_chain_gives_no_r_lint_004(tmp_path):
-    write_corpus(tmp_path, {
+def test_acyclic_architecture_docs_give_no_cycle_finding(tmp_path):
+    repo_root = tmp_path
+    write_corpus(repo_root, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', []),
         'specs/architecture/arch-c.md': arch_doc('arch-c', ['arch-a']),
     })
-    report = spec_linter.lint(None, tmp_path)
-    assert r004(report) == [], [field(f, "message") for f in r004(report)]
+
+    report = spec_linter.lint(None, repo_root)
+
+    assert lint_004_findings(report) == []

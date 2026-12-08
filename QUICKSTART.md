@@ -10,8 +10,10 @@ kinds, such as a JavaScript module (section 5).
 
 You need Python 3.11 or newer and a model provider: the `claude` command
 signed in, or an API key in an environment variable (Anthropic, OpenAI,
-Gemini, any OpenAI-compatible server, or a local Ollama). Node 24 or
-newer is needed only if a component declares a JavaScript asset.
+Gemini, any OpenAI-compatible server, or a local Ollama). Other programs
+are needed only when a component declares an asset that uses them: Node
+24 or newer for JavaScript, the `duckdb` command 2.0.0 or newer for SQL,
+and Podman 4 or Docker 24 for a container policy and for agentic mode.
 
 From PyPI, as an isolated command-line tool:
 
@@ -112,9 +114,13 @@ themselves). `--max-attempts=1` makes one. With `--mode=agentic` the model
 instead works in a sandbox: it writes the module, imports it, writes and
 runs its own tests, and revises before finishing. Agentic mode needs a
 provider with tool use (`anthropic`, `openai`, `openai-compatible` or
-`claude-cli`) and an OS sandbox (`sandbox-exec` on macOS, `bwrap` on
-Linux); without one the model's code is not run unless you pass
-`--allow-unisolated-exec`. Defaults can go in `hotdocs.toml`:
+`claude-cli`) and a running container engine (`podman`, or `docker`):
+the model's code runs in a container with no network, a read-only
+image, and only the sandbox's own directories mounted, so nothing else
+on your machine is visible to it. The first run pulls a Python image and
+builds one with `pytest`. Without an engine the model's code is not run
+unless you pass `--allow-unisolated-exec`. On a Mac, `brew install
+podman`, then `podman machine init` and `podman machine start`. Defaults can go in `hotdocs.toml`:
 
 ```
 [generate]
@@ -235,11 +241,16 @@ Each kind has a definition (`specs/architecture/asset-kind-<kind>.md`:
 layout, environment, how criteria call it, how its tests are
 strength-checked, and guidance for the model) and an adapter component,
 `comp-kind-<kind>`, that the pipeline runs. The built-in kinds are
-`python` and `javascript` (one ES module of pure functions over JSON
-values, run in Node 24 or newer); their definitions ship with the tool,
-beside this guide, not in a project. A criterion calls an exported function
-through the `asset_runner` fixture, and its tests are mutation-tested on
-the JavaScript itself. Never hide another language inside Python strings:
+`python`; `javascript` (one ES module of pure functions over JSON values,
+run in Node 24 or newer); `css` (a plain stylesheet); `sql` (DuckDB views
+and named queries, run against JSON fixture tables by the `duckdb`
+command); `data-schema` (a JSON Schema for a file a component writes);
+and `container-policy` (the options untrusted code runs under in a
+container). Their definitions ship with the tool, beside this guide, not
+in a project. A criterion calls an asset through the `asset_runner`
+fixture, and its tests are strength-checked on the asset itself: an
+operator swapped in the JavaScript or SQL, a rule loosened in the schema,
+an option dropped from the policy. Never hide another language inside Python strings:
 declare it as an asset. An undeclared kind fails `hotdocs lint`.
 
 To add a kind, `hotdocs kind new <kind> --realizes=P-<CAPABILITY>` lays

@@ -34,7 +34,12 @@ Given generated code that matches a known-licensed-code fingerprint above the
   "capabilities" are mappings keyed by id, never lists, each component's
   entry carrying the license_scan its provenance manifest records at
   the time of the call (the review packet reads the flag from there,
-  never from the manifest itself)
+  never from the manifest itself); and, where the test stands in for
+  generation-loop, a stand-in run_attempts that, after each attempt,
+  calls the gate runner's on_attempt(attempt, generation_result,
+  verification_report) positionally, attempt being that attempt's
+  AttemptLoopResult.attempts entry and verification_report None when no
+  verification ran, as generation-loop's interface states
 When the pipeline's license scan runs
 Then the merge is blocked, the result is written into the provenance
   manifest's license_scan field regardless of outcome, and the finding

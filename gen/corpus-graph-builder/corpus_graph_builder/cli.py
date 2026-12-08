@@ -1,4 +1,4 @@
-"""`hotdocs corpus-graph build` (interface/cli.md, R-GRAPH-007)."""
+"""`hotdocs corpus-graph build` command."""
 
 from __future__ import annotations
 
@@ -15,33 +15,37 @@ def _usage_error(cause: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from . import build_corpus_graph, write_corpus_graph
-
     if argv is None:
         argv = sys.argv[1:]
-    argv = list(argv)
-    if not argv or argv[0] != "build":
-        return _usage_error("expected 'build'")
-    repo_root = "."
-    rest = argv[1:]
+    args = list(argv)
+    if not args:
+        return _usage_error("missing command 'build'")
+    if args[0] != "build":
+        return _usage_error(f"unknown command '{args[0]}'")
+
+    repo_root = Path.cwd()
+    rest = args[1:]
     i = 0
     while i < len(rest):
         token = rest[i]
         if token.startswith("--repo-root="):
-            repo_root = token[len("--repo-root="):]
+            repo_root = Path(token[len("--repo-root="):])
         elif token == "--repo-root":
             if i + 1 >= len(rest):
                 return _usage_error("--repo-root requires a value")
             i += 1
-            repo_root = rest[i]
+            repo_root = Path(rest[i])
         else:
-            return _usage_error(f"unknown argument: {token}")
+            return _usage_error(f"unknown argument '{token}'")
         i += 1
+
+    from . import build_corpus_graph, write_corpus_graph
+
     try:
-        root = Path(repo_root)
-        path = write_corpus_graph(build_corpus_graph(root), root)
+        graph = build_corpus_graph(repo_root)
+        path = write_corpus_graph(graph, repo_root)
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(path)
+    print(str(path))
     return 0

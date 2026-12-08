@@ -1,7 +1,7 @@
 # R-GQE-008
 
-**R-GQE-008** — The `decision_lineage` view MUST return one row per
-  decision record: `id` and `last_ratified_commit` only (`D74`):
+**R-GQE-008** — The `decision_lineage` view, statement 7 of
+  `sql/views.sql`, MUST return one row per decision record: `id` and `last_ratified_commit` only (`D74`):
 
 ```sql
 CREATE OR REPLACE VIEW decision_lineage AS

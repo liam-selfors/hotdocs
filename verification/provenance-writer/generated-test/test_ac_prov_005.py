@@ -1,83 +1,60 @@
-# hotdocs-criterion: sha256:b141ffcfabfa1d5f9134f714edf79d00cdadb26c429c48cde7a6a81b9d70b17c
-"""AC-PROV-005: a failing VerificationReport is written into the manifest in full.
+# hotdocs-criterion: sha256:f53b8659e51c75a183f7ff219e7811cc10a95dd6239993fbdee61ed052e0f0eb
+"""AC-PROV-005: a failing VerificationReport is written into the manifest in full."""
 
-Covers: R-PROV-005
-"""
-
-import copy
-import dataclasses
 import json
-
-import pytest
+from pathlib import Path
 
 import provenance_writer
 
 
-COMPONENT_ID = "comp-foo"
-SLUG = "foo"
+COMPONENT_ID = "comp-widget-maker"
+SLUG = "widget-maker"
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _build_failing_report():
+def _failing_report():
     criteria = []
     requirement_results = {}
+    # Many criteria, so a truncated or summarized copy cannot pass.
     for i in range(1, 41):
-        cid = "AC-FOO-" + str(i).zfill(3)
-        rid = "R-FOO-" + str(i).zfill(3)
-        if i % 4 == 0:
+        cid = "AC-WIDGET-" + str(i).zfill(3)
+        rid = "R-WIDGET-" + str(i).zfill(3)
+        if i % 3 == 0:
             entry = {
                 "id": cid,
                 "covers": rid,
                 "kind": "compiled",
                 "result": "fail",
                 "failure_detail": {
-                    "message": "result.value equals " + str(i) + " failed " + ("x" * 300),
+                    "message": "result.count equals " + str(i) + " failed",
                     "expected": i,
                     "actual": i - 1,
                 },
                 "failure_origin": "implementation",
             }
             requirement_results[rid] = "fail"
-        elif i % 4 == 1:
+        elif i % 3 == 1:
             entry = {
                 "id": cid,
                 "covers": rid,
                 "kind": "generated-test",
                 "result": "pass",
                 "test_authoring": {
-                    "model": "gpt-5",
+                    "model": "claude-sonnet-5",
                     "seed": i,
                     "prompt_version": "v1",
-                    "cache_hit": False,
+                    "cache_hit": (i % 2 == 0),
                 },
             }
             requirement_results[rid] = "pass"
-        elif i % 4 == 2:
+        else:
             entry = {
                 "id": cid,
                 "covers": rid,
                 "kind": "llm-judge",
                 "result": "skipped",
-                "rationale": None,
+                "rationale": "a long rationale " + ("x" * 500) + " end " + str(i),
             }
             requirement_results[rid] = "skipped"
-        else:
-            entry = {
-                "id": cid,
-                "covers": rid,
-                "kind": "generated-test",
-                "result": "fail",
-                "failure_detail": {
-                    "message": "assertion failed in test " + str(i),
-                    "expected": [1, 2, 3],
-                    "actual": {"nested": [i, None, True]},
-                },
-                "failure_origin": "test",
-            }
-            requirement_results[rid] = "fail"
         criteria.append(entry)
 
     return {
@@ -85,55 +62,37 @@ def _build_failing_report():
         "criteria": criteria,
         "requirement_results": requirement_results,
         "interface_drift": True,
-        "mutation_score": 0.42,
+        "mutation_score": 0.4375,
         "mutation_error": None,
         "assets": [
             {
                 "kind": "python",
                 "path": ".",
                 "definition_sha256": None,
-                "adapter_sha256": "sha256:" + ("a" * 64),
+                "adapter_sha256": "sha256:" + "a" * 64,
                 "versions": {"python": "3.12.4"},
                 "lockfile_sha256": None,
             },
             {
                 "kind": "javascript",
                 "path": "static/app.js",
-                "definition_sha256": "sha256:" + ("b" * 64),
-                "adapter_sha256": "sha256:" + ("c" * 64),
+                "definition_sha256": "sha256:" + "b" * 64,
+                "adapter_sha256": "sha256:" + "c" * 64,
                 "versions": {"node": "24.1.0"},
-                "lockfile_sha256": "sha256:" + ("d" * 64),
+                "lockfile_sha256": "sha256:" + "d" * 64,
             },
         ],
-        "drivers": [],
+        "drivers": [
+            {
+                "name": "browser",
+                "definition_sha256": None,
+                "adapter_sha256": "sha256:" + "e" * 64,
+                "versions": {},
+                "lockfile_sha256": None,
+            }
+        ],
         "overall": "fail",
     }
-
-
-@dataclasses.dataclass
-class _Report:
-    component_id: str
-    criteria: list
-    requirement_results: dict
-    interface_drift: bool
-    mutation_score: object
-    mutation_error: object
-    assets: list
-    drivers: list
-    overall: str
-
-    def to_dict(self):
-        return {
-            "component_id": self.component_id,
-            "criteria": copy.deepcopy(self.criteria),
-            "requirement_results": dict(self.requirement_results),
-            "interface_drift": self.interface_drift,
-            "mutation_score": self.mutation_score,
-            "mutation_error": self.mutation_error,
-            "assets": copy.deepcopy(self.assets),
-            "drivers": copy.deepcopy(self.drivers),
-            "overall": self.overall,
-        }
 
 
 def _inputs(report):
@@ -141,11 +100,11 @@ def _inputs(report):
         "component_id": COMPONENT_ID,
         "generation_result": {
             "component_id": COMPONENT_ID,
-            "spec_bundle_hash": "sha256:" + ("e" * 64),
+            "spec_bundle_hash": "sha256:" + "1" * 64,
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
-            "files": {"foo.py": "def foo():\n    return 1\n"},
+            "files": {"widget_maker.py": "def make():\n    return 1\n"},
             "model_call_error": None,
             "refused": None,
             "retry_feedback": None,
@@ -156,49 +115,38 @@ def _inputs(report):
             "isolation": None,
         },
         "verification_report": report,
-        "license_scan_result": {},
-        "secret_scan_result": {},
+        "license_scan_result": {"component_id": COMPONENT_ID, "evaluated": False,
+                                "reason": "no-reference-corpus", "blocked": False,
+                                "matches": []},
+        "secret_scan_result": {"scope": "full", "flagged": False, "matches": []},
         "provenance_hit": False,
         "attempts": 1,
         "attempt_history": [],
-        "gate_versions": {},
+        "gate_versions": {"compiler": "1.0.0"},
     }
 
 
-def _read_manifests(repo_root):
-    paths = [
-        repo_root / "gen" / SLUG / ".provenance.json",
-        repo_root / "verification" / SLUG / ".provenance.json",
-    ]
-    manifests = []
-    for p in paths:
-        assert p.is_file(), "manifest not written at " + str(p)
-        manifests.append(json.loads(p.read_text(encoding="utf-8")))
-    return manifests
+def _read_manifest(path):
+    assert path.is_file(), "manifest missing at " + str(path)
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("shape", ["dict", "dataclass"])
-def test_failing_report_written_in_full(tmp_path, shape):
-    expected = _build_failing_report()
-    if shape == "dict":
-        report = copy.deepcopy(expected)
-    else:
-        report = _Report(**copy.deepcopy(expected))
+def test_failing_verification_report_is_written_in_full(tmp_path):
+    report = _failing_report()
+    expected = json.loads(json.dumps(report))  # independent deep copy
 
-    assert field(report, "overall") == "fail"
+    provenance_writer.write_provenance(COMPONENT_ID, _inputs(report), Path(tmp_path))
 
-    provenance_writer.write_provenance(COMPONENT_ID, _inputs(report), tmp_path)
-
-    for manifest in _read_manifests(tmp_path):
+    for path in (
+        tmp_path / "gen" / SLUG / ".provenance.json",
+        tmp_path / "verification" / SLUG / ".provenance.json",
+    ):
+        manifest = _read_manifest(path)
+        assert "verification_report" in manifest
         written = manifest["verification_report"]
         assert isinstance(written, dict)
-        # The full report, not a summary: every key and every value kept.
-        assert written == expected
         assert written["overall"] == "fail"
         assert len(written["criteria"]) == len(expected["criteria"])
-        for got, want in zip(written["criteria"], expected["criteria"]):
-            assert got == want
+        assert written["criteria"] == expected["criteria"]
         assert written["requirement_results"] == expected["requirement_results"]
-        # Long failure messages are not truncated.
-        assert written["criteria"][3]["failure_detail"]["message"] == \
-            expected["criteria"][3]["failure_detail"]["message"]
+        assert written == expected
