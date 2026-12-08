@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4a9677c7e196573a7d76a5becc4f20049d9b1ef88017cc6c61aca67130c70cc4
+# hotdocs-criterion: sha256:37b7814433ea44f11b091bf9a32a27cfe3f75033ee67a7b3f3c0f224c9fbc51a
 import sys
 from pathlib import Path
 
@@ -32,19 +32,19 @@ def _build_fixture(repo_root):
         + "\n"
         + "## Purpose\n"
         + "\n"
-        + "A fixture component.\n"
+        + "A small fixture component.\n"
     )
     _write(repo_root / "specs" / "components" / "a" / "component.md", component_md)
 
 
-def test_ac_graph_010_builds_without_graph_query_engine_on_sys_path(tmp_path, monkeypatch):
+def test_ac_graph_010_loads_graph_query_engine_without_sys_path(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_fixture(repo_root)
     assert not (repo_root / "gen").exists()
 
-    filtered_path = [p for p in sys.path if "graph-query-engine" not in str(p)]
-    monkeypatch.setattr(sys, "path", filtered_path)
+    filtered = [p for p in sys.path if "graph-query-engine" not in str(p)]
+    monkeypatch.setattr(sys, "path", filtered)
     monkeypatch.delitem(sys.modules, "graph_query_engine", raising=False)
 
     assert not any("graph-query-engine" in str(p) for p in sys.path)

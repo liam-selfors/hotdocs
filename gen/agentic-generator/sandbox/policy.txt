@@ -1,0 +1,9 @@
+--network=none
+--read-only
+--cap-drop=all
+--security-opt=no-new-privileges
+--memory=1g
+--memory-swap=1g
+--pids-limit=128
+--cpus=2
+--ulimit=nofile=256:256

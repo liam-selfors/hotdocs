@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:6a5a35477dffc689628482d4d2a050856410f8adcaea46a2ce194826b8d36107
-"""AC-LINT-021: R-LINT-008 / R-LINT-009 resolved over nodes/edges views."""
+# hotdocs-criterion: sha256:0ec203eb99aa1ed744fec828870f393a4394b8c5ea6d5b61fd0f8b2a4357971a
+import importlib.util
+import sys
+from pathlib import Path
 
 import spec_linter
 
@@ -125,69 +127,55 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
+NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
+EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
+
+
+def nodes(*rows):
+    return {"columns": {c: "VARCHAR" for c in NODE_COLUMNS},
+            "rows": [dict(zip(NODE_COLUMNS, r)) for r in rows]}
+
+
+def edges(*rows):
+    return {"columns": {c: "VARCHAR" for c in EDGE_COLUMNS},
+            "rows": [dict(zip(EDGE_COLUMNS, r)) for r in rows]}
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-BAR_COMPONENT = (
-    '---\n'
-    'id: comp-bar\n'
-    'title: Bar\n'
-    'status: draft\n'
-    'owners: [team-a]\n'
-    'depends_on: []\n'
-    'sealed: true\n'
-    'source_path: legacy/bar/\n'
-    '---\n'
-    '\n'
-    '# Bar\n'
-    '\n'
-    '## Purpose\n'
-    '\n'
-    'Makes a bar.\n'
-    '\n'
-    '## Scope\n'
-    '\n'
-    '**In scope:** making a bar. **Out of scope:** everything else.\n'
-    '\n'
-    '## Definitions\n'
-    '\n'
-    'No deltas from `specs/glossary.md`.\n'
-    '\n'
-    '## Behavior\n'
-    '\n'
-    'See `requirements/`.\n'
-    '\n'
-    '## Interfaces\n'
-    '\n'
-    'See `interface/`.\n'
-    '\n'
-    '## Data\n'
-    '\n'
-    'None.\n'
-    '\n'
-    '## Acceptance criteria\n'
-    '\n'
-    'See `acceptance/`.\n'
-    '\n'
-    '## Non-functional constraints\n'
-    '\n'
-    'See `constraints.md`.\n'
-    '\n'
-    '## Open questions\n'
-    '\n'
-    'None.\n'
-    '\n'
-    '## Change log\n'
-    '\n'
-    '- Initial draft.\n'
-)
+def _bar_component_md():
+    return (
+        CLEAN_CORPUS['specs/components/foo/component.md']
+        .replace('id: comp-foo\n', 'id: comp-bar\n')
+        .replace('title: Foo\n', 'title: Bar\n')
+        .replace('# Foo\n', '# Bar\n')
+        .replace('Makes a foo.', 'Makes a bar.')
+        .replace('making a foo.', 'making a bar.')
+    )
 
-CHANGES = {
-    # comp-foo: R-FOO-001 left with no covering acceptance file.
+
+def _acceptance(ac_id, covers, subject):
+    return (
+        '# ' + ac_id + '\n'
+        '\n'
+        'Covers: ' + covers + '\n'
+        'Kind: generated-test\n'
+        '\n'
+        '```gherkin\n'
+        'Given nothing\n'
+        'When ' + subject + ' is called\n'
+        'Then the result is "bar"\n'
+        '```\n'
+    )
+
+
+SCENARIO_CHANGES = {
+    # comp-foo: R-FOO-001 with no acceptance file covering it.
     'specs/components/foo/acceptance/AC-FOO-001.md': None,
-    # comp-bar: one requirement, covered by AC-BAR-001; AC-BAR-002 dangles.
-    'specs/components/bar/component.md': BAR_COMPONENT,
+    # comp-bar: R-BAR-001 covered by AC-BAR-001; AC-BAR-002 covers R-BAR-999.
+    'specs/components/bar/component.md': _bar_component_md(),
     'specs/components/bar/requirements/R-BAR-001.md': (
         '# R-BAR-001\n'
         '\n'
@@ -202,30 +190,10 @@ CHANGES = {
         'make_bar() -> str\n'
         '```\n'
     ),
-    'specs/components/bar/acceptance/AC-BAR-001.md': (
-        '# AC-BAR-001\n'
-        '\n'
-        'Covers: R-BAR-001\n'
-        'Kind: generated-test\n'
-        '\n'
-        '```gherkin\n'
-        'Given nothing\n'
-        'When make_bar() is called\n'
-        'Then the result is "bar"\n'
-        '```\n'
-    ),
-    'specs/components/bar/acceptance/AC-BAR-002.md': (
-        '# AC-BAR-002\n'
-        '\n'
-        'Covers: R-BAR-999\n'
-        'Kind: generated-test\n'
-        '\n'
-        '```gherkin\n'
-        'Given nothing\n'
-        'When make_bar() is called twice\n'
-        'Then both results are "bar"\n'
-        '```\n'
-    ),
+    'specs/components/bar/acceptance/AC-BAR-001.md': _acceptance(
+        'AC-BAR-001', 'R-BAR-001', 'make_bar()'),
+    'specs/components/bar/acceptance/AC-BAR-002.md': _acceptance(
+        'AC-BAR-002', 'R-BAR-999', 'make_bar() again'),
     'specs/components/bar/constraints.md': (
         '# Bar — Non-Functional Constraints\n'
         '\n'
@@ -234,73 +202,73 @@ CHANGES = {
 }
 
 
-def _mentions(finding, ident):
-    file_ = field(finding, "file") or ""
-    message = field(finding, "message") or ""
-    return ident in str(file_) or ident in str(message)
+def test_lint_reports_only_expected_traceability_findings(tmp_path):
+    repo_root = tmp_path
+    write_corpus(repo_root, SCENARIO_CHANGES)
 
-
-def test_traceability_findings_resolved_via_nodes_edges(tmp_path):
-    write_corpus(tmp_path, CHANGES)
-
-    report = spec_linter.lint(None, tmp_path)
+    report = spec_linter.lint(None, repo_root)
     findings = list(field(report, "findings"))
 
-    trace = [
-        f for f in findings
-        if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")
-    ]
-    r008 = [f for f in trace if field(f, "rule_id") == "R-LINT-008"]
-    r009 = [f for f in trace if field(f, "rule_id") == "R-LINT-009"]
-
+    trace = [f for f in findings
+             if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")]
     assert len(trace) == 2, [
         (field(f, "rule_id"), field(f, "file"), field(f, "message"))
         for f in trace
     ]
-    assert len(r008) == 1, r008
-    assert len(r009) == 1, r009
+
+    r008 = [f for f in trace if field(f, "rule_id") == "R-LINT-008"]
+    r009 = [f for f in trace if field(f, "rule_id") == "R-LINT-009"]
+    assert len(r008) == 1
+    assert len(r009) == 1
 
     f8 = r008[0]
     assert field(f8, "severity") == "fail"
-    assert _mentions(f8, "R-FOO-001")
-    assert not _mentions(f8, "R-BAR-001")
+    assert ("R-FOO-001" in field(f8, "message")
+            or str(field(f8, "file")).endswith("R-FOO-001.md"))
+    assert "R-BAR-001" not in field(f8, "message")
 
     f9 = r009[0]
     assert field(f9, "severity") == "fail"
-    assert _mentions(f9, "AC-BAR-002")
-    assert not _mentions(f9, "AC-BAR-001")
+    assert ("AC-BAR-002" in field(f9, "message")
+            or str(field(f9, "file")).endswith("AC-BAR-002.md"))
+    assert "R-BAR-999" in field(f9, "message")
 
     assert field(report, "hard_failures") >= 2
 
-    # The findings agree with the shared nodes/edges views of the same corpus.
-    corpus = spec_linter.load_corpus(tmp_path)
-    con = field(corpus, "graph")
 
-    req_nodes = {
-        row[0] for row in con.execute(
-            "SELECT id FROM nodes WHERE kind = 'requirement'"
-        ).fetchall()
-    }
-    assert "R-FOO-001" in req_nodes
-    assert "R-BAR-001" in req_nodes
-    assert "R-BAR-999" not in req_nodes
+SCENARIO_NODES = nodes(
+    ("P-FOO", "Foo works", "draft", "capability", None),
+    ("CS-FOO-001", None, None, "capability_scenario", None),
+    ("comp-foo", "Foo", "draft", "component", None),
+    ("comp-bar", "Bar", "draft", "component", None),
+    ("R-FOO-001", None, None, "requirement", "comp-foo"),
+    ("R-BAR-001", None, None, "requirement", "comp-bar"),
+    ("AC-BAR-001", None, None, "acceptance", "comp-bar"),
+    ("AC-BAR-002", None, None, "acceptance", "comp-bar"),
+)
 
-    foo_cover_count = con.execute(
-        "SELECT count(*) FROM edges "
-        "WHERE edge_type = 'covers' AND target_id = 'R-FOO-001'"
-    ).fetchone()[0]
-    assert foo_cover_count == 0
+SCENARIO_EDGES = edges(
+    ("comp-foo", "P-FOO", "realizes"),
+    ("comp-bar", "P-FOO", "realizes"),
+    ("CS-FOO-001", "P-FOO", "covers"),
+    ("AC-BAR-001", "R-BAR-001", "covers"),
+    ("AC-BAR-002", "R-BAR-999", "covers"),
+)
 
-    bar_cover_count = con.execute(
-        "SELECT count(*) FROM edges "
-        "WHERE edge_type = 'covers' AND target_id = 'R-BAR-001'"
-    ).fetchone()[0]
-    assert bar_cover_count >= 1
 
-    dangling = con.execute(
-        "SELECT e.source_id FROM edges e "
-        "WHERE e.edge_type = 'covers' AND NOT EXISTS ("
-        "  SELECT 1 FROM nodes n WHERE n.id = e.target_id "
-        "  AND n.kind IN ('requirement', 'capability'))"
-    ).fetchall()
-    assert {row[0] for row in dangling} == {"AC-BAR-002"}
+def test_uncovered_requirements_query_over_nodes_edges(asset_runner):
+    run = asset_runner("sql/rules.sql")
+    rows = run("uncovered_requirements",
+               [{}, {"nodes": SCENARIO_NODES, "edges": SCENARIO_EDGES}])
+    assert rows == [{"id": "R-FOO-001", "owner_component_id": "comp-foo"}]
+
+
+def test_dangling_covers_query_over_nodes_edges(asset_runner):
+    run = asset_runner("sql/rules.sql")
+    rows = run("dangling_covers",
+               [{}, {"nodes": SCENARIO_NODES, "edges": SCENARIO_EDGES}])
+    assert rows == [{
+        "source_id": "AC-BAR-002",
+        "target_id": "R-BAR-999",
+        "owner_component_id": "comp-bar",
+    }]

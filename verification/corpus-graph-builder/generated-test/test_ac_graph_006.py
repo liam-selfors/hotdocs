@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:24dd1bce934e6da87cd62a5efcbc94026f60b4c7127ec9f1ed3b0fd3ff1e1864
+# hotdocs-criterion: sha256:a6c2761967b59f436bd768e49039936ccea663d3958e74b33dd4ce44dcc1e10a
 from pathlib import Path
 
 import corpus_graph_builder
@@ -10,7 +10,8 @@ def _write(path, text):
 
 
 def _build_fixture(repo_root):
-    component_md = (
+    _write(
+        repo_root / "specs" / "components" / "a" / "component.md",
         "---\n"
         "id: comp-a\n"
         "title: Component A\n"
@@ -27,17 +28,34 @@ def _build_fixture(repo_root):
         "\n"
         "## Purpose\n"
         "\n"
-        "A small fixture component.\n"
+        "A small fixture component.\n",
     )
-    _write(repo_root / "specs" / "components" / "a" / "component.md", component_md)
+    _write(
+        repo_root / "specs" / "components" / "a" / "requirements" / "R-A-001.md",
+        "# R-A-001\n"
+        "\n"
+        "**R-A-001** - The component MUST do one thing.\n",
+    )
+    _write(
+        repo_root / "specs" / "components" / "a" / "acceptance" / "AC-A-001.md",
+        "# AC-A-001\n"
+        "\n"
+        "Covers: R-A-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given a thing\n"
+        "When it runs\n"
+        "Then it does one thing\n"
+        "```\n",
+    )
 
 
 def _snapshot(repo_root):
     snap = {}
-    for p in repo_root.rglob("*"):
+    for p in sorted(repo_root.rglob("*")):
         if p.is_file():
-            rel = p.relative_to(repo_root).as_posix()
-            snap[rel] = p.read_bytes()
+            snap[p.relative_to(repo_root).as_posix()] = p.read_bytes()
     return snap
 
 
@@ -67,7 +85,6 @@ def test_ac_graph_006(tmp_path):
 
     expected = repo_root / "verification" / "corpus-graph.json"
     assert Path(result).resolve() == expected.resolve()
-    assert expected.is_file()
 
     after_write = _snapshot(repo_root)
     added, removed, changed = _diff(after_build, after_write)
@@ -75,3 +92,4 @@ def test_ac_graph_006(tmp_path):
     assert added | changed == {"verification/corpus-graph.json"}, (
         "files added or changed: " + repr(sorted(added | changed))
     )
+    assert expected.is_file()

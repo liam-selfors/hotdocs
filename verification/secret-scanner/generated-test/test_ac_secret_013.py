@@ -1,23 +1,20 @@
-# hotdocs-criterion: sha256:df42aa863e48668eaddbc020b36a511dd2690001924a43d60e3ad5aee9f8002a
+# hotdocs-criterion: sha256:048ac2710319031be0f2eab930104b3cc893493e8f5f1da3c4d9ffe126bd7a6f
 """AC-SECRET-013: main(argv) implements interface/cli.md (R-SECRET-011)."""
 
 import json
 import shutil
 import subprocess
-import urllib.request
-from pathlib import Path
 
 import pytest
 
 import secret_scanner
 
 
-# Built by concatenation so this test file holds no contiguous key literal.
-AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
+AWS_KEY_LINE = 'K = "AKIAABCDEFGHIJKLMNOP"\n'
+
 
 FAKE_CACHE_MANAGER = (
     "import dataclasses\n"
-    "import time\n"
     "\n"
     "\n"
     "@dataclasses.dataclass\n"
@@ -56,11 +53,13 @@ FAKE_CACHE_MANAGER = (
     "\n"
     "\n"
     "def now_iso():\n"
-    "    return time.strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ", time.gmtime())\n"
+    "    import datetime\n"
+    "    now = datetime.datetime.now(datetime.timezone.utc)\n"
+    "    return now.strftime('%Y-%m-%dT%H:%M:%SZ')\n"
     "\n"
     "\n"
     "def stats(*, repo_root=None):\n"
-    "    return " + repr({"entry_count": 0}) + "\n"
+    "    return {'entry_count': 0}\n"
 )
 
 
@@ -68,102 +67,92 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _no_network(*args, **kwargs):
-    raise AssertionError("no webhook call expected in this test")
-
-
 @pytest.fixture(autouse=True)
-def _isolate(monkeypatch):
+def _no_webhook(monkeypatch):
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    monkeypatch.setattr(urllib.request, "urlopen", _no_network)
 
 
-def _make_repo(base: Path, name: str) -> Path:
-    repo = base / name
-    (repo / "gen" / "cache-manager").mkdir(parents=True)
-    (repo / "gen" / "cache-manager" / "cache_manager.py").write_text(FAKE_CACHE_MANAGER)
+def make_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    cm = repo / "gen" / "cache-manager"
+    cm.mkdir(parents=True)
+    (cm / "cache_manager.py").write_text(FAKE_CACHE_MANAGER, encoding="utf-8")
+    foo = repo / "gen" / "foo"
+    foo.mkdir(parents=True, exist_ok=True)
+    (foo / "a.py").write_text("X = 1\n", encoding="utf-8")
     return repo
 
 
-def test_full_scan_clean_json_returns_0(tmp_path, monkeypatch, capsys):
-    repo = _make_repo(tmp_path, "clean")
-    (repo / "gen" / "foo").mkdir(parents=True)
-    (repo / "gen" / "foo" / "a.py").write_text("X = 1\n")
-    monkeypatch.chdir(tmp_path)
-
-    code = secret_scanner.main(["--repo-root=" + str(repo), "--format=json"])
+def test_full_scan_clean_json_returns_0_and_flagged_false(tmp_path, monkeypatch, capsys):
+    repo = make_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    rc = secret_scanner.main(["--repo-root=" + str(repo), "--format=json"])
     out = capsys.readouterr().out
-
-    assert code == 0
+    assert rc == 0
     doc = json.loads(out)
     assert field(doc, "flagged") is False
 
 
-def test_full_scan_flagged_text_space_form_returns_1(tmp_path, monkeypatch, capsys):
-    repo = _make_repo(tmp_path, "dirty")
-    (repo / "gen" / "foo").mkdir(parents=True)
-    (repo / "gen" / "foo" / "c.py").write_text("K = " + repr(AWS_KEY) + "\n")
-    monkeypatch.chdir(tmp_path)
-
-    code = secret_scanner.main(["--repo-root", str(repo), "--format", "text"])
+def test_full_scan_secret_text_returns_1_and_prints_flagged(tmp_path, monkeypatch, capsys):
+    repo = make_repo(tmp_path)
+    (repo / "gen" / "foo" / "c.py").write_text(AWS_KEY_LINE, encoding="utf-8")
+    monkeypatch.chdir(repo)
+    rc = secret_scanner.main(["--repo-root", str(repo), "--format", "text"])
     out = capsys.readouterr().out
-
-    assert code == 1
+    assert rc == 1
     assert "FLAGGED" in out
 
 
 def test_precommit_repeatable_files(tmp_path, monkeypatch, capsys):
-    repo = tmp_path / "pc"
-    repo.mkdir()
-    clean = repo / "clean.py"
-    clean.write_text("X = 1\n")
-    secret = repo / "secret.py"
-    secret.write_text("K = " + repr(AWS_KEY) + "\n")
+    repo = make_repo(tmp_path)
+    clean = repo / "gen" / "foo" / "clean.py"
+    clean.write_text("Y = 2\n", encoding="utf-8")
+    secret = repo / "gen" / "foo" / "c.py"
+    secret.write_text(AWS_KEY_LINE, encoding="utf-8")
     monkeypatch.chdir(repo)
 
-    first = secret_scanner.main(
+    rc_first = secret_scanner.main(
         ["precommit", "--files", str(clean), "--files=" + str(secret)]
     )
     capsys.readouterr()
-    second = secret_scanner.main(["precommit", "--files=" + str(clean)])
+    rc_second = secret_scanner.main(["precommit", "--files=" + str(clean)])
     capsys.readouterr()
 
-    assert first == 1
-    assert second == 0
+    assert rc_first == 1
+    assert rc_second == 0
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
+def _git(repo, *args):
+    subprocess.run(
+        [
+            "git",
+            "-c", "user.name=tester",
+            "-c", "user.email=tester@example.invalid",
+            "-c", "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=str(repo),
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
 def test_precommit_defaults_to_git_changed_files(tmp_path, monkeypatch, capsys):
-    repo = tmp_path / "gitrepo"
-    repo.mkdir()
+    repo = make_repo(tmp_path)
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "clean")
 
-    def git(*args):
-        subprocess.run(
-            [
-                "git",
-                "-c", "user.name=test",
-                "-c", "user.email=test@example.invalid",
-                "-c", "commit.gpgsign=false",
-                *args,
-            ],
-            cwd=str(repo),
-            check=True,
-            capture_output=True,
-        )
+    (repo / "gen" / "foo" / "c.py").write_text(AWS_KEY_LINE, encoding="utf-8")
+    _git(repo, "add", "gen/foo/c.py")
 
-    git("init", "-q")
-    (repo / "clean.py").write_text("X = 1\n")
-    git("add", "clean.py")
-    git("commit", "-q", "-m", "init")
-    (repo / "new.py").write_text("K = " + repr(AWS_KEY) + "\n")
-    git("add", "new.py")
     monkeypatch.chdir(tmp_path)
-
-    code = secret_scanner.main(["precommit", "--repo-root", str(repo)])
+    rc = secret_scanner.main(["precommit", "--repo-root", str(repo)])
     capsys.readouterr()
-
-    assert code == 1
+    assert rc == 1
 
 
 @pytest.mark.parametrize(
@@ -171,17 +160,14 @@ def test_precommit_defaults_to_git_changed_files(tmp_path, monkeypatch, capsys):
     [
         ["--format=bogus"],
         ["--hotdocs-smoke-unknown"],
-        ["bogus-subcommand"],
-        ["--repo-root"],
+        ["no-such-subcommand"],
+        ["--format=json", "--repo-root"],
         ["propose", "--format=json"],
     ],
 )
-def test_usage_errors_return_2(argv, tmp_path, monkeypatch, capsys):
-    repo = _make_repo(tmp_path, "usage")
-    (repo / "a.py").write_text("X = 1\n")
+def test_usage_errors_return_2(tmp_path, monkeypatch, capsys, argv):
+    repo = make_repo(tmp_path)
     monkeypatch.chdir(repo)
-
-    code = secret_scanner.main(argv)
+    rc = secret_scanner.main(list(argv))
     capsys.readouterr()
-
-    assert code == 2
+    assert rc == 2

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cfa9e16527273441ebfe0e37183ba7cd7dbd13b83b38292ce58b58d18a005297
+# hotdocs-criterion: sha256:04be42d2e8eed9e029c2f22212b3968e78fab1058554f848b3eb09cb7d229685
 import json
 
 import pytest
@@ -132,70 +132,77 @@ def field(value, name):
 
 
 COMPONENT = 'specs/components/foo/component.md'
-CLEAN_REALIZES = 'realizes: [P-FOO]\n'
-CLEAN_SEALED = 'sealed: false\n'
-
-VARIANTS = {
-    "empty-realizes-sealed-false": (
-        'realizes: []\n', 'sealed: false\n'),
-    "absent-realizes-sealed-false": (
-        '', 'sealed: false\n'),
-    "empty-realizes-sealed-absent": (
-        'realizes: []\n', ''),
-    "absent-realizes-sealed-absent": (
-        '', ''),
-}
+CLEAN_COMPONENT = CLEAN_CORPUS[COMPONENT]
 
 
-def component_text(realizes_line, sealed_line):
-    text = CLEAN_CORPUS[COMPONENT]
-    assert CLEAN_REALIZES in text and CLEAN_SEALED in text
-    text = text.replace(CLEAN_REALIZES, realizes_line, 1)
-    text = text.replace(CLEAN_SEALED, sealed_line, 1)
+def _component(realizes_line, sealed_line):
+    text = CLEAN_COMPONENT
+    text = text.replace('realizes: [P-FOO]\n', realizes_line)
+    text = text.replace('sealed: false\n', sealed_line)
     return text
 
 
-def r_lint_006_fails(findings):
-    out = []
-    for f in findings:
-        if field(f, "rule_id") == "R-LINT-006" and field(f, "severity") == "fail":
-            out.append(f)
-    return out
+VARIANTS = {
+    "empty-realizes-sealed-false": _component('realizes: []\n', 'sealed: false\n'),
+    "no-realizes-sealed-false": _component('', 'sealed: false\n'),
+    "empty-realizes-sealed-absent": _component('realizes: []\n', ''),
+    "no-realizes-sealed-absent": _component('', ''),
+}
+
+
+def _r006_fails(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-006" and field(f, "severity") == "fail"
+    ]
 
 
 def test_clean_corpus_has_no_r_lint_006(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert r_lint_006_fails(field(report, "findings")) == []
+    assert not [
+        f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-006"
+    ]
 
 
 @pytest.mark.parametrize("variant", sorted(VARIANTS))
-def test_unsealed_component_with_zero_realizes_fails_r_lint_006(tmp_path, variant):
-    realizes_line, sealed_line = VARIANTS[variant]
-    write_corpus(tmp_path, {COMPONENT: component_text(realizes_line, sealed_line)})
-
+def test_unsealed_component_without_realizes_fails_r_lint_006(tmp_path, variant):
+    write_corpus(tmp_path, {COMPONENT: VARIANTS[variant]})
     report = spec_linter.lint(None, tmp_path)
-    findings = field(report, "findings")
-    hits = r_lint_006_fails(findings)
-    assert hits, "expected a fail-severity R-LINT-006 finding, got: " + repr(findings)
-    assert any(
-        str(field(f, "file")).replace("\\", "/").endswith(COMPONENT) for f in hits
-    ), repr(hits)
+    fails = _r006_fails(report)
+    assert len(fails) >= 1
+    assert any(field(f, "file") == COMPONENT for f in fails)
     assert field(report, "hard_failures") >= 1
 
 
 @pytest.mark.parametrize("variant", sorted(VARIANTS))
-def test_cli_json_reports_r_lint_006_fail(tmp_path, capsys, variant):
-    realizes_line, sealed_line = VARIANTS[variant]
-    write_corpus(tmp_path, {COMPONENT: component_text(realizes_line, sealed_line)})
+def test_report_json_contains_r_lint_006_fail(tmp_path, variant):
+    write_corpus(tmp_path, {COMPONENT: VARIANTS[variant]})
+    report = spec_linter.lint(None, tmp_path)
+    data = report.to_json()
+    if isinstance(data, str):
+        data = json.loads(data)
+    assert any(
+        f["rule_id"] == "R-LINT-006" and f["severity"] == "fail"
+        for f in data["findings"]
+    )
+    assert data["summary"]["hard_failures"] >= 1
 
+
+def test_cli_reports_r_lint_006_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, {COMPONENT: VARIANTS["empty-realizes-sealed-false"]})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out)
-    hits = [
-        f for f in doc["findings"]
-        if f["rule_id"] == "R-LINT-006" and f["severity"] == "fail"
-    ]
-    assert hits, "expected a fail-severity R-LINT-006 finding, got: " + repr(doc)
-    assert doc["summary"]["hard_failures"] >= 1
+    data = json.loads(out)
+    assert any(
+        f["rule_id"] == "R-LINT-006" and f["severity"] == "fail"
+        for f in data["findings"]
+    )
+
+
+def test_sealed_component_without_realizes_is_not_r_lint_006(tmp_path):
+    text = _component('realizes: []\n', 'sealed: true\nsource_path: legacy/foo/\n')
+    write_corpus(tmp_path, {COMPONENT: text})
+    report = spec_linter.lint(None, tmp_path)
+    assert not _r006_fails(report)

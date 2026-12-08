@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "description": "Allowlist format version; always the integer 1.",
+      "type": "integer",
+      "const": 1
+    },
+    "entries": {
+      "description": "The allowlist entries, each suppressing one exact finding.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "description": "Repo-relative path of the finding's file; never a pattern.",
+            "type": "string",
+            "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))[A-Za-z0-9_./-]+$"
+          },
+          "type": {
+            "description": "The finding's rule_id (detect-secrets secret type).",
+            "type": "string"
+          },
+          "hashed_secret": {
+            "description": "\"sha1:\" plus the 40 lowercase hex digit SHA-1 of the secret.",
+            "type": "string",
+            "pattern": "^sha1:[0-9a-f]{40}$"
+          },
+          "reason": {
+            "description": "Why the finding is allowed.",
+            "type": "string",
+            "enum": [
+              "planted-fixture",
+              "public-constant"
+            ]
+          }
+        },
+        "required": [
+          "file",
+          "type",
+          "hashed_secret",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "entries"
+  ],
+  "additionalProperties": false
+}

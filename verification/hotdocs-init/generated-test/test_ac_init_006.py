@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e4ebd78d4b94c69124d4da6c48c066fc43d62dc3a3668af400713aebee598cca
+# hotdocs-criterion: sha256:87394928f2fc1b3fd55e3271dadac0881b3620d219db426d395a42249916a90f
 import importlib.metadata
 import json
 import os
@@ -7,120 +7,87 @@ from pathlib import Path
 import hotdocs_init
 
 
-SLUGS_EXAMPLE_TEXT = "# Slugs\n\nExample product spec for slugify.\n"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
+SLUGS_TEXT = "# Slugs\n\nThe example product spec for slugify.\n"
 
 FAKE_ENDPOINT_BODY = (
     "import json\n"
     "import tomllib\n"
     "from pathlib import Path\n"
     "\n"
+    "def _log(name, args, kwargs):\n"
+    "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+    "        f.write(json.dumps([name, [str(a) for a in args],\n"
+    "                            dict((k, str(v)) for k, v in kwargs.items())]) + '\\n')\n"
+    "\n"
     "PROVIDERS = {\n"
-    "    'claude-cli': {'default_base_url': None, 'default_api_key_env': None, 'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'anthropic': {'default_base_url': 'https://api.anthropic.com', 'default_api_key_env': 'ANTHROPIC_API_KEY', 'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'openai': {'default_base_url': 'https://api.openai.com/v1', 'default_api_key_env': 'OPENAI_API_KEY', 'needs_base_url': False, 'suggested_model': 'gpt-6-astra'},\n"
-    "    'openai-compatible': {'default_base_url': None, 'default_api_key_env': None, 'needs_base_url': True, 'suggested_model': ''},\n"
-    "    'gemini': {'default_base_url': 'https://generativelanguage.googleapis.com', 'default_api_key_env': 'GEMINI_API_KEY', 'needs_base_url': False, 'suggested_model': 'gemini-4-argon'},\n"
-    "    'ollama': {'default_base_url': 'http://localhost:11434', 'default_api_key_env': None, 'needs_base_url': False, 'suggested_model': 'llama3.2'},\n"
+    "    'claude-cli': {'default_base_url': None, 'default_api_key_env': None,\n"
+    "                   'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
+    "    'anthropic': {'default_base_url': 'https://api.anthropic.com',\n"
+    "                  'default_api_key_env': 'ANTHROPIC_API_KEY',\n"
+    "                  'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
+    "    'openai': {'default_base_url': 'https://api.openai.com/v1',\n"
+    "               'default_api_key_env': 'OPENAI_API_KEY',\n"
+    "               'needs_base_url': False, 'suggested_model': 'gpt-6-astra'},\n"
+    "    'openai-compatible': {'default_base_url': None, 'default_api_key_env': None,\n"
+    "                          'needs_base_url': True, 'suggested_model': ''},\n"
+    "    'gemini': {'default_base_url': 'https://generativelanguage.googleapis.com',\n"
+    "               'default_api_key_env': 'GEMINI_API_KEY',\n"
+    "               'needs_base_url': False, 'suggested_model': 'gemini-4-argon'},\n"
+    "    'ollama': {'default_base_url': 'http://localhost:11434', 'default_api_key_env': None,\n"
+    "               'needs_base_url': False, 'suggested_model': 'llama3.2'},\n"
     "}\n"
     "\n"
-    "\n"
-    "def _log(name, **kw):\n"
-    "    entry = {'call': name}\n"
-    "    entry.update(kw)\n"
-    "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(json.dumps(entry, default=str) + '\\n')\n"
-    "\n"
-    "\n"
     "def detect_providers(env=None, probe_ollama=True):\n"
-    "    _log('detect_providers', probe_ollama=probe_ollama)\n"
+    "    _log('detect_providers', [], {'probe_ollama': probe_ollama})\n"
     "    out = []\n"
     "    for name, info in PROVIDERS.items():\n"
-    "        out.append({\n"
-    "            'provider': name,\n"
-    "            'available': name in ('openai', 'ollama'),\n"
-    "            'reason': 'fake detection',\n"
-    "            'suggested_model': info['suggested_model'],\n"
-    "            'api_key_env': info['default_api_key_env'],\n"
-    "        })\n"
+    "        ok = name == 'openai'\n"
+    "        out.append({'provider': name, 'available': ok,\n"
+    "                    'reason': 'ready' if ok else 'not configured',\n"
+    "                    'suggested_model': info['suggested_model'],\n"
+    "                    'api_key_env': info['default_api_key_env']})\n"
     "    return out\n"
     "\n"
-    "\n"
-    "def check_connection(provider, model, base_url=None, api_key_env=None, timeout_seconds=30, auth=None):\n"
-    "    _log('check_connection', provider=provider, model=model)\n"
+    "def check_connection(provider, model, base_url=None, api_key_env=None,\n"
+    "                     timeout_seconds=30, auth=None):\n"
+    "    _log('check_connection', [provider, model], {})\n"
     "    if provider not in PROVIDERS:\n"
     "        raise ValueError('unknown provider')\n"
     "    if PROVIDERS[provider]['needs_base_url'] and not base_url:\n"
     "        raise ValueError('base_url required')\n"
     "    return {'ok': True, 'error': None}\n"
     "\n"
-    "\n"
-    "def save_config(config_path, provider, model, base_url=None, api_key_env=None, timeout_seconds=None, auth=None):\n"
-    "    _log('save_config', config_path=str(config_path), provider=provider, model=model)\n"
+    "def save_config(config_path, provider, model, base_url=None, api_key_env=None,\n"
+    "                timeout_seconds=None, auth=None):\n"
+    "    kw = {}\n"
+    "    for k, v in (('base_url', base_url), ('api_key_env', api_key_env),\n"
+    "                 ('timeout_seconds', timeout_seconds), ('auth', auth)):\n"
+    "        if v is not None:\n"
+    "            kw[k] = v\n"
+    "    _log('save_config', [config_path, provider, model], kw)\n"
     "    if provider not in PROVIDERS:\n"
     "        raise ValueError('unknown provider')\n"
-    "    if not isinstance(model, str) or not model:\n"
-    "        raise ValueError('model required')\n"
-    "    if PROVIDERS[provider]['needs_base_url'] and not base_url:\n"
-    "        raise ValueError('base_url required')\n"
-    "    path = Path(config_path)\n"
-    "    path.parent.mkdir(parents=True, exist_ok=True)\n"
-    "    kept = []\n"
-    "    if path.is_file():\n"
-    "        in_llm = False\n"
-    "        for line in path.read_text(encoding='utf-8').splitlines():\n"
-    "            stripped = line.strip()\n"
-    "            if stripped.startswith('[') and stripped.endswith(']'):\n"
-    "                in_llm = stripped == '[llm]'\n"
-    "            if not in_llm:\n"
-    "                kept.append(line)\n"
-    "    lines = [l for l in kept]\n"
-    "    while lines and not lines[-1].strip():\n"
-    "        lines.pop()\n"
-    "    if lines:\n"
-    "        lines.append('')\n"
-    "    lines.append('[llm]')\n"
-    "    lines.append('provider = ' + json.dumps(provider))\n"
-    "    lines.append('model = ' + json.dumps(model))\n"
-    "    if base_url is not None:\n"
-    "        lines.append('base_url = ' + json.dumps(base_url))\n"
-    "    if api_key_env is not None:\n"
-    "        lines.append('api_key_env = ' + json.dumps(api_key_env))\n"
-    "    if timeout_seconds is not None:\n"
-    "        lines.append('timeout_seconds = ' + str(int(timeout_seconds)))\n"
-    "    if auth is not None:\n"
-    "        lines.append('auth = ' + json.dumps(auth))\n"
-    "    path.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n"
-    "\n"
+    "    if not isinstance(model, str) or not model.strip():\n"
+    "        raise ValueError('bad model')\n"
+    "    p = Path(config_path)\n"
+    "    p.parent.mkdir(parents=True, exist_ok=True)\n"
+    "    lines = ['[llm]', 'provider = ' + json.dumps(provider), 'model = ' + json.dumps(model)]\n"
+    "    for k, v in kw.items():\n"
+    "        lines.append(k + ' = ' + json.dumps(v))\n"
+    "    p.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n"
     "\n"
     "def load_config(config_path=None):\n"
-    "    _log('load_config', config_path=str(config_path))\n"
-    "    if config_path is None:\n"
-    "        config_path = Path('hotdocs.toml')\n"
-    "    path = Path(config_path)\n"
-    "    if not path.is_file():\n"
+    "    _log('load_config', [config_path], {})\n"
+    "    p = Path(config_path) if config_path is not None else Path('hotdocs.toml')\n"
+    "    if not p.is_file():\n"
     "        return None\n"
-    "    try:\n"
-    "        data = tomllib.loads(path.read_text(encoding='utf-8'))\n"
-    "    except tomllib.TOMLDecodeError:\n"
-    "        raise ValueError('invalid config')\n"
+    "    data = tomllib.loads(p.read_text(encoding='utf-8'))\n"
     "    llm = data.get('llm')\n"
     "    if llm is None:\n"
     "        return None\n"
-    "    if not isinstance(llm, dict):\n"
-    "        raise ValueError('invalid llm table')\n"
-    "    return {\n"
-    "        'provider': llm.get('provider'),\n"
-    "        'model': llm.get('model'),\n"
-    "        'base_url': llm.get('base_url'),\n"
-    "        'api_key_env': llm.get('api_key_env'),\n"
-    "        'timeout_seconds': llm.get('timeout_seconds'),\n"
-    "        'auth': llm.get('auth'),\n"
-    "    }\n"
+    "    return {'provider': llm.get('provider'), 'model': llm.get('model'),\n"
+    "            'base_url': llm.get('base_url'), 'api_key_env': llm.get('api_key_env'),\n"
+    "            'timeout_seconds': llm.get('timeout_seconds'), 'auth': llm.get('auth')}\n"
 )
 
 
@@ -128,208 +95,186 @@ def make_tool_root(base, log_path, with_endpoint=True):
     root = base
     root.mkdir(parents=True, exist_ok=True)
     (root / "pyproject.toml").write_text(
-        "[project]\n" + "name = " + json.dumps("hotdocs") + "\n" + "version = " + json.dumps("9.8.7a1") + "\n",
-        encoding="utf-8",
+        '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n', encoding="utf-8"
     )
     (root / "requirements.txt").write_text(
         "pytest==" + importlib.metadata.version("pytest") + "\n", encoding="utf-8"
     )
-    example = root / "examples" / "slugify" / "specs" / "product" / "slugs.md"
-    example.parent.mkdir(parents=True, exist_ok=True)
-    example.write_text(SLUGS_EXAMPLE_TEXT, encoding="utf-8")
-    other = root / "gen" / "some-tool"
-    other.mkdir(parents=True, exist_ok=True)
-    (other / "some_tool.py").write_text("VALUE = 1\n", encoding="utf-8")
+    ex = root / "examples" / "slugify" / "specs" / "product"
+    ex.mkdir(parents=True)
+    (ex / "slugs.md").write_text(SLUGS_TEXT, encoding="utf-8")
+    (root / "gen").mkdir(exist_ok=True)
     if with_endpoint:
-        ep = root / "gen" / "llm-endpoint"
-        ep.mkdir(parents=True, exist_ok=True)
-        source = "LOG_PATH = " + repr(str(log_path)) + "\n" + FAKE_ENDPOINT_BODY
-        (ep / "llm_endpoint.py").write_text(source, encoding="utf-8")
+        d = root / "gen" / "llm-endpoint"
+        d.mkdir(parents=True)
+        src = "LOG = " + repr(str(log_path)) + "\n" + FAKE_ENDPOINT_BODY
+        (d / "llm_endpoint.py").write_text(src, encoding="utf-8")
     return root
 
 
-def make_env():
-    return {"PATH": os.environ.get("PATH", "")}
+def snapshot(directory):
+    out = {}
+    for p in sorted(Path(directory).rglob("*")):
+        rel = p.relative_to(directory).as_posix()
+        out[rel] = p.read_bytes() if p.is_file() else None
+    return out
 
 
-class Recorder:
+class Out:
     def __init__(self):
         self.lines = []
-        self.questions = []
 
-    def output(self, *args, **kwargs):
-        self.lines.append(" ".join(str(a) for a in args))
+    def __call__(self, *args, **kwargs):
+        sep = kwargs.get("sep", " ")
+        text = sep.join(str(a) for a in args)
+        self.lines.extend(text.split("\n"))
 
-    def input(self, prompt=""):
-        self.questions.append(prompt)
-        return ""
-
-    @property
     def text(self):
         return "\n".join(self.lines)
 
 
 def call_run(argv, tool_root, cwd):
-    rec = Recorder()
+    out = Out()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
     rc = hotdocs_init.run(
         argv,
         tool_root=tool_root,
-        input_fn=rec.input,
-        output_fn=rec.output,
-        env=make_env(),
+        input_fn=lambda prompt: "",
+        output_fn=out,
+        env=env,
         cwd=cwd,
     )
-    return rc, rec
+    return rc, out
 
 
-def snapshot(directory):
-    snap = {}
-    for p in sorted(Path(directory).rglob("*")):
-        rel = p.relative_to(directory).as_posix()
-        if p.is_dir():
-            snap[rel] = None
-        else:
-            snap[rel] = p.read_bytes()
-    return snap
-
-
-def read_log(log_path):
-    if not log_path.is_file():
-        return []
-    return [json.loads(l) for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-
-
-def setup_paths(tmp_path):
-    logs = tmp_path / "logs"
-    logs.mkdir()
-    log_path = logs / "calls.log"
-    tool_real = make_tool_root(tmp_path / "toolroot", log_path)
-    # pass the tool root un-normalised, to check it is echoed exactly as given
-    (tmp_path / "x").mkdir()
-    tool_given = str(tmp_path / "x" / ".." / "toolroot")
-    project = tmp_path / "proj"
-    project.mkdir()
-    return log_path, tool_real, tool_given, project
+def setup(tmp_path, with_endpoint=True, name="tool"):
+    log = tmp_path / "logs" / (name + ".log")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    tool = make_tool_root(tmp_path / name, log, with_endpoint=with_endpoint)
+    return str(tool), log
 
 
 def test_example_copies_slugs_and_prints_next_steps(tmp_path):
-    log_path, tool_real, tool_given, project = setup_paths(tmp_path)
+    tool_root, _log = setup(tmp_path)
+    proj = tmp_path / "proj"
+    proj.mkdir()
 
-    rc, rec = call_run([str(project), "--example", "--yes"], tool_given, project)
-    assert rc in (0, 3), rec.text
+    rc, out = call_run([str(proj), "--example", "--yes"], tool_root, str(proj))
+    assert rc in (0, 3), out.text()
 
-    copied = project / "specs" / "product" / "slugs.md"
-    assert copied.is_file()
-    assert copied.read_text(encoding="utf-8") == SLUGS_EXAMPLE_TEXT
-    assert not (project / "examples").exists()
+    slugs = proj / "specs" / "product" / "slugs.md"
+    assert slugs.is_file()
+    assert slugs.read_text(encoding="utf-8") == SLUGS_TEXT
+    assert not (proj / "examples").exists()
 
-    # tool root example untouched
-    assert (tool_real / "examples" / "slugify" / "specs" / "product" / "slugs.md").read_text(
-        encoding="utf-8"
-    ) == SLUGS_EXAMPLE_TEXT
-
-    text = rec.text
-    quickstart = str(Path(tool_given) / "QUICKSTART.md")
-    assert "hotdocs lint" in text
-    tail = text[text.rindex("hotdocs lint"):]
-    assert "hotdocs generate comp-slugify" in tail
-    assert "hotdocs verify" in tail
-    assert quickstart in tail
-    nonempty = [l for l in rec.lines if l.strip()]
-    last_block = "\n".join(nonempty[-8:])
-    assert quickstart in last_block
+    lines = out.lines
+    guide = tool_root + "/QUICKSTART.md"
+    idx = [i for i, l in enumerate(lines) if "hotdocs lint" in l]
+    assert idx, out.text()
+    tail = "\n".join(lines[idx[-1]:])
+    for needed in ("hotdocs lint", "hotdocs generate comp-slugify", "hotdocs verify", guide):
+        assert needed in tail, (needed, out.text())
+    nonempty = [l for l in lines if l.strip()]
+    last = nonempty[-1]
+    assert any(
+        s in last
+        for s in ("hotdocs lint", "hotdocs generate comp-slugify", "hotdocs verify", guide)
+    ), out.text()
 
 
 def test_example_never_overwrites_existing_file(tmp_path):
-    log_path, tool_real, tool_given, project = setup_paths(tmp_path)
-    existing = project / "specs" / "product" / "slugs.md"
+    tool_root, _log = setup(tmp_path)
+    proj = tmp_path / "proj"
+    existing = proj / "specs" / "product" / "slugs.md"
     existing.parent.mkdir(parents=True)
-    own = "# My own slugs\n\nDo not touch.\n"
-    existing.write_text(own, encoding="utf-8")
+    existing.write_text("my own slugs\n", encoding="utf-8")
 
-    call_run([str(project), "--example", "--yes"], tool_given, project)
+    call_run([str(proj), "--example", "--yes"], tool_root, str(proj))
 
-    assert existing.read_text(encoding="utf-8") == own
-    assert not (project / "examples").exists()
+    assert existing.read_text(encoding="utf-8") == "my own slugs\n"
+    assert not (proj / "examples").exists()
 
 
-def test_no_example_next_steps_omit_comp_slugify(tmp_path):
-    log_path, tool_real, tool_given, project = setup_paths(tmp_path)
+def test_without_example_no_comp_slugify(tmp_path):
+    tool_root, _log = setup(tmp_path)
+    proj = tmp_path / "proj"
+    proj.mkdir()
 
-    rc, rec = call_run([str(project), "--yes"], tool_given, project)
-    assert rc in (0, 3), rec.text
-    assert "comp-slugify" not in rec.text
-    assert "hotdocs lint" in rec.text
-    assert "hotdocs verify" in rec.text
+    rc, out = call_run([str(proj), "--yes"], tool_root, str(proj))
+    assert rc in (0, 3), out.text()
+    assert "comp-slugify" not in out.text()
+    assert "hotdocs lint" in out.text()
+    assert not (proj / "specs" / "product" / "slugs.md").exists()
+
+
+def _init_project(tmp_path, tool_root):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    rc, out = call_run([str(proj), "--yes"], tool_root, str(proj))
+    assert rc in (0, 3), out.text()
+    assert (proj / ".hotdocs-tool.json").is_file()
+    assert (proj / "hotdocs.toml").is_file()
+    return proj
 
 
 def test_reconfigure_changes_only_hotdocs_toml(tmp_path):
-    log_path, tool_real, tool_given, project = setup_paths(tmp_path)
+    tool_root, log = setup(tmp_path)
+    proj = _init_project(tmp_path, tool_root)
+    before = snapshot(proj)
+    if log.exists():
+        log.unlink()
 
-    rc0, rec0 = call_run(
-        [str(project), "--yes", "--provider", "ollama", "--model", "llama3.2", "--no-test"],
-        tool_given,
-        project,
+    rc, out = call_run(
+        [str(proj), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
+        tool_root,
+        str(proj),
     )
-    assert rc0 in (0, 3), rec0.text
-    assert (project / ".hotdocs-tool.json").is_file()
-    assert (project / "hotdocs.toml").is_file()
+    assert rc == 0, out.text()
 
-    before = snapshot(project)
-    log_count = len(read_log(log_path))
-
-    rc, rec = call_run(
-        [str(project), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
-        tool_given,
-        project,
-    )
-    assert rc in (0, 3), rec.text
-
-    after = snapshot(project)
+    after = snapshot(proj)
     assert set(after) == set(before)
-    for rel, content in before.items():
-        if rel == "hotdocs.toml":
-            continue
-        assert after[rel] == content, rel
+    changed = [k for k in after if after[k] != before[k]]
+    assert changed == ["hotdocs.toml"]
+    text = (proj / "hotdocs.toml").read_text(encoding="utf-8")
+    assert 'provider = "openai"' in text
+    assert 'model = "m"' in text
 
-    new_calls = read_log(log_path)[log_count:]
-    saves = [c for c in new_calls if c["call"] == "save_config"]
-    assert saves
-    assert saves[-1]["provider"] == "openai"
-    assert saves[-1]["model"] == "m"
-    assert Path(saves[-1]["config_path"]).resolve() == (project / "hotdocs.toml").resolve()
-
-    toml_text = (project / "hotdocs.toml").read_text(encoding="utf-8")
-    assert '"openai"' in toml_text
-    assert after["hotdocs.toml"] != before["hotdocs.toml"]
-
-    # now with a tool root holding no llm-endpoint module
-    bare_root = make_tool_root(tmp_path / "bare-toolroot", log_path, with_endpoint=False)
-    assert not (bare_root / "gen" / "llm-endpoint" / "llm_endpoint.py").exists()
-    before2 = snapshot(project)
-    rc2, rec2 = call_run(
-        [str(project), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
-        str(bare_root),
-        project,
-    )
-    assert rc2 == 1
-    assert snapshot(project) == before2
+    calls = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    saves = [c for c in calls if c[0] == "save_config"]
+    assert len(saves) == 1
+    assert saves[0][1][1:] == ["openai", "m"]
+    assert not any(c[0] == "check_connection" for c in calls)
 
 
-def test_reconfigure_on_uninitialised_dir_returns_1_and_writes_nothing(tmp_path):
-    log_path, tool_real, tool_given, project = setup_paths(tmp_path)
-    spec_file = project / "specs" / "product" / "thing.md"
-    spec_file.parent.mkdir(parents=True)
-    spec_file.write_text("# Thing\n\nA product spec.\n", encoding="utf-8")
+def test_reconfigure_without_endpoint_returns_1(tmp_path):
+    tool_root, _log = setup(tmp_path)
+    proj = _init_project(tmp_path, tool_root)
+    bare_root, _bare_log = setup(tmp_path, with_endpoint=False, name="bare_tool")
+    before = snapshot(proj)
 
-    before = snapshot(project)
-    rc, rec = call_run(
-        [str(project), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
-        tool_given,
-        project,
+    rc, out = call_run(
+        [str(proj), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
+        bare_root,
+        str(proj),
     )
     assert rc == 1
-    assert snapshot(project) == before
-    assert not (project / "hotdocs.toml").exists()
-    assert not (project / ".hotdocs-tool.json").exists()
-    assert not [c for c in read_log(log_path) if c["call"] == "save_config"]
+    assert snapshot(proj) == before
+
+
+def test_reconfigure_uninitialised_returns_1_writes_nothing(tmp_path):
+    tool_root, log = setup(tmp_path)
+    proj = tmp_path / "proj"
+    (proj / "specs").mkdir(parents=True)
+    before = snapshot(proj)
+
+    rc, out = call_run(
+        [str(proj), "--reconfigure", "--provider", "openai", "--model", "m", "--no-test"],
+        tool_root,
+        str(proj),
+    )
+    assert rc == 1
+    assert snapshot(proj) == before
+    assert not (proj / "hotdocs.toml").exists()
+    if log.exists():
+        calls = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+        assert not any(c[0] == "save_config" for c in calls)

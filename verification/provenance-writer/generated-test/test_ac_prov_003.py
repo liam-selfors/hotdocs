@@ -1,23 +1,24 @@
-# hotdocs-criterion: sha256:55663948d9bb4721a38c4421e51bb2de1bb10c4e78d4a3f5a87cd1f4424f1b04
-import copy
+# hotdocs-criterion: sha256:eb3a869dac681be79160f545ab0876a28f4759bd973166bb1349edc960354e2f
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+CACHE_MANAGER_VERSION = "cache-manager@1.2.3+odd.Build_7"
+CRITERION_COMPILER_VERSION = "compiler@0.9.1-rc.2+9f2c41ab07de"
+LICENSE_SCANNER_VERSION = "license_scanner@4.0.0-no-reference-corpus"
 
 
-REPORTED_GATE_VERSIONS = {
-    "cache_manager": "cache-manager@1.7.2",
-    "criterion_compiler": "compiler@2.3.0+5e1fa09c",
-    "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-}
+def _reported_gate_versions():
+    return {
+        "cache_manager": CACHE_MANAGER_VERSION,
+        "compiler": CRITERION_COMPILER_VERSION,
+        "license_scanner": LICENSE_SCANNER_VERSION,
+    }
 
 
-def _minimal_inputs(gate_versions):
+def _inputs(gate_versions):
     return {
         "component_id": "comp-foo",
         "generation_result": {"files": {}},
@@ -26,52 +27,56 @@ def _minimal_inputs(gate_versions):
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
+        "attempt_history": [],
         "gate_versions": gate_versions,
     }
 
 
-def _read_manifest(path):
-    assert path.is_file(), "manifest missing at " + str(path)
-    return json.loads(path.read_text(encoding="utf-8"))
+def _read_manifests(repo_root):
+    paths = [
+        repo_root / "gen" / "foo" / ".provenance.json",
+        repo_root / "verification" / "foo" / ".provenance.json",
+    ]
+    manifests = []
+    for path in paths:
+        assert path.is_file(), "manifest not written at " + str(path)
+        manifests.append(json.loads(path.read_text(encoding="utf-8")))
+    return manifests
 
 
-def test_gate_versions_are_exactly_the_reported_values_unmodified(tmp_path):
+def test_ac_prov_003_gate_versions_are_the_reported_values_unmodified(tmp_path):
     repo_root = Path(tmp_path)
-    gate_versions = copy.deepcopy(REPORTED_GATE_VERSIONS)
-    inputs = _minimal_inputs(gate_versions)
+    reported = _reported_gate_versions()
+    expected = dict(reported)
 
-    provenance_writer.write_provenance("comp-foo", inputs, repo_root)
+    provenance_writer.write_provenance("comp-foo", _inputs(reported), repo_root)
 
-    gen_manifest = _read_manifest(repo_root / "gen" / "foo" / ".provenance.json")
-    ver_manifest = _read_manifest(
-        repo_root / "verification" / "foo" / ".provenance.json"
-    )
-
-    for manifest in (gen_manifest, ver_manifest):
-        written = field(manifest, "gate_versions")
-        assert isinstance(written, dict)
-        # Exactly the three reported values: no extra, no missing, none altered.
-        assert written == REPORTED_GATE_VERSIONS
-        assert set(written.keys()) == set(REPORTED_GATE_VERSIONS.keys())
-        for key, value in REPORTED_GATE_VERSIONS.items():
-            assert written[key] == value
-
-    # The caller's reported values are not modified either.
-    assert gate_versions == REPORTED_GATE_VERSIONS
+    for manifest in _read_manifests(repo_root):
+        gate_versions = manifest["gate_versions"]
+        assert isinstance(gate_versions, dict)
+        # Exactly those three reported values, nothing added or dropped.
+        assert gate_versions == expected
+        assert len(gate_versions) == 3
+        # Each value unmodified, byte for byte.
+        assert gate_versions["cache_manager"] == CACHE_MANAGER_VERSION
+        assert gate_versions["compiler"] == CRITERION_COMPILER_VERSION
+        assert gate_versions["license_scanner"] == LICENSE_SCANNER_VERSION
+        assert sorted(gate_versions.values()) == sorted(
+            [CACHE_MANAGER_VERSION, CRITERION_COMPILER_VERSION, LICENSE_SCANNER_VERSION]
+        )
 
 
-def test_gate_versions_follow_the_reported_values_not_hardcoded(tmp_path):
-    other_versions = {
-        "cache_manager": "cache-manager@9.9.9-test",
-        "criterion_compiler": "compiler@0.0.1+deadbeef",
-        "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+def test_ac_prov_003_gate_versions_follow_input_not_hardcoded(tmp_path):
+    # A second, different set of reported versions must be reflected too,
+    # proving the writer copies what it is handed rather than inventing values.
+    repo_root = Path(tmp_path)
+    reported = {
+        "cache_manager": "cache-manager@7.7.7",
+        "compiler": "compiler@3.1.4",
+        "license_scanner": "license_scanner@4.0.12+0123456789ab",
     }
-    repo_root = Path(tmp_path)
 
-    provenance_writer.write_provenance(
-        "comp-foo", _minimal_inputs(copy.deepcopy(other_versions)), repo_root
-    )
+    provenance_writer.write_provenance("comp-foo", _inputs(dict(reported)), repo_root)
 
-    for sub in ("gen", "verification"):
-        manifest = _read_manifest(repo_root / sub / "foo" / ".provenance.json")
-        assert field(manifest, "gate_versions") == other_versions
+    for manifest in _read_manifests(repo_root):
+        assert manifest["gate_versions"] == reported

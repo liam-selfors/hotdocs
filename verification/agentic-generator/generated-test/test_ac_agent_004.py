@@ -1,267 +1,260 @@
-# hotdocs-criterion: sha256:b560d3e2a367a1127c8f66207448839b585d7f785b240cba13e138ce7583b7b5
+# hotdocs-criterion: sha256:4a9fadcde7a17ba35160de1eb09eca031d607fc01990b59971da23668c312ac2
 import json
 import os
 import shlex
-import stat
 import sys
 from pathlib import Path
 
-import pytest
-
 import agentic_generator
-
-
-GENERATOR_STANDIN = '''
-import json
-from dataclasses import dataclass, field
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-
-
-def _log(name, payload):
-    with open(HERE / (name + ".jsonl"), "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(payload, default=str) + "\\n")
-
-
-@dataclass
-class GenerationResult:
-    component_id: str = ""
-    spec_bundle_hash: str = ""
-    model: str = ""
-    prompt_version: str = ""
-    cache_hit: bool = False
-    files: dict = field(default_factory=dict)
-    model_call_error: object = None
-    refused: object = None
-    retry_feedback: object = None
-    mode: str = "single"
-    transcript_sha256: object = None
-    turns: int = 1
-    tool_calls: int = 0
-    isolation: object = None
-
-
-def check_write_allowed(bundle, repo_root=None):
-    return None
-
-
-def render_prompt_sections(bundle, retry_feedback=None):
-    return [("Spec", "SPEC TEXT"), ("Component interface", "IFACE TEXT")]
-
-
-def write_files(component_id, files, repo_root=None):
-    _log("write_files", {"component_id": component_id, "files": files, "repo_root": str(repo_root)})
-
-
-def check_assets(component_id, files, repo_root=None):
-    _log("check_assets", {"component_id": component_id, "files": files, "repo_root": str(repo_root)})
-    for content in files.values():
-        if "bad" in content:
-            return ("malformed_layout", ["static/app.txt: bad"])
-    return (None, [])
-
-
-def check_asset_environment(component_id, repo_root=None):
-    if repo_root is not None and (Path(repo_root) / "NO_ENV").exists():
-        return ("environment", ["fake needs fakeprog >= 2"])
-    return (None, [])
-'''
-
-
-LOOP_STANDIN = '''
-import json
-from pathlib import Path
-
-HERE = Path(__file__).resolve().parent
-
-
-class ToolLoopResult:
-    def __init__(self, text, transcript, turns, tool_calls, stop, model_call_error):
-        self.text = text
-        self.transcript = transcript
-        self.turns = turns
-        self.tool_calls = tool_calls
-        self.stop = stop
-        self.model_call_error = model_call_error
-
-    def to_dict(self):
-        return {
-            "text": self.text,
-            "transcript": self.transcript,
-            "turns": self.turns,
-            "tool_calls": self.tool_calls,
-            "stop": self.stop,
-            "model_call_error": self.model_call_error,
-        }
-
-
-def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,
-                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,
-                  claude_command="claude"):
-    with open(HERE / "loop_args.jsonl", "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({
-            "system": system, "prompt": prompt, "model": model, "tools": tools,
-            "max_turns": max_turns, "max_tool_calls": max_tool_calls,
-            "wall_seconds": wall_seconds, "repo_root": str(repo_root),
-            "claude_command": claude_command,
-        }, default=str) + "\\n")
-    script = json.loads((HERE / "script.json").read_text(encoding="utf-8"))
-    calls = 0
-    for step in script:
-        text, is_error = execute(step["name"], step["arguments"])
-        calls += 1
-        with open(HERE / "calls.jsonl", "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({
-                "name": step["name"], "arguments": step["arguments"],
-                "text": text, "is_error": bool(is_error),
-            }) + "\\n")
-    return ToolLoopResult(
-        text="done",
-        transcript=[{"role": "user", "content": prompt}],
-        turns=1,
-        tool_calls=calls,
-        stop="end_turn",
-        model_call_error=None,
-    )
-'''
-
-
-WIDGET_SRC = "import os\nKEY = os.environ.get('ANTHROPIC_API_KEY')\n"
-
-SCRATCH_TEST_SRC = (
-    "import socket\n"
-    "import pytest\n"
-    "import widget\n"
-    "\n"
-    "\n"
-    "def test_w():\n"
-    "    assert widget.KEY is None\n"
-    "    with pytest.raises(OSError):\n"
-    "        socket.create_connection((\"1.1.1.1\", 80), timeout=3)\n"
-)
-
-FULL_SCRIPT = [
-    {"name": "write_file", "arguments": {"path": "work/widget.py", "content": WIDGET_SRC}},
-    {"name": "write_file", "arguments": {"path": "scratch/test_w.py", "content": SCRATCH_TEST_SRC}},
-    {"name": "check_import", "arguments": {}},
-    {"name": "run_scratch_tests", "arguments": {}},
-    {"name": "finish", "arguments": {"summary": "done"}},
-]
-
-FINISH_ONLY_SCRIPT = [
-    {"name": "finish", "arguments": {"summary": "done"}},
-]
-
-HAS_SANDBOX_EXEC = sys.platform == "darwin" and os.path.exists("/usr/bin/sandbox-exec")
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_repo(root, script):
-    root.mkdir(parents=True, exist_ok=True)
-    gdir = root / "gen" / "generator"
-    gdir.mkdir(parents=True, exist_ok=True)
-    (gdir / "generator.py").write_text(GENERATOR_STANDIN, encoding="utf-8")
-    ldir = root / "gen" / "llm-tool-endpoint"
-    ldir.mkdir(parents=True, exist_ok=True)
-    (ldir / "llm_tool_endpoint.py").write_text(LOOP_STANDIN, encoding="utf-8")
-    (ldir / "script.json").write_text(json.dumps(script), encoding="utf-8")
-    return root
+GENERATOR_SRC_BODY = (
+    "import json\n"
+    "import os\n"
+    "from dataclasses import dataclass, field\n"
+    "\n"
+    "\n"
+    "@dataclass\n"
+    "class GenerationResult:\n"
+    "    component_id: str = ''\n"
+    "    spec_bundle_hash: str = ''\n"
+    "    model: str = ''\n"
+    "    prompt_version: str = ''\n"
+    "    cache_hit: bool = False\n"
+    "    files: dict = field(default_factory=dict)\n"
+    "    model_call_error: object = None\n"
+    "    refused: object = None\n"
+    "    retry_feedback: object = None\n"
+    "    mode: str = 'single'\n"
+    "    transcript_sha256: object = None\n"
+    "    turns: int = 1\n"
+    "    tool_calls: int = 0\n"
+    "    isolation: object = None\n"
+    "\n"
+    "\n"
+    "def _log(entry):\n"
+    "    with open(GEN_LOG, 'a') as f:\n"
+    "        f.write(json.dumps(entry) + '\\n')\n"
+    "\n"
+    "\n"
+    "def check_write_allowed(bundle, repo_root=None):\n"
+    "    return None\n"
+    "\n"
+    "\n"
+    "def render_prompt_sections(bundle, retry_feedback=None):\n"
+    "    return [('Spec', 'SPEC TEXT'), ('Component interface', 'IFACE TEXT')]\n"
+    "\n"
+    "\n"
+    "def write_files(component_id, files, repo_root=None):\n"
+    "    _log(['write_files', component_id, files, str(repo_root)])\n"
+    "\n"
+    "\n"
+    "def check_assets(component_id, files, repo_root=None):\n"
+    "    _log(['check_assets', component_id, files, str(repo_root)])\n"
+    "    if any('bad' in c for c in files.values()):\n"
+    "        return ('malformed_layout', ['static/app.txt: bad'])\n"
+    "    return (None, [])\n"
+    "\n"
+    "\n"
+    "def check_asset_environment(component_id, repo_root=None):\n"
+    "    if repo_root is not None and os.path.exists(os.path.join(str(repo_root), 'NO_ENV')):\n"
+    "        return ('environment', ['fake needs fakeprog >= 2'])\n"
+    "    return (None, [])\n"
+)
 
 
-def read_calls(root):
-    path = root / "gen" / "llm-tool-endpoint" / "calls.jsonl"
-    if not path.exists():
+LOOP_SRC_BODY = (
+    "import json\n"
+    "\n"
+    "\n"
+    "class ToolLoopResult:\n"
+    "    def __init__(self, text, transcript, turns, tool_calls, stop, model_call_error):\n"
+    "        self.text = text\n"
+    "        self.transcript = transcript\n"
+    "        self.turns = turns\n"
+    "        self.tool_calls = tool_calls\n"
+    "        self.stop = stop\n"
+    "        self.model_call_error = model_call_error\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {'text': self.text, 'transcript': self.transcript, 'turns': self.turns,\n"
+    "                'tool_calls': self.tool_calls, 'stop': self.stop,\n"
+    "                'model_call_error': self.model_call_error}\n"
+    "\n"
+    "\n"
+    "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
+    "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
+    "                  claude_command='claude'):\n"
+    "    with open(ARGS_LOG, 'a') as f:\n"
+    "        f.write(json.dumps({'model': model, 'tools': [t['name'] for t in tools],\n"
+    "                            'max_turns': max_turns, 'max_tool_calls': max_tool_calls,\n"
+    "                            'wall_seconds': wall_seconds,\n"
+    "                            'claude_command': claude_command}) + '\\n')\n"
+    "    with open(SCRIPT) as f:\n"
+    "        steps = json.load(f)\n"
+    "    calls = 0\n"
+    "    for step in steps:\n"
+    "        text, is_error = execute(step['name'], step['arguments'])\n"
+    "        calls += 1\n"
+    "        with open(CALL_LOG, 'a') as f:\n"
+    "            f.write(json.dumps([step['name'], step['arguments'], text, bool(is_error)]) + '\\n')\n"
+    "    return ToolLoopResult('done', [{'role': 'user', 'content': prompt}], 1, calls, 'end_turn', None)\n"
+)
+
+
+def make_repo(repo_root, script):
+    repo_root = Path(repo_root)
+    repo_root.mkdir(parents=True, exist_ok=True)
+    logs = repo_root.parent / (repo_root.name + "-logs")
+    logs.mkdir(parents=True, exist_ok=True)
+    script_path = logs / "script.json"
+    script_path.write_text(json.dumps(script))
+    call_log = logs / "calls.jsonl"
+    args_log = logs / "loop_args.jsonl"
+    gen_log = logs / "generator.jsonl"
+
+    gen_dir = repo_root / "gen" / "generator"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    (gen_dir / "generator.py").write_text(
+        "GEN_LOG = " + repr(str(gen_log)) + "\n" + GENERATOR_SRC_BODY
+    )
+
+    loop_dir = repo_root / "gen" / "llm-tool-endpoint"
+    loop_dir.mkdir(parents=True, exist_ok=True)
+    (loop_dir / "llm_tool_endpoint.py").write_text(
+        "SCRIPT = " + repr(str(script_path)) + "\n"
+        + "CALL_LOG = " + repr(str(call_log)) + "\n"
+        + "ARGS_LOG = " + repr(str(args_log)) + "\n"
+        + LOOP_SRC_BODY
+    )
+    return call_log
+
+
+def read_calls(call_log):
+    if not Path(call_log).exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in Path(call_log).read_text().splitlines() if line.strip()]
 
 
-def call_for(calls, name):
-    found = [c for c in calls if c["name"] == name]
-    assert found, "no recorded call for " + name + ": " + repr(calls)
-    return found[0]
+def result_of(calls, name):
+    found = [c for c in calls if c[0] == name]
+    assert found, "no call to " + name + " recorded: " + repr(calls)
+    return found[0][2], found[0][3]
 
 
 def bundle():
-    return {
-        "component_id": "comp-widget",
-        "spec_bundle_hash": "sha256:" + "0" * 64,
-        "hint_code": None,
-    }
+    return {"component_id": "comp-widget", "spec_bundle_hash": "sha256:" + "0" * 64, "hint_code": None}
 
 
-def run(root, **kwargs):
-    return agentic_generator.generate_agentic(bundle(), "claude-sonnet-5-5", None, repo_root=root, **kwargs)
+def test_real_engine_isolates_code(tmp_path, monkeypatch):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.txt"
+    secret.write_text("s3cret")
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    canary = repo_root / "canary.txt"
+    canary.write_text("canary")
 
-
-@pytest.fixture
-def api_key(monkeypatch):
+    paths = [str(secret), str(canary), os.path.realpath(str(secret)), os.path.realpath(str(canary))]
+    test_src = (
+        "import os\n"
+        "import widget\n"
+        "\n"
+        "\n"
+        "def test_w():\n"
+        "    assert widget.KEY is None\n"
+        "    assert os.listdir('/sys/class/net') == ['lo']\n"
+        "    for p in " + repr(paths) + ":\n"
+        "        assert os.path.exists(p) is False\n"
+        "    raised = False\n"
+        "    try:\n"
+        "        open('/probe-write', 'w')\n"
+        "    except OSError:\n"
+        "        raised = True\n"
+        "    assert raised\n"
+    )
+    script = [
+        {"name": "write_file", "arguments": {
+            "path": "work/widget.py",
+            "content": "import os\nKEY = os.environ.get('ANTHROPIC_API_KEY')\n"}},
+        {"name": "write_file", "arguments": {"path": "scratch/test_w.py", "content": test_src}},
+        {"name": "check_import", "arguments": {}},
+        {"name": "run_scratch_tests", "arguments": {}},
+        {"name": "finish", "arguments": {"summary": "done"}},
+    ]
+    call_log = make_repo(repo_root, script)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
 
+    result = agentic_generator.generate_agentic(bundle(), "m", repo_root=repo_root)
 
-@pytest.mark.skipif(not HAS_SANDBOX_EXEC, reason="needs macOS with /usr/bin/sandbox-exec")
-def test_sandbox_exec_runs_code_isolated(tmp_path, api_key):
-    root = make_repo(tmp_path / "repo", FULL_SCRIPT)
-    result = run(root)
-    calls = read_calls(root)
-    ci = call_for(calls, "check_import")
-    rs = call_for(calls, "run_scratch_tests")
-    assert ci["text"].startswith("0\n"), ci
-    assert rs["text"].startswith("0\n"), rs
-    assert field(result, "isolation") == "sandbox-exec"
+    calls = read_calls(call_log)
+    ci_text, _ = result_of(calls, "check_import")
+    rs_text, _ = result_of(calls, "run_scratch_tests")
+    assert ci_text.startswith("0\n"), ci_text
+    assert rs_text.startswith("0\n"), rs_text
+    assert "1 passed" in rs_text, rs_text
+    assert field(result, "isolation") in ("podman", "docker")
 
 
-@pytest.mark.skipif(not HAS_SANDBOX_EXEC, reason="needs macOS with /usr/bin/sandbox-exec")
-def test_isolation_reported_when_nothing_ran(tmp_path, api_key):
-    root = make_repo(tmp_path / "repo", FINISH_ONLY_SCRIPT)
-    result = run(root)
-    assert field(result, "isolation") == "sandbox-exec"
+def _simple_script(with_tests=False):
+    script = [
+        {"name": "write_file", "arguments": {"path": "work/widget.py", "content": "A = 1"}},
+        {"name": "check_import", "arguments": {}},
+    ]
+    if with_tests:
+        script.append({"name": "run_scratch_tests", "arguments": {}})
+    script.append({"name": "finish", "arguments": {"summary": "done"}})
+    return script
 
 
-def test_no_sandbox_refuses_unless_allowed(tmp_path, monkeypatch, api_key):
-    monkeypatch.setattr(agentic_generator, "SANDBOX_EXEC", "/nonexistent/sandbox")
-    monkeypatch.setattr(agentic_generator, "BWRAP", "/nonexistent/sandbox")
+def test_no_engine_refuses_unless_unisolated_allowed(tmp_path, monkeypatch):
+    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
 
-    root = make_repo(tmp_path / "repo1", FULL_SCRIPT)
-    result = run(root)
-    ci = call_for(read_calls(root), "check_import")
-    assert ci["text"] == "no OS sandbox available: code is not run"
-    assert ci["is_error"] is True
-    assert field(result, "isolation") == "none"
+    repo_a = tmp_path / "repo_a"
+    log_a = make_repo(repo_a, _simple_script())
+    result_a = agentic_generator.generate_agentic(bundle(), "m", repo_root=repo_a)
+    text_a, err_a = result_of(read_calls(log_a), "check_import")
+    assert text_a == "no container engine available: code is not run"
+    assert err_a is True
+    assert field(result_a, "isolation") == "none"
 
-    root2 = make_repo(tmp_path / "repo2", FULL_SCRIPT)
-    result2 = run(root2, allow_unisolated_exec=True)
-    ci2 = call_for(read_calls(root2), "check_import")
-    assert ci2["text"].startswith("0\n"), ci2
-    assert field(result2, "isolation") == "unisolated"
+    repo_b = tmp_path / "repo_b"
+    log_b = make_repo(repo_b, _simple_script())
+    result_b = agentic_generator.generate_agentic(
+        bundle(), "m", repo_root=repo_b, allow_unisolated_exec=True
+    )
+    text_b, _ = result_of(read_calls(log_b), "check_import")
+    assert text_b.startswith("0\n"), text_b
+    assert field(result_b, "isolation") == "unisolated"
 
 
-def test_provisioned_interpreter_is_used(tmp_path, monkeypatch, api_key):
-    monkeypatch.setattr(agentic_generator, "SANDBOX_EXEC", "/nonexistent/sandbox")
-    monkeypatch.setattr(agentic_generator, "BWRAP", "/nonexistent/sandbox")
+def test_unisolated_uses_provisioned_interpreter(tmp_path, monkeypatch):
+    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
+
+    repo_root = tmp_path / "repo"
+    call_log = make_repo(repo_root, _simple_script(with_tests=True))
 
     interp_dir = tmp_path / "interp"
     interp_dir.mkdir()
-    log = interp_dir / "interp.log"
-    script_path = interp_dir / "python.sh"
-    script_path.write_text(
+    interp_log = interp_dir / "interp.log"
+    interp = interp_dir / "python.sh"
+    interp.write_text(
         "#!/bin/sh\n"
-        + "echo run >> " + shlex.quote(str(log)) + "\n"
-        + "exec " + shlex.quote(sys.executable) + ' "$@"\n',
-        encoding="utf-8",
+        + "echo run >> " + shlex.quote(str(interp_log)) + "\n"
+        + "exec " + shlex.quote(sys.executable) + ' "$@"\n'
     )
-    script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    interp.chmod(0o755)
 
-    root = make_repo(tmp_path / "repo", FULL_SCRIPT)
-    kdir = root / "gen" / "kind-python"
-    kdir.mkdir(parents=True)
-    adapter_src = (
-        "from pathlib import Path\n"
-        "\n"
+    kind_dir = repo_root / "gen" / "kind-python"
+    kind_dir.mkdir(parents=True, exist_ok=True)
+    (kind_dir / "kind_python.py").write_text(
         "KIND = 'python'\n"
+        "INTERPRETER = " + repr(str(interp)) + "\n"
         "\n"
         "\n"
         "def layout_errors(asset_file):\n"
@@ -273,8 +266,8 @@ def test_provisioned_interpreter_is_used(tmp_path, monkeypatch, api_key):
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {'ok': True, 'reason': None, 'versions': {}, 'lockfile_sha256': None,\n"
-        "            'interpreter': " + repr(str(script_path)) + "}\n"
+        "    return {'ok': True, 'reason': '', 'versions': {}, 'lockfile_sha256': None,\n"
+        "            'interpreter': INTERPRETER}\n"
         "\n"
         "\n"
         "def guidance():\n"
@@ -282,9 +275,9 @@ def test_provisioned_interpreter_is_used(tmp_path, monkeypatch, api_key):
         "\n"
         "\n"
         "def asset_runner(asset_file):\n"
-        "    def _run(entry, args):\n"
+        "    def run(entry, args):\n"
         "        return None\n"
-        "    return _run\n"
+        "    return run\n"
         "\n"
         "\n"
         "def strength_sites(asset_file):\n"
@@ -294,11 +287,14 @@ def test_provisioned_interpreter_is_used(tmp_path, monkeypatch, api_key):
         "def apply_site(asset_file, site):\n"
         "    return None\n"
     )
-    (kdir / "kind_python.py").write_text(adapter_src, encoding="utf-8")
 
-    run(root, allow_unisolated_exec=True)
-    ci = call_for(read_calls(root), "check_import")
-    assert ci["text"].startswith("0\n"), ci
-    assert log.exists()
-    lines = [l for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    result = agentic_generator.generate_agentic(
+        bundle(), "m", repo_root=repo_root, allow_unisolated_exec=True
+    )
+
+    text, _ = result_of(read_calls(call_log), "check_import")
+    assert text.startswith("0\n"), text
+    assert interp_log.exists()
+    lines = [l for l in interp_log.read_text().splitlines() if l.strip()]
     assert len(lines) == 2, lines
+    assert field(result, "isolation") == "unisolated"
