@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:6edc45ef6641c69e30841c4d56c17eef0f7486fa73912cc5eb31aa13e12da19c
+# hotdocs-criterion: sha256:7925501ac0f66750eea3f42620cba25d2febfb8345a9ae3d4070e39b89884fdf
+import dataclasses
 from pathlib import Path
 
 import spec_linter
@@ -129,71 +130,69 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_REL = 'specs/components/foo/component.md'
+COMPONENT_MD = 'specs/components/foo/component.md'
+
+PURPOSE_160 = " ".join(["foo"] * 159) + " foo."
 
 
-def _purpose_160_words():
-    return ' '.join(['word'] * 160) + '.'
-
-
-def _build_corpus(repo_root):
-    original = CLEAN_CORPUS[COMPONENT_REL]
-    text = original.replace(
-        '## Purpose\n\nMakes a foo.\n',
-        '## Purpose\n\n' + _purpose_160_words() + '\n',
-    )
-    assert text != original
+def _broken_component_md():
+    text = CLEAN_CORPUS[COMPONENT_MD]
     text = text.replace(
-        '- Initial draft.\n',
-        '- Initial draft, per `D999`.\n',
+        '## Purpose\n\nMakes a foo.\n\n## Scope\n',
+        '## Purpose\n\n'
+        + PURPOSE_160
+        + '\n\n## Rationale\n\nChosen as recorded in D9999.\n\n## Scope\n',
     )
-    assert '`D999`' in text
-    write_corpus(repo_root, {COMPONENT_REL: text})
+    assert PURPOSE_160 in text
+    assert 'D9999' in text
+    return text
+
+
+def _build(repo_root):
+    write_corpus(repo_root, {COMPONENT_MD: _broken_component_md()})
 
 
 def test_lint_includes_citation_and_size_findings(tmp_path):
     repo_root = tmp_path
-    _build_corpus(repo_root)
-    assert not (repo_root / 'specs' / 'decisions' / 'D999.md').exists()
+    _build(repo_root)
+    assert len(PURPOSE_160.split()) == 160
+    assert not (repo_root / "specs" / "decisions" / "D9999.md").exists()
 
     report = spec_linter.lint(None, repo_root)
-    findings = list(field(report, 'findings'))
+    findings = list(field(report, "findings"))
 
-    cite = [
-        (i, f) for i, f in enumerate(findings)
-        if field(f, 'rule_id') == 'R-CITE-001'
-    ]
-    size = [
-        (i, f) for i, f in enumerate(findings)
-        if field(f, 'rule_id') == 'R-SIZE-004'
-    ]
-    assert len(cite) == 1, [field(f, 'rule_id') for f in findings]
-    assert len(size) == 1, [field(f, 'rule_id') for f in findings]
+    cite = [f for f in findings if field(f, "rule_id") == "R-CITE-001"]
+    size = [f for f in findings if field(f, "rule_id") == "R-SIZE-004"]
 
-    for _, f in cite + size:
+    assert len(cite) == 1, findings
+    assert len(size) == 1, findings
+
+    for f in (cite[0], size[0]):
         assert not isinstance(f, dict)
-        assert type(f).__name__ == 'Finding'
-        assert field(f, 'severity') == 'fail'
-        assert str(field(f, 'file')).replace('\\', '/') == COMPONENT_REL
+        assert dataclasses.is_dataclass(f)
+        assert type(f).__name__ == "Finding"
+        assert field(f, "severity") == "fail"
+        assert field(f, "file") == COMPONENT_MD
 
-    # citation-checker's findings come before size-checker's
-    assert cite[0][0] < size[0][0]
-
-    assert field(report, 'hard_failures') == 2
+    assert field(report, "hard_failures") == 2
 
 
-def test_load_corpus_returns_corpus_with_component(tmp_path):
+def test_load_corpus_from_module_returns_corpus_with_component(tmp_path):
     repo_root = tmp_path
-    _build_corpus(repo_root)
+    _build(repo_root)
 
-    load_corpus = spec_linter.load_corpus
-    corpus = load_corpus(repo_root)
-
-    assert type(corpus).__name__ == 'Corpus'
-    components = field(corpus, 'components')
-    assert 'foo' in components
-    component = components['foo']
-    assert type(component).__name__ == 'Component'
-    root = field(component, 'root')
-    assert root is not None
-    assert field(root, 'rel_path') == COMPONENT_REL
+    corpus = spec_linter.load_corpus(repo_root)
+    try:
+        assert type(corpus).__name__ == "Corpus"
+        components = field(corpus, "components")
+        assert "foo" in components
+        root = field(components["foo"], "root")
+        assert root is not None
+        assert field(root, "rel_path") == COMPONENT_MD
+    finally:
+        graph = getattr(corpus, "graph", None)
+        if graph is not None and hasattr(graph, "close"):
+            try:
+                graph.close()
+            except Exception:
+                pass

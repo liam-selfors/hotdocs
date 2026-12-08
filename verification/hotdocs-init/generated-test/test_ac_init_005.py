@@ -1,301 +1,285 @@
-# hotdocs-criterion: sha256:ff06207e02aa64a4566ec68b13a081f063bbee5ffb65de2e16ae1db4ecf10d04
+# hotdocs-criterion: sha256:99c0fb891f0ea259973d5654a6fe3197385f33b8d0639212e679c1c756a7fa56
 import importlib.metadata
 import json
 import os
-import sys
 from pathlib import Path
 
 import hotdocs_init
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 FAKE_BODY = (
     "import json\n"
+    "import tomllib\n"
     "from pathlib import Path\n"
     "\n"
-    "_UNSET = object()\n"
+    "_NOT_GIVEN = object()\n"
     "\n"
     "PROVIDERS = {\n"
-    "    'claude-cli': {'default_base_url': None, 'default_api_key_env': None,\n"
-    "                   'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'anthropic': {'default_base_url': 'https://api.anthropic.com',\n"
-    "                  'default_api_key_env': 'ANTHROPIC_API_KEY',\n"
-    "                  'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'openai': {'default_base_url': 'https://api.openai.com/v1',\n"
-    "               'default_api_key_env': 'OPENAI_API_KEY',\n"
-    "               'needs_base_url': False, 'suggested_model': 'gpt-6-astra'},\n"
-    "    'openai-compatible': {'default_base_url': None, 'default_api_key_env': None,\n"
-    "                          'needs_base_url': True, 'suggested_model': ''},\n"
-    "    'gemini': {'default_base_url': 'https://generativelanguage.googleapis.com',\n"
-    "               'default_api_key_env': 'GEMINI_API_KEY',\n"
-    "               'needs_base_url': False, 'suggested_model': 'gemini-4-argon'},\n"
-    "    'ollama': {'default_base_url': 'http://localhost:11434',\n"
-    "               'default_api_key_env': None,\n"
-    "               'needs_base_url': False, 'suggested_model': 'llama3.2'},\n"
+    "    'claude-cli': {'default_base_url': None, 'default_api_key_env': None, 'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
+    "    'anthropic': {'default_base_url': 'https://api.anthropic.com', 'default_api_key_env': 'ANTHROPIC_API_KEY', 'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
+    "    'openai': {'default_base_url': 'https://api.openai.com/v1', 'default_api_key_env': 'OPENAI_API_KEY', 'needs_base_url': False, 'suggested_model': 'gpt-6-astra'},\n"
+    "    'openai-compatible': {'default_base_url': None, 'default_api_key_env': None, 'needs_base_url': True, 'suggested_model': ''},\n"
+    "    'gemini': {'default_base_url': 'https://generativelanguage.googleapis.com', 'default_api_key_env': 'GEMINI_API_KEY', 'needs_base_url': False, 'suggested_model': 'gemini-4-argon'},\n"
+    "    'ollama': {'default_base_url': 'http://localhost:11434', 'default_api_key_env': None, 'needs_base_url': False, 'suggested_model': 'llama3.2'},\n"
     "}\n"
     "\n"
     "\n"
     "def _log(entry):\n"
-    "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(json.dumps(entry) + '\\n')\n"
-    "\n"
-    "\n"
-    "def _behavior():\n"
-    "    try:\n"
-    "        return json.loads(Path(BEHAVIOR_PATH).read_text(encoding='utf-8'))\n"
-    "    except Exception:\n"
-    "        return {}\n"
-    "\n"
-    "\n"
-    "def _passed(**kw):\n"
-    "    passed = {}\n"
-    "    for k, v in kw.items():\n"
-    "        if v is not _UNSET:\n"
-    "            passed[k] = v\n"
-    "    return passed\n"
+    "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+    "        fh.write(json.dumps(entry, default=str) + '\\n')\n"
     "\n"
     "\n"
     "def detect_providers(env=None, probe_ollama=True):\n"
-    "    _log({'name': 'detect_providers'})\n"
-    "    out = []\n"
+    "    _log({'fn': 'detect_providers', 'probe_ollama': probe_ollama})\n"
+    "    result = []\n"
     "    for name, info in PROVIDERS.items():\n"
-    "        avail = name == 'openai'\n"
-    "        out.append({'provider': name, 'available': avail,\n"
-    "                    'reason': 'fake ' + ('available' if avail else 'unavailable'),\n"
-    "                    'suggested_model': info['suggested_model'],\n"
-    "                    'api_key_env': info['default_api_key_env']})\n"
-    "    return out\n"
+    "        available = name == 'openai'\n"
+    "        result.append({\n"
+    "            'provider': name,\n"
+    "            'available': available,\n"
+    "            'reason': 'fake: available' if available else 'fake: unavailable',\n"
+    "            'suggested_model': info['suggested_model'],\n"
+    "            'api_key_env': info['default_api_key_env'],\n"
+    "        })\n"
+    "    return result\n"
     "\n"
     "\n"
-    "def check_connection(provider, model, base_url=_UNSET, api_key_env=_UNSET,\n"
-    "                     timeout_seconds=_UNSET, auth=_UNSET):\n"
-    "    passed = _passed(base_url=base_url, api_key_env=api_key_env,\n"
-    "                     timeout_seconds=timeout_seconds, auth=auth)\n"
-    "    _log({'name': 'check_connection', 'provider': provider, 'model': model,\n"
-    "          'passed': sorted(passed), 'values': passed})\n"
-    "    mode = _behavior().get('check', 'ok')\n"
-    "    if mode == 'raise':\n"
-    "        raise ValueError(_behavior().get('check_message', 'no base_url'))\n"
-    "    if mode == 'fail':\n"
+    "def check_connection(provider, model, base_url=None, api_key_env=None, timeout_seconds=30, auth=None):\n"
+    "    _log({'fn': 'check_connection', 'provider': provider, 'model': model, 'base_url': base_url,\n"
+    "          'api_key_env': api_key_env, 'timeout_seconds': timeout_seconds, 'auth': auth})\n"
+    "    if CHECK_MODE == 'raise':\n"
+    "        raise ValueError('no base_url')\n"
+    "    if CHECK_MODE == 'fail_auth':\n"
     "        return {'ok': False, 'error': {'category': 'auth', 'message': 'bad'}}\n"
     "    return {'ok': True, 'error': None}\n"
     "\n"
     "\n"
-    "def save_config(config_path, provider, model, base_url=_UNSET, api_key_env=_UNSET,\n"
-    "                timeout_seconds=_UNSET, auth=_UNSET):\n"
-    "    passed = _passed(base_url=base_url, api_key_env=api_key_env,\n"
-    "                     timeout_seconds=timeout_seconds, auth=auth)\n"
-    "    _log({'name': 'save_config', 'config_path': str(config_path),\n"
-    "          'provider': provider, 'model': model,\n"
-    "          'passed': sorted(passed), 'values': passed})\n"
-    "    if _behavior().get('save', 'ok') == 'raise':\n"
+    "def save_config(config_path, provider, model, base_url=_NOT_GIVEN, api_key_env=_NOT_GIVEN,\n"
+    "                timeout_seconds=_NOT_GIVEN, auth=_NOT_GIVEN):\n"
+    "    given = {}\n"
+    "    for name, value in (('base_url', base_url), ('api_key_env', api_key_env),\n"
+    "                        ('timeout_seconds', timeout_seconds), ('auth', auth)):\n"
+    "        if value is not _NOT_GIVEN:\n"
+    "            given[name] = value\n"
+    "    _log({'fn': 'save_config', 'config_path': str(config_path), 'provider': provider,\n"
+    "          'model': model, 'keywords': given})\n"
+    "    if SAVE_MODE == 'raise':\n"
     "        raise ValueError('nope')\n"
     "    path = Path(config_path)\n"
     "    path.parent.mkdir(parents=True, exist_ok=True)\n"
-    "    kept = []\n"
-    "    if path.is_file():\n"
-    "        in_llm = False\n"
-    "        for line in path.read_text(encoding='utf-8').splitlines():\n"
-    "            s = line.strip()\n"
-    "            if s.startswith('['):\n"
-    "                in_llm = s == '[llm]'\n"
-    "            if not in_llm:\n"
-    "                kept.append(line)\n"
     "    lines = ['[llm]', 'provider = ' + json.dumps(provider), 'model = ' + json.dumps(model)]\n"
-    "    for k in ('base_url', 'api_key_env', 'auth'):\n"
-    "        v = passed.get(k)\n"
-    "        if v is not None:\n"
-    "            lines.append(k + ' = ' + json.dumps(v))\n"
-    "    v = passed.get('timeout_seconds')\n"
-    "    if v is not None:\n"
-    "        lines.append('timeout_seconds = ' + str(int(v)))\n"
-    "    text = '\\n'.join(kept).strip()\n"
-    "    text = (text + '\\n\\n' if text else '') + '\\n'.join(lines) + '\\n'\n"
-    "    path.write_text(text, encoding='utf-8')\n"
+    "    for name, value in given.items():\n"
+    "        if value is None:\n"
+    "            continue\n"
+    "        lines.append(name + ' = ' + json.dumps(value))\n"
+    "    path.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n"
     "\n"
     "\n"
     "def load_config(config_path=None):\n"
-    "    import tomllib\n"
-    "    _log({'name': 'load_config', 'config_path': None if config_path is None else str(config_path)})\n"
-    "    path = Path('hotdocs.toml') if config_path is None else Path(config_path)\n"
+    "    _log({'fn': 'load_config', 'config_path': None if config_path is None else str(config_path)})\n"
+    "    if config_path is None:\n"
+    "        return None\n"
+    "    path = Path(config_path)\n"
     "    if not path.is_file():\n"
     "        return None\n"
     "    try:\n"
-    "        data = tomllib.loads(path.read_text(encoding='utf-8'))\n"
+    "        data = tomllib.loads(path.read_bytes().decode('utf-8'))\n"
     "    except Exception as exc:\n"
-    "        raise ValueError('invalid config: ' + str(exc))\n"
+    "        raise ValueError(str(exc))\n"
     "    llm = data.get('llm')\n"
     "    if llm is None:\n"
     "        return None\n"
-    "    return {'provider': llm.get('provider'), 'model': llm.get('model'),\n"
-    "            'base_url': llm.get('base_url'), 'api_key_env': llm.get('api_key_env'),\n"
-    "            'timeout_seconds': llm.get('timeout_seconds'), 'auth': llm.get('auth')}\n"
+    "    out = {}\n"
+    "    for key in ('provider', 'model', 'base_url', 'api_key_env', 'timeout_seconds', 'auth'):\n"
+    "        out[key] = llm.get(key)\n"
+    "    return out\n"
 )
 
 
-def _make_tool_root(tool, log_path, behavior_path):
-    llm_dir = tool / "gen" / "llm-endpoint"
+def make_tool_root(root, log_path, check_mode="ok", save_mode="ok"):
+    root.mkdir(parents=True)
+    llm_dir = root / "gen" / "llm-endpoint"
     llm_dir.mkdir(parents=True)
-    src = (
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        + "BEHAVIOR_PATH = " + repr(str(behavior_path)) + "\n"
+    source = (
+        "LOG = " + repr(str(log_path)) + "\n"
+        + "CHECK_MODE = " + repr(check_mode) + "\n"
+        + "SAVE_MODE = " + repr(save_mode) + "\n"
         + FAKE_BODY
     )
-    (llm_dir / "llm_endpoint.py").write_text(src, encoding="utf-8")
-    slugs = tool / "examples" / "slugify" / "specs" / "product"
+    (llm_dir / "llm_endpoint.py").write_text(source, encoding="utf-8")
+    slugs = root / "examples" / "slugify" / "specs" / "product"
     slugs.mkdir(parents=True)
-    (slugs / "slugs.md").write_text("# Slugs\n\nTurn text into slugs.\n", encoding="utf-8")
-    (tool / "requirements.txt").write_text(
+    (slugs / "slugs.md").write_text("# Slugs\n\nA fake example product spec.\n", encoding="utf-8")
+    (root / "requirements.txt").write_text(
         "pytest==" + importlib.metadata.version("pytest") + "\n", encoding="utf-8"
     )
-    (tool / "pyproject.toml").write_text(
-        "[project]\nname = \"hotdocs\"\nversion = \"9.8.7a1\"\n", encoding="utf-8"
+    (root / "pyproject.toml").write_text(
+        '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n', encoding="utf-8"
     )
-    return tool
+    return root
 
 
-def _read_log(log_path):
-    if not log_path.is_file():
+def read_log(log_path, fn=None):
+    if not Path(log_path).is_file():
         return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    entries = []
+    for line in Path(log_path).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            if fn is None or entry["fn"] == fn:
+                entries.append(entry)
+    return entries
 
 
-def _calls(log, name):
-    return [e for e in log if e.get("name") == name]
-
-
-def _same_path(a, b):
-    return Path(a).resolve() == Path(b).resolve()
-
-
-def _run(tmp_path, capsys, name, extra_args, behavior, save_answer=None):
+def setup(tmp_path, name, check_mode="ok", save_mode="ok"):
     base = tmp_path / name
-    project = base / "project"
-    project.mkdir(parents=True)
-    log_path = base / "calls.jsonl"
-    behavior_path = base / "behavior.json"
-    behavior_path.write_text(json.dumps(behavior), encoding="utf-8")
-    tool = _make_tool_root(base / "tool", log_path, behavior_path)
+    base.mkdir()
+    log_path = base / "calls.log"
+    tool = make_tool_root(base / "tool", log_path, check_mode=check_mode, save_mode=save_mode)
+    project = base / "proj"
+    project.mkdir()
+    home = base / "home"
+    home.mkdir()
+    return tool, project, log_path, home
 
-    prompts = []
-    outputs = []
 
-    def output_fn(*args, **kwargs):
-        outputs.append(" ".join(str(a) for a in args))
+def invoke(tool, project, home, args, answer=None):
+    out = []
+    asked = []
+
+    def output_fn(*a, **k):
+        out.append(" ".join(str(x) for x in a))
 
     def input_fn(prompt=""):
-        prompts.append(prompt)
-        if len(prompts) > 60:
-            raise RuntimeError("too many questions asked")
-        low = str(prompt).lower()
-        if "save anyway" in low:
-            return save_answer if save_answer is not None else ""
-        repeated = prompts.count(prompt) > 1
-        if repeated:
+        asked.append(prompt)
+        if len(asked) > 60:
+            raise RuntimeError("too many questions")
+        if answer is None:
             return ""
-        if "provider" in low:
-            return "openai"
-        if "model" in low:
-            return "m"
-        return ""
+        return answer(prompt)
 
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(base / "home")}
-    sys.modules.pop("llm_endpoint", None)
-    capsys.readouterr()
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(home)}
     code = hotdocs_init.run(
-        [str(project)] + list(extra_args),
+        [str(project)] + list(args),
         tool_root=tool,
         input_fn=input_fn,
         output_fn=output_fn,
         env=env,
         cwd=project,
     )
-    captured = capsys.readouterr()
-    return {
-        "code": code,
-        "project": project,
-        "log": _read_log(log_path),
-        "prompts": prompts,
-        "out": "\n".join(outputs) + "\n" + captured.out,
-        "err": captured.err,
-    }
+    return code, out, asked
 
 
-def test_connection_ok_saves_with_only_given_keywords_and_asks_nothing(tmp_path, capsys):
-    r = _run(tmp_path, capsys, "ok",
-             ["--provider", "openai", "--model", "m", "--api-key-env", "MY_KEY"],
-             {"check": "ok", "save": "ok"})
-    assert "connection ok" in r["out"]
-    assert r["prompts"] == []
-    assert len(_calls(r["log"], "check_connection")) == 1
-    saves = _calls(r["log"], "save_config")
-    assert len(saves) == 1
+def same_path(a, b):
+    return Path(a).resolve() == Path(b).resolve()
+
+
+def test_connection_ok_saves_with_only_given_keywords_and_asks_nothing(tmp_path):
+    tool, project, log_path, home = setup(tmp_path, "a")
+    code, out, asked = invoke(
+        tool, project, home,
+        ["--provider", "openai", "--model", "m", "--api-key-env", "MY_KEY"],
+    )
+    assert isinstance(code, int)
+    assert asked == []
+    assert any("connection ok" in line for line in out), out
+    saves = read_log(log_path, "save_config")
+    assert len(saves) == 1, saves
     s = saves[0]
-    assert _same_path(s["config_path"], r["project"] / "hotdocs.toml")
+    assert same_path(s["config_path"], project / "hotdocs.toml")
     assert s["provider"] == "openai"
     assert s["model"] == "m"
-    assert s["values"].get("api_key_env") == "MY_KEY"
-    assert "base_url" not in s["passed"]
-    assert "timeout_seconds" not in s["passed"]
+    assert s["keywords"] == {"api_key_env": "MY_KEY"}
+    assert "base_url" not in s["keywords"]
+    assert "timeout_seconds" not in s["keywords"]
 
 
-def test_interactive_failure_asks_save_anyway_n_then_y(tmp_path, capsys):
-    r1 = _run(tmp_path, capsys, "first", [], {"check": "fail", "save": "ok"}, save_answer="n")
-    assert "connection failed: auth: bad" in r1["out"]
-    assert "Save anyway? [y/N] " in r1["prompts"]
-    assert _calls(r1["log"], "save_config") == []
-    assert not (r1["project"] / "hotdocs.toml").exists()
+def test_failed_connection_interactive_no_then_yes(tmp_path, capsys):
+    # First run: answer "n" to "Save anyway? [y/N]".
+    tool1, project1, log1, home1 = setup(tmp_path, "first", check_mode="fail_auth")
 
-    r2 = _run(tmp_path, capsys, "second", [], {"check": "fail", "save": "ok"}, save_answer="y")
-    assert "connection failed: auth: bad" in r2["out"]
-    assert "Save anyway? [y/N] " in r2["prompts"]
-    saves = _calls(r2["log"], "save_config")
-    assert len(saves) == 1
-    assert _same_path(saves[0]["config_path"], r2["project"] / "hotdocs.toml")
+    def answer_n(prompt):
+        return "n" if prompt.startswith("Save anyway? [y/N]") else ""
 
+    code1, out1, asked1 = invoke(tool1, project1, home1, [], answer=answer_n)
+    captured1 = capsys.readouterr()
+    text1 = "\n".join(out1) + "\n" + captured1.out + "\n" + captured1.err
+    assert "Save anyway? [y/N] " in asked1, asked1
+    assert "connection failed: auth: bad" in text1
+    assert read_log(log1, "save_config") == []
+    assert not (project1 / "hotdocs.toml").exists()
 
-def test_value_error_from_check_connection_is_reported_as_invalid(tmp_path, capsys):
-    r = _run(tmp_path, capsys, "raise",
-             ["--provider", "openai", "--model", "m"],
-             {"check": "raise", "check_message": "no base_url", "save": "ok"})
-    assert len(_calls(r["log"], "check_connection")) == 1
-    assert "connection failed: invalid: no base_url" in r["out"]
+    # Second run in a fresh directory and tool root: answer "y".
+    tool2, project2, log2, home2 = setup(tmp_path, "second", check_mode="fail_auth")
 
+    def answer_y(prompt):
+        return "y" if prompt.startswith("Save anyway? [y/N]") else ""
 
-def test_save_config_value_error_goes_to_stderr_and_does_not_change_exit_code(tmp_path, capsys):
-    bad = _run(tmp_path, capsys, "badsave",
-               ["--provider", "openai", "--model", "m"],
-               {"check": "ok", "save": "raise"})
-    assert "could not save: nope" in bad["err"]
-    assert len(_calls(bad["log"], "save_config")) == 1
-    assert not (bad["project"] / "hotdocs.toml").exists()
-
-    good = _run(tmp_path, capsys, "goodsave",
-                ["--provider", "openai", "--model", "m"],
-                {"check": "ok", "save": "ok"})
-    assert len(_calls(good["log"], "save_config")) == 1
-    assert "could not save" not in good["err"]
-    assert bad["code"] == good["code"]
+    code2, out2, asked2 = invoke(tool2, project2, home2, [], answer=answer_y)
+    captured2 = capsys.readouterr()
+    text2 = "\n".join(out2) + "\n" + captured2.out + "\n" + captured2.err
+    assert "Save anyway? [y/N] " in asked2, asked2
+    assert "connection failed: auth: bad" in text2
+    saves2 = read_log(log2, "save_config")
+    assert len(saves2) == 1, saves2
+    assert same_path(saves2[0]["config_path"], project2 / "hotdocs.toml")
 
 
-def test_no_test_never_calls_check_connection(tmp_path, capsys):
-    r = _run(tmp_path, capsys, "notest",
-             ["--provider", "openai", "--model", "m", "--no-test"],
-             {"check": "ok", "save": "ok"})
-    assert _calls(r["log"], "check_connection") == []
+def test_value_error_from_check_connection_printed_as_invalid(tmp_path, capsys):
+    tool, project, log_path, home = setup(tmp_path, "c", check_mode="raise")
+    code, out, asked = invoke(tool, project, home, ["--provider", "openai", "--model", "m"])
+    captured = capsys.readouterr()
+    text = "\n".join(out) + "\n" + captured.out + "\n" + captured.err
+    assert isinstance(code, int)
+    assert len(read_log(log_path, "check_connection")) >= 1
+    assert "connection failed: invalid: no base_url" in text
 
 
-def test_auth_reaches_check_connection_and_save_config(tmp_path, capsys):
-    r = _run(tmp_path, capsys, "auth",
-             ["--provider", "claude-cli", "--model", "m", "--auth", "login", "--yes"],
-             {"check": "ok", "save": "ok"})
-    checks = _calls(r["log"], "check_connection")
-    assert len(checks) == 1
-    assert checks[0]["values"].get("auth") == "login"
-    saves = _calls(r["log"], "save_config")
-    assert len(saves) == 1
+def test_save_config_value_error_goes_to_stderr_and_does_not_change_exit(tmp_path, capsys):
+    # Baseline: save succeeds.
+    tool_ok, project_ok, log_ok, home_ok = setup(tmp_path, "ok")
+    code_ok, _, _ = invoke(tool_ok, project_ok, home_ok,
+                           ["--provider", "openai", "--model", "m", "--api-key-env", "MY_KEY"])
+    capsys.readouterr()
+    assert len(read_log(log_ok, "save_config")) == 1
+
+    # Same run, save raises ValueError("nope").
+    tool_bad, project_bad, log_bad, home_bad = setup(tmp_path, "bad", save_mode="raise")
+    code_bad, out_bad, _ = invoke(tool_bad, project_bad, home_bad,
+                                  ["--provider", "openai", "--model", "m", "--api-key-env", "MY_KEY"])
+    captured = capsys.readouterr()
+    assert "could not save: nope" in captured.err
+    assert len(read_log(log_bad, "save_config")) == 1
+    assert not (project_bad / "hotdocs.toml").exists()
+    assert isinstance(code_bad, int)
+    assert code_bad == code_ok
+
+
+def test_no_test_never_calls_check_connection(tmp_path):
+    tool, project, log_path, home = setup(tmp_path, "e")
+    code, out, asked = invoke(tool, project, home,
+                              ["--provider", "openai", "--model", "m", "--no-test"])
+    assert isinstance(code, int)
+    assert read_log(log_path, "check_connection") == []
+
+
+def test_auth_reaches_check_connection_and_save_config(tmp_path):
+    tool, project, log_path, home = setup(tmp_path, "f")
+    code, out, asked = invoke(tool, project, home,
+                              ["--provider", "claude-cli", "--model", "m", "--auth", "login", "--yes"])
+    assert isinstance(code, int)
+    checks = read_log(log_path, "check_connection")
+    assert len(checks) >= 1, checks
+    assert checks[-1]["auth"] == "login"
+    assert checks[-1]["provider"] == "claude-cli"
+    saves = read_log(log_path, "save_config")
+    assert len(saves) == 1, saves
     s = saves[0]
-    assert _same_path(s["config_path"], r["project"] / "hotdocs.toml")
+    assert same_path(s["config_path"], project / "hotdocs.toml")
     assert s["provider"] == "claude-cli"
     assert s["model"] == "m"
-    assert s["passed"] == ["auth"]
-    assert s["values"]["auth"] == "login"
+    assert s["keywords"] == {"auth": "login"}

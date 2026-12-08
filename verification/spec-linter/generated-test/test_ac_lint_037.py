@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:168f80230ea7d36ac92eec4549fcf863490e80d10779921c520caee060586657
-"""AC-LINT-037 (covers R-LINT-003): depends_on entries must resolve to an
-existing, non-deprecated spec id."""
-
+# hotdocs-criterion: sha256:945b77640b94414b67c7ec0d9ac2d851bc0cd6f59429b1af4011b95219f30664
 from pathlib import Path
 
 import spec_linter
@@ -132,7 +129,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _arch_doc(doc_id, title, status, depends_on=None):
+def arch_doc(doc_id, title, status, depends_on=None):
     text = (
         '---\n'
         'id: ' + doc_id + '\n'
@@ -147,46 +144,37 @@ def _arch_doc(doc_id, title, status, depends_on=None):
         '\n'
         '# ' + title + '\n'
         '\n'
-        '## Purpose\n'
-        '\n'
         'An architecture document.\n'
     )
     return text
 
 
-TARGET = 'specs/architecture/x.md'
-
-
-def _norm(file_value):
-    return str(file_value).replace('\\', '/')
-
-
-def _is_target(file_value):
-    f = _norm(file_value)
-    return f == TARGET or f.endswith('/' + TARGET)
-
-
-def test_ac_lint_037_depends_on_missing_and_deprecated_fail(tmp_path):
-    repo_root = Path(tmp_path)
+def test_ac_lint_037_dangling_and_deprecated_depends_on(tmp_path):
+    repo_root = tmp_path
     write_corpus(repo_root, {
-        TARGET: _arch_doc('arch-x', 'X', 'draft',
-                          ['arch-gone', 'arch-old', 'arch-ok']),
-        'specs/architecture/old.md': _arch_doc('arch-old', 'Old', 'deprecated'),
-        'specs/architecture/ok.md': _arch_doc('arch-ok', 'Ok', 'draft'),
+        'specs/architecture/x.md': arch_doc(
+            'arch-x', 'X', 'draft',
+            depends_on=['arch-gone', 'arch-old', 'arch-ok'],
+        ),
+        'specs/architecture/old.md': arch_doc('arch-old', 'Old', 'deprecated'),
+        'specs/architecture/ok.md': arch_doc('arch-ok', 'Ok', 'draft'),
     })
 
     report = spec_linter.lint(None, repo_root)
     findings = list(field(report, 'findings'))
 
-    ours = [
+    def norm(p):
+        return str(p).replace('\\', '/')
+
+    x_findings = [
         f for f in findings
         if field(f, 'rule_id') == 'R-LINT-003'
         and field(f, 'severity') == 'fail'
-        and _is_target(field(f, 'file'))
+        and norm(field(f, 'file')) == 'specs/architecture/x.md'
     ]
-    messages = [str(field(f, 'message')) for f in ours]
+    messages = [field(f, 'message') for f in x_findings]
 
-    assert len(ours) == 2, messages
+    assert len(x_findings) == 2, messages
 
     gone = [m for m in messages if 'arch-gone' in m]
     old = [m for m in messages if 'arch-old' in m]
@@ -195,11 +183,9 @@ def test_ac_lint_037_depends_on_missing_and_deprecated_fail(tmp_path):
     assert len(old) == 1, messages
     assert gone[0] != old[0], messages
 
-    assert not any('arch-ok' in m for m in messages), messages
-
-    # No R-LINT-003 finding anywhere names arch-ok for this file.
-    all_003_target = [
-        str(field(f, 'message')) for f in findings
-        if field(f, 'rule_id') == 'R-LINT-003' and _is_target(field(f, 'file'))
+    all_003_on_x = [
+        field(f, 'message') for f in findings
+        if field(f, 'rule_id') == 'R-LINT-003'
+        and norm(field(f, 'file')) == 'specs/architecture/x.md'
     ]
-    assert not any('arch-ok' in m for m in all_003_target), all_003_target
+    assert not any('arch-ok' in m for m in all_003_on_x), all_003_on_x
