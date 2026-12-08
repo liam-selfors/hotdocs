@@ -53,8 +53,8 @@ checkout, so `git pull` updates the tool for every project that uses this
 environment. Keep it active in each project, or put its `bin/` on `PATH`.
 
 Dependencies are pinned exactly in `requirements.txt`, which both installs
-use and `hotdocs init` checks. `hotdocs lint` and the graph views load
-DuckDB's `yaml` extension on first use, which needs network access once.
+use and `hotdocs init` checks. `hotdocs lint` and the graph views need
+no DuckDB extension and work offline.
 
 ## 2. Create a project
 
