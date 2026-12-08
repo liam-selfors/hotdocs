@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:f3aa393885ee68a18520bebf9f8e5a1394ad17a1d6052380e6255ccceb564021
+# hotdocs-criterion: sha256:447ca68036dec6866693594fa2c3bea0b805691ad49072f5a5c883b87fdd521e
 import json
-import os
+import sys
 from pathlib import Path
 
 import agentic_generator
@@ -13,16 +13,21 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _generator_stand_in_source(log_dir):
-    write_log = str(log_dir / "write_files.jsonl")
-    assets_log = str(log_dir / "check_assets.jsonl")
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _generator_source(logs):
     return (
         "import json\n"
         "import os\n"
         "from dataclasses import dataclass, field\n"
+        "from pathlib import Path\n"
         "\n"
-        "WRITE_LOG = " + repr(write_log) + "\n"
-        "ASSETS_LOG = " + repr(assets_log) + "\n"
+        "WRITE_LOG = " + repr(str(logs / "write_files.log")) + "\n"
+        "ASSETS_LOG = " + repr(str(logs / "check_assets.log")) + "\n"
+        "\n"
         "\n"
         "@dataclass\n"
         "class GenerationResult:\n"
@@ -41,115 +46,130 @@ def _generator_stand_in_source(log_dir):
         "    tool_calls: int = 0\n"
         "    isolation: object = None\n"
         "\n"
+        "\n"
         "def check_write_allowed(bundle, repo_root=None):\n"
         "    return None\n"
+        "\n"
         "\n"
         "def render_prompt_sections(bundle, retry_feedback=None):\n"
         "    return [('Spec', 'SPEC TEXT'), ('Component interface', 'IFACE TEXT')]\n"
         "\n"
+        "\n"
         "def write_files(component_id, files, repo_root=None):\n"
-        "    with open(WRITE_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'component_id': component_id, 'files': files,\n"
-        "                            'repo_root': str(repo_root)}) + '\\n')\n"
+        "    with open(WRITE_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps([component_id, files, None if repo_root is None else str(repo_root)]) + '\\n')\n"
+        "\n"
         "\n"
         "def check_assets(component_id, files, repo_root=None):\n"
-        "    with open(ASSETS_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'component_id': component_id, 'files': files,\n"
-        "                            'repo_root': str(repo_root)}) + '\\n')\n"
+        "    with open(ASSETS_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps([component_id, files, None if repo_root is None else str(repo_root)]) + '\\n')\n"
         "    for content in files.values():\n"
         "        if 'bad' in content:\n"
         "            return ('malformed_layout', ['static/app.txt: bad'])\n"
         "    return (None, [])\n"
         "\n"
+        "\n"
         "def check_asset_environment(component_id, repo_root=None):\n"
-        "    if repo_root is not None and os.path.exists(os.path.join(str(repo_root), 'NO_ENV')):\n"
+        "    if repo_root is not None and (Path(repo_root) / 'NO_ENV').exists():\n"
         "        return ('environment', ['fake needs fakeprog >= 2'])\n"
         "    return (None, [])\n"
     )
 
 
-def _loop_stand_in_source(args_log, calls_log, script_path):
+def _loop_source(logs, script_path):
     return (
         "import json\n"
-        "from types import SimpleNamespace\n"
+        "from dataclasses import dataclass, field, asdict\n"
         "\n"
-        "ARGS_LOG = " + repr(str(args_log)) + "\n"
-        "CALLS_LOG = " + repr(str(calls_log)) + "\n"
+        "CALLS_LOG = " + repr(str(logs / "loop_calls.log")) + "\n"
+        "RESULTS_LOG = " + repr(str(logs / "tool_results.log")) + "\n"
         "SCRIPT = " + repr(str(script_path)) + "\n"
         "\n"
-        "def _tool_name(tool):\n"
-        "    return tool['name'] if isinstance(tool, dict) else getattr(tool, 'name', None)\n"
+        "\n"
+        "@dataclass\n"
+        "class ToolLoopResult:\n"
+        "    text: str = ''\n"
+        "    transcript: list = field(default_factory=list)\n"
+        "    turns: int = 1\n"
+        "    tool_calls: int = 0\n"
+        "    stop: str = 'end_turn'\n"
+        "    model_call_error: object = None\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return asdict(self)\n"
+        "\n"
         "\n"
         "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
         "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
         "                  claude_command='claude'):\n"
-        "    with open(ARGS_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'system': system, 'prompt': prompt, 'model': model,\n"
-        "                            'tools': [_tool_name(t) for t in tools]}) + '\\n')\n"
-        "    with open(SCRIPT, encoding='utf-8') as f:\n"
-        "        steps = json.load(f)\n"
+        "    with open(CALLS_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'system': system, 'prompt': prompt, 'model': model,\n"
+        "                             'tools': tools, 'max_turns': max_turns,\n"
+        "                             'max_tool_calls': max_tool_calls,\n"
+        "                             'wall_seconds': wall_seconds,\n"
+        "                             'repo_root': None if repo_root is None else str(repo_root),\n"
+        "                             'claude_command': claude_command}, default=str) + '\\n')\n"
+        "    with open(SCRIPT, encoding='utf-8') as fh:\n"
+        "        steps = json.load(fh)\n"
         "    count = [0]\n"
+        "    listed = []\n"
+        "\n"
         "    def call(name, arguments):\n"
-        "        text, is_error = execute(name, arguments)\n"
         "        count[0] += 1\n"
-        "        with open(CALLS_LOG, 'a', encoding='utf-8') as f:\n"
-        "            f.write(json.dumps({'name': name, 'arguments': arguments,\n"
-        "                                'text': text, 'is_error': bool(is_error)}) + '\\n')\n"
+        "        text, is_error = execute(name, arguments)\n"
+        "        with open(RESULTS_LOG, 'a', encoding='utf-8') as fh:\n"
+        "            fh.write(json.dumps([name, arguments, text, is_error], default=str) + '\\n')\n"
         "        return text, is_error\n"
+        "\n"
         "    for step in steps:\n"
+        "        if step['name'] == '__read_listed__':\n"
+        "            for path in list(listed):\n"
+        "                call('read_file', {'path': path})\n"
+        "            continue\n"
         "        text, is_error = call(step['name'], dict(step['arguments']))\n"
-        "        if step.get('read_listed') and not is_error:\n"
+        "        if step['name'] == 'list_files' and not is_error and isinstance(text, str):\n"
         "            for line in text.split('\\n'):\n"
         "                if line:\n"
-        "                    call('read_file', {'path': line})\n"
-        "    return SimpleNamespace(text='done', transcript=[], turns=1,\n"
-        "                           tool_calls=count[0], stop='end_turn',\n"
-        "                           model_call_error=None)\n"
+        "                    listed.append(line)\n"
+        "    return ToolLoopResult(text='done', transcript=[], turns=1,\n"
+        "                          tool_calls=count[0], stop='end_turn',\n"
+        "                          model_call_error=None)\n"
     )
 
 
 def test_ac_agent_008_no_repository_text_reaches_model(tmp_path, monkeypatch):
-    monkeypatch.setattr(agentic_generator, "SANDBOX_EXEC", str(tmp_path / "no-such-sandbox-exec"))
-    monkeypatch.setattr(agentic_generator, "BWRAP", str(tmp_path / "no-such-bwrap"))
+    repo_root = tmp_path / "repo"
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    repo_root.mkdir()
 
-    repo_root = Path(os.path.realpath(str(tmp_path / "repo")))
-    repo_root.mkdir(parents=True)
-    log_dir = Path(os.path.realpath(str(tmp_path / "logs")))
-    log_dir.mkdir()
+    acceptance_file = repo_root / "specs" / "components" / "widget" / "acceptance" / "AC-W-1.md"
+    _write(acceptance_file, "# AC-W-1\n\nSecret criterion text " + CANARY + "\n")
+    _write(
+        repo_root / "verification" / "widget" / "test_w.py",
+        "# " + CANARY + "\ndef test_w():\n    assert '" + CANARY + "'\n",
+    )
 
-    acceptance = repo_root / "specs" / "components" / "widget" / "acceptance" / "AC-W-1.md"
-    acceptance.parent.mkdir(parents=True)
-    acceptance.write_text("# AC-W-1\n\nCovers: R-W-1\n\n" + CANARY + "\n", encoding="utf-8")
+    _write(repo_root / "gen" / "generator" / "generator.py", _generator_source(logs))
 
-    verification = repo_root / "verification" / "widget" / "test_w.py"
-    verification.parent.mkdir(parents=True)
-    verification.write_text("# " + CANARY + "\ndef test_w():\n    assert True\n", encoding="utf-8")
-
-    gen_dir = repo_root / "gen" / "generator"
-    gen_dir.mkdir(parents=True)
-    (gen_dir / "generator.py").write_text(_generator_stand_in_source(log_dir), encoding="utf-8")
-
-    args_log = log_dir / "loop_args.jsonl"
-    calls_log = log_dir / "loop_calls.jsonl"
-    script_path = log_dir / "script.json"
+    script_path = tmp_path / "script.json"
     script = [
-        {"name": "list_files", "arguments": {"path": "bundle"}, "read_listed": True},
-        {"name": "list_files", "arguments": {"path": "work"}, "read_listed": True},
-        {"name": "list_files", "arguments": {"path": "scratch"}, "read_listed": True},
-        {"name": "read_file",
-         "arguments": {"path": "../specs/components/widget/acceptance/AC-W-1.md"}},
-        {"name": "read_file",
-         "arguments": {"path": "bundle/../../verification/widget/test_w.py"}},
-        {"name": "read_file", "arguments": {"path": str(acceptance)}},
+        {"name": "list_files", "arguments": {"path": "bundle"}},
+        {"name": "list_files", "arguments": {"path": "work"}},
+        {"name": "list_files", "arguments": {"path": "scratch"}},
+        {"name": "__read_listed__"},
+        {"name": "read_file", "arguments": {"path": "../specs/components/widget/acceptance/AC-W-1.md"}},
+        {"name": "read_file", "arguments": {"path": "bundle/../../verification/widget/test_w.py"}},
+        {"name": "read_file", "arguments": {"path": str(acceptance_file)}},
         {"name": "finish", "arguments": {"summary": "done"}},
     ]
     script_path.write_text(json.dumps(script), encoding="utf-8")
-
-    loop_dir = repo_root / "gen" / "llm-tool-endpoint"
-    loop_dir.mkdir(parents=True)
-    (loop_dir / "llm_tool_endpoint.py").write_text(
-        _loop_stand_in_source(args_log, calls_log, script_path), encoding="utf-8"
+    _write(
+        repo_root / "gen" / "llm-tool-endpoint" / "llm_tool_endpoint.py",
+        _loop_source(logs, script_path),
     )
+
+    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
 
     bundle = {
         "component_id": "comp-widget",
@@ -159,25 +179,24 @@ def test_ac_agent_008_no_repository_text_reaches_model(tmp_path, monkeypatch):
 
     agentic_generator.generate_agentic(bundle, "m", repo_root=repo_root)
 
-    assert args_log.is_file(), "loop stand-in was never called"
-    arg_records = [json.loads(l) for l in args_log.read_text(encoding="utf-8").splitlines() if l]
-    assert arg_records
-    for rec in arg_records:
-        assert CANARY not in (rec["system"] or "")
-        assert CANARY not in (rec["prompt"] or "")
+    calls_log = logs / "loop_calls.log"
+    assert calls_log.is_file(), "the loop stand-in was never called"
+    calls = [json.loads(line) for line in calls_log.read_text(encoding="utf-8").splitlines() if line]
+    assert calls, "the loop stand-in recorded no call"
+    for call in calls:
+        assert CANARY not in call["system"]
+        assert CANARY not in call["prompt"]
 
-    assert calls_log.is_file(), "no tool call results were recorded"
-    call_records = [json.loads(l) for l in calls_log.read_text(encoding="utf-8").splitlines() if l]
+    results_log = logs / "tool_results.log"
+    assert results_log.is_file(), "no tool result was recorded"
+    results = [json.loads(line) for line in results_log.read_text(encoding="utf-8").splitlines() if line]
 
-    names = [r["name"] for r in call_records]
-    assert names.count("list_files") == 3
-    assert "finish" in names
-    paths_read = [r["arguments"].get("path") for r in call_records if r["name"] == "read_file"]
-    assert "../specs/components/widget/acceptance/AC-W-1.md" in paths_read
-    assert "bundle/../../verification/widget/test_w.py" in paths_read
-    assert str(acceptance) in paths_read
+    # The script actually ran, including every escape attempt.
+    read_paths = [r[1].get("path") for r in results if r[0] == "read_file"]
+    assert "../specs/components/widget/acceptance/AC-W-1.md" in read_paths
+    assert "bundle/../../verification/widget/test_w.py" in read_paths
+    assert str(acceptance_file) in read_paths
+    assert any(r[0] == "finish" for r in results)
 
-    for rec in call_records:
-        assert CANARY not in (rec["text"] or ""), (
-            "repository text leaked via " + rec["name"] + " " + repr(rec["arguments"])
-        )
+    for name, arguments, text, is_error in results:
+        assert CANARY not in str(text), (name, arguments, text, is_error)

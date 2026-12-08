@@ -1,7 +1,7 @@
 # R-GQE-004
 
-**R-GQE-004** — The `component_context` view MUST return one row per
-  component, just its `Purpose` section's text (`D21`):
+**R-GQE-004** — The `component_context` view, statement 4 of
+  `sql/views.sql`, MUST return one row per component, just its `Purpose` section's text (`D21`):
 
 ```sql
 CREATE OR REPLACE VIEW component_context AS

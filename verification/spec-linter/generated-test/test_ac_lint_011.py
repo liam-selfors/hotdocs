@@ -1,11 +1,7 @@
-# hotdocs-criterion: sha256:264f71a9412eafbfa7a52cfa062df58e37e7ce1933c3ea31f32d7e08c9da2680
-"""AC-LINT-011: a Definitions-section entry for a glossary term that is a
-near-verbatim copy (token-overlap ratio >= 0.8) of the glossary's own
-definition yields a fail-severity finding for R-LINT-011."""
-
-import importlib.util
-import sys
-from pathlib import Path
+# hotdocs-criterion: sha256:6293eb9c99d4f3b00ace8f9c36eef27f6986116af2bb1650af19aa63c1e39854
+"""AC-LINT-011: a Definitions entry that near-verbatim copies a glossary
+term's definition (token-overlap ratio >= 0.8) is a fail finding for
+R-LINT-011."""
 
 import spec_linter
 
@@ -135,96 +131,80 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-GLOSSARY_DEFINITION = (
-    'a small reusable unit of foo that the pipeline assembles into a '
-    'larger bar during every generation run'
+GLOSSARY_DEF = (
+    "a widget is the small reusable unit of output that every foo "
+    "component produces when make_foo is called by a caller"
+)
+
+# One word changed ("when" -> "whenever"): token overlap well above 0.8.
+NEAR_COPY_DEF = (
+    "a widget is the small reusable unit of output that every foo "
+    "component produces whenever make_foo is called by a caller"
+)
+
+# A genuine delta sharing almost no tokens with the glossary text.
+DISTINCT_DEF = (
+    "here, additionally limited to blue gadgets stored inside cache "
+    "folders during nightly runs"
 )
 
 GLOSSARY = (
-    '# Glossary\n'
-    '\n'
-    'Canonical vocabulary for this spec corpus.\n'
-    '\n'
-    '- **Widget** — ' + GLOSSARY_DEFINITION + '.\n'
+    "# Glossary\n"
+    "\n"
+    "Canonical vocabulary.\n"
+    "\n"
+    "- **Widget** — " + GLOSSARY_DEF + ".\n"
 )
 
 
-def component_with_definitions(definitions_body):
-    original = CLEAN_CORPUS['specs/components/foo/component.md']
-    old = '## Definitions\n\nNo deltas from `specs/glossary.md`.\n'
+def component_with_definition(text):
+    original = CLEAN_CORPUS["specs/components/foo/component.md"]
+    old = "No deltas from `specs/glossary.md`.\n"
     assert old in original
-    return original.replace(old, '## Definitions\n\n' + definitions_body + '\n')
+    return original.replace(old, "- **Widget** — " + text + ".\n")
 
 
-def r011_findings(report):
-    return [
-        f for f in field(report, 'findings')
-        if field(f, 'rule_id') == 'R-LINT-011'
-    ]
-
-
-def test_near_verbatim_definition_fails_r_lint_011(tmp_path):
-    repo_root = tmp_path
-    # Near-verbatim: identical wording, only one word changed ("every" -> "each").
-    local = (
-        'a small reusable unit of foo that the pipeline assembles into a '
-        'larger bar during each generation run'
-    )
+def build(repo_root, local_text):
     write_corpus(repo_root, {
-        'specs/glossary.md': GLOSSARY,
-        'specs/components/foo/component.md': component_with_definitions(
-            '- **Widget** — ' + local + '.\n'
-        ),
+        "specs/glossary.md": GLOSSARY,
+        "specs/components/foo/component.md": component_with_definition(local_text),
     })
 
-    report = spec_linter.lint(None, repo_root)
 
-    found = r011_findings(report)
-    assert found, (
-        'expected an R-LINT-011 finding, got: '
-        + repr([(field(f, 'rule_id'), field(f, 'severity'), field(f, 'message'))
-                for f in field(report, 'findings')])
-    )
-    assert any(field(f, 'severity') == 'fail' for f in found)
-    assert field(report, 'hard_failures') >= 1
+def lint011(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-011"]
 
 
-def test_exact_copy_definition_fails_r_lint_011(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
-        'specs/glossary.md': GLOSSARY,
-        'specs/components/foo/component.md': component_with_definitions(
-            '- **Widget** — ' + GLOSSARY_DEFINITION + '.\n'
-        ),
-    })
-
-    report = spec_linter.lint(None, repo_root)
-
-    found = r011_findings(report)
-    assert any(field(f, 'severity') == 'fail' for f in found)
+def test_near_verbatim_definition_is_fail_finding(tmp_path):
+    build(tmp_path, NEAR_COPY_DEF)
+    report = spec_linter.lint(None, tmp_path)
+    found = lint011(report)
+    assert found, "expected an R-LINT-011 finding"
+    assert any(field(f, "severity") == "fail" for f in found)
+    assert field(report, "hard_failures") >= 1
 
 
-def test_no_definitions_entry_has_no_r_lint_011(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {'specs/glossary.md': GLOSSARY})
-
-    report = spec_linter.lint(None, repo_root)
-
-    assert r011_findings(report) == []
+def test_identical_definition_is_fail_finding(tmp_path):
+    build(tmp_path, GLOSSARY_DEF)
+    report = spec_linter.lint(None, tmp_path)
+    found = lint011(report)
+    assert any(field(f, "severity") == "fail" for f in found)
 
 
-def test_dissimilar_definition_has_no_r_lint_011(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
-        'specs/glossary.md': GLOSSARY,
-        'specs/components/foo/component.md': component_with_definitions(
-            '- **Widget** — here, additionally, only ever produced by '
-            '`make_foo()` and never cached across runs.\n'
-        ),
-    })
+def test_cli_exits_1_and_reports_rule(tmp_path, capsys):
+    import json
 
-    report = spec_linter.lint(None, repo_root)
+    build(tmp_path, NEAR_COPY_DEF)
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1
+    doc = json.loads(out)
+    assert any(f["rule_id"] == "R-LINT-011" and f["severity"] == "fail"
+               for f in doc["findings"])
 
-    assert not any(
-        field(f, 'severity') == 'fail' for f in r011_findings(report)
-    )
+
+def test_distinct_definition_is_not_flagged(tmp_path):
+    build(tmp_path, DISTINCT_DEF)
+    report = spec_linter.lint(None, tmp_path)
+    assert lint011(report) == []

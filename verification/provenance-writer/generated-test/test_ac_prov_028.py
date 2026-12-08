@@ -1,0 +1,162 @@
+# hotdocs-criterion: sha256:84f22bf027b5333083c7c17e49b65f88897e30d8e4a7c2e92ed79ef94137ecaa
+import copy
+
+import pytest
+
+import provenance_writer  # noqa: F401  (module under test, imported as the spec requires)
+
+
+A = {
+    "number": 1,
+    "outcome": "passed",
+    "retry_feedback": [],
+    "error_category": None,
+    "failed_requirements": [],
+    "transcript_sha256": None,
+}
+
+S = {
+    "kind": "python",
+    "path": ".",
+    "definition_sha256": None,
+    "adapter_sha256": "sha256:a",
+    "versions": {"python": "3.14"},
+    "lockfile_sha256": None,
+}
+
+D = {
+    "name": "browser",
+    "definition_sha256": None,
+    "adapter_sha256": "sha256:b",
+    "versions": {},
+    "lockfile_sha256": None,
+}
+
+G = {
+    "mode": "single",
+    "generator_version": None,
+    "transcript_sha256": None,
+    "turns": None,
+    "tool_calls": None,
+    "isolation": None,
+}
+
+
+def make_m():
+    return {
+        "spec_bundle_hash": None,
+        "spec_bundle_parts": None,
+        "model_pin": None,
+        "prompt_version": None,
+        "retry_feedback": None,
+        "generation": copy.deepcopy(G),
+        "attempts": 1,
+        "attempt_history": [copy.deepcopy(A)],
+        "pipeline_version": "v1",
+        "gate_versions": {"generator": "g"},
+        "provenance_hit": False,
+        "generated_at": "2026-01-01T00:00:00Z",
+        "verification_run_id": "foo-attempt-1",
+        "verification_report": None,
+        "license_scan": {},
+        "secret_scan": {},
+        "assets": [copy.deepcopy(S)],
+        "drivers": [copy.deepcopy(D)],
+    }
+
+
+def m_with(key, value):
+    m = make_m()
+    m[key] = value
+    return m
+
+
+def every_value_none(x):
+    return {k: None for k in x}
+
+
+def plus(x, key, value):
+    out = copy.deepcopy(x)
+    out[key] = value
+    return out
+
+
+def a_with_none_items():
+    a = copy.deepcopy(A)
+    a["retry_feedback"] = [None]
+    a["failed_requirements"] = [None]
+    return a
+
+
+CASES = [
+    (
+        "generation-empty",
+        m_with("generation", {}),
+        [
+            "/generation: missing mode",
+            "/generation: missing generator_version",
+            "/generation: missing transcript_sha256",
+            "/generation: missing turns",
+            "/generation: missing tool_calls",
+            "/generation: missing isolation",
+        ],
+    ),
+    (
+        "generation-all-none",
+        m_with("generation", every_value_none(G)),
+        ["/generation/mode: expected string"],
+    ),
+    (
+        "generation-extra-key",
+        m_with("generation", plus(G, "x", 1)),
+        ["/generation: unexpected x"],
+    ),
+    (
+        "attempt-history-none-item",
+        m_with("attempt_history", [None]),
+        ["/attempt_history/0: expected object"],
+    ),
+    (
+        "attempt-history-empty-entry",
+        m_with("attempt_history", [{}]),
+        ["/attempt_history/0: missing " + k for k in A],
+    ),
+    (
+        "attempt-history-all-none",
+        m_with("attempt_history", [every_value_none(A)]),
+        [
+            "/attempt_history/0/number: expected integer",
+            "/attempt_history/0/outcome: expected string",
+            "/attempt_history/0/retry_feedback: expected array",
+            "/attempt_history/0/failed_requirements: expected array",
+        ],
+    ),
+    (
+        "attempt-history-extra-key",
+        m_with("attempt_history", [plus(A, "x", 1)]),
+        ["/attempt_history/0: unexpected x"],
+    ),
+    (
+        "attempt-history-none-list-items",
+        m_with("attempt_history", [a_with_none_items()]),
+        [
+            "/attempt_history/0/retry_feedback/0: expected string",
+            "/attempt_history/0/failed_requirements/0: expected string",
+        ],
+    ),
+]
+
+
+def test_valid_manifest_m_has_no_errors(asset_runner):
+    run = asset_runner("schemas/manifest.schema.json")
+    assert run("validate", [make_m()]) == []
+
+
+@pytest.mark.parametrize(
+    "instance,expected",
+    [(inst, exp) for _, inst, exp in CASES],
+    ids=[name for name, _, _ in CASES],
+)
+def test_ac_prov_028_generation_and_attempt_history_errors(asset_runner, instance, expected):
+    run = asset_runner("schemas/manifest.schema.json")
+    assert run("validate", [instance]) == expected

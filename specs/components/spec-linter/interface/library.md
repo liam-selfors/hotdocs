@@ -14,8 +14,9 @@ called as `judge(term, local_text, glossary_text)` and returns
 when it could not judge, also reported `skipped`.
 
 `load_corpus` is `corpus-loader`'s, re-exported unchanged; `lint` and both
-checkers load their corpus through it. `corpus-loader`, `citation-checker`
-and `size-checker` load from `<repo_root>/gen/<slug>/`, or the same path
+checkers load their corpus through it. The rules' SQL is the asset
+`sql/rules.sql` (`interface/assets/rules.sql.md`). `corpus-loader`, `citation-checker`,
+`size-checker` and `graph-query-engine` (for `split_sql`) load from `<repo_root>/gen/<slug>/`, or the same path
 under the tool root (`D199`).
 
 Implements: `specs/architecture/spec-layout.md`, `specs/architecture/spec-frontmatter.md`, `specs/architecture/acceptance-criteria.md`, `specs/architecture/glossary-and-citations.md`, `specs/architecture/graph-query-engine.md`, `specs/architecture/cli-conventions.md`, `specs/architecture/asset-kinds.md`

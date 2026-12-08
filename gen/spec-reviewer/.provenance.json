@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8b3829fa20ea39865f91f60cc23462d23550a6c41e7660e3c520212d3d18a75a",
+  "spec_bundle_hash": "sha256:c5cb80656e7daec6515f013dff861c5b7efdd59cdcd6bfba12cf6d7d096ae88f",
   "spec_bundle_parts": {
-    "spec": "sha256:a723c34d9bfa180b935693d63db58df45b9e6afd0880dd3909eb685a5fe07ea9",
-    "dependency_code": "sha256:f96df6d49801ba9f6e78bd7940d76b056336e36d2c1e2e6fe08b565a50bb1137"
+    "spec": "sha256:e9dd49fc7d4862a635b28b50c13448325bff0415e30157453dc026716052951d",
+    "dependency_code": "sha256:cfc0e71b3bead7b13d0875d2579b5cecbd0e9177338aade8cbfefd4ef172ac81"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-28T03:13:00Z",
+  "generated_at": "2026-12-02T22:47:39Z",
   "verification_run_id": "spec-reviewer-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-reviewer",
@@ -36,133 +36,67 @@
         "id": "AC-REVIEW-001",
         "covers": "R-REVIEW-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-002",
         "covers": "R-REVIEW-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-003",
         "covers": "R-REVIEW-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-004",
         "covers": "R-REVIEW-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-005",
         "covers": "R-REVIEW-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-006",
         "covers": "R-REVIEW-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-007",
         "covers": "R-REVIEW-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-008",
         "covers": "R-REVIEW-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-009",
         "covers": "R-REVIEW-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-010",
         "covers": "R-REVIEW-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-REVIEW-011",
         "covers": "R-REVIEW-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -177,7 +111,7 @@
       "R-REVIEW-009": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.875,
+    "mutation_score": 0.8842105263157894,
     "mutation_error": null,
     "assets": [
       {
@@ -211,8 +145,21 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      }
+    ],
     "allowed": [
       {
         "rule_id": "AWS Access Key",
@@ -316,6 +263,10 @@
       {
         "file": "verification/corpus-graph.json",
         "type": "Base64 High Entropy String"
+      },
+      {
+        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
       },
       {
         "file": "verification/generator/generated-test/test_ac_gen_018.py",

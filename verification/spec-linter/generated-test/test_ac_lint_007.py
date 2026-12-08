@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a3c4cfdce293c745be2691459a40a3959ffc623458ad6590d41d6d90b5eea693
+# hotdocs-criterion: sha256:54f89d77d54f97ca4dc60b28b4279ea6e01bde37de6f5fd0f1e1319f80b56031
 import json
 
 import spec_linter
@@ -129,54 +129,45 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-NO_KEYWORD_REQUIREMENT = (
+REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
+
+NO_KEYWORD_REQ = (
     '# R-FOO-001\n'
     '\n'
     '**R-FOO-001** — `make_foo()` returns the string `"foo"`.\n'
 )
 
-CHANGES = {
-    'specs/components/foo/requirements/R-FOO-001.md': NO_KEYWORD_REQUIREMENT,
-}
 
-
-def _lint_007_fails(findings):
-    return [
-        f for f in findings
-        if field(f, "rule_id") == "R-LINT-007" and field(f, "severity") == "fail"
-    ]
+def _r007(findings):
+    return [f for f in findings if field(f, "rule_id") == "R-LINT-007"]
 
 
 def test_clean_corpus_has_no_r_lint_007_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    findings = list(field(report, "findings"))
-    assert not [f for f in findings if field(f, "rule_id") == "R-LINT-007"]
+    assert _r007(field(report, "findings")) == []
     assert field(report, "hard_failures") == 0
 
 
 def test_requirement_without_rfc2119_keyword_fails_r_lint_007(tmp_path):
-    write_corpus(tmp_path, CHANGES)
+    write_corpus(tmp_path, {REQ_PATH: NO_KEYWORD_REQ})
     report = spec_linter.lint(None, tmp_path)
-    findings = list(field(report, "findings"))
-    matching = _lint_007_fails(findings)
-    assert matching, (
-        "expected a fail-severity R-LINT-007 finding, got: "
-        + repr([(field(f, "rule_id"), field(f, "severity"), field(f, "file"))
-                for f in findings])
-    )
+    found = _r007(field(report, "findings"))
+    assert found, "expected an R-LINT-007 finding"
+    fails = [f for f in found if field(f, "severity") == "fail"]
+    assert fails, "expected R-LINT-007 finding with severity 'fail'"
+    assert any(field(f, "file") == REQ_PATH for f in fails)
     assert field(report, "hard_failures") >= 1
 
 
 def test_cli_reports_r_lint_007_fail_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, CHANGES)
+    write_corpus(tmp_path, {REQ_PATH: NO_KEYWORD_REQ})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
     doc = json.loads(out)
-    matching = [
-        f for f in doc["findings"]
-        if f["rule_id"] == "R-LINT-007" and f["severity"] == "fail"
-    ]
-    assert matching
+    found = [f for f in doc["findings"]
+             if f["rule_id"] == "R-LINT-007" and f["severity"] == "fail"]
+    assert found
+    assert any(f["file"] == REQ_PATH for f in found)
     assert doc["summary"]["hard_failures"] >= 1
