@@ -3,10 +3,11 @@ id: comp-provenance-writer
 title: Provenance Writer
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-generator, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-cache-manager]
+depends_on: [comp-generator, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-cache-manager, comp-kind-data-schema]
 realizes: [P-ZERO-EDIT, P-COMPLIANCE-GATE]
 model_pin: claude-opus-5-5
 sealed: false
+assets: [data-schema:schemas/manifest.schema.json]
 ---
 
 # Provenance Writer

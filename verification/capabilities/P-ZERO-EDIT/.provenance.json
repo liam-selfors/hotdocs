@@ -12,7 +12,7 @@
       ]
     }
   },
-  "content_hash": "sha256:f31af2e910e7d8401d9de70fbcaaa58ce0817a380ca1a801123b6d3e77ea318b",
+  "content_hash": "sha256:823342f4d2549fdb1dd3354e1d0a43a40a538f16e4e69d3ca2af79d3e4465c0d",
   "gate_version": "capability_scenario_verifier@4.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
@@ -28,9 +28,12 @@
     "comp-hotdocs-cli",
     "comp-hotdocs-init",
     "comp-impact-analyzer",
+    "comp-kind-container-policy",
     "comp-kind-css",
+    "comp-kind-data-schema",
     "comp-kind-javascript",
     "comp-kind-python",
+    "comp-kind-sql",
     "comp-llm-endpoint",
     "comp-llm-tool-endpoint",
     "comp-mutation-scorer",

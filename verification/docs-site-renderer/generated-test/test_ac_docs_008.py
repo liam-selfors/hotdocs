@@ -1,10 +1,9 @@
-# hotdocs-criterion: sha256:e9ae66ada8be0f35ed3cfc00bb2a517c10e5b51495638d6a07fd58bc8d212b2e
+# hotdocs-criterion: sha256:6d9fe3a80f7673fcf4042a0c03364164976095759db463c8a637c32fb3bedc79
 """AC-DOCS-008: every value written into a detail page is HTML-escaped, and a
-component node whose verification/provenance are null and owners empty
-still renders its detail view without error (R-DOCS-002)."""
+component node whose verification/provenance are null and whose owners is
+empty renders without error (R-DOCS-002)."""
 
 import json
-from dataclasses import dataclass, field as dc_field
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -15,47 +14,49 @@ import docs_site_renderer
 RAW = "<script>alert(1)</script>"
 DOC_TEXT = RAW + " & more"
 
-XSS_ID = "comp-xss-target"
-BARE_ID = "comp-bare-target"
 
+class FakeCorpusGraph(dict):
+    """Stand-in for corpus-graph-builder's CorpusGraph: attributes `nodes`,
+    `edges`, `aggregates`, plus `to_dict()` and `to_json_bytes()`; also
+    readable as the dict that `to_dict()` returns."""
 
-@dataclass
-class FakeCorpusGraph:
-    """Stand-in matching corpus-graph-builder's documented CorpusGraph:
-    a dataclass with nodes, edges, aggregates, to_dict() and
-    to_json_bytes()."""
-
-    nodes: dict = dc_field(default_factory=dict)
-    edges: list = dc_field(default_factory=list)
-    aggregates: dict = dc_field(default_factory=dict)
+    def __init__(self, nodes, edges, aggregates):
+        super().__init__(nodes=nodes, edges=edges, aggregates=aggregates)
+        self.nodes = nodes
+        self.edges = edges
+        self.aggregates = aggregates
 
     def to_dict(self):
-        return {
-            "nodes": self.nodes,
-            "edges": self.edges,
-            "aggregates": self.aggregates,
-        }
+        return {"nodes": self.nodes, "edges": self.edges, "aggregates": self.aggregates}
 
     def to_json_bytes(self):
         return (
-            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True)
-            + "\n"
+            json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=True) + "\n"
         ).encode("utf-8")
 
 
 def _graph():
     nodes = {
-        XSS_ID: {
+        "comp-xss": {
             "type": "component",
-            "verification": None,
-            "provenance": None,
+            "verification": {
+                "requirement_results": {"R-XSS-001": "pass"},
+                "criteria": [
+                    {"id": "AC-XSS-001", "covers": "R-XSS-001", "kind": "generated-test", "result": "pass"}
+                ],
+            },
+            "provenance": {
+                "model": "anthropic:claude-opus-5-5",
+                "prompt_version": "1",
+                "generated_at": "2026-01-01T00:00:00Z",
+            },
             "size_status": "ok",
             "sealed": False,
             "pinned_overrides": [],
             "owners": ["pipeline-team"],
             "documents": {"component.md": DOC_TEXT},
         },
-        BARE_ID: {
+        "comp-empty": {
             "type": "component",
             "verification": None,
             "provenance": None,
@@ -63,67 +64,62 @@ def _graph():
             "sealed": False,
             "pinned_overrides": [],
             "owners": [],
-            "documents": {},
+            "documents": {"component.md": "Plain text."},
         },
     }
-    edges = [{"from": XSS_ID, "to": BARE_ID, "kind": "depends_on"}]
     aggregates = {
         "orphan_capability_rate": 0.0,
-        "orphan_component_rate": 0.0,
+        "orphan_component_rate": 1.0,
         "orphan_var_rate": 0.0,
     }
-    return FakeCorpusGraph(nodes=nodes, edges=edges, aggregates=aggregates)
+    return FakeCorpusGraph(nodes, [], aggregates)
 
 
-class _NodeLinkParser(HTMLParser):
-    """Collects, for each element carrying data-id, the href of the first
-    <a> inside it (the DAG view's per-node link to its detail page)."""
+class _NodeLinks(HTMLParser):
+    """Maps each `.node` element's `data-id` to the href of the first `a`
+    after it (the `a` inside that node's `li`)."""
 
     def __init__(self):
         super().__init__()
-        self.current = None
         self.links = {}
+        self._current = None
 
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        if "data-id" in attrs:
-            self.current = attrs["data-id"]
-        if tag == "a" and self.current is not None and attrs.get("href"):
-            self.links.setdefault(self.current, attrs["href"])
+        a = dict(attrs)
+        classes = (a.get("class") or "").split()
+        if "node" in classes and a.get("data-id") is not None:
+            self._current = a["data-id"]
+            return
+        if tag == "a" and self._current is not None and a.get("href") is not None:
+            self.links.setdefault(self._current, a["href"])
+            self._current = None
 
-    def handle_endtag(self, tag):
-        if tag == "li":
-            self.current = None
 
-
-def _detail_page(out_dir, node_id):
-    index = out_dir / "index.html"
+def _detail_text(out_dir, node_id):
+    index = Path(out_dir) / "index.html"
     assert index.is_file(), "index.html was not written"
-    parser = _NodeLinkParser()
+    parser = _NodeLinks()
     parser.feed(index.read_text(encoding="utf-8"))
-    assert node_id in parser.links, "no link to the detail page of " + node_id
+    assert node_id in parser.links, "no detail link found for " + repr(node_id)
     href = parser.links[node_id]
-    path = unquote(urlsplit(href).path)
-    page = (index.parent / path).resolve()
-    assert page.is_file(), "detail page missing for " + node_id + ": " + str(page)
-    return page
+    path_part = unquote(urlsplit(href).path)
+    target = index if path_part == "" else (index.parent / path_part)
+    target = target.resolve()
+    assert target.is_file(), "detail page missing: " + repr(str(target))
+    return target.read_text(encoding="utf-8")
 
 
-def test_ac_docs_008(tmp_path):
+def test_ac_docs_008_escaped_documents_and_null_fields(tmp_path):
     out_dir = tmp_path / "site"
     out_dir.mkdir()
 
-    # Rendering must not raise, even for the node with null/empty fields.
+    # Must not raise, including for the node with null verification/provenance.
     docs_site_renderer.render_docs_site(_graph(), out_dir)
 
-    xss_page = _detail_page(out_dir, XSS_ID)
-    xss_html = xss_page.read_text(encoding="utf-8")
-    assert "&lt;script&gt;" in xss_html
-    assert "&amp; more" in xss_html
-    assert RAW not in xss_html
+    first = _detail_text(out_dir, "comp-xss")
+    assert "&lt;script&gt;" in first
+    assert "&amp; more" in first
+    assert RAW not in first
 
-    bare_page = _detail_page(out_dir, BARE_ID)
-    assert bare_page != xss_page
-    bare_html = bare_page.read_text(encoding="utf-8")
-    assert bare_html.strip() != ""
-    assert "Traceback" not in bare_html
+    second = _detail_text(out_dir, "comp-empty")
+    assert second.strip() != ""

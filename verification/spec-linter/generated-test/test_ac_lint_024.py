@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:de09b7acc231284b56b09e4f5d9bc3453daebd2b85e925241d2fb573b541a898
-"""AC-LINT-024: a component's Purpose section citing a decision id fails R-LINT-024;
-the same citation moved to the Rationale section produces no R-LINT-024 finding."""
-
+# hotdocs-criterion: sha256:0cb60a8c9d1eb30e63a6873858eceddea1b7e08b45a715224092c6d9cdbd9dec
 import spec_linter
 
 
@@ -130,69 +127,50 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_MD = 'specs/components/foo/component.md'
-CITATION_TEXT = 'extracted once D30 found a real coupling'
+COMPONENT = 'specs/components/foo/component.md'
+CITATION_SENTENCE = 'Makes a foo, extracted once D30 found a real coupling.\n'
+
+PURPOSE_CITING = CLEAN_CORPUS[COMPONENT].replace(
+    '## Purpose\n\nMakes a foo.\n',
+    '## Purpose\n\n' + CITATION_SENTENCE,
+)
+
+RATIONALE_CITING = CLEAN_CORPUS[COMPONENT].replace(
+    '## Purpose\n\nMakes a foo.\n',
+    '## Purpose\n\nMakes a foo.\n\n## Rationale\n\n'
+    + 'Extracted once D30 found a real coupling.\n',
+)
 
 
-def _purpose_cites_decision():
-    original = CLEAN_CORPUS[COMPONENT_MD]
-    old = '## Purpose\n\nMakes a foo.\n'
-    assert old in original
-    new = '## Purpose\n\nMakes a foo, ' + CITATION_TEXT + '.\n'
-    text = original.replace(old, new)
-    assert CITATION_TEXT in text
-    return text
+def lint024(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-024"]
 
 
-def _rationale_cites_decision():
-    original = CLEAN_CORPUS[COMPONENT_MD]
-    old = '## Scope\n'
-    assert old in original
-    new = '## Rationale\n\nThis component was ' + CITATION_TEXT + '.\n\n## Scope\n'
-    text = original.replace(old, new, 1)
-    # Purpose itself stays free of any decision citation.
-    purpose = text.split('## Purpose\n', 1)[1].split('## Rationale\n', 1)[0]
-    assert 'D30' not in purpose
-    assert CITATION_TEXT in text
-    return text
+def test_purpose_decision_citation_fails_rationale_does_not(tmp_path):
+    assert PURPOSE_CITING != CLEAN_CORPUS[COMPONENT]
+    assert RATIONALE_CITING != CLEAN_CORPUS[COMPONENT]
 
+    # First component: decision citation inside Purpose -> R-LINT-024 fail.
+    bad_root = tmp_path / "bad"
+    bad_root.mkdir()
+    write_corpus(bad_root, {COMPONENT: PURPOSE_CITING})
 
-def _lint024(report):
-    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-024']
+    bad_report = spec_linter.lint(None, bad_root)
+    bad = lint024(bad_report)
+    assert len(bad) >= 1, field(bad_report, "findings")
+    for finding in bad:
+        assert field(finding, "severity") == "fail"
+        assert field(finding, "file") == COMPONENT
+    assert field(bad_report, "hard_failures") >= 1
 
+    exit_code = spec_linter.main(["--repo-root=" + str(bad_root)])
+    assert exit_code == 1
 
-def test_purpose_with_decision_citation_fails_r_lint_024(tmp_path):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    write_corpus(repo_root, {COMPONENT_MD: _purpose_cites_decision()})
+    # Second component: Purpose has no citation; same citation moved to Rationale.
+    good_root = tmp_path / "good"
+    good_root.mkdir()
+    write_corpus(good_root, {COMPONENT: RATIONALE_CITING})
 
-    report = spec_linter.lint(None, repo_root)
-    findings = _lint024(report)
-
-    assert findings, 'expected an R-LINT-024 finding for a Purpose citing D30'
-    for f in findings:
-        assert field(f, 'severity') == 'fail'
-        assert str(field(f, 'file')).replace('\\', '/').endswith(COMPONENT_MD)
-    assert field(report, 'hard_failures') >= 1
-
-
-def test_purpose_with_decision_citation_main_exits_1(tmp_path):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
-    write_corpus(repo_root, {COMPONENT_MD: _purpose_cites_decision()})
-
-    code = spec_linter.main(['--repo-root=' + str(repo_root)])
-    assert code == 1
-
-
-def test_citation_moved_to_rationale_gives_no_r_lint_024(tmp_path):
-    repo_root = tmp_path / 'repo2'
-    repo_root.mkdir()
-    write_corpus(repo_root, {COMPONENT_MD: _rationale_cites_decision()})
-
-    report = spec_linter.lint(None, repo_root)
-    findings = _lint024(report)
-
-    assert findings == [], 'unexpected R-LINT-024 findings: ' + repr(
-        [field(f, 'message') for f in findings]
-    )
+    good_report = spec_linter.lint(None, good_root)
+    assert lint024(good_report) == [], field(good_report, "findings")

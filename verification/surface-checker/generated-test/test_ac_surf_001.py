@@ -1,7 +1,11 @@
-# hotdocs-criterion: sha256:45a2aa42d920e147aba2ebfb8251a629c6537f5e5b6a11e51440396ff5ea7345
-"""AC-SURF-001: the import check (R-SURF-001)."""
+# hotdocs-criterion: sha256:04a37de1cdafadff92f3009422f60ae371ebc5e819d42e3ba054eac7d578c894
+"""AC-SURF-001: the import check (R-SURF-001).
 
-import sys
+A candidate whose module fails to import gives exactly one import_error
+finding carrying the failing module's name; a candidate that imports
+cleanly with no dependencies gives ok True and no findings.
+"""
+
 from pathlib import Path
 
 import surface_checker
@@ -22,39 +26,42 @@ PYTHON_ADAPTER = (
 )
 
 
-def build_repo(repo_root, module_source, with_depends_on):
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _build_repo(repo_root, widget_source):
     repo_root = Path(repo_root)
-
-    adapter_dir = repo_root / "gen" / "kind-python"
-    adapter_dir.mkdir(parents=True, exist_ok=True)
-    (adapter_dir / "kind_python.py").write_text(PYTHON_ADAPTER)
-
-    comp_dir = repo_root / "specs" / "components" / "widget"
-    (comp_dir / "interface").mkdir(parents=True, exist_ok=True)
-    lines = [
-        "---",
-        "id: comp-widget",
-        "title: Widget",
-        "status: draft",
-        "owners: [test-team]",
-    ]
-    if with_depends_on:
-        lines.append("depends_on: []")
-    lines.append("---")
-    lines.append("")
-    lines.append("# Widget")
-    lines.append("")
-    (comp_dir / "component.md").write_text("\n".join(lines) + "\n")
-    (comp_dir / "interface" / "library.md").write_text("# Library\n")
-
-    code_dir = repo_root / "gen" / "widget"
-    code_dir.mkdir(parents=True, exist_ok=True)
-    (code_dir / "widget.py").write_text(module_source)
+    # The python adapter every synthetic repo_root plants.
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", PYTHON_ADAPTER)
+    _write(
+        repo_root / "specs" / "architecture" / "asset-kind-python.md",
+        "# Asset kind: python\n",
+    )
+    # The component under test: no depends_on entries, no assets.
+    _write(
+        repo_root / "specs" / "components" / "widget" / "component.md",
+        "---\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
+        "status: draft\n"
+        "owners: [test-team]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Widget\n",
+    )
+    _write(
+        repo_root / "specs" / "components" / "widget" / "interface" / "library.md",
+        "# Library\n",
+    )
+    _write(repo_root / "gen" / "widget" / "widget.py", widget_source)
     return repo_root
 
 
 def test_import_failure_gives_one_import_error_finding(tmp_path):
-    repo_root = build_repo(tmp_path / "repo", "import nosuchmodule_xyz\n", True)
+    repo_root = _build_repo(tmp_path / "repo", "import nosuchmodule_xyz\n")
 
     report = surface_checker.check_surface("comp-widget", repo_root)
 
@@ -66,10 +73,10 @@ def test_import_failure_gives_one_import_error_finding(tmp_path):
     assert "nosuchmodule_xyz" in field(finding, "message")
 
 
-def test_clean_module_with_no_depends_on_passes(tmp_path):
-    repo_root = build_repo(tmp_path / "repo", "X = 1\n", False)
+def test_clean_import_with_no_dependencies_is_ok(tmp_path):
+    repo_root = _build_repo(tmp_path / "repo", "X = 1\n")
 
     report = surface_checker.check_surface("comp-widget", repo_root)
 
-    assert list(field(report, "findings")) == []
     assert field(report, "ok") is True
+    assert list(field(report, "findings")) == []

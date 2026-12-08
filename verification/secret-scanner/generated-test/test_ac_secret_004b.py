@@ -1,11 +1,9 @@
-# hotdocs-criterion: sha256:cbc753185a1e2d6f173d6204bb400ea8b05a00c508ca1cf523f479aff2f2e21c
-"""AC-SECRET-004b: a low-risk match that blocks the merge still notifies.
+# hotdocs-criterion: sha256:9372b178defcbd2cb38b39959913cc653ddd20831722433a23f4cd5bbdd32082
+"""AC-SECRET-004b: a low-risk_tier match that blocks the merge still fires
+the compliance webhook exactly once (R-SECRET-004)."""
 
-Covers: R-SECRET-004
-"""
-
+import hashlib
 import urllib.request
-from pathlib import Path
 
 import secret_scanner
 
@@ -14,70 +12,77 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FAKE_CACHE_MANAGER_SOURCE = (
-    "from dataclasses import dataclass\n"
-    "from typing import Any\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class CacheKey:\n"
-    "    spec_bundle_hash: str\n"
-    "    gate_inputs_hash: str\n"
-    "    gate_version: str\n"
-    "    model_pin: str\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class CachedResult:\n"
-    "    gate_type: str\n"
-    "    payload: Any\n"
-    "    stored_at: str\n"
-    "\n"
-    "\n"
-    "class Miss:\n"
-    "    def __eq__(self, other):\n"
-    "        return isinstance(other, Miss)\n"
-    "\n"
-    "    def __hash__(self):\n"
-    "        return 0\n"
-    "\n"
-    "\n"
-    "class SchemaValidationError(ValueError):\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "def get(cache_key, *, repo_root=None):\n"
-    "    return Miss()\n"
-    "\n"
-    "\n"
-    "def put(cache_key, result, *, repo_root=None):\n"
-    "    return None\n"
-    "\n"
-    "\n"
-    "def now_iso():\n"
-    "    import datetime\n"
-    "    return datetime.datetime.now(datetime.timezone.utc).strftime("
-    + repr("%Y-%m-%dT%H:%M:%SZ")
-    + ")\n"
-    "\n"
-    "\n"
-    "def stats(*, repo_root=None):\n"
-    "    return {" + repr("entry_count") + ": 0}\n"
-)
+def _fake_cache_manager_source():
+    # A flat-module stand-in for comp-cache-manager that always misses,
+    # matching the documented signatures and return shapes.
+    lines = [
+        "import dataclasses",
+        "import datetime",
+        "",
+        "",
+        "@dataclasses.dataclass",
+        "class CacheKey:",
+        "    spec_bundle_hash: str",
+        "    gate_inputs_hash: str",
+        "    gate_version: str",
+        "    model_pin: str",
+        "",
+        "",
+        "@dataclasses.dataclass",
+        "class CachedResult:",
+        "    gate_type: str",
+        "    payload: dict",
+        "    stored_at: str",
+        "",
+        "",
+        "class Miss:",
+        "    def __eq__(self, other):",
+        "        return isinstance(other, Miss)",
+        "",
+        "    def __hash__(self):",
+        "        return hash(" + repr("Miss") + ")",
+        "",
+        "",
+        "class SchemaValidationError(ValueError):",
+        "    pass",
+        "",
+        "",
+        "def get(cache_key, *, repo_root=None):",
+        "    return Miss()",
+        "",
+        "",
+        "def put(cache_key, result, *, repo_root=None):",
+        "    return None",
+        "",
+        "",
+        "def now_iso():",
+        "    return datetime.datetime.now(datetime.timezone.utc).strftime("
+        + repr("%Y-%m-%dT%H:%M:%SZ")
+        + ")",
+        "",
+        "",
+        "def stats(*, repo_root=None):",
+        "    return dict(entry_count=0)",
+        "",
+        "",
+        "def main(argv=None):",
+        "    return 0",
+        "",
+    ]
+    return "\n".join(lines)
 
 
 class _FakeResponse:
     status = 200
-    code = 200
-
-    def getcode(self):
-        return 200
 
     def read(self, *args, **kwargs):
         return b""
 
+    def getcode(self):
+        return 200
+
     def close(self):
-        pass
+        return None
 
     def __enter__(self):
         return self
@@ -86,25 +91,27 @@ class _FakeResponse:
         return False
 
 
-def test_ac_secret_004b_low_tier_blocking_match_notifies(tmp_path, monkeypatch):
-    repo_root = tmp_path
+def test_ac_secret_004b_low_tier_blocking_match_notifies_once(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    # Planted low-risk-tier finding that blocks the merge.
-    target = repo_root / "gen" / "foo" / "h.py"
-    target.parent.mkdir(parents=True)
-    target.write_text(
-        "sha = " + '"' + "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b" + '"' + "\n",
-        encoding="utf-8",
-    )
-
-    # Deterministic cache-manager stand-in: always a miss.
+    # Fake cache-manager under the repo root: always a miss, so scan runs fresh.
     cm_dir = repo_root / "gen" / "cache-manager"
     cm_dir.mkdir(parents=True)
-    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE, encoding="utf-8")
+    (cm_dir / "cache_manager.py").write_text(_fake_cache_manager_source(), encoding="utf-8")
 
+    # gen/foo/h.py holding the criterion's line. The value is derived at run
+    # time (first 40 hex digits of sha256(b"test")) rather than embedded.
+    value = hashlib.sha256(b"test").hexdigest()[:40]
+    foo_dir = repo_root / "gen" / "foo"
+    foo_dir.mkdir(parents=True)
+    (foo_dir / "h.py").write_text("sha = " + '"' + value + '"' + "\n", encoding="utf-8")
+
+    # VAR-COMPLIANCE-WEBHOOK-URL configured (read as VAR_COMPLIANCE_WEBHOOK_URL).
+    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", "http://127.0.0.1:9/compliance-hook")
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", "http://127.0.0.1:9/hook")
 
+    # urllib.request.urlopen replaced by a recorder.
     calls = []
 
     def recorder(*args, **kwargs):
@@ -112,16 +119,18 @@ def test_ac_secret_004b_low_tier_blocking_match_notifies(tmp_path, monkeypatch):
         return _FakeResponse()
 
     monkeypatch.setattr(urllib.request, "urlopen", recorder)
-    if hasattr(secret_scanner, "urlopen"):
-        monkeypatch.setattr(secret_scanner, "urlopen", recorder)
 
-    result = secret_scanner.scan(Path(repo_root))
+    result = secret_scanner.scan(repo_root)
 
     assert field(result, "flagged") is True
 
     matches = field(result, "matches")
-    ours = [m for m in matches if field(m, "file") == "gen/foo/h.py"]
-    assert ours, "expected a match in gen/foo/h.py, got " + repr(matches)
-    assert any(field(m, "risk_tier") == "low" for m in ours), repr(ours)
+    h_matches = [m for m in matches if field(m, "file") == "gen/foo/h.py"]
+    assert len(h_matches) >= 1, matches
+    assert all(field(m, "risk_tier") == "low" for m in h_matches), h_matches
 
-    assert len(calls) == 1, "webhook recorder called " + repr(len(calls)) + " times"
+    # The notification is due because a match blocked the merge, not
+    # because of any high risk_tier match.
+    assert not any(field(m, "risk_tier") == "high" for m in matches), matches
+
+    assert len(calls) == 1, calls

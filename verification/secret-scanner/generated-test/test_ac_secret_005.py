@@ -1,15 +1,9 @@
-# hotdocs-criterion: sha256:83fe38ad68fd7cd4497ec734b4a53168eaaee3434ca13d1afb3d0c3f880abdd8
-"""AC-SECRET-005: a cache hit on the exact full-scan key is reused verbatim.
-
-Given cache-manager already holds a result for the exact full-scan cache key,
-when a full scan runs with matching inputs, the cached result is returned with
-cache_hit true and exactly the cached matches (even though a fresh scan of the
-current files would find something different), and put is not called.
-"""
-
+# hotdocs-criterion: sha256:96a4c1e9f87d410f979d913f2950b03bae7d9bdd27b6b79ac05d5d1590ceff61
 import json
-import sys
+import urllib.request
 from pathlib import Path
+
+import pytest
 
 import secret_scanner
 
@@ -18,31 +12,13 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CACHED_MATCHES = [
-    {
-        "rule_id": "AWS Access Key",
-        "risk_tier": "high",
-        "file": "gen/foo/config.py",
-        "line": 12,
-    }
-]
-
-
-# Fake cache-manager, flat-module shape. It reads its log/state directory from
-# an environment variable so it embeds no temporary-directory path.
-FAKE_CACHE_MANAGER = (
+FAKE_CACHE_MANAGER_SOURCE = (
+    "import dataclasses\n"
     "import json\n"
     "import os\n"
-    "from dataclasses import dataclass, asdict\n"
-    "from datetime import datetime, timezone\n"
-    "from pathlib import Path\n"
     "\n"
     "\n"
-    "class SchemaValidationError(ValueError):\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
+    "@dataclasses.dataclass\n"
     "class CacheKey:\n"
     "    spec_bundle_hash: str\n"
     "    gate_inputs_hash: str\n"
@@ -50,7 +26,7 @@ FAKE_CACHE_MANAGER = (
     "    model_pin: str\n"
     "\n"
     "\n"
-    "@dataclass\n"
+    "@dataclasses.dataclass\n"
     "class CachedResult:\n"
     "    gate_type: str\n"
     "    payload: dict\n"
@@ -65,142 +41,140 @@ FAKE_CACHE_MANAGER = (
     "        return 0\n"
     "\n"
     "\n"
-    "def _dir():\n"
-    "    return Path(os.environ['SECRET_TEST_CACHE_LOG_DIR'])\n"
+    "class SchemaValidationError(ValueError):\n"
+    "    pass\n"
     "\n"
     "\n"
     "def _f(value, name):\n"
     "    return value[name] if isinstance(value, dict) else getattr(value, name)\n"
     "\n"
     "\n"
-    "def _key_dict(cache_key):\n"
+    "def _key_dict(key):\n"
     "    names = ['spec_bundle_hash', 'gate_inputs_hash', 'gate_version', 'model_pin']\n"
-    "    return {n: _f(cache_key, n) for n in names}\n"
+    "    out = dict()\n"
+    "    for n in names:\n"
+    "        out[n] = _f(key, n)\n"
+    "    return out\n"
     "\n"
     "\n"
-    "def _log(line):\n"
-    "    with open(_dir() / 'calls.log', 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(line + '\\n')\n"
-    "\n"
-    "\n"
-    "def now_iso():\n"
-    "    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
+    "def _log(call, key):\n"
+    "    path = os.environ.get('AC005_CM_LOG')\n"
+    "    if path:\n"
+    "        with open(path, 'a', encoding='utf-8') as fh:\n"
+    "            fh.write(json.dumps(dict(call=call, key=_key_dict(key))) + '\\n')\n"
     "\n"
     "\n"
     "def get(cache_key, *, repo_root=None):\n"
-    "    key = _key_dict(cache_key)\n"
-    "    _log('get ' + json.dumps(key, sort_keys=True))\n"
-    "    stored = _dir() / 'stored_key.json'\n"
-    "    if not stored.is_file():\n"
-    "        return Miss()\n"
-    "    if json.loads(stored.read_text(encoding='utf-8')) != key:\n"
-    "        return Miss()\n"
-    "    payload = json.loads((_dir() / 'cached_payload.json').read_text(encoding='utf-8'))\n"
-    "    payload['gate_version'] = key['gate_version']\n"
-    "    return CachedResult(gate_type='secret_scanner', payload=payload,\n"
-    "                        stored_at='2026-01-01T00:00:00Z')\n"
+    "    _log('get', cache_key)\n"
+    "    if os.environ.get('AC005_CM_MODE') == 'hit':\n"
+    "        expected = json.loads(os.environ.get('AC005_CM_EXPECTED_KEY', 'null'))\n"
+    "        if _key_dict(cache_key) == expected:\n"
+    "            payload = json.loads(os.environ['AC005_CM_PAYLOAD'])\n"
+    "            return CachedResult(\n"
+    "                gate_type='secret_scanner',\n"
+    "                payload=payload,\n"
+    "                stored_at='2026-01-01T00:00:00Z',\n"
+    "            )\n"
+    "    return Miss()\n"
     "\n"
     "\n"
     "def put(cache_key, result, *, repo_root=None):\n"
-    "    key = _key_dict(cache_key)\n"
-    "    _log('put ' + json.dumps(key, sort_keys=True))\n"
-    "    (_dir() / 'stored_key.json').write_text(json.dumps(key, sort_keys=True), encoding='utf-8')\n"
+    "    _log('put', cache_key)\n"
+    "    return None\n"
+    "\n"
+    "\n"
+    "def now_iso():\n"
+    "    return '2026-01-01T00:00:00Z'\n"
     "\n"
     "\n"
     "def stats(*, repo_root=None):\n"
-    "    return {'entry_count': 1 if (_dir() / 'stored_key.json').is_file() else 0}\n"
+    "    return dict(entry_count=0)\n"
 )
 
 
-def _build_repo(repo_root: Path):
-    (repo_root / "specs" / "components" / "foo").mkdir(parents=True)
-    (repo_root / "specs" / "components" / "foo" / "component.md").write_text(
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "A plain component.\n",
-        encoding="utf-8",
-    )
-    (repo_root / "gen" / "foo").mkdir(parents=True)
-    (repo_root / "gen" / "foo" / "app.py").write_text(
-        "def hello():\n    return 'hello'\n", encoding="utf-8"
-    )
-    fake_dir = repo_root / "gen" / "cache-manager"
-    fake_dir.mkdir(parents=True)
-    (fake_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER, encoding="utf-8")
-
-
-def _read_calls(log_dir: Path):
-    log = log_dir / "calls.log"
-    if not log.is_file():
+def read_log(log_path):
+    if not log_path.exists():
         return []
-    return [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
-def test_cache_hit_on_exact_key_is_reused_without_put(tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-
+def test_cache_hit_returns_cached_result_without_put(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    monkeypatch.setenv("SECRET_TEST_CACHE_LOG_DIR", str(log_dir))
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    log_path = outside / "cm_log.jsonl"
+    webhook_log = []
 
-    _build_repo(repo_root)
+    # Ordinary, clean scanned files: a fresh scan would find nothing here.
+    (repo_root / "specs").mkdir()
+    (repo_root / "specs" / "README.md").write_text("# Specs\n\nNothing here.\n", encoding="utf-8")
+    (repo_root / "src").mkdir()
+    (repo_root / "src" / "hello.py").write_text("print('hello')\n", encoding="utf-8")
 
-    # Phase 1: no entry yet -> a fresh scan, which puts under the exact key.
-    first = secret_scanner.scan(repo_root)
-    assert field(first, "cache_hit") is False
-    assert list(field(first, "matches")) == []
-    first_calls = _read_calls(log_dir)
-    assert any(c.startswith("put ") for c in first_calls), first_calls
-    stored_key = json.loads((log_dir / "stored_key.json").read_text(encoding="utf-8"))
-    assert stored_key["model_pin"] == "none"
-    assert stored_key["spec_bundle_hash"].startswith("sha256:")
-    assert stored_key["gate_inputs_hash"].startswith("sha256:")
+    # Fake cache-manager, flat-module shape.
+    cm_dir = repo_root / "gen" / "cache-manager"
+    cm_dir.mkdir(parents=True)
+    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE, encoding="utf-8")
 
-    # The cache now holds, for that exact key, a result that differs from
-    # what a fresh scan of the (clean) current files would find.
-    cached_payload = {
+    monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
+
+    def fake_urlopen(*args, **kwargs):
+        webhook_log.append(args)
+        raise AssertionError("webhook must not be called")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("AC005_CM_LOG", str(log_path))
+
+    # Run 1: miss, to learn the exact full-scan cache key the scanner uses.
+    monkeypatch.setenv("AC005_CM_MODE", "miss")
+    secret_scanner.scan(repo_root)
+    first_calls = read_log(log_path)
+    gets = [c for c in first_calls if c["call"] == "get"]
+    assert gets, "scan must consult cache-manager get before scanning"
+    exact_key = gets[-1]["key"]
+
+    expected_gate_version = secret_scanner.gate_version(repo_root)
+    assert exact_key["gate_version"] == expected_gate_version
+    assert exact_key["model_pin"] == "none"
+    assert exact_key["spec_bundle_hash"].startswith("sha256:")
+    assert exact_key["gate_inputs_hash"].startswith("sha256:")
+
+    # Cached matches deliberately differ from what a fresh scan would find.
+    cached_match = {
+        "rule_id": "AWS Access Key",
+        "risk_tier": "high",
+        "file": "gen/foo/config.py",
+        "line": 12,
+    }
+    payload = {
         "scope": "full",
-        "gate_version": stored_key["gate_version"],
+        "gate_version": expected_gate_version,
         "flagged": True,
-        "matches": CACHED_MATCHES,
+        "matches": [cached_match],
         "allowed": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
         "cache_hit": False,
     }
-    (log_dir / "cached_payload.json").write_text(
-        json.dumps(cached_payload), encoding="utf-8"
-    )
-    (log_dir / "calls.log").write_text("", encoding="utf-8")
 
-    # Phase 2: same inputs -> same key -> hit, reused verbatim, no put.
-    second = secret_scanner.scan(repo_root)
-    second_calls = _read_calls(log_dir)
+    # Run 2: the cache holds a result for exactly that key.
+    log_path.unlink()
+    monkeypatch.setenv("AC005_CM_MODE", "hit")
+    monkeypatch.setenv("AC005_CM_EXPECTED_KEY", json.dumps(exact_key))
+    monkeypatch.setenv("AC005_CM_PAYLOAD", json.dumps(payload))
 
-    gets = [c for c in second_calls if c.startswith("get ")]
-    assert gets, second_calls
-    assert json.loads(gets[0][len("get "):]) == stored_key
-    assert not any(c.startswith("put ") for c in second_calls), second_calls
+    result = secret_scanner.scan(repo_root)
 
-    assert field(second, "cache_hit") is True
-    assert list(field(second, "matches")) == CACHED_MATCHES
-    assert field(second, "flagged") is True
-    assert field(second, "scope") == "full"
+    assert field(result, "cache_hit") is True
+    matches = [dict(m) for m in field(result, "matches")]
+    assert matches == [cached_match]
 
-    as_dict = second.to_dict()
-    assert as_dict["cache_hit"] is True
-    assert as_dict["matches"] == CACHED_MATCHES
+    second_calls = read_log(log_path)
+    second_gets = [c for c in second_calls if c["call"] == "get"]
+    assert second_gets, "scan must consult cache-manager get"
+    assert any(c["key"] == exact_key for c in second_gets)
+    puts = [c for c in second_calls if c["call"] == "put"]
+    assert puts == [], "put must not be called on a cache hit"
