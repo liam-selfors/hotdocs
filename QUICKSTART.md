@@ -24,6 +24,11 @@ pipx install --pip-args=--pre hotdocs     # or: uv tool install --prerelease=all
 Releases are alpha pre-releases for now. Once a stable release exists, pip
 and uv skip pre-releases unless asked, as these commands do.
 
+Straight from GitHub or a checkout, for a pre-release not yet on PyPI:
+`pipx install git+https://github.com/liam-selfors/hotdocs` (or `pip
+install <checkout>`). The build packs the tool's components into the
+package the same way the PyPI release does.
+
 With Homebrew, from the tap: `brew install liam-selfors/hotdocs/hotdocs`
 (`packaging/homebrew/hotdocs.rb`). Either way the tool's own components
 ship inside the package, read-only, and every project uses them from there.
