@@ -1,6 +1,11 @@
 [build-system]
 requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+# An in-tree backend (D404): a wheel or sdist, from `pip install .`,
+# `pip install git+…` or `python -m build`, is built from the package
+# `tools/build_dist.py` stages, tool root included; `pip install -e .`
+# builds from this file as before.
+build-backend = "hotdocs_build_backend"
+backend-path = ["tools"]
 
 [project]
 name = "hotdocs"
@@ -30,7 +35,9 @@ dependencies = {file = ["requirements.txt"]}
 
 # The tool's components live in the hyphenated directories under gen/ and
 # pipeline/; they are DATA found by path (a project's components fall back to
-# them, D199), not importable packages. Only the tiny entry module is.
+# them, D199), not importable packages. Only the tiny entry module is. This
+# table describes the editable install only; a wheel's layout is
+# `tools/build_dist.py`'s (D358, D404).
 [tool.setuptools]
 py-modules = ["hotdocs_entry"]
 

@@ -23,11 +23,18 @@ _MODULE_PATH = TOOL_ROOT / "gen" / "hotdocs-cli" / "hotdocs_cli.py"
 
 def main(argv: list[str] | None = None) -> int:
     if not _MODULE_PATH.is_file():
+        # D404: name what was found and the install modes that work, not a
+        # path derived from wherever this file happens to sit.
+        where = ("the installed package's tool root" if _PACKAGED.is_dir()
+                 else f"no tool root: {Path(__file__).resolve().parent} has no `_tool/` "
+                      f"and is not inside a hotdocs checkout")
         print(
-            f"hotdocs: the hotdocs-cli component is missing from the tool root "
-            f"({_MODULE_PATH}). Reinstall the hotdocs package, or use an editable "
-            f"install of a complete checkout: `pip install -e <path to the "
-            f"hotdocs repository>`.",
+            f"hotdocs: cannot find the hotdocs-cli component ({where}; looked for "
+            f"{_MODULE_PATH}). This install is incomplete. Supported installs: "
+            f"`pip install hotdocs` (or pipx/uv), `pip install <checkout or git URL>`, "
+            f"`brew install liam-selfors/hotdocs/hotdocs`, "
+            f"or `pip install -e <checkout>`. Uninstall hotdocs, then install it one "
+            f"of those ways.",
             file=sys.stderr,
         )
         return 2
