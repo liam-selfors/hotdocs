@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:db7356b154ddedf488bc0511dd2297710e58d5742b59b0ede578f43e2baeecfb
+# hotdocs-criterion: sha256:82be8325c5fdd20a690889675aa5b2722085151b9fdac492367963de36b7cb58
 import json
-from pathlib import Path
+
+import pytest
 
 import spec_linter
 
@@ -130,72 +131,82 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-VAR_PATH = 'specs/vars/VAR-API-TOKEN.md'
+VAR_PATH = 'specs/vars/VAR-TEST-TOKEN.md'
 
 
-def var_text(sensitivity):
+def var_text(sensitivity, extra_lines):
     return (
         '---\n'
-        'id: VAR-API-TOKEN\n'
-        'title: API token\n'
+        'id: VAR-TEST-TOKEN\n'
+        'title: Test token\n'
         'status: draft\n'
         'owners: [team-a]\n'
         '---\n'
         '\n'
-        '# API token\n'
+        '# Test token\n'
         '\n'
-        '- name: VAR-API-TOKEN\n'
+        '- name: VAR-TEST-TOKEN\n'
         '- required\n'
-        '- type: secret-ref\n'
-        '- description: The token used to call the API.\n'
+        '- type: string\n'
+        '- description: A token used by tests.\n'
         '- sensitivity: ' + sensitivity + '\n'
-        '- default: abc123\n'
+        + ''.join(extra_lines)
     )
 
 
-def lint_013_fails(report):
-    findings = field(report, "findings")
-    return [
-        f for f in findings
-        if field(f, "rule_id") == "R-LINT-013" and field(f, "severity") == "fail"
-    ]
+def lint013_findings(report):
+    return [f for f in field(report, 'findings')
+            if field(f, 'rule_id') == 'R-LINT-013']
 
 
 def test_secret_var_with_default_fails_r_lint_013(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {VAR_PATH: var_text('secret')})
-
-    report = spec_linter.lint(None, repo_root)
-
-    matches = lint_013_fails(report)
-    assert matches, "expected a fail-severity R-LINT-013 finding, got: " + repr(
-        field(report, "findings")
-    )
-    assert any(
-        str(field(f, "file")).replace("\\", "/").endswith(VAR_PATH) for f in matches
-    )
-    assert field(report, "hard_failures") >= 1
+    write_corpus(tmp_path, {
+        VAR_PATH: var_text('secret', ['- default: hunter2\n']),
+    })
+    report = spec_linter.lint(None, tmp_path)
+    found = lint013_findings(report)
+    assert found, 'expected an R-LINT-013 finding'
+    fails = [f for f in found if field(f, 'severity') == 'fail']
+    assert fails, 'expected R-LINT-013 finding to have fail severity'
+    assert any(field(f, 'file') == VAR_PATH for f in fails)
+    assert field(report, 'hard_failures') >= 1
 
 
-def test_secret_var_with_default_cli_json_reports_r_lint_013(tmp_path, capsys):
-    repo_root = tmp_path
-    write_corpus(repo_root, {VAR_PATH: var_text('secret')})
+def test_secret_var_with_example_also_fails_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {
+        VAR_PATH: var_text('secret', ['- example: abc123\n']),
+    })
+    report = spec_linter.lint(None, tmp_path)
+    fails = [f for f in lint013_findings(report)
+             if field(f, 'severity') == 'fail']
+    assert fails
 
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
-    out = capsys.readouterr().out
 
-    assert code == 1
-    doc = json.loads(out)
-    assert any(
-        f["rule_id"] == "R-LINT-013" and f["severity"] == "fail"
-        for f in doc["findings"]
-    )
+def test_secret_var_without_default_has_no_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {
+        VAR_PATH: var_text('secret', []),
+    })
+    report = spec_linter.lint(None, tmp_path)
+    assert lint013_findings(report) == []
 
 
 def test_non_secret_var_with_default_has_no_r_lint_013(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {VAR_PATH: var_text('non-secret')})
+    write_corpus(tmp_path, {
+        VAR_PATH: var_text('non-secret', ['- default: hello\n']),
+    })
+    report = spec_linter.lint(None, tmp_path)
+    assert lint013_findings(report) == []
 
-    report = spec_linter.lint(None, repo_root)
 
-    assert lint_013_fails(report) == []
+def test_cli_reports_r_lint_013_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, {
+        VAR_PATH: var_text('secret', ['- default: hunter2\n']),
+    })
+    code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 1
+    doc = json.loads(out)
+    fails = [f for f in doc['findings']
+             if f['rule_id'] == 'R-LINT-013' and f['severity'] == 'fail']
+    assert fails
+    assert doc['summary']['hard_failures'] >= 1

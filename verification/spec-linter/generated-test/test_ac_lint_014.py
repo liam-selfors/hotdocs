@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:17c9a58a7487d321a59944daed003606f4f5c8ebff39da9c5f82d097c7f66da5
+# hotdocs-criterion: sha256:47e1fbfacc53eb21ef350f3faa8a5194a56f1de320ae8f0461ef5764d8b725ea
+"""AC-LINT-014: two corpus glossaries under specs/ with no architecture/
+bounded-context split decision yield a fail-severity R-LINT-014 finding."""
+
 import json
 
 import spec_linter
@@ -129,104 +132,68 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-MAIN_GLOSSARY = (
+GLOSSARY_MAIN = (
     '# Glossary\n'
     '\n'
     'Canonical vocabulary for this spec corpus.\n'
     '\n'
-    '- **Foo** — a thing a component makes.\n'
+    '- **Foo** — a thing that `make_foo()` returns.\n'
 )
 
-SECOND_GLOSSARY = (
+GLOSSARY_SECOND = (
     '# Glossary\n'
     '\n'
-    'Canonical vocabulary for this spec corpus (billing).\n'
+    'Canonical vocabulary for this spec corpus, too.\n'
     '\n'
-    '- **Invoice** — a bill sent to a customer.\n'
+    '- **Bar** — a thing that is not a foo.\n'
 )
 
-TWO_GLOSSARIES = {
-    'specs/glossary.md': MAIN_GLOSSARY,
-    'specs/glossary-billing.md': SECOND_GLOSSARY,
-}
+SECOND_REL = 'specs/glossary-billing.md'
 
 
-def lint014(report):
-    return [f for f in field(report, 'findings')
-            if field(f, 'rule_id') == 'R-LINT-014']
+def _build(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_corpus(repo_root, {
+        'specs/glossary.md': GLOSSARY_MAIN,
+        SECOND_REL: GLOSSARY_SECOND,
+    })
+    # No specs/architecture/ file exists at all, so no bounded-context
+    # split decision is recorded.
+    assert not (repo_root / "specs" / "architecture").exists()
+    return repo_root
 
 
-def norm(path):
-    return str(path).replace('\\', '/')
+def _lint014_fails(findings):
+    return [
+        f for f in findings
+        if field(f, "rule_id") == "R-LINT-014"
+        and field(f, "severity") == "fail"
+    ]
 
 
 def test_two_glossaries_without_split_decision_fail_r_lint_014(tmp_path):
-    write_corpus(tmp_path, TWO_GLOSSARIES)
+    repo_root = _build(tmp_path)
 
-    report = spec_linter.lint(None, tmp_path)
+    report = spec_linter.lint(None, repo_root)
 
-    found = lint014(report)
-    fails = [f for f in found if field(f, 'severity') == 'fail']
-    assert fails, 'expected a fail-severity R-LINT-014 finding, got ' + repr(
-        field(report, 'findings'))
-    # Each glossary-like file but specs/glossary.md gets one finding.
-    assert len(found) == 1, repr(found)
-    files = [norm(field(f, 'file')) for f in fails]
-    assert any(p.endswith('specs/glossary-billing.md') for p in files), repr(files)
-    assert not any(p.endswith('specs/glossary.md') for p in files), repr(files)
-    assert field(report, 'hard_failures') >= 1
+    findings = list(field(report, "findings"))
+    hits = _lint014_fails(findings)
+    assert hits, "expected a fail-severity R-LINT-014 finding, got: " + repr(findings)
+    # Each glossary file but specs/glossary.md gets one finding.
+    assert len(hits) == 1
+    assert field(hits[0], "file") == SECOND_REL
+    assert field(report, "hard_failures") >= 1
 
 
-def test_three_glossaries_give_one_finding_each_but_main(tmp_path):
-    changes = dict(TWO_GLOSSARIES)
-    changes['specs/glossary-ops.md'] = (
-        '# Glossary\n\n- **Runbook** — an ops procedure.\n'
-    )
-    write_corpus(tmp_path, changes)
+def test_cli_json_report_contains_r_lint_014_fail(tmp_path, capsys):
+    repo_root = _build(tmp_path)
 
-    found = lint014(spec_linter.lint(None, tmp_path))
-
-    assert len(found) == 2, repr(found)
-    assert all(field(f, 'severity') == 'fail' for f in found)
-    files = sorted(norm(field(f, 'file')) for f in found)
-    assert files[0].endswith('specs/glossary-billing.md')
-    assert files[1].endswith('specs/glossary-ops.md')
-
-
-def test_single_glossary_has_no_r_lint_014_finding(tmp_path):
-    write_corpus(tmp_path, {'specs/glossary.md': MAIN_GLOSSARY})
-
-    assert lint014(spec_linter.lint(None, tmp_path)) == []
-
-
-def test_bounded_context_architecture_doc_suppresses_r_lint_014(tmp_path):
-    changes = dict(TWO_GLOSSARIES)
-    changes['specs/architecture/contexts.md'] = (
-        '---\n'
-        'id: arch-contexts\n'
-        'title: Contexts\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: []\n'
-        '---\n'
-        '\n'
-        '# Contexts\n'
-        '\n'
-        'Billing is a separate Bounded Context with its own vocabulary.\n'
-    )
-    write_corpus(tmp_path, changes)
-
-    assert lint014(spec_linter.lint(None, tmp_path)) == []
-
-
-def test_cli_reports_r_lint_014_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, TWO_GLOSSARIES)
-
-    code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
 
     out = capsys.readouterr().out
     assert code == 1
-    data = json.loads(out)
-    rule = [f for f in data['findings'] if f['rule_id'] == 'R-LINT-014']
-    assert rule and all(f['severity'] == 'fail' for f in rule), repr(data)
-    assert data['summary']['hard_failures'] >= 1
+    doc = json.loads(out)
+    hits = _lint014_fails(doc["findings"])
+    assert hits, "expected a fail-severity R-LINT-014 finding in: " + out
+    assert doc["summary"]["hard_failures"] >= 1

@@ -23,7 +23,7 @@ _MODULE_PATH = TOOL_ROOT / "gen" / "hotdocs-cli" / "hotdocs_cli.py"
 
 def main(argv: list[str] | None = None) -> int:
     if not _MODULE_PATH.is_file():
-        # D404: name what was found and the install modes that work, not a
+        # D413: name what was found and the install modes that work, not a
         # path derived from wherever this file happens to sit.
         where = ("the installed package's tool root" if _PACKAGED.is_dir()
                  else f"no tool root: {Path(__file__).resolve().parent} has no `_tool/` "

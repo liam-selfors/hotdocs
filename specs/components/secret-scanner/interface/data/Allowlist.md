@@ -17,7 +17,14 @@
 ```
 
 The `sha1:` prefix stops the hex detector flagging the
-list. A decision with `allowlist_sha256: sha256:<hex>` in its
+list. **Shape** (`R-SECRET-012`): both top-level keys and all four entry
+keys are always present and no other key appears; nothing is `null`.
+`version` is the integer `1`; `entries` a list of entries; `file`,
+`type`, `hashed_secret` and `reason` strings, `reason` one of the closed
+set `planted-fixture`, `public-constant`. `schemas/allowlist.schema.json`
+states this shape (`interface/assets/allowlist.schema.json.md`), each
+field alone: which `reason` suits which `file` or `type` is
+`R-SECRET-012`'s, not the schema's. A decision with `allowlist_sha256: sha256:<hex>` in its
 frontmatter seals it (`R-SECRET-012`, `D195`).
 
 `propose(repo_root)` returns (`R-SECRET-013`):

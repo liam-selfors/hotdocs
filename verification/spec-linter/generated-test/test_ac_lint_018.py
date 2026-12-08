@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:d74bd70337ccf49dfbee7e6e6cea49940ca197c05988072bb3e8f26fc5db4ff4
-"""AC-LINT-018: a depends_on_guarantees entry whose owning component is not
-listed in depends_on yields a fail-severity R-LINT-018 finding naming the
-owning component by its comp-<slug> id."""
+# hotdocs-criterion: sha256:1f2f8401c892ad182d0fe2380cbcb30fd4e3d298cc27926fcb276264c179c411
+from pathlib import Path
 
 import spec_linter
 
@@ -131,13 +129,29 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def foo_component(depends_on):
+    return (
+        '---\n'
+        'id: comp-foo\n'
+        'title: Foo\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: ' + depends_on + '\n'
+        'depends_on_guarantees: [G-BAR-001]\n'
+        'realizes: [P-FOO]\n'
+        'sealed: false\n'
+        '---\n'
+        + CLEAN_CORPUS['specs/components/foo/component.md'].split('---\n', 2)[2]
+    )
+
+
 BAR_FILES = {
     'specs/components/bar/component.md': (
         '---\n'
         'id: comp-bar\n'
         'title: Bar\n'
         'status: draft\n'
-        'owners: [team-b]\n'
+        'owners: [team-a]\n'
         'depends_on: []\n'
         'sealed: true\n'
         'source_path: legacy/bar/\n'
@@ -224,48 +238,37 @@ BAR_FILES = {
 }
 
 
-def _foo_component(depends_on_line):
-    original = CLEAN_CORPUS['specs/components/foo/component.md']
-    assert 'depends_on: []\n' in original
-    return original.replace(
-        'depends_on: []\n',
-        depends_on_line + 'depends_on_guarantees: [G-BAR-001]\n',
-        1,
-    )
-
-
-def _r018_findings(report):
-    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-018"]
-
-
-def test_missing_owning_dependency_is_fail_naming_comp_bar(tmp_path):
-    changes = dict(BAR_FILES)
-    changes['specs/components/foo/component.md'] = _foo_component('depends_on: []\n')
-    write_corpus(tmp_path, changes)
-
-    report = spec_linter.lint(None, tmp_path)
-
-    r018 = _r018_findings(report)
-    matching = [
-        f for f in r018
-        if field(f, "severity") == "fail" and "comp-bar" in field(f, "message")
+def lint_018_fails(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-018" and field(f, "severity") == "fail"
     ]
-    assert matching, (
-        "expected a fail-severity R-LINT-018 finding naming comp-bar, got: "
-        + repr([(field(f, "severity"), field(f, "message")) for f in field(report, "findings")])
-    )
-    assert report.hard_failures >= 1
-
-    exit_code = spec_linter.main(["--repo-root", str(tmp_path)])
-    assert exit_code == 1
 
 
-def test_listed_owning_dependency_gives_no_r018_finding(tmp_path):
+def test_missing_owner_in_depends_on_is_reported(tmp_path):
+    repo_root = Path(tmp_path)
     changes = dict(BAR_FILES)
-    changes['specs/components/foo/component.md'] = _foo_component('depends_on: [comp-bar]\n')
-    write_corpus(tmp_path, changes)
+    changes['specs/components/foo/component.md'] = foo_component('[]')
+    write_corpus(repo_root, changes)
 
-    report = spec_linter.lint(None, tmp_path)
+    report = spec_linter.lint(None, repo_root)
 
-    r018 = _r018_findings(report)
-    assert r018 == [], repr([field(f, "message") for f in r018])
+    fails = lint_018_fails(report)
+    naming_bar = [f for f in fails if "comp-bar" in field(f, "message")]
+    assert naming_bar, (
+        "expected an R-LINT-018 fail finding naming comp-bar; got "
+        + repr([(field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+                for f in field(report, "findings")])
+    )
+    assert field(report, "hard_failures") >= 1
+
+
+def test_owner_listed_in_depends_on_is_not_reported(tmp_path):
+    repo_root = Path(tmp_path)
+    changes = dict(BAR_FILES)
+    changes['specs/components/foo/component.md'] = foo_component('[comp-bar]')
+    write_corpus(repo_root, changes)
+
+    report = spec_linter.lint(None, repo_root)
+
+    assert lint_018_fails(report) == []

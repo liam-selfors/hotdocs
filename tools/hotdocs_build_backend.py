@@ -1,4 +1,4 @@
-"""hotdocs_build_backend.py — the in-tree PEP 517 build backend (D404).
+"""hotdocs_build_backend.py — the in-tree PEP 517 build backend (D413).
 
 HAND-AUTHORED REPO TOOL (SPEC_GUIDELINES.md §1's `tools/` entry), not a
 spec-driven component. `pyproject.toml` names it, so every standard way of

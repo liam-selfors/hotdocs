@@ -8,14 +8,16 @@ generate_agentic(bundle: SpecBundle, model: str, retry_feedback: list[str] | Non
                  max_turns: int = 40, max_tool_calls: int = 120,
                  wall_seconds: float = 1800.0, claude_command: str = "claude") -> GenerationResult
 AGENT_PROMPT_VERSION = "agent-v2"
-SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-BWRAP = "bwrap"
+CONTAINER_ENGINES = ("podman", "docker")
 ```
 
-The OS sandbox is chosen when a command runs, from the module-level
-`SANDBOX_EXEC` (used on macOS when that file exists) and `BWRAP` (used on
-Linux when `shutil.which(BWRAP)` finds it); a test makes both
-unavailable by setting them to a path that does not exist.
+The container engine is found from the module-level
+`CONTAINER_ENGINES`, each entry a program name or a path, tried in
+order; its kind, `podman` or `docker`, is the first word of its
+`--version` output lowercased. A test makes every engine unavailable by
+setting it to `("/nonexistent/engine",)`, or names a stand-in engine by
+its path. The policy is read from `sandbox/policy.txt` beside the module
+file, this component's declared asset (`interface/assets/policy.txt.md`).
 
 `GenerationResult` is `generator`'s, built with `generator`'s own
 dataclass. `generator` and `llm-tool-endpoint` are loaded from
@@ -33,9 +35,9 @@ out of `generate_agentic` unchanged, after the sandbox is removed
 (`R-AGENT-007`); it is never turned into a `GenerationResult`.
 
 `<module>` is the component's slug with hyphens replaced by underscores.
-The tools, path rules, limits, environment and OS sandbox are
+The tools, path rules, limits, environment and container are
 `specs/architecture/agent-sandbox.md`'s; each tool is given to
 `run_tool_loop` as `{"name", "description", "input_schema"}`, every
 argument a required string property.
 
-Implements: `specs/architecture/agent-sandbox.md`, `specs/architecture/asset-kinds.md`
+Implements: `specs/architecture/agent-sandbox.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/asset-kind-container-policy.md`

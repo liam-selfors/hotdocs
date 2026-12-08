@@ -1,0 +1,174 @@
+{
+  "type": "object",
+  "properties": {
+    "nodes": {
+      "description": "Every component, capability and var node, keyed by id.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/component_node"
+          },
+          {
+            "$ref": "#/$defs/other_node"
+          }
+        ]
+      }
+    },
+    "edges": {
+      "description": "Every depends_on, realizes and uses_var relationship, sorted by from, to, kind.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "The id the edge starts at.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The id the edge points to.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The relationship kind.",
+            "type": "string",
+            "enum": [
+              "depends_on",
+              "realizes",
+              "uses_var"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "aggregates": {
+      "description": "Corpus-wide orphan rates.",
+      "type": "object",
+      "properties": {
+        "orphan_capability_rate": {
+          "description": "Capabilities with no incoming realizes edge over all capabilities.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "orphan_component_rate": {
+          "description": "Components with neither an incoming depends_on nor an outgoing realizes edge over all components.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "orphan_var_rate": {
+          "description": "Vars with no incoming uses_var edge over all vars.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "orphan_capability_rate",
+        "orphan_component_rate",
+        "orphan_var_rate"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "nodes",
+    "edges",
+    "aggregates"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "component_node": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "The node type.",
+          "type": "string",
+          "const": "component"
+        },
+        "verification": {
+          "description": "The manifest's verification_report, or null with no manifest.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "provenance": {
+          "description": "The manifest's other top-level fields, or null with no manifest.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "size_status": {
+          "description": "The component's word count against the size cap.",
+          "type": "string",
+          "enum": [
+            "ok",
+            "over",
+            "unknown"
+          ]
+        },
+        "sealed": {
+          "description": "The component's sealed frontmatter flag.",
+          "type": "boolean"
+        },
+        "pinned_overrides": {
+          "description": "The JSON list in gen/<slug>/.overrides.json, else empty.",
+          "type": "array"
+        },
+        "owners": {
+          "description": "The component's frontmatter owners.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "documents": {
+          "description": "Each .md file under the component's spec directory, by relative path, to its text.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "verification",
+        "provenance",
+        "size_status",
+        "sealed",
+        "pinned_overrides",
+        "owners",
+        "documents"
+      ],
+      "additionalProperties": false
+    },
+    "other_node": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "description": "The node type.",
+          "type": "string",
+          "enum": [
+            "capability",
+            "var"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

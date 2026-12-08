@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a27898d002ad4339efc9ac28686958c30889c344474cb7a30da4f9f7e877ca76
+# hotdocs-criterion: sha256:339bf18befb3837dd9d487ab4eee8cf33b17c64e6e5a2a0d18b729d8101be0cf
 import sys
 from pathlib import Path
 
@@ -10,8 +10,9 @@ def field(value, name):
 
 
 def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def component_md(cid, depends_on):
@@ -20,7 +21,7 @@ def component_md(cid, depends_on):
         + "id: " + cid + "\n"
         + "title: " + cid + "\n"
         + "status: draft\n"
-        + "owners: [pipeline-team]\n"
+        + "owners: [test-team]\n"
         + "depends_on: [" + ", ".join(depends_on) + "]\n"
         + "---\n"
         + "\n"
@@ -29,7 +30,9 @@ def component_md(cid, depends_on):
 
 
 def build_repo(repo_root):
-    # Planted python adapter, so no reliance on the tool's own.
+    repo_root = Path(repo_root)
+
+    # Planted python adapter so no criterion depends on the tool's own.
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -41,7 +44,7 @@ def build_repo(repo_root):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # comp-widget, the candidate
+    # comp-widget: the candidate
     write(
         repo_root / "specs" / "components" / "widget" / "component.md",
         component_md("comp-widget", ["comp-bar", "comp-baz"]),
@@ -66,9 +69,9 @@ def build_repo(repo_root):
         "\n"
         "def one(repo_root):\n"
         "    mod = _load_dep(repo_root, 'bar')\n"
-        "    a = mod.fetch_one(1)\n"
-        "    b = mod.helper()\n"
-        "    return a, b\n"
+        "    value = mod.fetch_one(1)\n"
+        "    mod.helper()\n"
+        "    return value\n"
         "\n"
         "\n"
         "def two(repo_root):\n"
@@ -92,7 +95,7 @@ def build_repo(repo_root):
         "\n"
         "\n"
         "def helper():\n"
-        "    return 2\n",
+        "    return None\n",
     )
 
     # comp-baz: no interface files at all
@@ -103,36 +106,36 @@ def build_repo(repo_root):
     write(
         repo_root / "gen" / "baz" / "baz.py",
         "def baz_only():\n"
-        "    return 3\n",
+        "    return 2\n",
     )
+    return repo_root
 
 
-def test_ac_surf_008_only_undocumented_names_of_documented_dependency(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
-
+def test_ac_surf_008_undocumented_names_attributed_per_dependency(tmp_path):
+    repo_root = build_repo(tmp_path / "repo")
     assert not (repo_root / "specs" / "components" / "baz" / "interface").exists()
 
     report = surface_checker.check_surface("comp-widget", repo_root)
     findings = list(field(report, "findings"))
 
-    normalized = [
-        (field(f, "kind"), field(f, "message")) for f in findings
-    ]
+    kinds_messages = [(field(f, "kind"), field(f, "message")) for f in findings]
 
-    # No cross-attribution of names between bar and baz.
-    for kind, message in normalized:
-        assert not ("baz_only" in message and message.startswith("bar ")), normalized
-        assert not ("fetch_one" in message and message.startswith("baz ")), normalized
-        assert not ("helper" in message and message.startswith("baz ")), normalized
-        if kind == "dependency_undocumented":
-            assert not message.startswith("baz "), normalized
-
-    assert normalized == [
+    assert kinds_messages == [
         (
             "dependency_undocumented",
             "bar does not document helper, which the candidate uses",
         )
-    ], normalized
+    ], kinds_messages
+
+    messages = [m for _, m in kinds_messages]
+    # No cross-attribution of names between dependencies.
+    for m in messages:
+        assert not (m.startswith("bar ") and "baz_only" in m), m
+        assert not (m.startswith("baz ") and ("fetch_one" in m or "helper" in m)), m
+    # baz has no interface files, so no dependency_undocumented for it.
+    assert not any(
+        k == "dependency_undocumented" and m.startswith("baz ")
+        for k, m in kinds_messages
+    )
+
     assert field(report, "ok") is False

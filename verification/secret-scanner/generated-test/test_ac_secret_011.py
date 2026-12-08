@@ -1,13 +1,5 @@
-# hotdocs-criterion: sha256:86ff2b1991ee1cc1554ba54a302ad6969dcdcbc319b4b6ab6c3a0b063d637557
-"""AC-SECRET-011: a failing compliance webhook call is caught and recorded.
-
-Covers R-SECRET-004: when a high-risk match is found and
-VAR-COMPLIANCE-WEBHOOK-URL is configured, the webhook call is attempted at
-most once. Any failure is caught and recorded as notification_delivery_error
-with category "network", "auth" (HTTP 401/403) or "timeout". It is never
-raised and never affects `flagged`.
-"""
-
+# hotdocs-criterion: sha256:59f7892be86080efea46e6df96f3ddf4c06c93f36d2a75e893882b14aad67000
+import email.message
 import socket
 import urllib.error
 import urllib.request
@@ -18,16 +10,13 @@ import pytest
 import secret_scanner
 
 
-WEBHOOK_URL = "http://compliance.example.invalid/hook"
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-# A flat-module fake of cache-manager that always misses. It matches the
-# documented names and signatures: CacheKey, CachedResult, Miss, get, put,
-# now_iso, stats, SchemaValidationError. It embeds no random-looking literal.
+WEBHOOK_URL = "http://127.0.0.1:9/compliance-hook"
+
+
 FAKE_CACHE_MANAGER_SOURCE = (
     "from dataclasses import dataclass\n"
     "from datetime import datetime, timezone\n"
@@ -35,17 +24,17 @@ FAKE_CACHE_MANAGER_SOURCE = (
     "\n"
     "@dataclass\n"
     "class CacheKey:\n"
-    "    spec_bundle_hash: str\n"
-    "    gate_inputs_hash: str\n"
-    "    gate_version: str\n"
-    "    model_pin: str\n"
+    "    spec_bundle_hash: object\n"
+    "    gate_inputs_hash: object\n"
+    "    gate_version: object\n"
+    "    model_pin: object\n"
     "\n"
     "\n"
     "@dataclass\n"
     "class CachedResult:\n"
-    "    gate_type: str\n"
-    "    payload: dict\n"
-    "    stored_at: str\n"
+    "    gate_type: object\n"
+    "    payload: object\n"
+    "    stored_at: object\n"
     "\n"
     "\n"
     "class Miss:\n"
@@ -60,106 +49,144 @@ FAKE_CACHE_MANAGER_SOURCE = (
     "    pass\n"
     "\n"
     "\n"
-    "_REQUIRED = " + repr({
-        "secret_scanner": ["scope", "gate_version", "flagged", "matches"],
-    }) + "\n"
-    "\n"
-    "\n"
     "def get(cache_key, *, repo_root=None):\n"
     "    return Miss()\n"
     "\n"
     "\n"
     "def put(cache_key, result, *, repo_root=None):\n"
-    "    payload = result.payload if not isinstance(result, dict) else result.get('payload')\n"
-    "    gate_type = result.gate_type if not isinstance(result, dict) else result.get('gate_type')\n"
-    "    for key in _REQUIRED.get(gate_type, []):\n"
-    "        if not isinstance(payload, dict) or key not in payload:\n"
-    "            raise SchemaValidationError('missing payload key: ' + str(key))\n"
     "    return None\n"
     "\n"
     "\n"
     "def now_iso():\n"
-    "    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
+    "    return datetime.now(timezone.utc).strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ")\n"
     "\n"
     "\n"
     "def stats(*, repo_root=None):\n"
-    "    return " + repr({"entry_count": 0}) + "\n"
+    "    return {" + repr("entry_count") + ": 0}\n"
 )
 
 
-def _build_repo(repo_root: Path) -> None:
-    fake_dir = repo_root / "gen" / "cache-manager"
-    fake_dir.mkdir(parents=True)
-    (fake_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE)
+def _planted_key():
+    # Built at run time so this test file itself never holds the literal.
+    return "AK" + "IA" + "IOSF" + "ODNN" + "7EXA" + "MPLE"
 
-    # Build the planted AWS key by concatenation so this test file itself
-    # carries no detectable secret literal.
-    planted = "AKIA" + "IOSFODNN7" + "EXAMPLE"
-    target_dir = repo_root / "gen" / "foo"
-    target_dir.mkdir(parents=True)
-    (target_dir / "config.py").write_text(
-        "AWS_ACCESS_KEY_ID = " + repr(planted) + "\n"
+
+def _build_repo(root: Path) -> Path:
+    cm_dir = root / "gen" / "cache-manager"
+    cm_dir.mkdir(parents=True)
+    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE, encoding="utf-8")
+
+    src_dir = root / "gen" / "foo"
+    src_dir.mkdir(parents=True)
+    (src_dir / "config.py").write_text(
+        "aws_access_key_id = " + repr(_planted_key()) + "\n",
+        encoding="utf-8",
     )
+    return root
+
+
+class _OkResponse:
+    status = 200
+
+    def read(self, *args, **kwargs):
+        return b""
+
+    def getcode(self):
+        return 200
+
+    def close(self):
+        return None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
 
 
 def _http_error(code):
-    return urllib.error.HTTPError(WEBHOOK_URL, code, "error", {}, None)
+    return urllib.error.HTTPError(
+        WEBHOOK_URL, code, "error " + str(code), email.message.Message(), None
+    )
 
 
-CASES = [
-    ("network-error", lambda: urllib.error.URLError("connection refused"), "network"),
-    ("http-401", lambda: _http_error(401), "auth"),
-    ("socket-timeout", lambda: socket.timeout("timed out"), "timeout"),
-    ("http-500", lambda: _http_error(500), "network"),
-]
+def _raise_network():
+    raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+
+def _raise_401():
+    raise _http_error(401)
+
+
+def _raise_timeout():
+    raise socket.timeout("timed out")
+
+
+def _raise_500():
+    raise _http_error(500)
+
+
+def _run_scan(repo_root, monkeypatch, behavior):
+    calls = []
+
+    def fake_urlopen(*args, **kwargs):
+        calls.append((args, kwargs))
+        if behavior is None:
+            return _OkResponse()
+        behavior()
+
+    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", WEBHOOK_URL)
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    result = secret_scanner.scan(repo_root)
+    return result, calls
 
 
 @pytest.mark.parametrize(
-    "make_exc,expected_category",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
+    "behavior, expected_category",
+    [
+        (_raise_network, "network"),
+        (_raise_401, "auth"),
+        (_raise_timeout, "timeout"),
+        (_raise_500, "network"),
+    ],
+    ids=["network-error", "http-401", "socket-timeout", "http-500"],
 )
-def test_webhook_failure_is_recorded_not_raised(
-    tmp_path, monkeypatch, make_exc, expected_category
-):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _build_repo(repo_root)
+def test_webhook_failure_is_recorded_not_raised(tmp_path, monkeypatch, behavior, expected_category):
+    # Baseline: same repo, webhook succeeds.
+    ok_root = _build_repo(tmp_path / "ok")
+    ok_result, ok_calls = _run_scan(ok_root, monkeypatch, None)
 
-    monkeypatch.setenv("VAR_COMPLIANCE_WEBHOOK_URL", WEBHOOK_URL)
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    ok_matches = field(ok_result, "matches")
+    assert any(field(m, "risk_tier") == "high" for m in ok_matches), ok_matches
+    assert field(ok_result, "notified") is True
+    assert field(ok_result, "notification_delivery_error") is None
+    assert len(ok_calls) == 1
 
-    calls = []
-
-    def failing_urlopen(*args, **kwargs):
-        calls.append((args, kwargs))
-        raise make_exc()
-
-    monkeypatch.setattr(urllib.request, "urlopen", failing_urlopen)
-    if hasattr(secret_scanner, "urlopen"):
-        monkeypatch.setattr(secret_scanner, "urlopen", failing_urlopen)
-
-    # Must not raise despite the webhook failure.
-    result = secret_scanner.scan(repo_root)
+    # Failing webhook: the scan must still complete without raising.
+    fail_root = _build_repo(tmp_path / "fail")
+    result, calls = _run_scan(fail_root, monkeypatch, behavior)
 
     matches = field(result, "matches")
-    high = [m for m in matches if field(m, "risk_tier") == "high"]
-    assert high, "precondition: expected a high-risk match, got " + repr(matches)
+    assert any(field(m, "risk_tier") == "high" for m in matches), matches
 
-    # The webhook was attempted, and at most once.
-    assert len(calls) == 1, "expected exactly one webhook attempt, got " + repr(len(calls))
+    # Attempted exactly once.
+    assert len(calls) == 1
 
+    # notified is true: a notification was due.
     assert field(result, "notified") is True
 
-    error = field(result, "notification_delivery_error")
-    assert error is not None
-    assert field(error, "category") == expected_category
-
-    # flagged is unaffected by the delivery failure: it is true iff matches is non-empty.
-    assert field(result, "flagged") is True
-    assert field(result, "flagged") == bool(matches)
+    # notification_delivery_error populated with the right category.
+    err = field(result, "notification_delivery_error")
+    assert err is not None
+    assert field(err, "category") == expected_category
+    assert isinstance(field(err, "message"), str)
 
     as_dict = result.to_dict()
     assert as_dict["notified"] is True
+    assert as_dict["notification_delivery_error"]["category"] == expected_category
+
+    # flagged unaffected by the failure.
+    assert field(result, "flagged") is (len(matches) > 0)
+    assert field(result, "flagged") is True
+    assert field(result, "flagged") == field(ok_result, "flagged")
     assert as_dict["flagged"] is True
-    assert field(as_dict["notification_delivery_error"], "category") == expected_category
