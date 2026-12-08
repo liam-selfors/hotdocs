@@ -47,6 +47,15 @@ list). `owners` is the frontmatter's `owners` list (absent is `[]`).
 path relative to that directory with `/` separators, to its whole text,
 keys sorted.
 
+No key beyond those shown appears in the document, a node, an edge or
+`aggregates`: a capability or var node holds only `type`. Every key
+shown is always present; only `verification` and `provenance` may be
+`null`, and otherwise are objects. `pinned_overrides` items are any JSON
+values; `owners` items and `documents` values are strings. The closed
+sets are a node's `type`, an edge's `kind` and `size_status`, each
+exactly the values above. `schemas/graph.schema.json` states this shape
+(`interface/assets/graph.schema.json.md`).
+
 Each rate is a count divided by a total, `0.0` when the total is `0`:
 capabilities with no incoming `realizes` edge over all capabilities;
 vars with no incoming `uses_var` edge over all vars; components with

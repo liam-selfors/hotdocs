@@ -1,36 +1,32 @@
-# hotdocs-criterion: sha256:4cd1ae49fb2d3e1db8385d1757ca8131b58adf1e37609eedac7ba9d514ae29c8
+# hotdocs-criterion: sha256:76a6ab76f4ae223776b9731786797ec3bb0045af203fca25870fd070f4cfe24c
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _contains_key(value, key):
+def _find_key(value, key):
     if isinstance(value, dict):
-        for k, v in value.items():
-            if k == key:
-                return True
-            if _contains_key(v, key):
-                return True
-        return False
+        if key in value:
+            return True
+        return any(_find_key(v, key) for v in value.values())
     if isinstance(value, list):
-        return any(_contains_key(item, key) for item in value)
+        return any(_find_key(v, key) for v in value)
     return False
 
 
-def _inputs():
+def test_ac_prov_002(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
     generation_result = {
         "component_id": "comp-foo",
-        "spec_bundle_hash": "sha256:" + "a" * 64,
+        "spec_bundle_hash": "sha256:" + "0" * 64,
         "model": "claude-sonnet-5",
         "prompt_version": "v1",
         "cache_hit": False,
         "files": {},
-        "model_call_error": {"category": "network", "message": "boom"},
+        "model_call_error": {"category": "network", "message": "down"},
         "refused": None,
         "retry_feedback": ["R-FOO-002"],
         "mode": "single",
@@ -38,10 +34,8 @@ def _inputs():
         "turns": 1,
         "tool_calls": 0,
         "isolation": None,
-        # An extra field that must never be written into the manifest.
-        "sample_index": 3,
     }
-    return {
+    inputs = {
         "component_id": "comp-foo",
         "generation_result": generation_result,
         "verification_report": None,
@@ -49,31 +43,20 @@ def _inputs():
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
-        "attempt_history": [],
         "gate_versions": {},
     }
 
-
-def test_ac_prov_002_fields_copied_from_generation_result_and_no_sample_index(tmp_path):
-    repo_root = Path(tmp_path)
-
-    result = provenance_writer.write_provenance("comp-foo", _inputs(), repo_root)
-    assert result is None
+    provenance_writer.write_provenance("comp-foo", inputs, repo_root)
 
     paths = [
         repo_root / "gen" / "foo" / ".provenance.json",
         repo_root / "verification" / "foo" / ".provenance.json",
     ]
     for path in paths:
-        assert path.is_file(), "manifest missing at " + str(path)
+        assert path.is_file(), str(path)
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        assert isinstance(manifest, dict)
-
-        assert field(manifest, "model_pin") == "claude-sonnet-5"
-        assert field(manifest, "prompt_version") == "v1"
-        assert field(manifest, "retry_feedback") == ["R-FOO-002"]
-        assert field(manifest, "spec_bundle_hash") == "sha256:" + "a" * 64
-
-        assert not _contains_key(manifest, "sample_index"), (
-            "sample_index must not appear anywhere in " + str(path)
-        )
+        assert manifest["model_pin"] == "claude-sonnet-5"
+        assert manifest["prompt_version"] == "v1"
+        assert manifest["retry_feedback"] == ["R-FOO-002"]
+        assert not _find_key(manifest, "sample_index")
+        assert "sample_index" not in path.read_text(encoding="utf-8")

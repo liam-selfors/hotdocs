@@ -1,153 +1,122 @@
-# hotdocs-criterion: sha256:5254322c01d5328c649c757d15d1477f03c47cd64e5be462739956f43c2827a1
-"""AC-GQE-011: bundle_size view over the graph-query-engine fixture corpus (R-GQE-009)."""
+# hotdocs-criterion: sha256:b7372e8bfb7dd4be1b416837f56aa851c9b525e2ba83783098bf680a8480ba2f
+"""AC-GQE-011: bundle_size over the fixture corpus, and with dropped/added sections."""
 
 from pathlib import Path
 
 import duckdb
+import pytest
 
 import graph_query_engine
 
 
-def _write(repo_root, rel, lines):
-    path = Path(repo_root) / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+FOO_COMPONENT = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [team]\n"
+    "depends_on: [comp-bar]\n"
+    "realizes: [P-X]\n"
+    "uses_var: [VAR-X]\n"
+    "depends_on_guarantees: [G-BAR-001]\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "one two three\n"
+)
+
+BAR_COMPONENT = (
+    "---\n"
+    "id: comp-bar\n"
+    "title: Bar\n"
+    "status: draft\n"
+    "owners: [team]\n"
+    "realizes: [P-X]\n"
+    "---\n"
+    "\n"
+    "# Bar\n"
+)
+
+README = "# Readme\n\nNotes.\n"
 
 
-def _foo_component_lines():
-    return [
-        "---",
-        "id: comp-foo",
-        "title: Foo",
-        "status: draft",
-        "owners: [team]",
-        "depends_on: [comp-bar]",
-        "realizes: [P-X]",
-        "uses_var: [VAR-X]",
-        "depends_on_guarantees: [G-BAR-001]",
-        "---",
-        "",
-        "# Foo",
-        "",
-        "one two three",
-    ]
+def fixture_files(foo_component=FOO_COMPONENT, bar_component=BAR_COMPONENT):
+    return {
+        "specs/components/foo/component.md": foo_component,
+        "specs/components/bar/component.md": bar_component,
+        "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
+        "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
+        "specs/components/foo/acceptance/AC-FOO-001.md": (
+            "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
+        ),
+        "specs/components/foo/interface/guarantees/G-FOO-001.md": (
+            "# G-FOO-001\n\nfoo never fails.\n"
+        ),
+        "specs/product/x.md": (
+            "---\n"
+            "id: P-X\n"
+            "title: X\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "---\n"
+            "\n"
+            "# X\n"
+            "\n"
+            "### CS-X-001\n"
+            "Covers: P-X\n"
+            "\n"
+            "### CS-X-002\n"
+            "Covers: P-X\n"
+        ),
+        "specs/vars/x.md": (
+            "---\n"
+            "id: VAR-X\n"
+            "title: V\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "---\n"
+            "\n"
+            "# V\n"
+        ),
+        "specs/decisions/D1.md": (
+            "---\n"
+            "id: D1\n"
+            "title: One\n"
+            "status: ratified\n"
+            "owners: [team]\n"
+            "last_ratified_commit: 0000000\n"
+            "---\n"
+            "\n"
+            "# D1\n"
+        ),
+        "specs/decisions/D2.md": (
+            "---\n"
+            "id: D2\n"
+            "title: Two\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "supersedes: D1\n"
+            "builds_on: [D1]\n"
+            "---\n"
+            "\n"
+            "# D2\n"
+        ),
+        "specs/product/README.md": README,
+        "specs/vars/README.md": README,
+        "specs/decisions/README.md": README,
+    }
 
 
-def _bar_component_lines():
-    return [
-        "---",
-        "id: comp-bar",
-        "title: Bar",
-        "status: draft",
-        "owners: [team]",
-        "realizes: [P-X]",
-        "---",
-        "",
-        "# Bar",
-    ]
+def write_corpus(repo_root, files):
+    for rel, text in files.items():
+        path = Path(repo_root) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
 
 
-def _write_fixture(repo_root, foo_extra=None, bar_extra=None):
-    _write(
-        repo_root,
-        "specs/components/foo/component.md",
-        _foo_component_lines() + list(foo_extra or []),
-    )
-    _write(
-        repo_root,
-        "specs/components/bar/component.md",
-        _bar_component_lines() + list(bar_extra or []),
-    )
-    _write(
-        repo_root,
-        "specs/components/foo/requirements/R-FOO-001.md",
-        ["# R-FOO-001", "", "foo MUST work."],
-    )
-    _write(
-        repo_root,
-        "specs/components/foo/requirements/R-FOO-002.md",
-        ["# R-FOO-002", "", "foo MUST stop."],
-    )
-    _write(
-        repo_root,
-        "specs/components/foo/acceptance/AC-FOO-001.md",
-        ["# AC-FOO-001", "", "Covers: R-FOO-001", "Kind: generated-test"],
-    )
-    _write(
-        repo_root,
-        "specs/components/foo/interface/guarantees/G-FOO-001.md",
-        ["# G-FOO-001", "", "foo never fails."],
-    )
-    _write(
-        repo_root,
-        "specs/product/x.md",
-        [
-            "---",
-            "id: P-X",
-            "title: X",
-            "status: draft",
-            "owners: [team]",
-            "---",
-            "",
-            "# X",
-            "",
-            "### CS-X-001",
-            "Covers: P-X",
-            "",
-            "### CS-X-002",
-            "Covers: P-X",
-        ],
-    )
-    _write(
-        repo_root,
-        "specs/vars/x.md",
-        [
-            "---",
-            "id: VAR-X",
-            "title: V",
-            "status: draft",
-            "owners: [team]",
-            "---",
-            "",
-            "# V",
-        ],
-    )
-    _write(
-        repo_root,
-        "specs/decisions/D1.md",
-        [
-            "---",
-            "id: D1",
-            "title: One",
-            "status: ratified",
-            "owners: [team]",
-            "last_ratified_commit: 0000000",
-            "---",
-            "",
-            "# D1",
-        ],
-    )
-    _write(
-        repo_root,
-        "specs/decisions/D2.md",
-        [
-            "---",
-            "id: D2",
-            "title: Two",
-            "status: draft",
-            "owners: [team]",
-            "supersedes: D1",
-            "builds_on: [D1]",
-            "---",
-            "",
-            "# D2",
-        ],
-    )
-    for d in ("specs/product", "specs/vars", "specs/decisions"):
-        _write(repo_root, d + "/README.md", ["# Readme", "", "Notes."])
-
-
-def _bundle_sizes(repo_root):
+def bundle_sizes(repo_root):
     con = duckdb.connect()
     try:
         con.execute("INSTALL yaml FROM community")
@@ -165,13 +134,9 @@ def _bundle_sizes(repo_root):
     return result
 
 
-def test_bundle_size_on_base_fixture(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _write_fixture(repo_root)
-
-    sizes = _bundle_sizes(repo_root)
-
+def test_bundle_size_fixture_corpus(tmp_path):
+    write_corpus(tmp_path, fixture_files())
+    sizes = bundle_sizes(tmp_path)
     assert set(sizes) == {"foo", "bar"}
     assert sizes["foo"][0] == 20
     assert sizes["foo"][1] == 16
@@ -179,26 +144,14 @@ def test_bundle_size_on_base_fixture(tmp_path):
     assert sizes["bar"][1] == 0
 
 
-def test_bundle_size_drops_excluded_sections_and_counts_dependency_purpose(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _write_fixture(
-        repo_root,
-        foo_extra=["", "## Rationale", "", "Old reasons here."],
-        bar_extra=[
-            "",
-            "## Purpose",
-            "",
-            "Bar holds data.",
-            "",
-            "## Change log",
-            "",
-            "- D1 added it.",
-        ],
+def test_bundle_size_drops_rationale_and_change_log_counts_purpose(tmp_path):
+    foo = FOO_COMPONENT + "\n## Rationale\n\nOld reasons here.\n"
+    bar = (
+        BAR_COMPONENT
+        + "\n## Purpose\n\nBar holds data.\n\n## Change log\n\n- D1 added it.\n"
     )
-
-    sizes = _bundle_sizes(repo_root)
-
+    write_corpus(tmp_path, fixture_files(foo_component=foo, bar_component=bar))
+    sizes = bundle_sizes(tmp_path)
     assert set(sizes) == {"foo", "bar"}
     assert sizes["foo"][0] == 24
     assert sizes["bar"][0] == 6

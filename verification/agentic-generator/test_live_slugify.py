@@ -31,7 +31,7 @@ def test_agentic_slugify(tmp_path):
     bundle = assembler.assemble("comp-slugify", repo_root=tmp_path, mode="cold")
     result = agentic.generate_agentic(bundle, MODEL, repo_root=tmp_path, max_turns=30, wall_seconds=1500)
     assert result.model_call_error is None, result.model_call_error
-    assert result.isolation in ("sandbox-exec", "bwrap")
+    assert result.isolation in ("podman", "docker")
     probe = subprocess.run(
         [sys.executable, "-c", "import slugify; print(slugify.slugify('Café Déjà Vu'))"],
         cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(tmp_path / "gen" / "slugify")},

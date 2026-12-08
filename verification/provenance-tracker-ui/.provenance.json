@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:a0ff032b431768fcfe5f06c898564d68e72e52572db748ea41dfe088f839d6d2",
+  "spec_bundle_hash": "sha256:ccaf16198004b92dbdc6e0803e7d351d1e1a64077635d7c0e4a139bdf619a36e",
   "spec_bundle_parts": {
-    "spec": "sha256:c3749fca2e62cd1737e7eb63f166a0104081e7218560c31fc0356d65ca506ef8",
-    "dependency_code": "sha256:5188530acaf7e25217305677f03cd7c3d69dade1286e8831ee1d1714c84f8cd5"
+    "spec": "sha256:5a58215d773b000c38116f7d8e12fd869a368d287a4f9f1e047f13b7ed64488e",
+    "dependency_code": "sha256:7c0c2cb64b14b0eed7e471b8fba47108d0a730d3f57b5037dd5df584f31d9086"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-30T19:01:25Z",
+  "generated_at": "2026-12-02T22:29:11Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -130,7 +130,7 @@
       "R-UI-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9375,
+    "mutation_score": 0.8846153846153846,
     "mutation_error": null,
     "assets": [
       {
@@ -185,8 +185,21 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      }
+    ],
     "allowed": [
       {
         "rule_id": "AWS Access Key",

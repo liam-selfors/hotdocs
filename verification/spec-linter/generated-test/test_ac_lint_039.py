@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:78cc07302daf27b6f14bc52e2cb47c43c6c8a9100530c89b77d5982139ee920f
+# hotdocs-criterion: sha256:1e5eed6cc0e46201302dfc4a367d9ca06a73821978f6874f2520d8ba16738bd7
+"""AC-LINT-039: R-LINT-034 checks of a component's `assets` frontmatter."""
+
+import importlib.util
+import sys
 from pathlib import Path
 
 import spec_linter
@@ -129,7 +133,8 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-WEB_PATH = 'specs/components/web/component.md'
+WEB_COMPONENT = 'specs/components/web/component.md'
+DEFINITION = 'specs/architecture/asset-kind-demo.md'
 
 SECTIONS = [
     'Layout',
@@ -142,18 +147,46 @@ SECTIONS = [
 ]
 
 
-def component_body(title):
-    return (
+def definition_text():
+    text = (
+        '---\n'
+        'id: arch-asset-kind-demo\n'
+        'title: Asset Kind demo\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: []\n'
+        '---\n'
         '\n'
-        '# ' + title + '\n'
+        '# Asset Kind demo\n'
+        '\n'
+    )
+    for name in SECTIONS:
+        text += '## ' + name + '\n' + '\n' + 'Text for ' + name + '.\n' + '\n'
+    return text
+
+
+def web_component_text(assets_line):
+    return (
+        '---\n'
+        'id: comp-web\n'
+        'title: Web\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: [comp-kind-demo]\n'
+        'sealed: true\n'
+        'source_path: legacy/web/\n'
+        + assets_line + '\n'
+        '---\n'
+        '\n'
+        '# Web\n'
         '\n'
         '## Purpose\n'
         '\n'
-        'Does ' + title + ' things.\n'
+        'Serves a web page.\n'
         '\n'
         '## Scope\n'
         '\n'
-        '**In scope:** its things. **Out of scope:** everything else.\n'
+        '**In scope:** the page. **Out of scope:** everything else.\n'
         '\n'
         '## Definitions\n'
         '\n'
@@ -189,129 +222,58 @@ def component_body(title):
     )
 
 
-def web_component(assets_line):
-    return (
-        '---\n'
-        'id: comp-web\n'
-        'title: Web\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: [comp-kind-demo]\n'
-        + assets_line + '\n'
-        'sealed: true\n'
-        'source_path: legacy/web/\n'
-        '---\n'
-        + component_body('Web')
-    )
-
-
-def kind_demo_component():
-    return (
-        '---\n'
-        'id: comp-kind-demo\n'
-        'title: Kind demo\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: []\n'
-        'sealed: true\n'
-        'source_path: legacy/kind-demo/\n'
-        '---\n'
-        + component_body('Kind demo')
-    )
-
-
-def definition_text():
-    text = (
-        '---\n'
-        'id: arch-asset-kind-demo\n'
-        'title: Asset Kind demo\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: []\n'
-        '---\n'
-        '\n'
-        '# Asset Kind demo\n'
-    )
-    for name in SECTIONS:
-        text += '\n## ' + name + '\n\nOne line of ' + name.lower() + ' text.\n'
-    return text
-
-
-def unit_files(slug, prefix):
-    rid = 'R-' + prefix + '-001'
-    aid = 'AC-' + prefix + '-001'
+def web_files(assets_line):
     return {
-        'specs/components/' + slug + '/requirements/' + rid + '.md': (
-            '# ' + rid + '\n'
+        WEB_COMPONENT: web_component_text(assets_line),
+        'specs/components/web/requirements/R-WEB-001.md': (
+            '# R-WEB-001\n'
             '\n'
-            '**' + rid + '** — The component MUST do its thing.\n'
+            '**R-WEB-001** — The page MUST load.\n'
         ),
-        'specs/components/' + slug + '/acceptance/' + aid + '.md': (
-            '# ' + aid + '\n'
+        'specs/components/web/acceptance/AC-WEB-001.md': (
+            '# AC-WEB-001\n'
             '\n'
-            'Covers: ' + rid + '\n'
+            'Covers: R-WEB-001\n'
             'Kind: generated-test\n'
             '\n'
             '```gherkin\n'
             'Given nothing\n'
-            'When the thing is done\n'
-            'Then it is done\n'
+            'When the page is loaded\n'
+            'Then it shows\n'
             '```\n'
         ),
-        'specs/components/' + slug + '/constraints.md': (
-            '# ' + slug + ' — Non-Functional Constraints\n'
+        'specs/components/web/constraints.md': (
+            '# Web — Non-Functional Constraints\n'
             '\n'
-            '- **Pure.** No I/O.\n'
+            '- **Fast.** Loads quickly.\n'
         ),
+        DEFINITION: definition_text(),
     }
 
 
-def build(repo_root, assets_line):
-    changes = {
-        WEB_PATH: web_component(assets_line),
-        'specs/components/kind-demo/component.md': kind_demo_component(),
-        'specs/architecture/asset-kind-demo.md': definition_text(),
-    }
-    changes.update(unit_files('web', 'WEB'))
-    changes.update(unit_files('kind-demo', 'KIND-DEMO'))
-    write_corpus(repo_root, changes)
+def assets_line_number(assets_line):
+    lines = web_component_text(assets_line).splitlines()
+    return lines.index(assets_line) + 1
 
 
-def assets_line_number(repo_root):
-    lines = (repo_root / WEB_PATH).read_text(encoding='utf-8').splitlines()
-    for i, line in enumerate(lines):
-        if line.startswith('assets:'):
-            return i + 1
-    raise AssertionError('no assets line')
-
-
-def lint034(repo_root):
+def lint_034(repo_root):
     report = spec_linter.lint(None, repo_root)
-    return [
-        f for f in field(report, 'findings')
-        if field(f, 'rule_id') == 'R-LINT-034'
-    ]
+    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-034']
 
 
 def test_valid_asset_has_no_finding(tmp_path):
-    repo_root = Path(tmp_path)
-    build(repo_root, 'assets: [demo:static/app.js]')
-    assert lint034(repo_root) == []
+    write_corpus(tmp_path, web_files('assets: [demo:static/app.js]'))
+    assert lint_034(tmp_path) == []
 
 
 def test_invalid_entries_reported_in_order(tmp_path):
-    repo_root = Path(tmp_path)
-    entries = [
-        'demo',
-        'Demo:a.js',
-        'demo:/abs.js',
-        'demo:a\\b.js',
-        'demo:x/../y.js',
-        'demo:static/m.py',
-        'python:pkg',
-    ]
-    build(repo_root, 'assets: [' + ', '.join(entries) + ']')
-    findings = lint034(repo_root)
+    assets_line = (
+        'assets: [demo, Demo:a.js, demo:/abs.js, demo:a\\b.js, '
+        'demo:x/../y.js, demo:static/m.py, python:pkg]'
+    )
+    write_corpus(tmp_path, web_files(assets_line))
+    findings = lint_034(tmp_path)
+
     expected = [
         "asset 'demo' is not <kind>:<path>",
         "asset 'Demo:a.js' is not <kind>:<path>",
@@ -321,23 +283,23 @@ def test_invalid_entries_reported_in_order(tmp_path):
         "asset 'demo:static/m.py': path ends in .py",
         "asset 'python:pkg': python is never declared",
     ]
-    web_findings = [f for f in findings if field(f, 'file') == WEB_PATH]
-    assert [field(f, 'message') for f in web_findings] == expected
-    assert len(findings) == len(expected)
-    line = assets_line_number(repo_root)
-    for f in web_findings:
+    assert [field(f, 'message') for f in findings] == expected
+    line = assets_line_number(assets_line)
+    for f in findings:
         assert field(f, 'severity') == 'fail'
+        assert field(f, 'file') == WEB_COMPONENT
         assert field(f, 'line') == line
 
 
 def test_assets_not_a_list(tmp_path):
-    repo_root = Path(tmp_path)
-    build(repo_root, 'assets: demo:static/app.js')
-    findings = lint034(repo_root)
+    assets_line = 'assets: demo:static/app.js'
+    write_corpus(tmp_path, web_files(assets_line))
+    findings = lint_034(tmp_path)
+
     assert [field(f, 'message') for f in findings] == [
         'assets must be a list of <kind>:<path> strings'
     ]
     f = findings[0]
     assert field(f, 'severity') == 'fail'
-    assert field(f, 'file') == WEB_PATH
-    assert field(f, 'line') == assets_line_number(repo_root)
+    assert field(f, 'file') == WEB_COMPONENT
+    assert field(f, 'line') == assets_line_number(assets_line)

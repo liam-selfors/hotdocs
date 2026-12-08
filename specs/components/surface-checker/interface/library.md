@@ -68,11 +68,13 @@ environment otherwise kept; an adapter's own subprocesses are
 
    The stated names are read from the interface file's first fenced
    block (from the first line starting with three backticks to the
-   next such line): each non-blank line states one name, the last identifier
-   (`[A-Za-z_$][A-Za-z0-9_$]*`) before the line's first `(`, or the
-   line's last identifier when it has no `(`; `export function
+   next such line): each non-blank line states one name, the last run of
+   non-whitespace characters before the line's first `(`, or in the
+   whole line when it has no `(` (`D408`); `export function
    filterNodes(nodes, query)` states `filterNodes`, `export const
-   LIMIT` states `LIMIT`. Each distinct stated name not in the printed
+   LIMIT` states `LIMIT`, `--color-text` states `--color-text`,
+   `view nodes(id, kind)` states `nodes`, `$defs/asset` states
+   `$defs/asset`. Each distinct stated name not in the printed
    list gives one `asset_name_missing` finding,
    `<path> has no <name>, which its interface states`, sorted by name.
    A provided name not stated gives nothing.

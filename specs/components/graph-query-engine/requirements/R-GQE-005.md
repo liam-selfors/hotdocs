@@ -1,7 +1,7 @@
 # R-GQE-005
 
-**R-GQE-005** — The `component_provenance` view MUST return one row per
-  component, read directly from `provenance-writer`'s already-written
+**R-GQE-005** — The `component_provenance` view, statement 5 of
+  `sql/views.sql`, MUST return one row per component, read directly from `provenance-writer`'s already-written
   manifests (`D29`):
 
 ```sql
@@ -22,7 +22,8 @@ FROM read_json('{repo_root}/verification/*/.provenance.json', filename:=true);
   project has no manifests yet. `load_views` (`R-GQE-007`) MUST check for at least one
   matching file first and fall back to an explicitly-typed empty
   `SELECT ... WHERE false` (`SPEC_GUIDELINES.md` §7's field list) when
-  none exists, so a query naming any of this view's columns still
+  none exists, a `CREATE OR REPLACE VIEW component_provenance` held in
+  the Python and executed in place of statement 5, so a query naming any of this view's columns still
   succeeds, just returns zero rows.
 
   **A real consumer dependency, not an optional extra:** once a

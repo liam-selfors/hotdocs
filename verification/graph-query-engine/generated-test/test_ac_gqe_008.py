@@ -1,155 +1,143 @@
-# hotdocs-criterion: sha256:334969fd2293ce2a958d2be48c926dfbf2592a83709fb8b2b8ceca4bf37af48a
-"""AC-GQE-008: decision_lineage returns id and last_ratified_commit only,
-with NULL (not '') for a decision lacking last_ratified_commit."""
-
-from pathlib import Path
-
+# hotdocs-criterion: sha256:3afc4a4e773b4c684f9eda49f691b7c62f6a2da40d21196bb6c3e972c42ae6c0
 import duckdb
-import pytest
 
 import graph_query_engine
 
 
-def _write(path, text):
+COMMIT = "0000000"
+
+
+def _write(root, rel, text):
+    path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
 
 
-def _frontmatter(lines):
-    return "---\n" + "\n".join(lines) + "\n---\n"
+def _write_fixture(repo_root):
+    files = {
+        "specs/components/foo/component.md": (
+            "---\n"
+            "id: comp-foo\n"
+            "title: Foo\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "depends_on: [comp-bar]\n"
+            "realizes: [P-X]\n"
+            "uses_var: [VAR-X]\n"
+            "depends_on_guarantees: [G-BAR-001]\n"
+            "---\n"
+            "\n"
+            "# Foo\n"
+            "\n"
+            "one two three\n"
+        ),
+        "specs/components/bar/component.md": (
+            "---\n"
+            "id: comp-bar\n"
+            "title: Bar\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "realizes: [P-X]\n"
+            "---\n"
+            "\n"
+            "# Bar\n"
+        ),
+        "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
+        "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
+        "specs/components/foo/acceptance/AC-FOO-001.md": (
+            "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
+        ),
+        "specs/components/foo/interface/guarantees/G-FOO-001.md": (
+            "# G-FOO-001\n\nfoo never fails.\n"
+        ),
+        "specs/product/x.md": (
+            "---\n"
+            "id: P-X\n"
+            "title: X\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "---\n"
+            "# X\n"
+            "\n"
+            "### CS-X-001\n"
+            "Covers: P-X\n"
+            "\n"
+            "### CS-X-002\n"
+            "Covers: P-X\n"
+        ),
+        "specs/vars/x.md": (
+            "---\n"
+            "id: VAR-X\n"
+            "title: V\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "---\n"
+            "# V\n"
+        ),
+        # D1: ratified, with last_ratified_commit set.
+        "specs/decisions/D1.md": (
+            "---\n"
+            "id: D1\n"
+            "title: One\n"
+            "status: ratified\n"
+            "owners: [team]\n"
+            "last_ratified_commit: " + COMMIT + "\n"
+            "---\n"
+            "# D1\n"
+        ),
+        # D2: no last_ratified_commit field at all.
+        "specs/decisions/D2.md": (
+            "---\n"
+            "id: D2\n"
+            "title: Two\n"
+            "status: draft\n"
+            "owners: [team]\n"
+            "supersedes: D1\n"
+            "builds_on: [D1]\n"
+            "---\n"
+            "# D2\n"
+        ),
+        "specs/product/README.md": "# Readme\n\nNotes.\n",
+        "specs/vars/README.md": "# Readme\n\nNotes.\n",
+        "specs/decisions/README.md": "# Readme\n\nNotes.\n",
+    }
+    for rel, text in files.items():
+        _write(repo_root, rel, text)
 
 
-def _build_fixture(repo_root):
-    specs = repo_root / "specs"
-
-    _write(
-        specs / "components" / "foo" / "component.md",
-        _frontmatter(
-            [
-                "id: comp-foo",
-                "title: Foo",
-                "status: draft",
-                "owners: [team]",
-                "depends_on: [comp-bar]",
-                "realizes: [P-X]",
-                "uses_var: [VAR-X]",
-                "depends_on_guarantees: [G-BAR-001]",
-            ]
-        )
-        + "\n# Foo\n\none two three\n",
-    )
-    _write(
-        specs / "components" / "bar" / "component.md",
-        _frontmatter(
-            [
-                "id: comp-bar",
-                "title: Bar",
-                "status: draft",
-                "owners: [team]",
-                "realizes: [P-X]",
-            ]
-        )
-        + "\n# Bar\n",
-    )
-    _write(
-        specs / "components" / "foo" / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\nfoo MUST work.\n",
-    )
-    _write(
-        specs / "components" / "foo" / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n\nfoo MUST stop.\n",
-    )
-    _write(
-        specs / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n",
-    )
-    _write(
-        specs / "components" / "foo" / "interface" / "guarantees" / "G-FOO-001.md",
-        "# G-FOO-001\n\nfoo never fails.\n",
-    )
-    _write(
-        specs / "product" / "x.md",
-        _frontmatter(["id: P-X", "title: X", "status: draft", "owners: [team]"])
-        + "\n# X\n\n### CS-X-001\nCovers: P-X\n\n### CS-X-002\nCovers: P-X\n",
-    )
-    _write(
-        specs / "vars" / "x.md",
-        _frontmatter(["id: VAR-X", "title: V", "status: draft", "owners: [team]"])
-        + "\n# V\n",
-    )
-    # D1: ratified, with last_ratified_commit set.
-    _write(
-        specs / "decisions" / "D1.md",
-        _frontmatter(
-            [
-                "id: D1",
-                "title: One",
-                "status: ratified",
-                "owners: [team]",
-                "last_ratified_commit: 0000000",
-            ]
-        )
-        + "\n# D1\n",
-    )
-    # D2: no last_ratified_commit field at all.
-    _write(
-        specs / "decisions" / "D2.md",
-        _frontmatter(
-            [
-                "id: D2",
-                "title: Two",
-                "status: draft",
-                "owners: [team]",
-                "supersedes: D1",
-                "builds_on: [D1]",
-            ]
-        )
-        + "\n# D2\n",
-    )
-    for sub in ("product", "vars", "decisions"):
-        _write(specs / sub / "README.md", "# Readme\n\nNotes.\n")
+def _connect_and_load(repo_root):
+    con = duckdb.connect()
+    con.execute("INSTALL yaml FROM community")
+    con.execute("LOAD yaml")
+    graph_query_engine.load_views(con, repo_root)
+    return con
 
 
-@pytest.fixture
-def con(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _build_fixture(repo_root)
-    connection = duckdb.connect()
-    connection.execute("INSTALL yaml FROM community")
-    connection.execute("LOAD yaml")
-    graph_query_engine.load_views(connection, repo_root)
-    try:
-        yield connection
-    finally:
-        connection.close()
+def test_decision_lineage_last_ratified_commit_set_or_null(tmp_path):
+    repo_root = tmp_path
+    _write_fixture(repo_root)
+    con = _connect_and_load(repo_root)
 
-
-def test_decision_lineage_commit_null_and_columns(con):
-    cur = con.execute(
-        "SELECT * FROM decision_lineage ORDER BY id"
-    )
-    column_names = [d[0] for d in cur.description]
+    cur = con.execute("SELECT * FROM decision_lineage")
     rows = cur.fetchall()
+    columns = [d[0] for d in cur.description]
 
     # The view has no other columns than id and last_ratified_commit.
-    assert sorted(column_names) == ["id", "last_ratified_commit"]
-    assert len(column_names) == 2
+    assert sorted(columns) == ["id", "last_ratified_commit"]
+    assert len(columns) == 2
 
-    by_id = {}
-    id_idx = column_names.index("id")
-    commit_idx = column_names.index("last_ratified_commit")
-    for row in rows:
-        by_id[row[id_idx]] = row[commit_idx]
+    id_idx = columns.index("id")
+    lrc_idx = columns.index("last_ratified_commit")
+    by_id = {row[id_idx]: row[lrc_idx] for row in rows}
 
-    # One row per decision file; the README (no frontmatter) yields none.
+    # One row per decision record (README has no frontmatter, so no row).
     assert len(rows) == 2
     assert set(by_id) == {"D1", "D2"}
 
-    # First decision's last_ratified_commit is the commit it set.
-    assert by_id["D1"] == "0000000"
+    # The ratified decision's last_ratified_commit is that commit.
+    assert by_id["D1"] == COMMIT
 
-    # Second decision's is NULL, not an empty string.
+    # The decision with no field at all is NULL, not an empty string.
     assert by_id["D2"] is None
     assert by_id["D2"] != ""
 
@@ -158,8 +146,17 @@ def test_decision_lineage_commit_null_and_columns(con):
         "WHERE id = 'D2' AND last_ratified_commit IS NULL"
     ).fetchone()[0]
     assert null_count == 1
-
     empty_count = con.execute(
         "SELECT count(*) FROM decision_lineage WHERE last_ratified_commit = ''"
     ).fetchone()[0]
     assert empty_count == 0
+
+
+def test_decision_lineage_describe_has_only_two_columns(tmp_path):
+    repo_root = tmp_path
+    _write_fixture(repo_root)
+    con = _connect_and_load(repo_root)
+
+    described = con.execute("DESCRIBE decision_lineage").fetchall()
+    names = [row[0] for row in described]
+    assert sorted(names) == ["id", "last_ratified_commit"]
