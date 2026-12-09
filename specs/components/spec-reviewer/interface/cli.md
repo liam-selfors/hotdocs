@@ -10,7 +10,9 @@ both verb words. `<target>` is a component id or criterion id, one or
 more. `--repo-root` defaults to the current directory.
 
 `--format=json` prints `ReviewReport.to_dict()` as one JSON document.
-`--format=text`, the default, prints one line per finding and per gap,
+`--format=text`, the default, first prints one line per `fail`
+severity lint finding of `lint_findings`,
+`<file>:<line>: <rule_id>: <message>` (`D425`), then one line per finding and per gap,
 `<criterion_id>: <kind>: <message or missing>`, then for each gap an
 indented `propose: <proposed_text> (in <target_file>)` line, then a
 summary line `<n> criteria checked, <f> findings, <g> gaps`.
