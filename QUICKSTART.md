@@ -261,14 +261,25 @@ filling them in.
 
 **The Python environment.** By default a project's code runs in the
 environment `hotdocs` runs in. To give it its own, commit
-`environments/python/requirements.lock` (it must pin `pytest`): `hotdocs`
-builds `.hotdocs/env/python/` from it on first use, so the code cannot
-import a package the project never declared. To require a Python version,
-put a prefix such as `3.14` in `environments/python/python-version`.
-Provenance records the Python version and a fingerprint of the installed
-packages, so a component generated under one environment misses under
-another, with the reason `environment differs`. `hotdocs generate` then
-re-verifies the committed code first and regenerates only if that fails.
+`environments/python/requirements.lock`: `hotdocs` builds
+`.hotdocs/env/python/` from it on first use, so the code cannot import a
+package the project never declared. The lock must pin `pytest` and pin
+exactly (`name==version`) every package the project's code can reach,
+or `provision` names the ones it does not; `pip freeze` of a working
+environment is such a lock. To require a Python version, put a prefix
+such as `3.14` in `environments/python/python-version`.
+
+Provenance records the Python version, at the pin's precision when there
+is a pin, and the name and version of each package the code can reach:
+pytest and its plugins, what the code under `gen/` imports, and their
+dependencies. Installer tooling, `hotdocs` itself and unrelated packages
+do not count, so a manifest written on one machine is a hit on another
+with the same reachable packages. A component checked under a different
+environment misses with the reason `environment differs`, and
+`hotdocs verify` names what changed (`python: pygments 2.19.2 ->
+2.20.0`). `hotdocs generate` then re-verifies the committed code first
+and regenerates only if that fails. A lock and a `3.14`-style pin are
+how a team keeps every machine on the same key.
 
 ## 6. Reading a failure
 

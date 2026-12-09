@@ -43,7 +43,8 @@ loading these and the asset reads below, it reads nothing under
 and drivers values from `run-environment`'s `prepare`, loaded from
 `<repo_root>/gen/run-environment/`, else the tool root's
 (`R-PROVCHECK-009`). A miss in `versions` or `lockfile_sha256` alone is
-`environment differs` (`R-PROVCHECK-010`, `D345`).
+`environment differs` (`R-PROVCHECK-010`, `D345`). Such a miss also lists what
+changed in `environment_changes` (`R-PROVCHECK-014`, `D412`).
 
 ## Sealed components (`D170`)
 

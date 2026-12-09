@@ -6,10 +6,13 @@ fixture. They run under the same Python as the module, so
 `sys.executable` and `platform.python_version()` give the values a
 criterion compares with.
 
-`envinfo(python)` is the expected `versions`: `json.loads` of the last
-stdout line of `subprocess.run([python, "-I", "-c", PROGRAM],
-capture_output=True, text=True)`, `PROGRAM` R-KPY-004's four-line
-program copied exactly. This is the one subprocess a test may start.
+`envinfo(python, root, lock="")` is the expected `versions` before any
+pin applies: `json.loads` of the last stdout line of
+`subprocess.run([python, "-I", "-c", PROGRAM, str(root / "gen"), lock],
+capture_output=True, text=True)`, `PROGRAM` R-KPY-004's 25-line
+program copied exactly, `root` the `repo_root` the criterion passes to
+`provision` and `lock` `str` of its lock's path when it has one. This
+is the one subprocess a test may start.
 
 Fixtures: a code directory is a directory under pytest's `tmp_path`
 named as the criterion names it; write each file with

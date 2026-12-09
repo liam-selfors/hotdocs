@@ -32,18 +32,28 @@ module itself exists is the generator's own `missing_module` check.
 
 ## Environment
 
-Python. `versions` is `{"python": <platform.python_version()>,
-"packages": "sha256:<hex>"}`, both read by running the reported
-interpreter with `-I` and a fixed program (`comp-kind-python`), the
-packages hash over the environment's installed distributions as sorted,
-distinct `<normalized name>==<version>` lines joined with `\n`, so a
-package nobody declared counts too (`D345`). A project may pin its
+Python. `versions` is `{"python": <version>, "packages": {<name>:
+<version>, ...}}`, read by running the reported interpreter with `-I`
+and a fixed program (`comp-kind-python`). `packages` holds only what the
+project's code can reach (`D410`, replacing `D345`'s hash of every
+installed distribution). It maps each normalized name to its installed
+version, sorted, over the dependency closure of these roots:
+`pytest`, every distribution with a `pytest11` entry point, every
+distribution providing a top-level module that some Python file under
+`<repo_root>/gen/` imports, and, with a lock, every name the lock lists.
+The closure follows `Requires-Dist` except requirements on an extra, and
+skips what is not installed. So installer tooling, `hotdocs` itself and
+unrelated packages never move the key, and a change names its package
+(`D412`). A project may pin its
 interpreter in `environments/python/python-version`: its stripped text
 is a version prefix (`3.14` or `3.14.6`), and the running interpreter's
 full version must equal it or start with it followed by `.`, else
 `provision` fails with `python environment: needs Python <pin>, found
 <version>` before anything is created, with or without a lock (a lock's
-environment is built from the running interpreter). A project that commits
+environment is built from the running interpreter). With a pin,
+`versions["python"]` is the pin itself, so a project pinned at `3.14`
+keeps its manifests across patch releases and machines; without one it
+is the full version. A project that commits
 `environments/python/requirements.lock` gets an environment of its own:
 `provision`, holding an exclusive lock on
 `<repo_root>/.hotdocs/env/python.lock` (`fcntl.flock`; POSIX only, no
@@ -56,6 +66,11 @@ environment's interpreter is missing or not executable, or the marker
 lock's SHA-256 and the running interpreter's full version (then
 records them), and reports `interpreter` the environment's `bin/python` (`Scripts\python.exe`
 on Windows). The lock MUST pin `pytest`, since criteria run under it.
+It MUST also pin every package in `packages` exactly (`name==version`),
+or `provision` fails with `python environment: requirements.lock does
+not pin exactly: <names>` (`D411`), so the same lock gives the same
+environment on every machine; `pip freeze` of a working environment is
+such a lock.
 With no lock, the environment is the one `hotdocs` runs in:
 `interpreter` is the running interpreter, `lockfile_sha256` null, and
 nothing is created; the `hotdocs` corpus itself has no lock. Failures:

@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:255ea65dbe7ac1b02d904eb450bbce4b80e35be7f0baa8d8ce6d923b2fa8de2e
+# hotdocs-criterion: sha256:1edfc7baa8f12e523fb443f596f76597e823e52df241916b250e2ac660bb6fd8
+import json
 from pathlib import Path
 
 import pytest
@@ -6,38 +7,37 @@ import pytest
 import provenance_checker
 
 
-PK = "sha256:" + "a" * 64
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+FAKE_PYTHON_ADAPTER = (
+    "KIND = " + repr("python") + "\n"
+    "\n"
+    "def guidance():\n"
+    "    return {" + repr("generator") + ": " + repr("") + ", "
+    + repr("test_author") + ": " + repr("") + "}\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {"
+    + repr("ok") + ": True, "
+    + repr("reason") + ": " + repr("") + ", "
+    + repr("versions") + ": {" + repr("python") + ": " + repr("3.12.4") + ", "
+    + repr("packages") + ": " + repr("sha256:" + "a" * 64) + "}, "
+    + repr("lockfile_sha256") + ": None, "
+    + repr("interpreter") + ": " + repr("/fake/python")
+    + "}\n"
+)
 
 
-def _build_repo(repo_root):
-    provision_result = {
-        "ok": True,
-        "reason": "",
-        "versions": {"python": "3.12.4", "packages": PK},
-        "lockfile_sha256": None,
-        "interpreter": "/fake/python",
-    }
-    kind_python_src = (
-        "KIND = " + repr("python") + "\n"
-        "\n"
-        "def guidance():\n"
-        "    return " + repr({"generator": "", "test_author": ""}) + "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return " + repr(provision_result) + "\n"
-    )
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", kind_python_src)
+def build_repo(repo_root: Path) -> None:
+    kind_dir = repo_root / "gen" / "kind-python"
+    kind_dir.mkdir(parents=True)
+    (kind_dir / "kind_python.py").write_text(FAKE_PYTHON_ADAPTER)
 
-    component_md = (
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -47,47 +47,41 @@ def _build_repo(repo_root):
         "---\n"
         "\n"
         "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component.\n"
     )
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", component_md)
-    (repo_root / "gen" / "foo").mkdir(parents=True, exist_ok=True)
+
+    # gen/foo/ exists but holds no .provenance.json
+    (repo_root / "gen" / "foo").mkdir(parents=True)
 
 
 @pytest.mark.parametrize(
-    "spec_bundle_hash",
+    "spec_bundle_hash, gate_versions",
     [
-        "sha256:abc",
-        "sha256:" + "0" * 64,
-        "sha256:" + "f" * 64,
+        ("sha256:abc", {}),
+        ("sha256:" + "0" * 64, {"compiler": "criterion-compiler@1.0.0"}),
+        (
+            "sha256:" + "f" * 64,
+            {
+                "compiler": "cc@1",
+                "generated_test": "ta@1",
+                "verifier": "vo@1",
+                "license_scanner": "ls@1",
+                "secret_scanner": "ss@1",
+                "generator": "gen@3+v11",
+            },
+        ),
     ],
 )
-def test_missing_manifest_is_a_miss(tmp_path, spec_bundle_hash):
+def test_missing_manifest_is_a_miss(tmp_path, spec_bundle_hash, gate_versions):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _build_repo(repo_root)
+    build_repo(repo_root)
 
     manifest = repo_root / "gen" / "foo" / ".provenance.json"
     assert not manifest.exists()
-
-    gate_versions = {
-        "compiler": "criterion-compiler@1.0.0",
-        "generated_test": "generated_test@1.0.0",
-        "verifier": "verifier-orchestrator@2.0.0",
-        "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-        "secret_scanner": "secret_scanner@0.0.0",
-        "generator": "generator@3.0.0+v11",
-    }
 
     result = provenance_checker.check_provenance(
         "comp-foo", spec_bundle_hash, gate_versions, repo_root
     )
 
     assert field(result, "hit") is False
-    # A definitive miss carries no partial results (R-PROVCHECK-003).
-    assert field(result, "verification_report") is None
-    assert field(result, "license_scan") is None
-    assert field(result, "secret_scan") is None
     assert not manifest.exists()

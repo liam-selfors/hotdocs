@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f77c8d269d153dc6fed72f881741311862ebd4a2a391f1dfe8df616decce76f7
+# hotdocs-criterion: sha256:91a806bc8002960ddedf219c64cef938d27360cace7e9d5848c310ab71dcfe75
 import json
 from pathlib import Path
 
@@ -22,17 +22,21 @@ def test_ac_track_015_failure_detail_set_and_bytes_converted(tmp_path):
     }
 
     failing_criterion = {
-        "id": "AC-FOO-001",
-        "covers": "R-FOO-001",
-        "kind": "generated-test",
+        "id": "AC-FOO-004",
+        "covers": "R-FOO-004",
+        "kind": "compiled",
         "result": "fail",
         "failure_origin": "implementation",
-        "failure_detail": {"message": "m", "actual": {"b", "a"}, "raw": b"x"},
+        "failure_detail": {
+            "message": "m",
+            "actual": {"b", "a"},
+            "raw": b"x",
+        },
     }
     verification = {
         "component_id": component_id,
         "criteria": [failing_criterion],
-        "requirement_results": {"R-FOO-001": "fail"},
+        "requirement_results": {"R-FOO-004": "fail"},
         "interface_drift": False,
         "mutation_score": None,
         "mutation_error": None,
@@ -49,9 +53,10 @@ def test_ac_track_015_failure_detail_set_and_bytes_converted(tmp_path):
     )
 
     attempts_dir = repo_root / ".hotdocs" / "attempts" / component_id
-    assert attempts_dir.is_dir()
+    assert attempts_dir.is_dir(), "attempts directory was not created: " + str(attempts_dir)
+
     files = [p for p in attempts_dir.rglob("*") if p.is_file()]
-    assert len(files) == 1, files
+    assert len(files) == 1, "expected exactly one attempt file, found: " + repr(files)
 
     data = json.loads(files[0].read_text(encoding="utf-8"))
     assert isinstance(data, dict)
@@ -61,9 +66,10 @@ def test_ac_track_015_failure_detail_set_and_bytes_converted(tmp_path):
     criteria = written_verification["criteria"]
     assert isinstance(criteria, list)
 
-    matching = [c for c in criteria if c.get("id") == "AC-FOO-001"]
-    assert len(matching) == 1
+    matching = [c for c in criteria if isinstance(c, dict) and c.get("id") == "AC-FOO-004"]
+    assert len(matching) == 1, "failing criterion not found in written record: " + repr(criteria)
+
     detail = matching[0]["failure_detail"]
-    assert detail["message"] == "m"
     assert detail["actual"] == ["a", "b"]
     assert detail["raw"] == "x"
+    assert detail["message"] == "m"

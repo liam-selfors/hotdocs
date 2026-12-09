@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:037cf594ff48d6b83ece9120421eff736e0add98a666a8fd4a310ffa1742e667
+# hotdocs-criterion: sha256:4f5813659085406495936794a06601e78d808e73d2e2b9efb0ebd6d10bedb1b2
 import hashlib
 import json
 import os
@@ -7,12 +7,12 @@ from pathlib import Path
 import provenance_checker
 
 
-PK = "sha256:" + "a" * 64
-H = "sha256:" + "ab" * 32
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+H = "sha256:" + "1" * 64
+PK = "sha256:" + "a" * 64
 
 
 def _write(path, text):
@@ -20,7 +20,7 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _sha256_file(path):
+def _sha(path):
     return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -59,16 +59,37 @@ def _plant_component(repo_root):
         "---\n"
         "\n"
         "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture component.\n"
     )
     _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
 
-def _plant_manifest(repo_root, python_entry):
+def _plant_manifest(repo_root, python_asset):
     manifest = {
         "spec_bundle_hash": H,
+        "spec_bundle_parts": None,
+        "model_pin": "claude-sonnet-5",
+        "prompt_version": "v1",
+        "retry_feedback": None,
+        "generation": {
+            "mode": "single",
+            "generator_version": None,
+            "transcript_sha256": None,
+            "turns": 1,
+            "tool_calls": 0,
+            "isolation": None,
+        },
+        "attempts": 1,
+        "attempt_history": [],
+        "pipeline_version": "v1",
         "gate_versions": {},
+        "provenance_hit": False,
+        "generated_at": "2026-01-01T00:00:00Z",
+        "verification_run_id": "foo-attempt-1",
         "verification_report": {
-            "component_id": "comp-foo",
             "criteria": [
                 {
                     "id": "AC-FOO-001",
@@ -77,52 +98,46 @@ def _plant_manifest(repo_root, python_entry):
                     "result": "pass",
                     "rationale": "looks right",
                 }
-            ],
-            "requirement_results": {"R-FOO-001": "pass"},
-            "interface_drift": False,
-            "mutation_score": None,
-            "mutation_error": None,
-            "assets": [python_entry],
-            "drivers": [],
-            "overall": "pass",
+            ]
         },
         "license_scan": {},
         "secret_scan": {},
-        "assets": [python_entry],
+        "assets": [python_asset],
         "drivers": [],
     }
-    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest))
+    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest, indent=2))
 
 
-def test_ac_provcheck_004_llm_judge_not_trusted_is_miss(tmp_path):
+def test_llm_judge_criterion_with_untrusted_judge_provenance_is_a_miss(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
     adapter_path = _plant_python_adapter(repo_root)
     _plant_component(repo_root)
-    python_entry = {
+    python_asset = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": _sha256_file(adapter_path),
+        "adapter_sha256": _sha(adapter_path),
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-    _plant_manifest(repo_root, python_entry)
+    _plant_manifest(repo_root, python_asset)
 
-    had_prior = "VAR_TRUST_JUDGE_PROVENANCE" in os.environ
-    prior = os.environ.get("VAR_TRUST_JUDGE_PROVENANCE")
-    os.environ["VAR_TRUST_JUDGE_PROVENANCE"] = "false"
+    name = "VAR_TRUST_JUDGE_PROVENANCE"
+    had_previous = name in os.environ
+    previous = os.environ.get(name)
+    os.environ[name] = "false"
     try:
         result = provenance_checker.check_provenance("comp-foo", H, {}, repo_root)
     finally:
-        if had_prior:
-            os.environ["VAR_TRUST_JUDGE_PROVENANCE"] = prior
+        if had_previous:
+            os.environ[name] = previous
         else:
-            os.environ.pop("VAR_TRUST_JUDGE_PROVENANCE", None)
+            os.environ.pop(name, None)
 
     assert field(result, "hit") is False
-    # A miss is definitive: no manifest field is passed through partially.
+    # A miss is definitive: no manifest field is trusted or passed through.
     assert field(result, "verification_report") is None
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None

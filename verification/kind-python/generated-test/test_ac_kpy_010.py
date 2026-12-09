@@ -1,13 +1,12 @@
-# hotdocs-criterion: sha256:3fff891ffc3caafc8033031e3304be42d0a0c92e5777ff27fe943a86687d9be4
+# hotdocs-criterion: sha256:c6efd4df4e31e84140a420e0d166514e2e6cac8fbaa791e6a77c0f503b5a2e8f
 import shutil
-from pathlib import Path
 
 import pytest
 
 import kind_python
 
 
-CALC_SRC = (
+CALC_PY = (
     '"""Calculator: a < b and True are prose here."""\n'
     "\n"
     "\n"
@@ -21,10 +20,10 @@ CALC_SRC = (
     "    def inner(x):\n"
     "        return x * 2 / 4\n"
     "\n"
-    "    return (a and b) or inner(a + b - 1) // 3 % 2, True, False\n"
+    "    return (a and b or inner(a + b - 1) // 3 % 2, True, False)\n"
 )
 
-PKG_INIT_SRC = (
+PKG_INIT_PY = (
     "def sign(n):\n"
     "    return -1 if n < 0 else 1\n"
 )
@@ -38,7 +37,7 @@ EXPECTED_CALC_AFTER_11 = (
     "    return ((a and b) and inner(a + b - 1) // 3 % 2, True, False)"
 )
 
-EXPECTED_PKG_AFTER_20 = "def sign(n):\n    return -1 if n >= 0 else 1"
+EXPECTED_INIT_AFTER_20 = "def sign(n):\n    return -1 if n >= 0 else 1"
 
 
 def _write(path, text):
@@ -46,45 +45,49 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _build_fixture(root):
-    _write(root / "calc.py", CALC_SRC)
-    _write(root / "pkg" / "__init__.py", PKG_INIT_SRC)
-    return root
+def _fixture(tmp_path):
+    src = tmp_path / "template" / "calc"
+    _write(src / "calc.py", CALC_PY)
+    _write(src / "pkg" / "__init__.py", PKG_INIT_PY)
+    return src
 
 
-def test_ac_kpy_010(tmp_path, monkeypatch):
+def _fresh_copy(src, tmp_path, name):
+    dst = tmp_path / name / "calc"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, dst)
+    return dst
+
+
+def test_ac_kpy_010_apply_site_calc(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
+    src = _fixture(tmp_path)
+    d = _fresh_copy(src, tmp_path, "first")
+    init_before = (d / "pkg" / "__init__.py").read_bytes()
 
-    src = _build_fixture(tmp_path / "src" / "demo")
-
-    # First scenario: apply site 11 (in calc.py).
-    d = tmp_path / "one" / "demo"
-    shutil.copytree(src, d)
-    pkg_before = (d / "pkg" / "__init__.py").read_bytes()
     sites = kind_python.strength_sites(d)
     kind_python.apply_site(d, sites[11])
+
     assert (d / "calc.py").read_text(encoding="utf-8") == EXPECTED_CALC_AFTER_11
-    assert (d / "pkg" / "__init__.py").read_bytes() == pkg_before
+    assert (d / "pkg" / "__init__.py").read_bytes() == init_before
 
-    # Second scenario: fresh copy, apply site 20 (in pkg/__init__.py).
-    d2 = tmp_path / "two" / "demo"
-    shutil.copytree(src, d2)
-    sites2 = kind_python.strength_sites(d2)
-    calc_before = (d2 / "calc.py").read_bytes()
-    kind_python.apply_site(d2, sites2[20])
-    assert (
-        (d2 / "pkg" / "__init__.py").read_text(encoding="utf-8")
-        == EXPECTED_PKG_AFTER_20
-    )
-    assert (d2 / "calc.py").read_bytes() == calc_before
 
-    # Invalid sites raise ValueError and leave calc.py unchanged.
-    with pytest.raises(ValueError):
-        kind_python.apply_site(d2, dict(sites2[0], index=99))
-    assert (d2 / "calc.py").read_bytes() == calc_before
+def test_ac_kpy_010_apply_site_pkg_and_rejections(tmp_path, monkeypatch):
+    monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
+    src = _fixture(tmp_path)
+    d = _fresh_copy(src, tmp_path, "second")
+    calc_before = (d / "calc.py").read_bytes()
+
+    sites = kind_python.strength_sites(d)
+    kind_python.apply_site(d, sites[20])
+
+    assert (d / "pkg" / "__init__.py").read_text(encoding="utf-8") == EXPECTED_INIT_AFTER_20
+    assert (d / "calc.py").read_bytes() == calc_before
 
     with pytest.raises(ValueError):
-        kind_python.apply_site(
-            d2, dict(sites2[0], description="calc.py:5: x -> y")
-        )
-    assert (d2 / "calc.py").read_bytes() == calc_before
+        kind_python.apply_site(d, dict(sites[0], index=99))
+    assert (d / "calc.py").read_bytes() == calc_before
+
+    with pytest.raises(ValueError):
+        kind_python.apply_site(d, dict(sites[0], description="calc.py:5: x -> y"))
+    assert (d / "calc.py").read_bytes() == calc_before
