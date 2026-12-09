@@ -1,16 +1,13 @@
-# hotdocs-criterion: sha256:4e87b7550de3394f41d86ad3a639370ce91cd2b7d61f36c3818a44ba6972fb09
+# hotdocs-criterion: sha256:577a654e3a202258b570c65534f56122e9afdb6cdb8ed467c38b7c91d4d311ca
 """AC-TRACK-012: check_readiness reads dict-shaped dependency results.
 
-Covers R-TRACK-012: every field of a value a dependency returns is read with
-dual dict-or-attribute access, so dict-shaped fakes of provenance-checker's
-ProvenanceCheckResult / SealedCheckResult and impact-analyzer's
-BlastRadiusReport (with dict-shaped `impacted` entries) never raise
-AttributeError.
+Given a dict-shaped (never object-shaped) fake provenance-checker result
+and a dict-shaped fake impact-analyzer impacted entry, check_readiness
+reads hit/component_id/etc. correctly from the dict shape and does not
+raise AttributeError.
 """
 
 from pathlib import Path
-
-import pytest
 
 import provenance_tracker
 
@@ -20,115 +17,20 @@ def field(value, name):
 
 
 def _write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def _verification_report():
-    return {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
-        "interface_drift": False,
-        "mutation_score": 0.9,
-        "mutation_error": None,
-        "assets": [
-            {
-                "kind": "python",
-                "path": ".",
-                "definition_sha256": None,
-                "adapter_sha256": "sha256:" + "a" * 64,
-                "versions": {"python": "3.12.4"},
-                "lockfile_sha256": None,
-            }
-        ],
-        "drivers": [],
-        "overall": "pass",
-    }
+def _log_lines(path):
+    if not path.is_file():
+        return []
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line]
 
 
-def _license_scan():
-    return {
-        "component_id": "comp-foo",
-        "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
-        "evaluated": True,
-        "reason": None,
-        "similarity_score": 0.1,
-        "block_threshold": 0.7,
-        "blocked": False,
-        "matches": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    }
-
-
-def _stored_secret_scan():
-    return {
-        "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-        "flagged": False,
-        "matches": [],
-        "allowed": [],
-        "unused_allowlist_entries": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    }
-
-
-def _hit_result():
-    return {
-        "hit": True,
-        "reason": None,
-        "verification_report": _verification_report(),
-        "license_scan": _license_scan(),
-        "secret_scan": _stored_secret_scan(),
-    }
-
-
-def _miss_result():
-    return {
-        "hit": False,
-        "reason": "no manifest",
-        "verification_report": None,
-        "license_scan": None,
-        "secret_scan": None,
-    }
-
-
-def _sealed_check_result():
-    return {
-        "hit": False,
-        "sealed": False,
-        "reason": "not_sealed",
-        "verification_report": None,
-        "license_scan": None,
-        "secret_scan": None,
-        "owners": None,
-        "source_hash": None,
-        "written_at": None,
-    }
-
-
-def _blast_radius():
-    return {
-        "impacted": [
-            {"component_id": "comp-foo", "reason": "direct", "via": None},
-        ],
-        "precondition_error": None,
-    }
-
-
-def _build_fixture(repo_root, check_result):
+def _build_repo(repo_root, log_path, hit):
     repo_root = Path(repo_root)
-    log = repo_root / "calls.log"
-    scan_log = repo_root / "scan.log"
 
-    # Minimal spec corpus for one generated component.
+    # Minimal spec corpus: one generated (non-sealed) component.
     _write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -139,34 +41,101 @@ def _build_fixture(repo_root, check_result):
         "depends_on: []\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
+        "\n"
+        "A fixture component.\n",
     )
     _write(
         repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do foo.\n",
+        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST exist.\n",
     )
     _write(
         repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n",
+        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: llm-judge\n\nFoo exists.\n",
     )
 
-    # Fake provenance-checker: dict-shaped check results.
+    log_repr = repr(str(log_path))
+
+    # Fake provenance-checker: every result it returns that R-TRACK-012
+    # names is dict-shaped; ProvenanceKey is an attribute object, as documented.
+    if hit:
+        result_src = (
+            "    return {\n"
+            "        'hit': True,\n"
+            "        'reason': None,\n"
+            "        'verification_report': {\n"
+            "            'component_id': component_id,\n"
+            "            'criteria': [{'id': 'AC-FOO-001', 'covers': 'R-FOO-001', 'kind': 'compiled', 'result': 'pass'}],\n"
+            "            'requirement_results': {'R-FOO-001': 'pass'},\n"
+            "            'interface_drift': False,\n"
+            "            'mutation_score': 0.9,\n"
+            "            'mutation_error': None,\n"
+            "            'assets': [],\n"
+            "            'drivers': [],\n"
+            "            'overall': 'pass',\n"
+            "        },\n"
+            "        'license_scan': {\n"
+            "            'component_id': component_id,\n"
+            "            'gate_version': 'license_scanner@4.0.3+9f2c41ab07de',\n"
+            "            'evaluated': True,\n"
+            "            'reason': None,\n"
+            "            'similarity_score': 0.1,\n"
+            "            'block_threshold': 0.7,\n"
+            "            'blocked': False,\n"
+            "            'matches': [],\n"
+            "            'notified': False,\n"
+            "            'notification_delivery_error': None,\n"
+            "            'cache_hit': False,\n"
+            "        },\n"
+            "        'secret_scan': {\n"
+            "            'scope': 'full',\n"
+            "            'gate_version': 'secret_scanner@3.1.0+detect-secrets.1.5.0',\n"
+            "            'flagged': False,\n"
+            "            'matches': [],\n"
+            "            'allowed': [],\n"
+            "            'unused_allowlist_entries': [],\n"
+            "            'notified': False,\n"
+            "            'notification_delivery_error': None,\n"
+            "            'cache_hit': False,\n"
+            "        },\n"
+            "        'environment_changes': [],\n"
+            "    }\n"
+        )
+    else:
+        result_src = (
+            "    return {\n"
+            "        'hit': False,\n"
+            "        'reason': 'no manifest',\n"
+            "        'verification_report': None,\n"
+            "        'license_scan': None,\n"
+            "        'secret_scan': None,\n"
+            "        'environment_changes': [],\n"
+            "    }\n"
+        )
+
     checker_src = (
-        "LOG = " + repr(str(log)) + "\n"
-        "CHECK_RESULT = " + repr(check_result) + "\n"
-        "SEALED_RESULT = " + repr(_sealed_check_result()) + "\n"
+        "LOG = " + log_repr + "\n"
         "\n"
         "def _log(line):\n"
-        "    with open(LOG, 'a') as fh:\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(line + '\\n')\n"
         "\n"
         "class ProvenanceKey:\n"
-        "    def __init__(self, spec_bundle_hash, spec_bundle_parts, gate_versions, assets, drivers):\n"
-        "        self.spec_bundle_hash = spec_bundle_hash\n"
-        "        self.spec_bundle_parts = spec_bundle_parts\n"
-        "        self.gate_versions = gate_versions\n"
-        "        self.assets = assets\n"
-        "        self.drivers = drivers\n"
+        "    def __init__(self):\n"
+        "        self.spec_bundle_hash = 'sha256:' + 'a' * 64\n"
+        "        self.spec_bundle_parts = {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64}\n"
+        "        self.gate_versions = {\n"
+        "            'compiler': 'criterion-compiler@1.0.0',\n"
+        "            'generated_test': 'generated_test@1.0.0',\n"
+        "            'verifier': 'verifier-orchestrator@2.0.0',\n"
+        "            'license_scanner': 'license_scanner@4.0.3+9f2c41ab07de',\n"
+        "            'secret_scanner': 'secret_scanner@0.0.0',\n"
+        "            'generator': 'generator@3.0.0+v11',\n"
+        "        }\n"
+        "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
+        "                        'adapter_sha256': 'sha256:' + 'd' * 64,\n"
+        "                        'versions': {'python': '3.12.4'}, 'lockfile_sha256': None}]\n"
+        "        self.drivers = []\n"
         "\n"
         "def current_sealed_key(component_id, repo_root):\n"
         "    _log('current_sealed_key ' + str(component_id))\n"
@@ -174,59 +143,48 @@ def _build_fixture(repo_root, check_result):
         "\n"
         "def current_provenance_key(component_id, repo_root):\n"
         "    _log('current_provenance_key ' + str(component_id))\n"
-        "    return ProvenanceKey(\n"
-        "        " + repr("sha256:" + "b" * 64) + ",\n"
-        "        " + repr({"spec": "sha256:" + "c" * 64, "dependency_code": "sha256:" + "d" * 64}) + ",\n"
-        "        " + repr({
-            "compiler": "criterion-compiler@1.0.0",
-            "generated_test": "generated_test@1.0.0",
-            "verifier": "verifier-orchestrator@2.0.0",
-            "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-            "secret_scanner": "secret_scanner@0.0.0",
-            "generator": "generator@3.0.0+v11",
-        }) + ",\n"
-        "        " + repr([{
-            "kind": "python",
-            "path": ".",
-            "definition_sha256": "sha256:" + "e" * 64,
-            "adapter_sha256": "sha256:" + "f" * 64,
-            "versions": {"python": "3.12.4"},
-            "lockfile_sha256": None,
-        }]) + ",\n"
-        "        [],\n"
-        "    )\n"
+        "    return ProvenanceKey()\n"
         "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
         "    _log('check_provenance ' + str(component_id))\n"
-        "    import copy\n"
-        "    return copy.deepcopy(CHECK_RESULT)\n"
+        + result_src +
         "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
         "    _log('check_sealed_provenance ' + str(component_id))\n"
-        "    import copy\n"
-        "    return copy.deepcopy(SEALED_RESULT)\n"
+        "    return {\n"
+        "        'hit': False,\n"
+        "        'sealed': False,\n"
+        "        'reason': 'not_sealed',\n"
+        "        'verification_report': None,\n"
+        "        'license_scan': None,\n"
+        "        'secret_scan': None,\n"
+        "        'owners': None,\n"
+        "        'source_hash': None,\n"
+        "        'written_at': None,\n"
+        "    }\n"
     )
     _write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", checker_src)
 
-    # Fake impact-analyzer: dict-shaped report and dict-shaped impacted entries.
+    # Fake impact-analyzer: dict-shaped report and dict-shaped impacted entry.
     impact_src = (
-        "LOG = " + repr(str(log)) + "\n"
-        "REPORT = " + repr(_blast_radius()) + "\n"
+        "LOG = " + log_repr + "\n"
         "\n"
         "def compute_blast_radius(changed_ids, repo_root):\n"
-        "    with open(LOG, 'a') as fh:\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write('compute_blast_radius ' + ','.join(changed_ids) + '\\n')\n"
-        "    import copy\n"
-        "    return copy.deepcopy(REPORT)\n"
+        "    return {\n"
+        "        'impacted': [\n"
+        "            {'component_id': 'comp-foo', 'reason': 'direct', 'via': None, 'guarantee_ids': None},\n"
+        "        ],\n"
+        "        'precondition_error': None,\n"
+        "    }\n"
     )
     _write(repo_root / "gen" / "impact-analyzer" / "impact_analyzer.py", impact_src)
 
-    # Fake capability-scenario-verifier (no capability should intersect, but
-    # provide a correct-shaped stand-in in case it is loaded).
-    cap_report = {"hit": True, "capability_scenario_report": None}
+    # Fake capability-scenario-verifier (harmless if never called).
     cap_src = (
-        "LOG = " + repr(str(log)) + "\n"
-        "GATE_VERSION = 'capability_scenario_verifier@3.0.0'\n"
+        "LOG = " + log_repr + "\n"
+        "GATE_VERSION = 'capability_scenario_verifier@4.0.0'\n"
         "\n"
         "class UnknownCapabilityError(ValueError):\n"
         "    pass\n"
@@ -235,101 +193,97 @@ def _build_fixture(repo_root, check_result):
         "    pass\n"
         "\n"
         "def _log(line):\n"
-        "    with open(LOG, 'a') as fh:\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(line + '\\n')\n"
         "\n"
-        "def _result(capability_id):\n"
-        "    r = dict(" + repr(cap_report) + ")\n"
-        "    r['capability_scenario_report'] = {capability_id: {'overall': 'pass', 'scenarios': []}}\n"
-        "    return r\n"
+        "def _hit(capability_id):\n"
+        "    return {'hit': True, 'capability_scenario_report': {capability_id: {'overall': 'pass', 'scenarios': []}}}\n"
+        "\n"
+        "def check_capability_provenance(capability_id, repo_root):\n"
+        "    _log('check_capability_provenance ' + str(capability_id))\n"
+        "    return _hit(capability_id)\n"
+        "\n"
+        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):\n"
+        "    _log('run_capability_gates ' + str(capability_id))\n"
+        "    return _hit(capability_id)\n"
         "\n"
         "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):\n"
         "    _log('run_capability_scenarios')\n"
         "    return {}\n"
-        "\n"
-        "def check_capability_provenance(capability_id, repo_root):\n"
-        "    _log('check_capability_provenance ' + str(capability_id))\n"
-        "    return _result(capability_id)\n"
-        "\n"
-        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):\n"
-        "    _log('run_capability_gates ' + str(capability_id))\n"
-        "    return _result(capability_id)\n"
     )
     _write(
         repo_root / "gen" / "capability-scenario-verifier" / "capability_scenario_verifier.py",
         cap_src,
     )
 
-    # Fake secret-scanner per the repository-secret-scan test-fixture rule.
+    # Secret-scanner stand-in, per the repository-secret-scan fixture rule.
+    scan_log = repo_root.parent / (repo_root.name + "-scan.log")
     scanner_src = (
-        "LOG = " + repr(str(scan_log)) + "\n"
+        "SCAN_LOG = " + repr(str(scan_log)) + "\n"
         "\n"
         "def scan(repo_root):\n"
-        "    with open(LOG, 'a') as fh:\n"
+        "    with open(SCAN_LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(str(repo_root) + '\\n')\n"
-        "    return " + repr({"flagged": False, "matches": []}) + "\n"
+        "    return {'flagged': False, 'matches': []}\n"
     )
     _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", scanner_src)
 
-    return log, scan_log
+    return scan_log
 
 
-def _read_lines(path):
-    path = Path(path)
-    if not path.exists():
-        return []
-    return [line for line in path.read_text().splitlines() if line]
-
-
-def test_dict_shaped_hit_is_read_without_attribute_error(tmp_path):
+def test_dict_shaped_hit_is_read_as_ready(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log, scan_log = _build_fixture(repo_root, _hit_result())
+    log_path = tmp_path / "calls.log"
+    scan_log = _build_repo(repo_root, log_path, hit=True)
 
     try:
         report = provenance_tracker.check_readiness(repo_root, changed_ids=["comp-foo"])
     except AttributeError as exc:  # pragma: no cover - the failure under test
-        pytest.fail("check_readiness raised AttributeError on dict-shaped results: " + repr(exc))
+        raise AssertionError(
+            "check_readiness raised AttributeError on dict-shaped results: " + repr(exc)
+        )
 
-    calls = _read_lines(log)
-    assert any(line.startswith("compute_blast_radius") for line in calls), calls
-    # component_id was read correctly from the dict-shaped impacted entry.
-    assert "check_provenance comp-foo" in calls, calls
+    lines = _log_lines(log_path)
+    assert any(line.startswith("compute_blast_radius") for line in lines), lines
+    assert "check_provenance comp-foo" in lines, lines
 
     assert field(report, "scope") == "blast-radius"
+
     components = field(report, "components")
-    assert "comp-foo" in components
+    assert "comp-foo" in components, components
     entry = components["comp-foo"]
     assert field(entry, "hit") is True
     assert field(entry, "reason") is None
-    assert field(field(entry, "verification_report"), "overall") == "pass"
 
-    # hit was read correctly from the dict shape: the component is ready.
-    assert field(report, "not_ready_reasons") == []
-    assert field(report, "ready") is True
+    assert field(report, "ready") is True, field(report, "not_ready_reasons")
+    assert list(field(report, "not_ready_reasons")) == []
 
-    assert _read_lines(scan_log) == [str(repo_root)]
+    assert _log_lines(scan_log) == [str(repo_root)]
 
 
-def test_dict_shaped_miss_is_read_without_attribute_error(tmp_path):
+def test_dict_shaped_miss_is_read_as_not_ready(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log, scan_log = _build_fixture(repo_root, _miss_result())
+    log_path = tmp_path / "calls.log"
+    _build_repo(repo_root, log_path, hit=False)
 
     try:
         report = provenance_tracker.check_readiness(repo_root, changed_ids=["comp-foo"])
     except AttributeError as exc:  # pragma: no cover - the failure under test
-        pytest.fail("check_readiness raised AttributeError on dict-shaped results: " + repr(exc))
+        raise AssertionError(
+            "check_readiness raised AttributeError on dict-shaped results: " + repr(exc)
+        )
 
-    calls = _read_lines(log)
-    assert "check_provenance comp-foo" in calls, calls
+    lines = _log_lines(log_path)
+    assert "check_provenance comp-foo" in lines, lines
 
-    assert field(report, "scope") == "blast-radius"
     components = field(report, "components")
-    assert "comp-foo" in components
-    assert field(components["comp-foo"], "hit") is False
+    assert "comp-foo" in components, components
+    entry = components["comp-foo"]
+    assert field(entry, "hit") is False
+    assert field(entry, "reason") == "no manifest"
 
-    # hit=False was read from the dict shape: not ready, with comp-foo named.
     assert field(report, "ready") is False
-    reasons = field(report, "not_ready_reasons")
-    assert any("comp-foo" in r for r in reasons), reasons
+    reasons = list(field(report, "not_ready_reasons"))
+    assert any("comp-foo" in reason for reason in reasons), reasons
