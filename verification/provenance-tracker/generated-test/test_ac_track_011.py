@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:2bf8adb6de6e72e10f1b1cc104e8a3a729b8cda167ef262fff5fb7145540870e
-"""AC-TRACK-011: check_readiness resolves impact-analyzer relative to each
-call's own repo_root, never reusing another repo_root's module."""
+# hotdocs-criterion: sha256:2242875cda6cc2a4d6434fb8a0911ae2d269dd969cfb8c15bbbe033bf3979180
+"""AC-TRACK-011: check_readiness resolves impact-analyzer (and every other
+dependency) relative to the repo_root it was called with, never reusing a
+prior sys.modules entry across two different repo_root calls in one process.
+"""
 
 from pathlib import Path
 
@@ -18,13 +20,13 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _impact_analyzer_source(log_path, direct_id, transitive_ids):
+def _impact_analyzer_source(log_path, tag, ids):
     return (
         "import dataclasses\n"
         "\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "DIRECT_ID = " + repr(direct_id) + "\n"
-        "TRANSITIVE_IDS = " + repr(list(transitive_ids)) + "\n"
+        "TAG = " + repr(tag) + "\n"
+        "IDS = " + repr(list(ids)) + "\n"
         "\n"
         "\n"
         "@dataclasses.dataclass\n"
@@ -38,7 +40,7 @@ def _impact_analyzer_source(log_path, direct_id, transitive_ids):
         "        return getattr(self, key)\n"
         "\n"
         "    def to_dict(self):\n"
-        "        d = {'component_id': self.component_id, 'reason': self.reason, 'via': self.via}\n"
+        "        d = dict(component_id=self.component_id, reason=self.reason, via=self.via)\n"
         "        if self.reason == 'transitive-guarantee':\n"
         "            d['guarantee_ids'] = list(self.guarantee_ids or [])\n"
         "        return d\n"
@@ -53,104 +55,120 @@ def _impact_analyzer_source(log_path, direct_id, transitive_ids):
         "        return getattr(self, key)\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'impacted': [i.to_dict() for i in self.impacted],\n"
-        "                'precondition_error': self.precondition_error}\n"
+        "        return dict(\n"
+        "            impacted=[i.to_dict() for i in self.impacted],\n"
+        "            precondition_error=self.precondition_error,\n"
+        "        )\n"
         "\n"
         "\n"
         "def compute_blast_radius(changed_ids, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(str(repo_root) + '\\n')\n"
-        "    impacted = [ImpactedComponent(DIRECT_ID, 'direct', None, None)]\n"
-        "    for cid in sorted(TRANSITIVE_IDS):\n"
-        "        impacted.append(ImpactedComponent(cid, 'transitive-interface', DIRECT_ID, None))\n"
-        "    return BlastRadiusReport(impacted, None)\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(TAG + '\\t' + str(repo_root) + '\\n')\n"
+        "    impacted = [ImpactedComponent(component_id=IDS[0], reason='direct', via=None)]\n"
+        "    for cid in IDS[1:]:\n"
+        "        impacted.append(ImpactedComponent(\n"
+        "            component_id=cid, reason='transitive-interface', via=IDS[0]))\n"
+        "    return BlastRadiusReport(impacted=impacted, precondition_error=None)\n"
     )
 
 
-def _provenance_checker_source():
-    gate_versions = {
-        "compiler": "criterion-compiler@1.0.0",
-        "generated_test": "generated_test@1.0.0",
-        "verifier": "verifier-orchestrator@2.0.0",
-        "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-        "secret_scanner": "secret_scanner@0.0.0",
-        "generator": "generator@3.0.0+v11",
-    }
-    source_hash = "sha256:" + "0" * 64
+def _provenance_checker_source(log_path, tag):
     return (
-        "GATE_VERSIONS = " + repr(gate_versions) + "\n"
-        "SOURCE_HASH = " + repr(source_hash) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TAG = " + repr(tag) + "\n"
+        "\n"
+        "\n"
+        "def _log(name, component_id, repo_root):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(TAG + '\\t' + name + '\\t' + str(component_id) + '\\t' + str(repo_root) + '\\n')\n"
         "\n"
         "\n"
         "class ProvenanceKey:\n"
-        "    def __init__(self, spec_bundle_hash, spec_bundle_parts, gate_versions, assets, drivers):\n"
-        "        self.spec_bundle_hash = spec_bundle_hash\n"
-        "        self.spec_bundle_parts = spec_bundle_parts\n"
-        "        self.gate_versions = gate_versions\n"
-        "        self.assets = assets\n"
-        "        self.drivers = drivers\n"
-        "\n"
-        "\n"
-        "class SealedKey:\n"
-        "    def __init__(self, owners, source_path, source_hash, verifier_version):\n"
-        "        self.owners = owners\n"
-        "        self.source_path = source_path\n"
-        "        self.source_hash = source_hash\n"
-        "        self.verifier_version = verifier_version\n"
-        "\n"
-        "\n"
-        "def _slug(component_id):\n"
-        "    return component_id[len('comp-'):] if component_id.startswith('comp-') else component_id\n"
-        "\n"
-        "\n"
-        "def current_provenance_key(component_id, repo_root):\n"
-        "    return ProvenanceKey(\n"
-        "        'sha256:' + 'a' * 64,\n"
-        "        {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64},\n"
-        "        dict(GATE_VERSIONS),\n"
-        "        [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "          'adapter_sha256': 'sha256:' + 'd' * 64, 'versions': {'python': '3.12.4'},\n"
-        "          'lockfile_sha256': None}],\n"
-        "        [],\n"
-        "    )\n"
-        "\n"
-        "\n"
-        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    return {\n"
-        "        'hit': True,\n"
-        "        'reason': None,\n"
-        "        'verification_report': {'component_id': component_id, 'criteria': [],\n"
-        "                                'requirement_results': {}, 'interface_drift': False,\n"
-        "                                'mutation_score': None, 'mutation_error': None,\n"
-        "                                'assets': [], 'drivers': [], 'overall': 'pass'},\n"
-        "        'license_scan': None,\n"
-        "        'secret_scan': None,\n"
-        "    }\n"
+        "    def __init__(self):\n"
+        "        self.spec_bundle_hash = 'sha256:' + 'a' * 64\n"
+        "        self.spec_bundle_parts = dict(spec='sha256:' + 'b' * 64, dependency_code='sha256:' + 'c' * 64)\n"
+        "        self.gate_versions = dict(\n"
+        "            compiler='criterion-compiler@1.0.0',\n"
+        "            generated_test='generated_test@1.0.0',\n"
+        "            verifier='verifier-orchestrator@2.0.0',\n"
+        "            license_scanner='license_scanner@4.0.3+' + TAG,\n"
+        "            secret_scanner='secret_scanner@0.0.0',\n"
+        "            generator='generator@3.0.0+v11',\n"
+        "        )\n"
+        "        self.assets = [dict(kind='python', path='.', definition_sha256=None,\n"
+        "                            adapter_sha256='sha256:' + 'd' * 64,\n"
+        "                            versions=dict(python='3.12.4'), lockfile_sha256=None)]\n"
+        "        self.drivers = []\n"
         "\n"
         "\n"
         "def current_sealed_key(component_id, repo_root):\n"
-        "    return SealedKey(['pipeline-team'], 'legacy/' + _slug(component_id) + '/',\n"
-        "                     SOURCE_HASH, 'verifier-orchestrator@2.0.0')\n"
+        "    _log('current_sealed_key', component_id, repo_root)\n"
+        "    return None\n"
+        "\n"
+        "\n"
+        "def current_provenance_key(component_id, repo_root):\n"
+        "    _log('current_provenance_key', component_id, repo_root)\n"
+        "    return ProvenanceKey()\n"
+        "\n"
+        "\n"
+        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
+        "    _log('check_provenance', component_id, repo_root)\n"
+        "    rid = 'R-' + component_id.upper() + '-001'\n"
+        "    return dict(\n"
+        "        hit=True,\n"
+        "        reason=None,\n"
+        "        verification_report=dict(\n"
+        "            component_id=component_id,\n"
+        "            criteria=[dict(id='AC-X-001', covers=rid, kind='compiled', result='pass')],\n"
+        "            requirement_results={rid: 'pass'},\n"
+        "            interface_drift=False,\n"
+        "            mutation_score=0.9,\n"
+        "            mutation_error=None,\n"
+        "            assets=[],\n"
+        "            drivers=[],\n"
+        "            overall='pass',\n"
+        "        ),\n"
+        "        license_scan=dict(\n"
+        "            component_id=component_id,\n"
+        "            gate_version='license_scanner@4.0.3+' + TAG,\n"
+        "            evaluated=True,\n"
+        "            reason=None,\n"
+        "            similarity_score=0.1,\n"
+        "            block_threshold=0.7,\n"
+        "            blocked=False,\n"
+        "            matches=[],\n"
+        "            notified=False,\n"
+        "            notification_delivery_error=None,\n"
+        "            cache_hit=False,\n"
+        "        ),\n"
+        "        secret_scan=dict(\n"
+        "            scope='full',\n"
+        "            gate_version='secret_scanner@0.0.0',\n"
+        "            flagged=False,\n"
+        "            matches=[],\n"
+        "            allowed=[],\n"
+        "            unused_allowlist_entries=[],\n"
+        "            notified=False,\n"
+        "            notification_delivery_error=None,\n"
+        "            cache_hit=False,\n"
+        "        ),\n"
+        "        environment_changes=[],\n"
+        "    )\n"
         "\n"
         "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
-        "    return {\n"
-        "        'hit': True,\n"
-        "        'sealed': True,\n"
-        "        'reason': None,\n"
-        "        'verification_report': {'overall': 'pass'},\n"
-        "        'license_scan': None,\n"
-        "        'secret_scan': None,\n"
-        "        'owners': ['pipeline-team'],\n"
-        "        'source_hash': SOURCE_HASH,\n"
-        "        'written_at': '2026-11-02T00:00:00Z',\n"
-        "    }\n"
+        "    _log('check_sealed_provenance', component_id, repo_root)\n"
+        "    return dict(hit=False, sealed=False, reason='not_sealed', verification_report=None,\n"
+        "                license_scan=None, secret_scan=None, owners=None, source_hash=None,\n"
+        "                written_at=None)\n"
     )
 
 
-def _capability_verifier_source():
+def _capability_verifier_source(log_path, tag):
     return (
-        "GATE_VERSION = 'capability_scenario_verifier@3.0.0'\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TAG = " + repr(tag) + "\n"
+        "GATE_VERSION = 'capability_scenario_verifier@4.0.0'\n"
         "\n"
         "\n"
         "class UnknownCapabilityError(ValueError):\n"
@@ -161,21 +179,26 @@ def _capability_verifier_source():
         "    pass\n"
         "\n"
         "\n"
-        "def _hit(capability_id):\n"
-        "    return {'hit': True,\n"
-        "            'capability_scenario_report': {capability_id: {'overall': 'pass', 'scenarios': []}}}\n"
+        "def _log(name, capability_id, repo_root):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(TAG + '\\t' + name + '\\t' + str(capability_id) + '\\t' + str(repo_root) + '\\n')\n"
         "\n"
         "\n"
         "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):\n"
+        "    _log('run_capability_scenarios', '', repo_root)\n"
         "    return {}\n"
         "\n"
         "\n"
         "def check_capability_provenance(capability_id, repo_root):\n"
-        "    return _hit(capability_id)\n"
+        "    _log('check_capability_provenance', capability_id, repo_root)\n"
+        "    return dict(hit=True, capability_scenario_report={\n"
+        "        capability_id: dict(overall='pass', scenarios=[])})\n"
         "\n"
         "\n"
         "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):\n"
-        "    return _hit(capability_id)\n"
+        "    _log('run_capability_gates', capability_id, repo_root)\n"
+        "    return dict(hit=True, capability_scenario_report={\n"
+        "        capability_id: dict(overall='pass', scenarios=[])})\n"
     )
 
 
@@ -185,103 +208,95 @@ def _secret_scanner_source(log_path):
         "\n"
         "\n"
         "def scan(repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(str(repo_root) + '\\n')\n"
-        "    return {'flagged': False, 'matches': []}\n"
-        "\n"
-        "\n"
-        "def scan_files(paths, repo_root=None):\n"
-        "    return {'flagged': False, 'matches': []}\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(str(repo_root) + '\\n')\n"
+        "    return dict(flagged=False, matches=[])\n"
         "\n"
         "\n"
         "def gate_version(repo_root):\n"
         "    return 'secret_scanner@0.0.0'\n"
-        "\n"
-        "\n"
-        "def propose(repo_root):\n"
-        "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
     )
 
 
-def _component_md(component_id):
-    slug = component_id[len("comp-"):]
-    return (
-        "---\n"
-        "id: " + component_id + "\n"
-        "title: Fixture " + slug + "\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/" + slug + "/\n"
-        "---\n"
-        "\n"
-        "# Fixture " + slug + "\n"
-    )
+def _build_repo(root, tag, ids):
+    root.mkdir(parents=True, exist_ok=True)
+    logs = {
+        "impact": root / "impact.log",
+        "provcheck": root / "provcheck.log",
+        "capability": root / "capability.log",
+        "secret": root / "secret.log",
+    }
+    _write(root / "gen" / "impact-analyzer" / "impact_analyzer.py",
+           _impact_analyzer_source(logs["impact"], tag, ids))
+    _write(root / "gen" / "provenance-checker" / "provenance_checker.py",
+           _provenance_checker_source(logs["provcheck"], tag))
+    _write(root / "gen" / "capability-scenario-verifier" / "capability_scenario_verifier.py",
+           _capability_verifier_source(logs["capability"], tag))
+    _write(root / "gen" / "secret-scanner" / "secret_scanner.py",
+           _secret_scanner_source(logs["secret"]))
+    return logs
 
 
-def _build_repo(repo_root, logs_dir, label, direct_id, transitive_ids):
-    repo_root.mkdir(parents=True, exist_ok=True)
-    impact_log = logs_dir / (label + "-impact.log")
-    scan_log = logs_dir / (label + "-scan.log")
-    gen = repo_root / "gen"
-    _write(gen / "impact-analyzer" / "impact_analyzer.py",
-           _impact_analyzer_source(impact_log, direct_id, transitive_ids))
-    _write(gen / "provenance-checker" / "provenance_checker.py", _provenance_checker_source())
-    _write(gen / "capability-scenario-verifier" / "capability_scenario_verifier.py",
-           _capability_verifier_source())
-    _write(gen / "secret-scanner" / "secret_scanner.py", _secret_scanner_source(scan_log))
-    for cid in [direct_id] + list(transitive_ids):
-        slug = cid[len("comp-"):]
-        _write(repo_root / "specs" / "components" / slug / "component.md", _component_md(cid))
-    return impact_log
-
-
-def _log_roots(log_path):
-    if not log_path.exists():
+def _read_lines(path):
+    if not path.is_file():
         return []
-    return [Path(line).resolve() for line in log_path.read_text(encoding="utf-8").splitlines() if line]
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 @pytest.mark.parametrize("order", ["alpha-first", "beta-first"])
-def test_each_call_uses_its_own_repo_roots_impact_analyzer(tmp_path, order):
-    logs_dir = tmp_path / "logs"
-    logs_dir.mkdir()
+def test_each_repo_root_uses_its_own_impact_analyzer(tmp_path, order):
+    alpha_ids = ["comp-alphaonly-one", "comp-alphaonly-two"]
+    beta_ids = ["comp-betaonly-uno", "comp-betaonly-dos", "comp-betaonly-tres"]
 
-    alpha_root = tmp_path / "repo-alpha"
-    beta_root = tmp_path / "repo-beta"
-    alpha_ids = ["comp-alphazed-one", "comp-alphazed-two"]
-    beta_ids = ["comp-betaquux-one", "comp-betaquux-two", "comp-betaquux-three"]
+    repo_alpha = tmp_path / "repo-alpha"
+    repo_beta = tmp_path / "repo-beta"
+    logs_alpha = _build_repo(repo_alpha, "alpha", alpha_ids)
+    logs_beta = _build_repo(repo_beta, "beta", beta_ids)
 
-    alpha_log = _build_repo(alpha_root, logs_dir, "alpha", alpha_ids[0], alpha_ids[1:])
-    beta_log = _build_repo(beta_root, logs_dir, "beta", beta_ids[0], beta_ids[1:])
-
-    cases = {
-        "alpha": (alpha_root, alpha_ids, alpha_log),
-        "beta": (beta_root, beta_ids, beta_log),
-    }
-    sequence = ["alpha", "beta"] if order == "alpha-first" else ["beta", "alpha"]
+    plan = [
+        ("alpha", repo_alpha, alpha_ids, logs_alpha),
+        ("beta", repo_beta, beta_ids, logs_beta),
+    ]
+    if order == "beta-first":
+        plan.reverse()
 
     results = {}
-    for name in sequence:
-        root, ids, _ = cases[name]
-        results[name] = provenance_tracker.check_readiness(root, changed_ids=[ids[0]])
+    for tag, repo, ids, _logs in plan:
+        results[tag] = provenance_tracker.check_readiness(repo, changed_ids=[ids[0]])
 
-    for name in sequence:
-        root, ids, log = cases[name]
-        other = "beta" if name == "alpha" else "alpha"
-        other_root, other_ids, other_log = cases[other]
+    expectations = {
+        "alpha": (repo_alpha, alpha_ids, beta_ids, logs_alpha),
+        "beta": (repo_beta, beta_ids, alpha_ids, logs_beta),
+    }
 
-        report = results[name]
+    for tag, (repo, own_ids, other_ids, logs) in expectations.items():
+        report = results[tag]
+
         assert field(report, "scope") == "blast-radius"
-        components = field(report, "components")
-        assert set(components.keys()) == set(ids), (
-            name + " call's components should come from its own fake impact-analyzer"
-        )
-        assert not (set(components.keys()) & set(other_ids))
 
-        own_calls = _log_roots(log)
-        assert own_calls == [root.resolve()], (
-            name + " repo_root's fake impact-analyzer should be called exactly once, for itself"
+        components = field(report, "components")
+        keys = set(components.keys())
+        assert keys == set(own_ids), (
+            tag + " result's components " + repr(sorted(keys))
+            + " do not match its own repo_root's fake impact-analyzer ids "
+            + repr(sorted(own_ids))
         )
-        assert other_root.resolve() not in own_calls
+        assert not (keys & set(other_ids)), (
+            tag + " result leaked the other repo_root's impacted ids: "
+            + repr(sorted(keys & set(other_ids)))
+        )
+
+        # Each component's check came from this repo_root's own provenance-checker
+        # fake, copied verbatim.
+        for cid in own_ids:
+            entry = components[cid]
+            license_scan = field(entry, "license_scan")
+            assert field(license_scan, "gate_version") == "license_scanner@4.0.3+" + tag
+
+        # This repo_root's own impact-analyzer fake ran, called with this repo_root.
+        impact_lines = _read_lines(logs["impact"])
+        assert impact_lines, tag + "'s own fake impact-analyzer was never called"
+        for line in impact_lines:
+            line_tag, called_root = line.split("\t", 1)
+            assert line_tag == tag
+            assert Path(called_root).resolve() == repo.resolve()

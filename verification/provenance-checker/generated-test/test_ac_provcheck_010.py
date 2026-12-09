@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f07abc634a1bb4d7ad549868056900723e44d34c43fe1a2d39af91f4a86ae503
+# hotdocs-criterion: sha256:b3c9389a4dcf32eb8711a16ec606910762357f95c32acf5bb7593f716acb31c3
 import hashlib
 import json
 from pathlib import Path
@@ -9,37 +9,22 @@ import provenance_checker
 
 
 PK = "sha256:" + "a" * 64
-GATE_VERSIONS_JSON = json.dumps({"license_scanner": "1"})
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _sha256_file(path):
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def _write(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-def _build_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-
-    # The fake python adapter (test spec: "The fake python adapter").
-    provision_result = {
+def _python_adapter_source():
+    versions = {"python": "3.12.4", "packages": PK}
+    result = {
         "ok": True,
         "reason": "",
-        "versions": {"python": "3.12.4", "packages": PK},
+        "versions": versions,
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    kind_python_src = (
+    return (
         "KIND = " + repr("python") + "\n"
         "\n"
         "\n"
@@ -48,14 +33,53 @@ def _build_repo(tmp_path):
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return " + repr(provision_result) + "\n"
-    )
-    kind_python = _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py", kind_python_src
+        "    return " + repr(result) + "\n"
+        "\n"
+        "\n"
+        "def layout_errors(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def surface(asset_file):\n"
+        "    return {" + repr("names") + ": []}\n"
+        "\n"
+        "\n"
+        "def asset_runner(asset_file):\n"
+        "    def run(entry, args):\n"
+        "        return None\n"
+        "    return run\n"
+        "\n"
+        "\n"
+        "def strength_sites(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def apply_site(asset_file, site):\n"
+        "    return None\n"
     )
 
-    # component.md for comp-foo, with no assets line.
-    component_md = (
+
+def _build_repo(repo_root: Path) -> None:
+    # Fake python adapter (implicit python asset).
+    kind_dir = repo_root / "gen" / "kind-python"
+    kind_dir.mkdir(parents=True)
+    adapter_path = kind_dir / "kind_python.py"
+    adapter_path.write_text(_python_adapter_source())
+    pa = "sha256:" + hashlib.sha256(adapter_path.read_bytes()).hexdigest()
+
+    python_entry = {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": None,
+        "adapter_sha256": pa,
+        "versions": {"python": "3.12.4", "packages": PK},
+        "lockfile_sha256": None,
+    }
+
+    # Component frontmatter: not sealed, no assets line.
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -65,99 +89,102 @@ def _build_repo(tmp_path):
         "---\n"
         "\n"
         "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component.\n"
     )
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", component_md)
 
-    python_entry = {
-        "kind": "python",
-        "path": ".",
-        "definition_sha256": None,
-        "adapter_sha256": _sha256_file(kind_python),
-        "versions": {"python": "3.12.4", "packages": PK},
-        "lockfile_sha256": None,
+    verification_report = {
+        "component_id": "comp-foo",
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "generated-test", "result": "pass"},
+            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "pass"},
+        ],
+        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "pass"},
+        "interface_drift": False,
+        "mutation_score": 0.95,
+        "mutation_error": None,
+        "assets": [python_entry],
+        "drivers": [],
+        "overall": "pass",
     }
 
     manifest = {
         "spec_bundle_hash": "sha256:0a1b",
         "gate_versions": {"license_scanner": "1"},
-        "verification_report": {"criteria": [], "overall": "pass"},
+        "verification_report": verification_report,
         "license_scan": {},
         "secret_scan": {},
         "assets": [python_entry],
         "drivers": [],
     }
-    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest, indent=2))
-    return repo_root
+    gen_foo = repo_root / "gen" / "foo"
+    gen_foo.mkdir(parents=True)
+    (gen_foo / ".provenance.json").write_text(json.dumps(manifest, indent=2))
 
 
 @pytest.fixture
-def repo_root(tmp_path, monkeypatch):
-    root = _build_repo(tmp_path)
-    monkeypatch.chdir(root)
+def repo_root(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    _build_repo(root)
     return root
 
 
-def test_json_equals_form_reports_hit(repo_root, capsys):
-    code = provenance_checker.main(
-        [
-            "check",
-            "comp-foo",
-            "--spec-bundle-hash=sha256:0a1b",
-            "--gate-versions=" + GATE_VERSIONS_JSON,
-            "--repo-root=" + str(repo_root),
-            "--format=json",
-        ]
-    )
+def test_hit_json_equals_form(repo_root, capsys):
+    rc = provenance_checker.main([
+        "check",
+        "comp-foo",
+        "--spec-bundle-hash=sha256:0a1b",
+        "--gate-versions=" + json.dumps({"license_scanner": "1"}),
+        "--repo-root=" + str(repo_root),
+        "--format=json",
+    ])
     out = capsys.readouterr().out
-    assert code == 0
-    result = json.loads(out)
-    assert field(result, "hit") is True
+    assert rc == 0, out
+    doc = json.loads(out)
+    assert field(doc, "hit") is True
 
 
-def test_text_space_form_reports_miss(repo_root, capsys):
-    code = provenance_checker.main(
-        [
-            "check",
-            "comp-foo",
-            "--spec-bundle-hash",
-            "sha256:ffff",
-            "--gate-versions",
-            GATE_VERSIONS_JSON,
-            "--repo-root",
-            str(repo_root),
-            "--format",
-            "text",
-        ]
-    )
+def test_miss_text_next_argument_form(repo_root, capsys):
+    rc = provenance_checker.main([
+        "check",
+        "comp-foo",
+        "--spec-bundle-hash",
+        "sha256:ffff",
+        "--gate-versions",
+        json.dumps({"license_scanner": "1"}),
+        "--repo-root",
+        str(repo_root),
+        "--format",
+        "text",
+    ])
     out = capsys.readouterr().out
-    assert code == 0
+    assert rc == 0
     assert "miss" in out
 
 
 def _usage_cases(repo_root):
+    gv = json.dumps({"license_scanner": "1"})
     rr = "--repo-root=" + str(repo_root)
-    good_hash = "--spec-bundle-hash=sha256:0a1b"
-    good_gates = "--gate-versions=" + GATE_VERSIONS_JSON
     return {
-        "missing-spec-bundle-hash": ["check", "comp-foo", good_gates, rr],
-        "hash-without-prefix": [
-            "check", "comp-foo", "--spec-bundle-hash=0a1b", good_gates, rr,
+        "missing spec-bundle-hash": [
+            "check", "comp-foo", "--gate-versions=" + gv, rr, "--format=json",
         ],
-        "gate-versions-not-object": [
-            "check", "comp-foo", good_hash, "--gate-versions", "[1]", rr,
+        "hash without sha256 prefix": [
+            "check", "comp-foo", "--spec-bundle-hash=0a1b", "--gate-versions=" + gv, rr,
         ],
-        "bogus-format": [
-            "check", "comp-foo", good_hash, good_gates, rr, "--format=bogus",
+        "gate-versions not an object": [
+            "check", "comp-foo", "--spec-bundle-hash=sha256:0a1b", "--gate-versions", "[1]", rr,
         ],
-        "unknown-argument": [
-            "check", "comp-foo", good_hash, good_gates, rr, "--hotdocs-smoke-unknown",
+        "bogus format": [
+            "check", "comp-foo", "--spec-bundle-hash=sha256:0a1b", "--gate-versions=" + gv, rr,
+            "--format=bogus",
         ],
-        "repo-root-last-without-value": [
-            "check", "comp-foo", good_hash, good_gates, "--repo-root",
+        "unknown argument": [
+            "check", "comp-foo", "--spec-bundle-hash=sha256:0a1b", "--gate-versions=" + gv, rr,
+            "--hotdocs-smoke-unknown",
+        ],
+        "repo-root last with no value": [
+            "check", "comp-foo", "--spec-bundle-hash=sha256:0a1b", "--gate-versions=" + gv,
+            "--repo-root",
         ],
     }
 
@@ -165,16 +192,17 @@ def _usage_cases(repo_root):
 @pytest.mark.parametrize(
     "case",
     [
-        "missing-spec-bundle-hash",
-        "hash-without-prefix",
-        "gate-versions-not-object",
-        "bogus-format",
-        "unknown-argument",
-        "repo-root-last-without-value",
+        "missing spec-bundle-hash",
+        "hash without sha256 prefix",
+        "gate-versions not an object",
+        "bogus format",
+        "unknown argument",
+        "repo-root last with no value",
     ],
 )
-def test_usage_errors_return_2(repo_root, capsys, case):
+def test_usage_errors_return_2(repo_root, capsys, monkeypatch, case):
+    monkeypatch.chdir(repo_root)
     argv = _usage_cases(repo_root)[case]
-    code = provenance_checker.main(argv)
+    rc = provenance_checker.main(argv)
     capsys.readouterr()
-    assert code == 2
+    assert rc == 2, case

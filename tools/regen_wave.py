@@ -104,6 +104,17 @@ def main(argv) -> int:
         for s in range(seed, seed + seeds):
             landed, summary = _bootstrap(component_id, model, s)
             print(f"{component_id}: seed {s}: {summary}", flush=True)
+            if not landed and summary.startswith("PASS") and _provenance_state(component_id) == "rerecordable":
+                # Swapped in, but the manifest was written in the bootstrap
+                # sandbox, whose gen/ holds only this component's dependency
+                # closure. Since D410 the python environment key records the
+                # packages the whole gen/ imports, so it can differ from the
+                # real repository's: re-record the swapped-in code here.
+                proc = subprocess.run([PY, str(REPO / "tools" / "rerecord_provenance.py"), component_id,
+                                       f"--author-tests={model}:{s}"],
+                                      capture_output=True, text=True, cwd=Path.cwd())
+                print((proc.stdout or proc.stderr).strip(), flush=True)
+                landed = proc.returncode == 0
             if landed:
                 break
         else:

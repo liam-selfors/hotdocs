@@ -12,7 +12,7 @@
       ]
     }
   },
-  "content_hash": "sha256:41d01d5b2113c3d6033be8d91fb7f3f0a155c9f3d8839bd36a2f87eace1c4d43",
+  "content_hash": "sha256:7d2082f8f1d07db8cc465685466881fd7f0742d3b837d90103de475c82bf2d77",
   "gate_version": "capability_scenario_verifier@4.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
@@ -22,5 +22,5 @@
     "comp-review-packet-builder",
     "comp-secret-scanner"
   ],
-  "seed": 0
+  "seed": 1
 }

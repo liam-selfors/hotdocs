@@ -12,7 +12,10 @@ Given tmp_path / "environments" / "python" / "python-version" holding
   mm + "\n", and no lock
 When provision(tmp_path) is called
 Then ok is True, reason "" and interpreter sys.executable
-And the same holds with the pin file holding exactly pv
+And versions["python"] == mm (the pin's precision, `D410`) and
+  versions["packages"] == envinfo(sys.executable, tmp_path)["packages"]
+And with the pin file holding exactly pv, ok is True and
+  versions["python"] == pv
 
 Given the pin file holding "3.1\n", and no lock
 When provision(tmp_path) is called
