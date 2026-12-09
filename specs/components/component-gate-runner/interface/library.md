@@ -17,11 +17,10 @@ run_component_gates(
 `allow_unisolated_exec` go to `generation-loop`'s `run_attempts`
 unchanged, and `repo_root` goes to every dependency exactly as
 received, never resolved or converted. `run_component_gates` validates
-nothing itself and reads no file except to count
-`.hotdocs/attempts/<component_id>/` (`0` when absent), deletes only
-`R-GATE-012`'s test files, and, after a
-passing re-verification, the committed manifest: every other fact about
-the component comes from its dependencies.
+nothing itself, reads no file but the committed manifest
+(`R-GATE-011`), and changes files only as `R-GATE-012` (test files) and
+`R-GATE-013` (keeping the last verified files) say: every other fact
+about the component comes from its dependencies.
 
 Each dependency `<slug>` is loaded from
 `<repo_root>/gen/<slug>/<module>.py`, `<module>` being `<slug>` with
@@ -40,8 +39,7 @@ are, in this order:
    key.spec_bundle_parts)` — on a
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
    nothing below is called; on a miss, `R-GATE-012`'s deletions come next
-1a. only on a miss whose `reason` is `"environment differs"` or
-   `"dependency code differs"` (`R-GATE-011`): `make_closures` and `verify` as a sealed component's
+1a. only on a miss whose `reason` is one `R-GATE-011` lists: `make_closures` and `verify` as a sealed component's
    steps 1 and 2 below, then both scans as in 4. If they pass (`R-GATE-011`), read
    `<repo_root>/gen/<slug>/.provenance.json` as JSON (`<slug>` is
    `component_id` without `comp-`), call `write_provenance` as in 5
@@ -73,8 +71,10 @@ are, in this order:
    secret_scan_result, provenance_hit: false, attempts,
    attempt_history, gate_versions: key.gate_versions, spec_bundle_parts:
    key.spec_bundle_parts}`: the loop's last
-   results, the two scans', `attempts` the file count above taken after
-   the loop, and `attempt_history` the loop's `attempts`
+   results, the two scans', `attempts` the length of the loop's
+   `attempts` list, and `attempt_history` that list (`R-GATE-008`)
+6. only when the result is `blocked`: `R-GATE-013`'s move and restore,
+   last of all
 
 A sealed component (`R-GATE-007`) then makes exactly these calls, in
 this order, and never `run_attempts`:

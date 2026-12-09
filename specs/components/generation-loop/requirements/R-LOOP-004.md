@@ -11,4 +11,10 @@
   `verification_failed` attempt whose report has any criterion with
   `failure_origin` `"environment"`, or a `generation_failed` attempt
   whose category is `environment`, ends the loop at once with
-  `stop_reason` `environment` (`D343`).
+  `stop_reason` `environment` (`D343`), and a `verification_failed`
+  attempt that failed only the mutation gate ends it at once with
+  `stop_reason` `mutation` (`D422`): its report has no criterion whose
+  `result` is `fail`, its `mutation_error` is `null`, and its
+  `mutation_score` is below its `mutation_threshold`, both numbers. Such
+  an attempt adds no feedback (`R-LOOP-003`), so another would repeat
+  it.

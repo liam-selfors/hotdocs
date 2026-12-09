@@ -13,6 +13,9 @@
   "interface_drift": false,
   "mutation_score": 0.92,
   "mutation_error": null,
+  "mutation_threshold": 0.8,
+  "mutation_mutants": 25,
+  "mutation_killed": 23,
   "assets": [{ "kind": "python", "path": ".", "definition_sha256": null,
     "adapter_sha256": "sha256:<hex>", "versions": { "python": "3.12.4" },
     "lockfile_sha256": null }],
@@ -23,7 +26,11 @@
 
 `mutation_score` is `null` for a sealed component (`R-VERIFY-017`),
 when `mutation_error` is set (`specs/architecture/mutation-runs.md`) and
-when an environment failed (`R-VERIFY-020`).
+when an environment failed (`R-VERIFY-020`). `mutation_threshold` is the
+score the verdict needs (`0.8`, or `0.9` with a freeform-derived
+criterion), and `mutation_mutants` and `mutation_killed` are
+`mutation-scorer`'s counts (`R-VERIFY-006`); all three are `null`
+whenever `mutation_score` is.
 
 `result` is `pass`, `fail` or `skipped`. `test_authoring` appears only
 on a `generated-test` criterion that called `test_author` this run.

@@ -45,8 +45,13 @@ next argument.
   `blocked`/`flagged`; then `model_call_error: <category>: <message>`
   when one is set, `surface: <message>` for each of `surface_report`'s
   `findings` when `block_reason` is `"surface_check_failed"`, `<criterion id>: <failure_detail.message>` for each
-  `"fail"` criterion when `block_reason` is `"test_authoring_failed"`, `mutation_error: <message>` when the
-  verification report's `mutation_error` is set (`D324`), and
+  `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or
+  `"verification_failed"`, `mutation_error: <message>` when the
+  verification report's `mutation_error` is set (`D324`),
+  `mutation: <score> (<killed>/<mutants>) < <threshold>` when its
+  `mutation_score` is below its `mutation_threshold` (score with three
+  decimals, threshold with two: `mutation: 0.605 (23/38) < 0.80`,
+  `D419`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
   access).
@@ -55,6 +60,6 @@ next argument.
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The gauntlet concluded — a hit, a pass, or a verification failure alike. |
-| `1` | `block_reason` is `"model_call_error"` or `"test_authoring_failed"`: re-running may succeed. |
+| `0` | The component ended verified: a provenance hit, a passing re-verification, or a passing attempt. |
+| `1` | The result is `blocked`, whatever its `block_reason` (`D419`): the component is not verified, and its last verified files were kept (`R-GATE-013`). |
 | `2` | Usage error: a missing `<component-id>` or `--model`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. |
