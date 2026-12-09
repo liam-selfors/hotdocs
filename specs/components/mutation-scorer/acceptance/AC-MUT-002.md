@@ -8,7 +8,9 @@ Given qux.py defining g(a, b) containing one comparison "a < b", h(a, b)
   returning "a // b", m(k, d) returning "k in d" and do_the_thing(x)
   with no operators, and one test that kills only the mutant of "a < b"
 When score is called
-Then mutants is 3, killed is 1 and mutation_score is exactly 1/3
+Then mutants is 3, killed is 1, mutation_score is exactly 1/3, and
+  survivors is two descriptions, the first starting "qux.py:" and
+  holding "a // b -> a % b"
 
 Given qux.py defining f1 and f2, each with one comparison, and two
   tests, each fully testing one of them
