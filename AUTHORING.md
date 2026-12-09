@@ -32,6 +32,14 @@ Two rules follow, and most failed generations break one of them.
 
 `hotdocs spec check` looks for both problems before you generate.
 
+A test author sees only the interfaces of the component's direct
+dependencies. When a criterion depends on behavior that comes from
+deeper down (a task whose model call happens three components away),
+name those components in `component.md`'s frontmatter, such as
+`context_interfaces: [comp-llm-client]`. Their interfaces go to the
+component's test authors and to `spec check`, not to the generator, and
+each must be a transitive, not a direct, dependency (`D429`).
+
 ## 2. Where shared rules go
 
 A rule that many criteria need, such as a reply format, a fixture layout,
