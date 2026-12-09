@@ -272,6 +272,11 @@ re-verifies the committed code first and regenerates only if that fails.
 
 ## 6. Reading a failure
 
+To re-run a component's committed tests the way verification does,
+with its `gen/<slug>/` importable and its asset fixtures (such as
+`asset_runner`) provided, use `hotdocs verify-component comp-<slug>`.
+Plain `pytest verification/<slug>/` has neither.
+
 `hotdocs generate` lists each attempt and, if none passed, ends with
 `blocked` and a reason:
 
