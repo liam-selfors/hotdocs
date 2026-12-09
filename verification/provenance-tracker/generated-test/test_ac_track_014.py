@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:188a119339d67614acaae38ca9fd8f340ad71bb5436c93edafe54eb9d4c5329d
+# hotdocs-criterion: sha256:32434daa3a6d642a45a21592256e04833b1c0df3fbe680876a9f0633581e7f4f
+"""AC-TRACK-014: the CLI's `verify` and `track feedback` commands, driven
+through `main(argv)` with `check_readiness` and `last_requirement_failures`
+replaced by recording fakes on the module's own global names.
+"""
+
 import inspect
 import json
 from pathlib import Path
@@ -12,120 +17,138 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _report(ready, reasons, scope):
+def _reference_check_readiness(
+    repo_root, changed_ids=None, model=None, seed=0, llm_backend=None
+):
+    """Documented signature of check_readiness, used only to normalize how
+    the fake was called (positionally or by keyword)."""
+    return None
+
+
+_REF_SIG = inspect.signature(_reference_check_readiness)
+
+
+def _verify_report(ready, not_ready_reasons, scope):
     return {
         "scope": scope,
         "ready": ready,
         "components": {},
         "capabilities": {},
-        "secret_scan": None,
-        "not_ready_reasons": list(reasons),
+        "secret_scan": None if ready is False else {
+            "scope": "full",
+            "gate_version": "secret_scanner@0.0.0",
+            "flagged": False,
+            "matches": [],
+            "allowed": [],
+            "unused_allowlist_entries": [],
+            "notified": False,
+            "notification_delivery_error": None,
+            "cache_hit": False,
+        },
+        "not_ready_reasons": list(not_ready_reasons),
     }
 
 
-def _install_fakes(monkeypatch, readiness_result=None, feedback_results=None):
-    calls = {"check_readiness": [], "last_requirement_failures": []}
-    feedback_queue = list(feedback_results or [])
+class _Recorder:
+    def __init__(self):
+        self.readiness_calls = []
+        self.feedback_calls = []
 
-    def fake_check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):
-        calls["check_readiness"].append(
-            {
-                "repo_root": repo_root,
-                "changed_ids": changed_ids,
-                "model": model,
-                "seed": seed,
-                "llm_backend": llm_backend,
-            }
-        )
-        if readiness_result is None:
-            return _report(True, [], "whole-corpus")
-        return readiness_result
 
-    def fake_last_requirement_failures(component_id, repo_root):
-        calls["last_requirement_failures"].append(
-            {"component_id": component_id, "repo_root": repo_root}
-        )
+def _install_fakes(monkeypatch, readiness_report=None, feedback_returns=None):
+    rec = _Recorder()
+    feedback_queue = list(feedback_returns or [])
+
+    def fake_check_readiness(*args, **kwargs):
+        bound = _REF_SIG.bind(*args, **kwargs)
+        bound.apply_defaults()
+        rec.readiness_calls.append(dict(bound.arguments))
+        if readiness_report is None:
+            return _verify_report(True, [], "whole-corpus")
+        return readiness_report
+
+    def fake_last_requirement_failures(*args, **kwargs):
+        rec.feedback_calls.append((args, kwargs))
         if feedback_queue:
             return feedback_queue.pop(0)
         return []
 
-    # Sanity: fakes match the documented signatures.
-    assert list(inspect.signature(fake_check_readiness).parameters) == [
-        "repo_root", "changed_ids", "model", "seed", "llm_backend",
-    ]
     monkeypatch.setattr(provenance_tracker, "check_readiness", fake_check_readiness)
     monkeypatch.setattr(
         provenance_tracker, "last_requirement_failures", fake_last_requirement_failures
     )
-    return calls
+    return rec
 
 
-def test_verify_not_ready_with_changed_model_seed(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    calls = _install_fakes(
-        monkeypatch,
-        readiness_result=_report(False, ["comp-a: provenance miss"], "blast-radius"),
-    )
-    rc = provenance_tracker.main(
+def test_verify_not_ready_text_passes_changed_model_seed(monkeypatch, capsys, tmp_path):
+    report = _verify_report(False, ["comp-a: provenance miss"], "blast-radius")
+    rec = _install_fakes(monkeypatch, readiness_report=report)
+
+    code = provenance_tracker.main(
         [
             "verify",
-            "--changed", "comp-a",
+            "--changed",
+            "comp-a",
             "--changed=comp-b",
             "--model=m",
-            "--seed", "3",
+            "--seed",
+            "3",
             "--repo-root=" + str(tmp_path),
         ]
     )
     out = capsys.readouterr().out
-    assert rc == 1
-    lines = [line.strip() for line in out.splitlines() if line.strip()]
-    assert "not ready" in lines
-    assert "comp-a: provenance miss" in lines
-    assert len(calls["check_readiness"]) == 1
-    call = calls["check_readiness"][0]
+
+    assert code == 1
+    assert "not ready" in out
+    assert "comp-a: provenance miss" in out
+    assert rec.feedback_calls == []
+    assert len(rec.readiness_calls) == 1
+    call = rec.readiness_calls[0]
     assert list(call["changed_ids"]) == ["comp-a", "comp-b"]
     assert call["model"] == "m"
     assert call["seed"] == 3
-    assert isinstance(call["seed"], int)
+    assert isinstance(call["seed"], int) and not isinstance(call["seed"], bool)
     assert Path(call["repo_root"]).resolve() == tmp_path.resolve()
-    assert calls["last_requirement_failures"] == []
 
 
-def test_verify_ready_json(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    calls = _install_fakes(
-        monkeypatch, readiness_result=_report(True, [], "whole-corpus")
-    )
-    rc = provenance_tracker.main(
+def test_verify_ready_json_has_no_changed_ids(monkeypatch, capsys, tmp_path):
+    report = _verify_report(True, [], "whole-corpus")
+    rec = _install_fakes(monkeypatch, readiness_report=report)
+
+    code = provenance_tracker.main(
         ["verify", "--format=json", "--repo-root", str(tmp_path)]
     )
     out = capsys.readouterr().out
-    assert rc == 0
-    doc = json.loads(out)
-    assert field(doc, "ready") is True
-    assert len(calls["check_readiness"]) == 1
-    call = calls["check_readiness"][0]
+
+    assert code == 0
+    parsed = json.loads(out)
+    assert field(parsed, "ready") is True
+    assert rec.feedback_calls == []
+    assert len(rec.readiness_calls) == 1
+    call = rec.readiness_calls[0]
     assert not call["changed_ids"]
     assert Path(call["repo_root"]).resolve() == tmp_path.resolve()
-    assert calls["last_requirement_failures"] == []
 
 
-def test_track_feedback_prints_failures_then_nothing(tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    calls = _install_fakes(
-        monkeypatch, feedback_results=[["R-A-001", "R-A-002"], []]
+def test_track_feedback_prints_failures_then_nothing(monkeypatch, capsys):
+    rec = _install_fakes(
+        monkeypatch, feedback_returns=[["R-A-001", "R-A-002"], []]
     )
-    rc1 = provenance_tracker.main(["track", "feedback", "comp-a"])
-    out1 = capsys.readouterr().out
-    rc2 = provenance_tracker.main(["track", "feedback", "comp-a"])
-    out2 = capsys.readouterr().out
-    assert rc1 == 0
-    assert rc2 == 0
-    assert out1.strip() == "R-A-001,R-A-002"
-    assert out2.strip() == ""
-    assert len(calls["last_requirement_failures"]) == 2
-    assert all(c["component_id"] == "comp-a" for c in calls["last_requirement_failures"])
-    assert calls["check_readiness"] == []
+
+    first = provenance_tracker.main(["track", "feedback", "comp-a"])
+    first_out = capsys.readouterr().out
+    second = provenance_tracker.main(["track", "feedback", "comp-a"])
+    second_out = capsys.readouterr().out
+
+    assert first == 0
+    assert first_out.strip() == "R-A-001,R-A-002"
+    assert second == 0
+    assert second_out.strip() == ""
+    assert len(rec.feedback_calls) == 2
+    for args, kwargs in rec.feedback_calls:
+        component = args[0] if args else kwargs.get("component_id")
+        assert component == "comp-a"
+    assert rec.readiness_calls == []
 
 
 @pytest.mark.parametrize(
@@ -139,12 +162,13 @@ def test_track_feedback_prints_failures_then_nothing(tmp_path, monkeypatch, caps
         ["build"],
     ],
 )
-def test_usage_errors_return_2_and_call_nothing(argv, tmp_path, monkeypatch, capsys):
-    monkeypatch.chdir(tmp_path)
-    calls = _install_fakes(monkeypatch, feedback_results=[["R-A-001"]])
-    rc = provenance_tracker.main(list(argv))
+def test_usage_errors_return_2_and_call_no_fake(monkeypatch, capsys, argv):
+    rec = _install_fakes(monkeypatch)
+
+    code = provenance_tracker.main(list(argv))
     captured = capsys.readouterr()
-    assert rc == 2
-    assert calls["check_readiness"] == []
-    assert calls["last_requirement_failures"] == []
+
+    assert code == 2
+    assert rec.readiness_calls == []
+    assert rec.feedback_calls == []
     assert "Traceback" not in captured.err

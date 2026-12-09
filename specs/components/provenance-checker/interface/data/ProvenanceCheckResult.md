@@ -6,7 +6,8 @@
   "reason": null,
   "verification_report": { "...": "a VerificationReport" },
   "license_scan": { "...": "a LicenseScanResult" },
-  "secret_scan": { "...": "a SecretScanResult" }
+  "secret_scan": { "...": "a SecretScanResult" },
+  "environment_changes": []
 }
 ```
 
@@ -24,3 +25,8 @@ differ`,
 then `R-PROVCHECK-009`'s `prepare` failure message, or
 `R-PROVCHECK-010`'s `environment differs` or else `assets differ` or
 `drivers differ`, then `llm-judge results not trusted`.
+
+`environment_changes` is a list of strings, `[]` except on a miss
+whose `reason` is `environment differs`, where it names each difference
+`R-PROVCHECK-014` lists, such as `python: pygments 2.19.2 -> 2.20.0`
+(`D412`). It is never `null`.

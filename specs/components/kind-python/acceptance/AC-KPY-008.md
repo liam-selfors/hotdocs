@@ -21,7 +21,8 @@ And env / "bin" / "python" exists, env / ".lock-sha256" does not, and
 Given the lock rewritten as the local lock of testing.md
 When provision(tmp_path) is called twice
 Then each result is exactly {"ok": True, "reason": "",
-  "versions": envinfo(str(env / "bin" / "python")),
+  "versions": envinfo(str(env / "bin" / "python"), tmp_path,
+    str(<the lock's path>)),
   "lockfile_sha256": h, "interpreter": str(env / "bin" / "python")}
 And env / ".lock-sha256" holds exactly h + " " + v
 And after (env / ".lock-sha256").write_text("stale"), provision(tmp_path)
