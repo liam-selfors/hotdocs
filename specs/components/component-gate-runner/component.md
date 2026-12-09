@@ -3,7 +3,7 @@ id: comp-component-gate-runner
 title: Component Gate Runner
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-provenance-checker, comp-spec-bundle-assembler, comp-generation-loop, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-provenance-writer, comp-provenance-tracker]
+depends_on: [comp-provenance-checker, comp-spec-bundle-assembler, comp-generation-loop, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-provenance-writer, comp-provenance-tracker, comp-spec-reviewer]
 realizes: [P-ZERO-EDIT, P-COMPLIANCE-GATE]
 model_pin: claude-opus-5-5
 sealed: false

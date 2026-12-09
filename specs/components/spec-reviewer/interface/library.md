@@ -7,6 +7,7 @@ check(targets: list[str], repo_root: Path, model: str | None = None, *,
       llm_backend=None, write_proposals: bool = False,
       fresh: bool = False) -> ReviewReport
 glossary_judge(model: str, llm_backend=None) -> callable
+open_contradictions(component_id: str, repo_root: Path) -> list[dict]
 main(argv: list[str] | None = None) -> int
 ```
 

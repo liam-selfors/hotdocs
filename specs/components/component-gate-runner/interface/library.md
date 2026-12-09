@@ -8,7 +8,7 @@ run_component_gates(
     component_id: str, repo_root: Path, model: str, seed: int = 0,
     llm_backend=None, retry_feedback: list[str] | None = None, *,
     max_attempts: int = 3, mode: str = "single", allow_unisolated_exec: bool = False,
-    reauthor: list[str] | None = None,
+    reauthor: list[str] | None = None, allow_gaps: bool = False,
 ) -> ComponentPipelineResult
 ```
 
@@ -38,7 +38,9 @@ are, in this order:
    key.spec_bundle_hash, key.gate_versions, repo_root,
    key.spec_bundle_parts)` — on a
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
-   nothing below is called; on a miss, `R-GATE-012`'s deletions come next
+   nothing below is called; on a miss, `R-GATE-012`'s deletions come next,
+   then `spec-reviewer`'s `open_contradictions(component_id, repo_root)`
+   (`R-GATE-014`), which may end the run
 1a. only on a miss whose `reason` is one `R-GATE-011` lists: `make_closures` and `verify` as a sealed component's
    steps 1 and 2 below, then both scans as in 4. If they pass (`R-GATE-011`), read
    `<repo_root>/gen/<slug>/.provenance.json` as JSON (`<slug>` is

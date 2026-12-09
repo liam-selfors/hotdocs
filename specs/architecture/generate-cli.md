@@ -14,7 +14,7 @@ depends_on: []
 ```
 hotdocs generate <component-id> --model=<model-id> [--seed=<n>] \
   [--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] [--mode=single|agentic] \
-  [--allow-unisolated-exec] [--repo-root=<dir>] [--format=json|text]
+  [--allow-unisolated-exec] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
 ```
 
 The one command a developer uses to (re)generate a component
@@ -36,6 +36,9 @@ next argument.
 - `--mode` — `single` (default) or `agentic` (`R-GATE-010`).
 - `--allow-unisolated-exec` — takes no value; lets agentic mode run the
   model's code with no OS sandbox.
+- `--allow-gaps` — takes no value; generates even when `spec check`'s
+  kept verdicts record a contradiction for one of the component's
+  criteria as they now read (`R-GATE-014`, `D430`).
 - `--repo-root` — default the current directory.
 - `--format` — `json` prints the `ComponentPipelineResult` as JSON,
   converted as `specs/architecture/json-values.md` gives (`D318`);
@@ -46,7 +49,9 @@ next argument.
   when one is set, `surface: <message>` for each of `surface_report`'s
   `findings` when `block_reason` is `"surface_check_failed"`, `<criterion id>: <failure_detail.message>` for each
   `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or
-  `"verification_failed"`, `mutation_error: <message>` when the
+  `"verification_failed"`, `<criterion id>: contradiction: <missing>`
+  for each of `contradictions` when `block_reason` is
+  `"spec_contradiction"`, `mutation_error: <message>` when the
   verification report's `mutation_error` is set (`D324`),
   `mutation: <score> (<killed>/<mutants>) < <threshold>` when its
   `mutation_score` is below its `mutation_threshold` (score with three
