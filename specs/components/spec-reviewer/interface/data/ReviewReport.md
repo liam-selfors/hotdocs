@@ -17,6 +17,7 @@
   "writable": {"AC-FOO-001": false, "AC-FOO-002": true},
   "lint_findings": [],
   "proposals": [],
+  "cached": [],
   "degraded": false
 }
 ```
@@ -37,5 +38,8 @@ A dataclass with these fields in this order that also reads as a mapping
   could not be called.
 - `lint_findings` holds `spec-linter`'s findings for the named components,
   each as its `Finding`'s fields in a dict.
+- `cached` lists, in criterion order, the criteria whose verdict was
+  reused from `.hotdocs/spec-check/` without a model call
+  (`R-REVIEW-011`).
 - `proposals` lists the files written under `.hotdocs/proposals/`,
   relative to `repo_root`.

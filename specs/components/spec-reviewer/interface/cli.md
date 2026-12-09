@@ -1,13 +1,15 @@
 # CLI
 
 ```
-hotdocs spec check <target>... [--model=<model>] [--write-proposals] [--strict]
+hotdocs spec check <target>... [--model=<model>] [--write-proposals] [--strict] [--fresh]
     [--format=json|text] [--repo-root=<dir>]
 ```
 
 `main(argv)` receives the tokens after `spec check`: `hotdocs-cli` strips
 both verb words. `<target>` is a component id or criterion id, one or
-more. `--repo-root` defaults to the current directory.
+more. `--repo-root` defaults to the current directory. `--fresh`
+asks the model again for every criterion, ignoring the verdicts kept
+under `.hotdocs/spec-check/` (`R-REVIEW-011`).
 
 `--format=json` prints `ReviewReport.to_dict()` as one JSON document.
 `--format=text`, the default, prints one line per finding and per gap,
