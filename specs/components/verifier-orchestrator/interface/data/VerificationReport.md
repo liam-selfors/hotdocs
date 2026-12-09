@@ -16,6 +16,7 @@
   "mutation_threshold": 0.8,
   "mutation_mutants": 25,
   "mutation_killed": 23,
+  "mutation_survivors": ["foo.py:12: a < b -> a >= b", "foo.py:30: x + 1 -> x - 1"],
   "assets": [{ "kind": "python", "path": ".", "definition_sha256": null,
     "adapter_sha256": "sha256:<hex>", "versions": { "python": "3.12.4" },
     "lockfile_sha256": null }],
@@ -30,7 +31,9 @@ when an environment failed (`R-VERIFY-020`). `mutation_threshold` is the
 score the verdict needs (`0.8`, or `0.9` with a freeform-derived
 criterion), and `mutation_mutants` and `mutation_killed` are
 `mutation-scorer`'s counts (`R-VERIFY-006`); all three are `null`
-whenever `mutation_score` is.
+whenever `mutation_score` is. `mutation_survivors` is the scorer's
+`survivors`: one description per mutant the tests did not kill, `[]`
+when none ran.
 
 `result` is `pass`, `fail` or `skipped`. `test_authoring` appears only
 on a `generated-test` criterion that called `test_author` this run.

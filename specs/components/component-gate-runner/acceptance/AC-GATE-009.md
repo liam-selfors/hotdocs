@@ -54,11 +54,13 @@ Then it returns 1 and prints text containing
 Given run_attempts whose last attempt is "verification_failed" and
   whose verification report has overall "fail", one criterion
   AC-FOO-001 with result "pass", mutation_score 0.6052631578947368,
-  mutation_killed 23, mutation_mutants 38, mutation_threshold 0.8 and
-  mutation_error None
+  mutation_killed 23, mutation_mutants 38, mutation_threshold 0.8,
+  mutation_survivors ["foo.py:12: a < b -> a >= b"] and mutation_error
+  None
 When main runs generate for comp-foo with --model=m
-Then it returns 1 and prints text containing "verification_failed" and
-  "mutation: 0.605 (23/38) < 0.80"
+Then it returns 1 and prints text containing "verification_failed",
+  "mutation: 0.605 (23/38) < 0.80" and
+  "  survived: foo.py:12: a < b -> a >= b"
 
 Given run_attempts whose last attempt is "verification_failed" and
   whose report has one criterion AC-FOO-002 with result "fail",

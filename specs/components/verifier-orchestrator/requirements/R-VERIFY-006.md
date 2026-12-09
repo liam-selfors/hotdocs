@@ -10,5 +10,6 @@
   no Given/When/Then block (`specs/architecture/acceptance-criteria.md`,
   `D80`). The report MUST carry that threshold as `mutation_threshold`
   and the scorer's `mutants` and `killed` as `mutation_mutants` and
-  `mutation_killed`, so a failure can say which gate failed and by how
+  `mutation_killed`, and its `survivors` as `mutation_survivors` (`[]`
+  when no mutant ran, `D427`), so a failure can say which gate failed and by how
   much (`D419`); all three are `null` whenever `mutation_score` is.

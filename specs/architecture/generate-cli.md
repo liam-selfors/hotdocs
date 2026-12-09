@@ -56,7 +56,8 @@ next argument.
   `mutation: <score> (<killed>/<mutants>) < <threshold>` when its
   `mutation_score` is below its `mutation_threshold` (score with three
   decimals, threshold with two: `mutation: 0.605 (23/38) < 0.80`,
-  `D419`), and
+  `D419`), followed by `  survived: <description>` for each of its
+  `mutation_survivors` (`D427`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
   access).
