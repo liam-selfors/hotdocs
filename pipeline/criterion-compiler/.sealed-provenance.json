@@ -6,12 +6,12 @@
     "pipeline-team"
   ],
   "source_path": "pipeline/criterion-compiler/",
-  "source_hash": "sha256:f3276bfa8fe5b1272ae591faba4063270c96c0a206628ebfaa7c24ec37f65b89",
-  "verifier_version": "verifier-orchestrator@4.0.0",
+  "source_hash": "sha256:3c9c51614278d25333c7e0c1b7344ee36fc1156e73bef880bb74383df46ceeb2",
+  "verifier_version": "verifier-orchestrator@5.0.0",
   "characterization": {
     "overall": "pass",
     "criteria_passed": 16,
     "criteria_total": 16
   },
-  "written_at": "2026-11-27T23:52:23Z"
+  "written_at": "2026-12-10T20:07:20Z"
 }

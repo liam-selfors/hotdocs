@@ -1,4 +1,12 @@
-# hotdocs-criterion: sha256:bbe014ef74a84d2cd41dfdb327c7c38feda09e7bca00a62799d54ec8c46b8edf
+# hotdocs-criterion: sha256:ed082467a471697ecebd17473b31cc043127c97681be7e4af7979d6366fb70ee
+"""AC-COMPILE-008: compile-criteria makes no outbound network calls.
+
+Given any component's acceptance/ and interface/ content, valid or invalid,
+when compile-criteria runs under a network-disabled sandbox, compilation
+completes (successfully or with a compile error) with no outbound network
+calls of any kind.
+"""
+
 import socket
 from pathlib import Path
 
@@ -7,87 +15,24 @@ import pytest
 import criterion_compiler
 
 
+class NetworkAttempt(Exception):
+    """Raised by the sandbox whenever anything tries to reach the network."""
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def _component_md(slug):
-    return (
-        "---\n"
-        + "id: comp-" + slug + "\n"
-        + "title: " + slug + " component\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "depends_on: []\n"
-        + "sealed: true\n"
-        + "source_path: legacy/" + slug + "/\n"
-        + "---\n\n"
-        + "# " + slug + "\n\n"
-        + "A fixture component.\n"
-    )
-
-
-def _library_md():
-    return (
-        "# Library\n\n"
-        "```\n"
-        "add(a: int, b: int) -> int\n"
-        "make_widget(name: str, size: int = 1) -> Widget\n"
-        "```\n"
-    )
-
-
-def _data_md():
-    return (
-        "# `Widget`\n\n"
-        "```json\n"
-        '{"name": "w", "size": 1}\n'
-        "```\n"
-    )
-
-
-def _acceptance(ac_id, req_id, gherkin_lines):
-    return (
-        "# " + ac_id + "\n\n"
-        + "Covers: " + req_id + "\n"
-        + "Kind: compiled\n\n"
-        + "```gherkin\n"
-        + "\n".join(gherkin_lines) + "\n"
-        + "```\n"
-    )
-
-
-def _requirement(req_id):
-    return "# " + req_id + "\n\n**" + req_id + "** — The component MUST work.\n"
-
-
-def _build_component(repo_root, slug, prefix, criteria):
-    base = repo_root / "specs" / "components" / slug
-    _write(base / "component.md", _component_md(slug))
-    _write(base / "constraints.md", "# Constraints\n\nNone.\n")
-    _write(base / "interface" / "library.md", _library_md())
-    _write(base / "interface" / "data" / "Widget.md", _data_md())
-    for i, lines in enumerate(criteria, start=1):
-        num = "%03d" % i
-        req_id = "R-" + prefix + "-" + num
-        ac_id = "AC-" + prefix + "-" + num
-        _write(base / "requirements" / (req_id + ".md"), _requirement(req_id))
-        _write(base / "acceptance" / (ac_id + ".md"), _acceptance(ac_id, req_id, lines))
-
-
 @pytest.fixture
-def no_network(monkeypatch):
+def network_log(monkeypatch):
+    """Disable networking; record every attempt that is made."""
     attempts = []
 
-    def blocked(name):
+    def blocked(kind):
         def _blocked(*args, **kwargs):
-            attempts.append(name)
-            raise OSError("network disabled in sandbox: " + name)
+            attempts.append(kind + " " + repr(args[1:] if args else args))
+            raise NetworkAttempt("network disabled in sandbox: " + kind)
+
         return _blocked
 
     monkeypatch.setattr(socket.socket, "connect", blocked("socket.connect"))
@@ -96,90 +41,195 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", blocked("socket.create_connection"))
     monkeypatch.setattr(socket, "getaddrinfo", blocked("socket.getaddrinfo"))
     monkeypatch.setattr(socket, "gethostbyname", blocked("socket.gethostbyname"))
-    monkeypatch.setattr(socket, "gethostbyname_ex", blocked("socket.gethostbyname_ex"))
     return attempts
 
 
-VALID_CRITERIA = [
-    [
-        "Given a x is 1",
-        "When add is invoked with {\"a\": x, \"b\": 2}",
-        "Then value equals 3",
-    ],
-    [
-        "Given a Widget with name: \"w\", size: 2",
-        "When make_widget is invoked with {\"name\": \"w\", \"size\": 2}",
-        "Then size equals 2",
-    ],
-]
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-widget\n"
+    "title: Widget\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "depends_on: []\n"
+    "sealed: true\n"
+    "source_path: legacy/widget/\n"
+    "---\n"
+    "\n"
+    "# Widget\n"
+    "\n"
+    "A tiny fixture component.\n"
+)
 
-INVALID_CRITERIA = [
-    [
-        "Given a x is 1",
-        "When a wizard appears",
-        "Then value equals 3",
-    ],
-    [
-        "When nonexistent_fn is invoked with {\"a\": 1}",
-        "Then value equals 1",
-    ],
-    [
-        "Given a x is 1",
-        "When add is invoked with {\"a\": x + 1, \"b\": undefined_name}",
-        "Then value.items[0] equals 3",
-    ],
-]
+LIBRARY_MD = (
+    "# Library\n"
+    "\n"
+    "```\n"
+    "make_widget(text: str) -> Widget\n"
+    "```\n"
+)
 
-
-def _assert_report_complete(report):
-    outputs = field(report, "outputs")
-    assert isinstance(outputs, list)
-    for out in outputs:
-        assert field(out, "status") in ("compiled", "error")
-    assert field(report, "gate_version") == "criterion-compiler@1.0.0"
-    return outputs
+WIDGET_TYPE_MD = (
+    "# `Widget`\n"
+    "\n"
+    "```json\n"
+    '{"name": "hi", "size": 3}\n'
+    "```\n"
+)
 
 
-def test_compile_makes_no_outbound_network_calls(tmp_path, no_network):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _build_component(repo_root, "widget", "WIDGET", VALID_CRITERIA)
-    _build_component(repo_root, "broken", "BROKEN", INVALID_CRITERIA)
+def _requirement(rid):
+    return "# " + rid + "\n\n**" + rid + "** — The widget MUST behave.\n"
 
-    valid_report = criterion_compiler.compile(
-        "comp-widget", repo_root, target="pytest", out_dir=tmp_path / "out-widget"
+
+def _acceptance(aid, rid, steps):
+    return (
+        "# " + aid + "\n"
+        "\n"
+        "Covers: " + rid + "\n"
+        "Kind: compiled\n"
+        "\n"
+        "```gherkin\n" + steps + "```\n"
     )
-    _assert_report_complete(valid_report)
-
-    invalid_report = criterion_compiler.compile(
-        "comp-broken", repo_root, target="pytest", out_dir=tmp_path / "out-broken"
-    )
-    invalid_outputs = _assert_report_complete(invalid_report)
-    assert any(field(o, "status") == "error" for o in invalid_outputs)
-
-    assert no_network == [], "outbound network calls attempted: " + repr(no_network)
 
 
-def test_compile_criterion_makes_no_outbound_network_calls(no_network):
-    surface = criterion_compiler.InterfaceSurface(
-        functions={"add": ["a", "b"]},
-        types={"Widget": ["name", "size"]},
-        module_name="widget",
-    )
-    results = []
-    for i, lines in enumerate(VALID_CRITERIA + INVALID_CRITERIA, start=1):
-        criterion = criterion_compiler.ParsedCriterion(
-            criterion_id="AC-WIDGET-%03d" % i,
-            covers="R-WIDGET-%03d" % i,
-            kind="compiled",
-            gherkin="\n".join(lines),
-            file="specs/components/widget/acceptance/AC-WIDGET-%03d.md" % i,
+VALID_STEPS = (
+    'Given a payload is "hi"\n'
+    'When make_widget is invoked with {"text": payload}\n'
+    'Then name equals "hi"\n'
+)
+
+UNMATCHED_STEPS = (
+    'Given a payload is "hi"\n'
+    "When a wizard appears\n"
+    'Then name equals "hi"\n'
+)
+
+UNRESOLVED_STEPS = (
+    'Given a payload is "hi"\n'
+    'When summon_dragon is invoked with {"text": payload}\n'
+    'Then name equals "hi"\n'
+)
+
+EXPRESSION_STEPS = (
+    "Given a payload is 1 + 2\n"
+    "When make_widget is invoked with {\"text\": payload.x}\n"
+    "Then name equals missing_name\n"
+)
+
+
+def _build_corpus(repo_root, criteria):
+    comp = repo_root / "specs" / "components" / "widget"
+    (comp / "requirements").mkdir(parents=True)
+    (comp / "acceptance").mkdir(parents=True)
+    (comp / "interface" / "data").mkdir(parents=True)
+    (comp / "component.md").write_text(COMPONENT_MD, encoding="utf-8")
+    (comp / "constraints.md").write_text("# Constraints\n\nNone.\n", encoding="utf-8")
+    (comp / "interface" / "library.md").write_text(LIBRARY_MD, encoding="utf-8")
+    (comp / "interface" / "data" / "Widget.md").write_text(WIDGET_TYPE_MD, encoding="utf-8")
+    for n, steps in enumerate(criteria, start=1):
+        rid = "R-WIDGET-00" + str(n)
+        aid = "AC-WIDGET-00" + str(n)
+        (comp / "requirements" / (rid + ".md")).write_text(_requirement(rid), encoding="utf-8")
+        (comp / "acceptance" / (aid + ".md")).write_text(
+            _acceptance(aid, rid, steps), encoding="utf-8"
         )
-        results.append(criterion_compiler.compile_criterion(criterion, surface))
-        results.append(criterion_compiler.compile_criterion(criterion))
+    (repo_root / "specs" / "glossary.md").write_text("# Glossary\n\n", encoding="utf-8")
+    return repo_root
 
-    for res in results:
-        assert field(res, "status") in ("compiled", "error")
-    assert any(field(r, "status") == "error" for r in results)
 
-    assert no_network == [], "outbound network calls attempted: " + repr(no_network)
+CORPORA = {
+    "valid": [VALID_STEPS],
+    "invalid": [UNMATCHED_STEPS, UNRESOLVED_STEPS, EXPRESSION_STEPS],
+    "mixed": [VALID_STEPS, UNMATCHED_STEPS, UNRESOLVED_STEPS, EXPRESSION_STEPS],
+}
+
+
+@pytest.mark.parametrize("corpus", sorted(CORPORA))
+def test_compile_library_makes_no_network_calls(tmp_path, monkeypatch, network_log, corpus):
+    repo_root = _build_corpus(tmp_path / "repo", CORPORA[corpus])
+    monkeypatch.chdir(tmp_path)
+
+    reports = []
+    for component_id in ("comp-widget", "widget"):
+        out_dir = tmp_path / ("out-" + component_id)
+        try:
+            report = criterion_compiler.compile(
+                component_id, repo_root, target="pytest", out_dir=out_dir
+            )
+        except NetworkAttempt:
+            raise
+        except Exception:
+            # An unknown-id form may be rejected; that is not a network call.
+            continue
+        reports.append(report)
+
+    assert network_log == [], "outbound network attempted: " + repr(network_log)
+    assert reports, "compile() never completed with a CompileReport for either id form"
+    for report in reports:
+        assert field(report, "gate_version") == criterion_compiler.GATE_VERSION
+        outputs = field(report, "outputs")
+        for entry in outputs:
+            assert field(entry, "status") in ("compiled", "error")
+
+
+@pytest.mark.parametrize("corpus", sorted(CORPORA))
+def test_compile_criteria_cli_makes_no_network_calls(tmp_path, monkeypatch, network_log, corpus):
+    repo_root = _build_corpus(tmp_path / "repo", CORPORA[corpus])
+    monkeypatch.chdir(tmp_path)
+
+    codes = []
+    for component_id in ("comp-widget", "widget"):
+        out_dir = tmp_path / ("cli-out-" + component_id)
+        code = criterion_compiler.main(
+            [
+                component_id,
+                "--target=pytest",
+                "--out=" + str(out_dir),
+                "--repo-root=" + str(repo_root),
+            ]
+        )
+        codes.append(code)
+
+    assert network_log == [], "outbound network attempted: " + repr(network_log)
+    for code in codes:
+        assert code in (0, 1, 2)
+    assert any(code in (0, 1) for code in codes), (
+        "compile-criteria never ran a compilation: " + repr(codes)
+    )
+    if corpus == "valid":
+        assert 0 in codes or 1 in codes
+    else:
+        assert 1 in codes, "invalid criteria must end in a compile error: " + repr(codes)
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [VALID_STEPS, UNMATCHED_STEPS, UNRESOLVED_STEPS, EXPRESSION_STEPS],
+    ids=["valid", "unmatched", "unresolved", "expression"],
+)
+@pytest.mark.parametrize("with_surface", [True, False], ids=["surface", "no-surface"])
+def test_compile_criterion_makes_no_network_calls(network_log, steps, with_surface):
+    criterion = criterion_compiler.ParsedCriterion(
+        criterion_id="AC-WIDGET-001",
+        covers="R-WIDGET-001",
+        kind="compiled",
+        gherkin=steps,
+        file="specs/components/widget/acceptance/AC-WIDGET-001.md",
+    )
+    if with_surface:
+        surface = criterion_compiler.InterfaceSurface(
+            functions={"make_widget": ["text"]},
+            types={"Widget": ["name", "size"]},
+            module_name="widget",
+        )
+        result = criterion_compiler.compile_criterion(criterion, surface)
+    else:
+        result = criterion_compiler.compile_criterion(criterion)
+
+    assert network_log == [], "outbound network attempted: " + repr(network_log)
+    status = field(result, "status")
+    assert status in ("compiled", "error")
+    if status == "compiled":
+        assert isinstance(field(result, "source"), str)
+    else:
+        assert isinstance(field(result, "message"), str)
