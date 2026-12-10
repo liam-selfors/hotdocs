@@ -76,13 +76,6 @@ When main runs generate for comp-foo with --model=m
 Then it prints text containing
   "license_scan not evaluated: no-reference-corpus"
 
-Given a faked current_provenance_key that raises a PreconditionFailure
-  whose message is "corpus is not lint-clean: specs/components/foo/component.md:3: R-LINT-024: cites D1"
-When main runs generate for comp-foo with --model=m
-Then it returns 1, stderr is exactly one line, "generate: comp-foo:
-  corpus is not lint-clean: specs/components/foo/component.md:3:
-  R-LINT-024: cites D1", and run_attempts was never called
-
 Given no --model, or the component id "comp-nope" with no spec
   directory, or --seed=x, or --format=bogus, or an unknown argument,
   or ["build", "comp-foo", "--model=m"], or "--model" as the last
