@@ -64,6 +64,12 @@ next argument.
   license scan's `evaluated` is false (read with dual dict-or-attribute
   access).
 
+When `run_component_gates` raises `PreconditionFailure` (the spec
+bundle cannot be built, for example a hard lint failure in the
+component's own spec, `R-ASSEMBLE-005`), `main` prints one line to
+stderr, `generate: <component-id>: <the exception's message>`, no
+traceback, and returns `1` (`D425`).
+
 **Exit codes:**
 
 | Code | Meaning |
