@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "nodes": {
-      "description": "Every component, capability and var node, keyed by id.",
+      "description": "Every capability, component and var node, keyed by its id.",
       "type": "object",
       "additionalProperties": {
         "anyOf": [
@@ -16,7 +16,7 @@
       }
     },
     "edges": {
-      "description": "Every depends_on, realizes and uses_var relationship, sorted by from, to, kind.",
+      "description": "Every depends_on, realizes and uses_var edge, sorted by from, to, kind.",
       "type": "array",
       "items": {
         "type": "object",
@@ -30,7 +30,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "The relationship kind.",
+            "description": "The relationship the edge records.",
             "type": "string",
             "enum": [
               "depends_on",
@@ -89,7 +89,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The node type.",
+          "description": "The node type, always component here.",
           "type": "string",
           "const": "component"
         },
@@ -119,15 +119,15 @@
           ]
         },
         "sealed": {
-          "description": "The component's sealed frontmatter flag.",
+          "description": "The frontmatter's sealed flag.",
           "type": "boolean"
         },
         "pinned_overrides": {
-          "description": "The JSON list in gen/<slug>/.overrides.json, else empty.",
+          "description": "The JSON list in gen/<slug>/.overrides.json.",
           "type": "array"
         },
         "owners": {
-          "description": "The component's frontmatter owners.",
+          "description": "The frontmatter's owners list.",
           "type": "array",
           "items": {
             "type": "string"
@@ -157,7 +157,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The node type.",
+          "description": "The node type of a capability or var.",
           "type": "string",
           "enum": [
             "capability",
