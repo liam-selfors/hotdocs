@@ -19,8 +19,8 @@ only `gen/`, where those specs do not exist (`D324`).
 
 A test writes these files under `repo_root`, each exactly as shown
 (`\n` line endings, one trailing newline), opens a DuckDB connection,
-runs `INSTALL yaml FROM community` and `LOAD yaml`, then calls
-`load_views(con, repo_root)`.
+then calls `load_views(con, repo_root)`. No DuckDB extension is
+installed or loaded (`D414`).
 
 - `specs/components/foo/component.md`: the frontmatter lines `id:
   comp-foo`, `title: Foo`, `status: draft`, `owners: [team]`,

@@ -1,9 +1,8 @@
-# hotdocs-criterion: sha256:394e8e2997d929c846b867531ec92a1b019082abf7acbdf359e117ea25ed80e1
-"""AC-TRACK-009: check_readiness scope resolution, provenance routing, and
-not-ready reporting (R-TRACK-009)."""
-
+# hotdocs-criterion: sha256:5e9d539db95f740b14d73d99b3efcff87888b715955be8cf7ae0d86faf29eea3
 import json
 from pathlib import Path
+
+import pytest
 
 import provenance_tracker
 
@@ -16,46 +15,38 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def read_log(path):
-    path = Path(path)
-    if not path.is_file():
-        return []
-    out = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line:
-            out.append(json.loads(line))
-    return out
+DEFAULT_GATE_VERSIONS = {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@1.0.0",
+    "verifier": "verifier-orchestrator@2.0.0",
+    "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
+    "secret_scanner": "secret_scanner@0.0.0",
+    "generator": "generator@3.0.0+v11",
+}
 
 
-def write_component(repo_root, slug, component_id):
-    d = Path(repo_root) / "specs" / "components" / slug
-    d.mkdir(parents=True, exist_ok=True)
-    text = (
-        "---\n"
-        "id: " + component_id + "\n"
-        "title: Fixture " + slug + "\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/" + slug + "/\n"
-        "---\n"
-        "\n"
-        "# Fixture " + slug + "\n"
-        "\n"
-        "A fixture component.\n"
-    )
-    (d / "component.md").write_text(text)
-
-
-def passing_verification_report(component_id):
+def passing_report(component_id, requirement_results=None):
+    if requirement_results is None:
+        requirement_results = {"R-FOO-001": "pass"}
+    criteria = []
+    n = 0
+    for rid, res in requirement_results.items():
+        n += 1
+        entry = {
+            "id": "AC-FOO-" + str(n).zfill(3),
+            "covers": rid,
+            "kind": "compiled",
+            "result": res,
+        }
+        if res == "fail":
+            entry["failure_detail"] = {"message": "failed", "expected": 1, "actual": 2}
+            entry["failure_origin"] = "implementation"
+        criteria.append(entry)
+    overall = "fail" if any(v == "fail" for v in requirement_results.values()) else "pass"
     return {
         "component_id": component_id,
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
+        "criteria": criteria,
+        "requirement_results": dict(requirement_results),
         "interface_drift": False,
         "mutation_score": 0.92,
         "mutation_error": None,
@@ -63,55 +54,19 @@ def passing_verification_report(component_id):
                     "adapter_sha256": "sha256:" + "a" * 64,
                     "versions": {"python": "3.12.4"}, "lockfile_sha256": None}],
         "drivers": [],
-        "overall": "pass",
-    }
-
-
-def failing_verification_report(component_id):
-    return {
-        "component_id": component_id,
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "fail",
-             "failure_detail": {"message": "result.foo equals 5 failed", "expected": 5, "actual": 3},
-             "failure_origin": "implementation"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "fail"},
-        "interface_drift": False,
-        "mutation_score": 0.92,
-        "mutation_error": None,
-        "assets": [{"kind": "python", "path": ".", "definition_sha256": None,
-                    "adapter_sha256": "sha256:" + "a" * 64,
-                    "versions": {"python": "3.12.4"}, "lockfile_sha256": None}],
-        "drivers": [],
-        "overall": "fail",
+        "overall": overall,
     }
 
 
 def license_scan(component_id, blocked=False):
-    if blocked:
-        return {
-            "component_id": component_id,
-            "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
-            "evaluated": True,
-            "reason": None,
-            "similarity_score": 0.85,
-            "block_threshold": 0.70,
-            "blocked": True,
-            "matches": [{"reference_id": "ref-123", "license_family": "gpl-3.0",
-                         "risk_tier": "high", "score": 0.85}],
-            "notified": False,
-            "notification_delivery_error": None,
-            "cache_hit": False,
-        }
     return {
         "component_id": component_id,
         "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
         "evaluated": True,
         "reason": None,
-        "similarity_score": 0.1,
+        "similarity_score": 0.9 if blocked else 0.1,
         "block_threshold": 0.70,
-        "blocked": False,
+        "blocked": blocked,
         "matches": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -122,7 +77,7 @@ def license_scan(component_id, blocked=False):
 def stored_secret_scan():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@0.0.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
@@ -133,49 +88,66 @@ def stored_secret_scan():
     }
 
 
-def hit_result(component_id, verification_report=None, license=None):
+def hit(component_id, requirement_results=None, blocked=False):
     return {
         "hit": True,
         "reason": None,
-        "verification_report": verification_report
-        if verification_report is not None else passing_verification_report(component_id),
-        "license_scan": license if license is not None else license_scan(component_id),
+        "verification_report": passing_report(component_id, requirement_results),
+        "license_scan": license_scan(component_id, blocked),
         "secret_scan": stored_secret_scan(),
+        "environment_changes": [],
     }
 
 
-def miss_result():
-    return {"hit": False, "reason": "no manifest", "verification_report": None,
-            "license_scan": None, "secret_scan": None}
+def miss():
+    return {
+        "hit": False,
+        "reason": "no manifest",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "environment_changes": [],
+    }
 
 
-DEFAULT_GATES = {
-    "compiler": "criterion-compiler@1.0.0",
-    "generated_test": "generated_test@1.0.0",
-    "verifier": "verifier-orchestrator@2.0.0",
-    "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-    "secret_scanner": "secret_scanner@0.0.0",
-    "generator": "generator@3.0.0+v11",
-}
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
-def write_provenance_checker(repo_root, log, results, key_hash="sha256:" + "1" * 64,
-                             key_gates=None):
-    if key_gates is None:
-        key_gates = dict(DEFAULT_GATES)
-    d = Path(repo_root) / "gen" / "provenance-checker"
-    d.mkdir(parents=True, exist_ok=True)
+def write_component(repo_root, slug):
+    text = (
+        "---\n"
+        "id: comp-" + slug + "\n"
+        "title: " + slug.capitalize() + "\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/" + slug + "/\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# " + slug.capitalize() + "\n"
+    )
+    write(repo_root / "specs" / "components" / slug / "component.md", text)
+
+
+def write_checker(repo_root, log_path, results, default,
+                  key_hash="sha256:" + "1" * 64, key_gv=None):
+    if key_gv is None:
+        key_gv = dict(DEFAULT_GATE_VERSIONS)
     src = (
         "import copy\n"
         "import json\n"
-        "LOG = " + repr(str(log)) + "\n"
         "RESULTS = " + repr(results) + "\n"
+        "DEFAULT = " + repr(default) + "\n"
         "KEY_HASH = " + repr(key_hash) + "\n"
-        "KEY_GATES = " + repr(key_gates) + "\n"
+        "KEY_GV = " + repr(key_gv) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "def _log(entry):\n"
         "    with open(LOG, 'a') as fh:\n"
-        "        fh.write(json.dumps(entry, default=repr) + '\\n')\n"
+        "        fh.write(json.dumps(entry) + '\\n')\n"
         "\n"
         "class ProvenanceKey:\n"
         "    def __init__(self, spec_bundle_hash, spec_bundle_parts, gate_versions, assets, drivers):\n"
@@ -184,96 +156,115 @@ def write_provenance_checker(repo_root, log, results, key_hash="sha256:" + "1" *
         "        self.gate_versions = gate_versions\n"
         "        self.assets = assets\n"
         "        self.drivers = drivers\n"
+        "    def __getitem__(self, name):\n"
+        "        return getattr(self, name)\n"
+        "    def get(self, name, default=None):\n"
+        "        return getattr(self, name, default)\n"
+        "    def to_dict(self):\n"
+        "        return {'spec_bundle_hash': self.spec_bundle_hash,\n"
+        "                'spec_bundle_parts': self.spec_bundle_parts,\n"
+        "                'gate_versions': self.gate_versions,\n"
+        "                'assets': self.assets, 'drivers': self.drivers}\n"
         "\n"
         "def current_sealed_key(component_id, repo_root):\n"
-        "    _log({'call': 'current_sealed_key', 'component_id': component_id})\n"
+        "    _log({'fn': 'current_sealed_key', 'id': component_id})\n"
         "    return None\n"
         "\n"
         "def current_provenance_key(component_id, repo_root):\n"
-        "    _log({'call': 'current_provenance_key', 'component_id': component_id})\n"
+        "    _log({'fn': 'current_provenance_key', 'id': component_id})\n"
         "    return ProvenanceKey(\n"
         "        KEY_HASH,\n"
-        "        {'spec': 'sha256:' + '2' * 64, 'dependency_code': 'sha256:' + '3' * 64},\n"
-        "        dict(KEY_GATES),\n"
+        "        {'spec': 'sha256:' + 'a' * 64, 'dependency_code': 'sha256:' + 'b' * 64},\n"
+        "        dict(KEY_GV),\n"
         "        [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "          'adapter_sha256': 'sha256:' + 'a' * 64,\n"
+        "          'adapter_sha256': 'sha256:' + 'c' * 64,\n"
         "          'versions': {'python': '3.12.4'}, 'lockfile_sha256': None}],\n"
         "        [],\n"
         "    )\n"
         "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    _log({'call': 'check_provenance', 'component_id': component_id,\n"
-        "          'spec_bundle_hash': spec_bundle_hash, 'gate_versions': gate_versions})\n"
-        "    if component_id in RESULTS:\n"
-        "        return copy.deepcopy(RESULTS[component_id])\n"
-        "    return {'hit': False, 'reason': 'no manifest', 'verification_report': None,\n"
-        "            'license_scan': None, 'secret_scan': None}\n"
+        "    _log({'fn': 'check_provenance', 'id': component_id,\n"
+        "          'hash': spec_bundle_hash, 'gv': dict(gate_versions)})\n"
+        "    return copy.deepcopy(RESULTS.get(component_id, DEFAULT))\n"
         "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
-        "    _log({'call': 'check_sealed_provenance', 'component_id': component_id})\n"
+        "    _log({'fn': 'check_sealed_provenance', 'id': component_id})\n"
         "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed',\n"
-        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
-        "            'owners': None, 'source_hash': None, 'written_at': None}\n"
+        "            'verification_report': None, 'license_scan': None,\n"
+        "            'secret_scan': None, 'owners': None, 'source_hash': None,\n"
+        "            'written_at': None}\n"
     )
-    (d / "provenance_checker.py").write_text(src)
+    write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", src)
 
 
-def write_impact_analyzer(repo_root, log, impacted, precondition_error=None):
-    d = Path(repo_root) / "gen" / "impact-analyzer"
-    d.mkdir(parents=True, exist_ok=True)
+def write_impact_analyzer(repo_root, log_path, impacted, precondition_error=None):
     src = (
-        "import dataclasses\n"
-        "import json\n"
-        "LOG = " + repr(str(log)) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
         "IMPACTED = " + repr(impacted) + "\n"
-        "PRECONDITION_ERROR = " + repr(precondition_error) + "\n"
+        "PRECONDITION = " + repr(precondition_error) + "\n"
         "\n"
-        "@dataclasses.dataclass\n"
         "class ImpactedComponent:\n"
-        "    component_id: str\n"
-        "    reason: str\n"
-        "    via: object = None\n"
-        "    guarantee_ids: object = None\n"
-        "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
-        "\n"
+        "    def __init__(self, component_id, reason, via, guarantee_ids=None):\n"
+        "        self.component_id = component_id\n"
+        "        self.reason = reason\n"
+        "        self.via = via\n"
+        "        self.guarantee_ids = guarantee_ids\n"
+        "    def __getitem__(self, name):\n"
+        "        return getattr(self, name)\n"
+        "    def get(self, name, default=None):\n"
+        "        return getattr(self, name, default)\n"
         "    def to_dict(self):\n"
         "        d = {'component_id': self.component_id, 'reason': self.reason, 'via': self.via}\n"
         "        if self.reason == 'transitive-guarantee':\n"
-        "            d['guarantee_ids'] = list(self.guarantee_ids or [])\n"
+        "            d['guarantee_ids'] = self.guarantee_ids\n"
         "        return d\n"
         "\n"
-        "@dataclasses.dataclass\n"
         "class BlastRadiusReport:\n"
-        "    impacted: list\n"
-        "    precondition_error: object = None\n"
-        "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
-        "\n"
+        "    def __init__(self, impacted, precondition_error):\n"
+        "        self.impacted = impacted\n"
+        "        self.precondition_error = precondition_error\n"
+        "    def __getitem__(self, name):\n"
+        "        return getattr(self, name)\n"
+        "    def get(self, name, default=None):\n"
+        "        return getattr(self, name, default)\n"
         "    def to_dict(self):\n"
         "        return {'impacted': [i.to_dict() for i in self.impacted],\n"
         "                'precondition_error': self.precondition_error}\n"
         "\n"
         "def compute_blast_radius(changed_ids, repo_root):\n"
         "    with open(LOG, 'a') as fh:\n"
-        "        fh.write(json.dumps({'call': 'compute_blast_radius',\n"
-        "                             'changed_ids': list(changed_ids)}) + '\\n')\n"
-        "    return BlastRadiusReport(\n"
-        "        [ImpactedComponent(e['component_id'], e['reason'], e['via'], e.get('guarantee_ids'))\n"
-        "         for e in IMPACTED],\n"
-        "        PRECONDITION_ERROR,\n"
-        "    )\n"
+        "        fh.write('compute_blast_radius ' + ','.join(changed_ids) + '\\n')\n"
+        "    return BlastRadiusReport([ImpactedComponent(**d) for d in IMPACTED], PRECONDITION)\n"
     )
-    (d / "impact_analyzer.py").write_text(src)
+    write(repo_root / "gen" / "impact-analyzer" / "impact_analyzer.py", src)
 
 
-def write_secret_scanner(repo_root, log):
-    d = Path(repo_root) / "gen" / "secret-scanner"
-    d.mkdir(parents=True, exist_ok=True)
+def write_gate_runner(repo_root, log_path):
     src = (
-        "LOG = " + repr(str(log)) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "def _make(name):\n"
+        "    def f(*args, **kwargs):\n"
+        "        with open(LOG, 'a') as fh:\n"
+        "            fh.write(name + '\\n')\n"
+        "        return {}\n"
+        "    return f\n"
+        "\n"
+        "def __getattr__(name):\n"
+        "    if name.startswith('__'):\n"
+        "        raise AttributeError(name)\n"
+        "    return _make(name)\n"
+        "\n"
+        "run_gates = _make('run_gates')\n"
+        "run_component_gates = _make('run_component_gates')\n"
+        "generate = _make('generate')\n"
+    )
+    write(repo_root / "gen" / "component-gate-runner" / "component_gate_runner.py", src)
+
+
+def write_secret_scanner(repo_root, log_path):
+    src = (
+        "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "def scan(repo_root):\n"
         "    with open(LOG, 'a') as fh:\n"
@@ -283,108 +274,61 @@ def write_secret_scanner(repo_root, log):
         "def gate_version(repo_root):\n"
         "    return 'secret_scanner@0.0.0'\n"
     )
-    (d / "secret_scanner.py").write_text(src)
+    write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", src)
 
 
-def write_gate_runner(repo_root, log):
-    d = Path(repo_root) / "gen" / "component-gate-runner"
-    d.mkdir(parents=True, exist_ok=True)
-    src = (
-        "import json\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "\n"
-        "def _log(name):\n"
-        "    with open(LOG, 'a') as fh:\n"
-        "        fh.write(json.dumps({'call': name}) + '\\n')\n"
-        "\n"
-        "def run_gates(*args, **kwargs):\n"
-        "    _log('run_gates')\n"
-        "    raise RuntimeError('component-gate-runner must never be called')\n"
-        "\n"
-        "def __getattr__(name):\n"
-        "    if name.startswith('__'):\n"
-        "        raise AttributeError(name)\n"
-        "    def _fn(*args, **kwargs):\n"
-        "        _log(name)\n"
-        "        raise RuntimeError('component-gate-runner must never be called')\n"
-        "    return _fn\n"
-    )
-    (d / "component_gate_runner.py").write_text(src)
+def read_lines(path):
+    if not Path(path).exists():
+        return []
+    return [line for line in Path(path).read_text().splitlines() if line.strip()]
 
 
-def write_capability_verifier(repo_root, log):
-    d = Path(repo_root) / "gen" / "capability-scenario-verifier"
-    d.mkdir(parents=True, exist_ok=True)
-    src = (
-        "import json\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "GATE_VERSION = 'capability_scenario_verifier@3.0.0'\n"
-        "\n"
-        "class UnknownCapabilityError(ValueError):\n"
-        "    pass\n"
-        "\n"
-        "class ModelRequiredError(ValueError):\n"
-        "    pass\n"
-        "\n"
-        "def _log(name, capability_id):\n"
-        "    with open(LOG, 'a') as fh:\n"
-        "        fh.write(json.dumps({'call': name, 'capability_id': capability_id}) + '\\n')\n"
-        "\n"
-        "def check_capability_provenance(capability_id, repo_root):\n"
-        "    _log('check_capability_provenance', capability_id)\n"
-        "    return {'hit': True, 'capability_scenario_report':\n"
-        "            {capability_id: {'overall': 'pass', 'scenarios': []}}}\n"
-        "\n"
-        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):\n"
-        "    _log('run_capability_gates', capability_id)\n"
-        "    return {'hit': True, 'capability_scenario_report':\n"
-        "            {capability_id: {'overall': 'pass', 'scenarios': []}}}\n"
-        "\n"
-        "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):\n"
-        "    _log('run_capability_scenarios', None)\n"
-        "    return {}\n"
-    )
-    (d / "capability_scenario_verifier.py").write_text(src)
+def checker_calls(path, fn):
+    out = []
+    for line in read_lines(path):
+        entry = json.loads(line)
+        if entry.get("fn") == fn:
+            out.append(entry)
+    return out
 
 
-def setup_repo(tmp_path):
+@pytest.fixture
+def env(tmp_path):
     repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     (repo_root / "specs" / "components").mkdir(parents=True)
     logs = tmp_path / "logs"
     logs.mkdir()
     paths = {
-        "prov": logs / "provenance_checker.log",
-        "impact": logs / "impact_analyzer.log",
-        "secret": logs / "secret_scanner.log",
-        "gate": logs / "gate_runner.log",
-        "cap": logs / "capability.log",
+        "checker": logs / "checker.log",
+        "impact": logs / "impact.log",
+        "gate": logs / "gate.log",
+        "secret": logs / "secret.log",
     }
-    write_secret_scanner(repo_root, paths["secret"])
     write_gate_runner(repo_root, paths["gate"])
-    write_capability_verifier(repo_root, paths["cap"])
+    write_secret_scanner(repo_root, paths["secret"])
     return repo_root, paths
 
 
-def calls(log, name):
-    return [e for e in read_log(log) if e.get("call") == name]
-
-
 # ---------------------------------------------------------------------------
-# scenarios
+# Scenario 1: blast radius of two, one hit one miss
 # ---------------------------------------------------------------------------
 
-def test_blast_radius_hit_and_miss(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "alpha", "comp-alpha")
-    write_component(repo_root, "beta", "comp-beta")
-    write_impact_analyzer(repo_root, logs["impact"], [
-        {"component_id": "comp-alpha", "reason": "direct", "via": None},
-        {"component_id": "comp-beta", "reason": "transitive-interface", "via": "comp-alpha"},
-    ])
-    write_provenance_checker(repo_root, logs["prov"], {
-        "comp-alpha": hit_result("comp-alpha"),
-        "comp-beta": miss_result(),
-    })
+def test_blast_radius_hit_and_miss(env):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    write_component(repo_root, "beta")
+    write_impact_analyzer(
+        repo_root, logs["impact"],
+        [
+            {"component_id": "comp-alpha", "reason": "direct", "via": None, "guarantee_ids": None},
+            {"component_id": "comp-beta", "reason": "transitive-interface", "via": "comp-alpha",
+             "guarantee_ids": None},
+        ],
+    )
+    write_checker(repo_root, logs["checker"],
+                  {"comp-alpha": hit("comp-alpha"), "comp-beta": miss()},
+                  miss())
 
     report = provenance_tracker.check_readiness(repo_root, changed_ids=["comp-alpha"])
 
@@ -392,110 +336,140 @@ def test_blast_radius_hit_and_miss(tmp_path):
     components = field(report, "components")
     assert set(components.keys()) == {"comp-alpha", "comp-beta"}
     assert len(components) == 2
-    reasons = list(field(report, "not_ready_reasons"))
-    assert any("comp-beta" in r for r in reasons), reasons
+    reasons = field(report, "not_ready_reasons")
+    assert any("comp-beta" in r for r in reasons)
     assert field(report, "ready") is False
-    assert calls(logs["impact"], "compute_blast_radius"), "impact-analyzer was not called"
-    assert read_log(logs["gate"]) == [], "component-gate-runner was called"
+    assert read_lines(logs["gate"]) == []
+    checked = {e["id"] for e in checker_calls(logs["checker"], "check_provenance")}
+    assert checked == {"comp-alpha", "comp-beta"}
 
 
-def test_precondition_error_makes_scope_unknown(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "alpha", "comp-alpha")
-    error = "corpus did not pass spec-linter cleanly: 6 fail-severity finding(s)"
-    write_impact_analyzer(repo_root, logs["impact"], [], precondition_error=error)
-    write_provenance_checker(repo_root, logs["prov"], {"comp-alpha": hit_result("comp-alpha")})
+# ---------------------------------------------------------------------------
+# Scenario 2: precondition_error from impact-analyzer
+# ---------------------------------------------------------------------------
+
+def test_precondition_error_blocks_everything(env):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    err = "corpus did not pass spec-linter cleanly: 6 fail-severity finding(s)"
+    write_impact_analyzer(repo_root, logs["impact"], [], err)
+    write_checker(repo_root, logs["checker"], {}, hit("comp-alpha"))
 
     report = provenance_tracker.check_readiness(repo_root, changed_ids=["comp-alpha"])
 
     assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == ["blast radius unavailable: " + error]
+    assert list(field(report, "not_ready_reasons")) == ["blast radius unavailable: " + err]
     assert len(field(report, "components")) == 0
-    assert calls(logs["prov"], "check_provenance") == []
-    assert read_log(logs["gate"]) == []
+    assert checker_calls(logs["checker"], "check_provenance") == []
+    assert read_lines(logs["gate"]) == []
+    assert read_lines(logs["secret"]) == []
 
 
-def test_whole_corpus_checks_every_component_by_frontmatter_id(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "alpha", "comp-alpha")
-    write_component(repo_root, "beta", "comp-beta")
-    write_provenance_checker(repo_root, logs["prov"], {
-        "comp-alpha": hit_result("comp-alpha"),
-        "comp-beta": hit_result("comp-beta"),
-    })
+# ---------------------------------------------------------------------------
+# Scenario 3: no changed_ids → whole corpus
+# ---------------------------------------------------------------------------
 
-    report = provenance_tracker.check_readiness(repo_root)
+@pytest.mark.parametrize("changed", [None, []])
+def test_whole_corpus_checks_every_component(env, changed):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    write_component(repo_root, "beta")
+    write_checker(repo_root, logs["checker"],
+                  {"comp-alpha": hit("comp-alpha"), "comp-beta": hit("comp-beta")},
+                  miss())
+
+    if changed is None:
+        report = provenance_tracker.check_readiness(repo_root)
+    else:
+        report = provenance_tracker.check_readiness(repo_root, changed_ids=changed)
 
     assert field(report, "scope") == "whole-corpus"
-    checked = {e["component_id"] for e in calls(logs["prov"], "check_provenance")}
+    checked = {e["id"] for e in checker_calls(logs["checker"], "check_provenance")}
     assert checked == {"comp-alpha", "comp-beta"}
     assert set(field(report, "components").keys()) == {"comp-alpha", "comp-beta"}
-    assert read_log(logs["gate"]) == []
+    assert read_lines(logs["impact"]) == []
+    assert read_lines(logs["gate"]) == []
 
 
-def test_empty_corpus_without_gen_uses_tool_checker_and_is_ready(tmp_path):
-    repo_root = tmp_path / "repo"
+# ---------------------------------------------------------------------------
+# Scenario 4: empty corpus, no gen/ → tool's own provenance-checker
+# ---------------------------------------------------------------------------
+
+def test_empty_corpus_without_gen_is_ready(tmp_path):
+    repo_root = tmp_path / "empty-repo"
     (repo_root / "specs" / "components").mkdir(parents=True)
     assert not (repo_root / "gen").exists()
 
     report = provenance_tracker.check_readiness(repo_root)
 
+    assert field(report, "ready") is True
     assert field(report, "scope") == "whole-corpus"
     assert len(field(report, "components")) == 0
-    assert field(report, "ready") is True
+    assert list(field(report, "not_ready_reasons")) == []
 
 
-def test_failing_verification_report_names_failed_requirement(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "foo", "comp-foo")
-    write_provenance_checker(repo_root, logs["prov"], {
-        "comp-foo": hit_result("comp-foo",
-                               verification_report=failing_verification_report("comp-foo")),
-    })
+# ---------------------------------------------------------------------------
+# Scenario 5: hit with failing verification_report
+# ---------------------------------------------------------------------------
 
-    report = provenance_tracker.check_readiness(repo_root)
-
-    assert field(report, "ready") is False
-    reasons = list(field(report, "not_ready_reasons"))
-    entries = [r for r in reasons if "comp-foo" in r and "verification" in r]
-    assert entries, reasons
-    for entry in entries:
-        assert "R-FOO-002" in entry
-        assert "R-FOO-001" not in entry
-    assert read_log(logs["gate"]) == [], "component-gate-runner was called"
-
-
-def test_blocked_license_scan_is_named(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "foo", "comp-foo")
-    write_provenance_checker(repo_root, logs["prov"], {
-        "comp-foo": hit_result("comp-foo", license=license_scan("comp-foo", blocked=True)),
-    })
+def test_hit_with_failing_verification_is_not_ready(env):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    write_checker(repo_root, logs["checker"],
+                  {"comp-alpha": hit("comp-alpha", {"R-FOO-001": "pass", "R-FOO-002": "fail"})},
+                  miss())
 
     report = provenance_tracker.check_readiness(repo_root)
 
     assert field(report, "ready") is False
-    reasons = list(field(report, "not_ready_reasons"))
-    assert any("comp-foo" in r and "license_scan" in r for r in reasons), reasons
-    assert read_log(logs["gate"]) == []
+    entries = [r for r in field(report, "not_ready_reasons") if "comp-alpha" in r]
+    assert len(entries) >= 1
+    entry = entries[0]
+    assert "verification" in entry
+    assert "R-FOO-002" in entry
+    assert "R-FOO-001" not in entry
+    assert read_lines(logs["gate"]) == []
 
 
-def test_provenance_key_passed_unchanged_to_check_provenance(tmp_path):
-    repo_root, logs = setup_repo(tmp_path)
-    write_component(repo_root, "alpha", "comp-alpha")
-    write_component(repo_root, "beta", "comp-beta")
-    write_provenance_checker(
-        repo_root, logs["prov"],
-        {"comp-alpha": hit_result("comp-alpha"), "comp-beta": hit_result("comp-beta")},
-        key_hash="sha256:k1",
-        key_gates={"verifier": "v@1"},
-    )
+# ---------------------------------------------------------------------------
+# Scenario 6: hit with blocked license_scan
+# ---------------------------------------------------------------------------
+
+def test_hit_with_blocked_license_scan_is_not_ready(env):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    write_checker(repo_root, logs["checker"],
+                  {"comp-alpha": hit("comp-alpha", {"R-FOO-001": "pass"}, blocked=True)},
+                  miss())
+
+    report = provenance_tracker.check_readiness(repo_root)
+
+    assert field(report, "ready") is False
+    entries = [r for r in field(report, "not_ready_reasons") if "comp-alpha" in r]
+    assert len(entries) >= 1
+    assert any("license_scan" in e for e in entries)
+    assert read_lines(logs["gate"]) == []
+
+
+# ---------------------------------------------------------------------------
+# Scenario 7: key values passed through unchanged
+# ---------------------------------------------------------------------------
+
+def test_provenance_key_passed_through_unchanged(env):
+    repo_root, logs = env
+    write_component(repo_root, "alpha")
+    write_component(repo_root, "beta")
+    write_checker(repo_root, logs["checker"],
+                  {"comp-alpha": hit("comp-alpha"), "comp-beta": hit("comp-beta")},
+                  miss(),
+                  key_hash="sha256:k1",
+                  key_gv={"verifier": "v@1"})
 
     provenance_tracker.check_readiness(repo_root)
 
-    checks = calls(logs["prov"], "check_provenance")
-    assert {e["component_id"] for e in checks} == {"comp-alpha", "comp-beta"}
-    for entry in checks:
-        assert entry["spec_bundle_hash"] == "sha256:k1"
-        assert entry["gate_versions"] == {"verifier": "v@1"}
-    assert read_log(logs["gate"]) == []
+    calls = checker_calls(logs["checker"], "check_provenance")
+    assert {c["id"] for c in calls} == {"comp-alpha", "comp-beta"}
+    for c in calls:
+        assert c["hash"] == "sha256:k1"
+        assert c["gv"] == {"verifier": "v@1"}
+    assert read_lines(logs["gate"]) == []

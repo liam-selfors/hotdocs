@@ -22,7 +22,7 @@ mutations that measure how well a test suite checks the code.
 
 ## Rationale
 
-See `D344`, `D159`, `D172`.
+See `D344`, `D159`, `D172`, `D410`, `D411`.
 
 ## Scope
 
@@ -68,4 +68,4 @@ See `constraints.md`.
 
 ## Change log
 
-`D344`.
+`D344`; `D410` (the reachable package record, the pin's precision), `D411` (exact pins in a lock).

@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:7c3a8ee0af5fd130762ccd7bd7a04349a0badd78cf0e2d41130ed9c7d52d5d1d
-import io
+# hotdocs-criterion: sha256:91a47b07a5522bd7fafaf09c41afa92bf1a2bfa8b30d74d1a0624ac59fae262f
 import json
-import contextlib
 
 import spec_linter
 
@@ -131,8 +129,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-DANGLING_REL = 'specs/components/foo/acceptance/AC-FOO-002.md'
-
 DANGLING_AC = (
     '# AC-FOO-002\n'
     '\n'
@@ -141,13 +137,15 @@ DANGLING_AC = (
     '\n'
     '```gherkin\n'
     'Given nothing\n'
-    'When make_foo() is called twice\n'
-    'Then both results are "foo"\n'
+    'When make_foo() is called\n'
+    'Then the result is "foo"\n'
     '```\n'
 )
 
+DANGLING_CHANGES = {'specs/components/foo/acceptance/AC-FOO-002.md': DANGLING_AC}
 
-def _r009_fails(findings):
+
+def _lint009_fails(findings):
     return [
         f for f in findings
         if field(f, "rule_id") == "R-LINT-009" and field(f, "severity") == "fail"
@@ -157,31 +155,25 @@ def _r009_fails(findings):
 def test_clean_corpus_has_no_r_lint_009_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-009"] == []
+    findings = list(field(report, "findings"))
+    assert not [f for f in findings if field(f, "rule_id") == "R-LINT-009"], findings
 
 
 def test_dangling_covers_gives_fail_finding_for_r_lint_009(tmp_path):
-    write_corpus(tmp_path, {DANGLING_REL: DANGLING_AC})
+    write_corpus(tmp_path, DANGLING_CHANGES)
     report = spec_linter.lint(None, tmp_path)
-    fails = _r009_fails(field(report, "findings"))
-    assert fails, "expected a fail-severity R-LINT-009 finding"
-    assert any(field(f, "file") == DANGLING_REL for f in fails)
-    assert field(report, "hard_failures") >= 1
+    findings = list(field(report, "findings"))
+    matches = _lint009_fails(findings)
+    assert matches, findings
+    assert report.hard_failures >= 1
 
 
-def test_dangling_covers_via_cli_json(tmp_path):
-    write_corpus(tmp_path, {DANGLING_REL: DANGLING_AC})
-    out = io.StringIO()
-    err = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+def test_dangling_covers_in_json_report_via_cli(tmp_path, capsys):
+    write_corpus(tmp_path, DANGLING_CHANGES)
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out.getvalue())
-    fails = [
-        f for f in doc["findings"]
-        if f["rule_id"] == "R-LINT-009" and f["severity"] == "fail"
-    ]
-    assert fails
-    assert any(f["file"] == DANGLING_REL for f in fails)
+    doc = json.loads(out)
+    matches = _lint009_fails(doc["findings"])
+    assert matches, doc
     assert doc["summary"]["hard_failures"] >= 1

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:341854bfc062bed7b9fc06545f3c2cdd4433b8067a2581ce924a906f07b0184a
+# hotdocs-criterion: sha256:513d217318e09885d9f19924fb7aef23e5dc53d7f34fe27d525b576d1517d91c
 import json
 
 import spec_linter
@@ -130,24 +130,29 @@ def field(value, name):
 
 
 def _to_bar(text):
-    return text.replace("foo", "bar").replace("FOO", "BAR").replace("Foo", "Bar")
+    out = text.replace("foo", "bar").replace("FOO", "BAR").replace("Foo", "Bar")
+    # bar still realizes the one existing capability, P-FOO
+    return out.replace("P-BAR", "P-FOO")
 
 
-def _changes(foo_deps, bar_deps):
-    """Clean corpus plus a second component comp-bar, both realizing P-FOO,
-    with the given depends_on lists."""
-    changes = {}
+def _bar_component_files():
+    files = {}
     for rel, text in CLEAN_CORPUS.items():
-        if not rel.startswith("specs/components/foo/"):
-            continue
-        bar_rel = _to_bar(rel)
-        bar_text = _to_bar(text)
-        if rel.endswith("component.md"):
-            bar_text = bar_text.replace("realizes: [P-BAR]", "realizes: [P-FOO]")
-            bar_text = bar_text.replace("depends_on: []", "depends_on: [" + bar_deps + "]")
-            foo_text = text.replace("depends_on: []", "depends_on: [" + foo_deps + "]")
-            changes[rel] = foo_text
-        changes[bar_rel] = bar_text
+        if rel.startswith("specs/components/foo/"):
+            files[_to_bar(rel)] = _to_bar(text)
+    return files
+
+
+def _corpus_changes(foo_deps, bar_deps):
+    changes = _bar_component_files()
+    foo_root = CLEAN_CORPUS["specs/components/foo/component.md"]
+    changes["specs/components/foo/component.md"] = foo_root.replace(
+        "depends_on: []\n", "depends_on: " + foo_deps + "\n"
+    )
+    bar_root = changes["specs/components/bar/component.md"]
+    changes["specs/components/bar/component.md"] = bar_root.replace(
+        "depends_on: []\n", "depends_on: " + bar_deps + "\n"
+    )
     return changes
 
 
@@ -158,11 +163,16 @@ def _cycle_findings(report):
     ]
 
 
-def test_cycle_between_two_components_is_fail_finding_naming_both(tmp_path):
-    write_corpus(tmp_path, _changes("comp-bar", "comp-foo"))
-
+def test_acyclic_two_components_have_no_cycle_finding(tmp_path):
+    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[]"))
     report = spec_linter.lint(None, tmp_path)
+    assert _cycle_findings(report) == []
+    assert field(report, "hard_failures") == 0
 
+
+def test_mutual_depends_on_cycle_is_a_fail_naming_both(tmp_path):
+    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[comp-foo]"))
+    report = spec_linter.lint(None, tmp_path)
     cycle = _cycle_findings(report)
     assert cycle, "expected an R-LINT-004 finding, got: " + repr(field(report, "findings"))
     naming_both = [
@@ -171,32 +181,22 @@ def test_cycle_between_two_components_is_fail_finding_naming_both(tmp_path):
         and "comp-foo" in field(f, "message")
         and "comp-bar" in field(f, "message")
     ]
-    assert naming_both, "no fail R-LINT-004 finding names both comp-foo and comp-bar: " + repr(cycle)
+    assert naming_both, "no fail R-LINT-004 finding names both: " + repr(cycle)
     assert field(report, "hard_failures") >= 1
 
 
-def test_acyclic_dependency_has_no_cycle_finding(tmp_path):
-    write_corpus(tmp_path, _changes("comp-bar", ""))
-
-    report = spec_linter.lint(None, tmp_path)
-
-    assert _cycle_findings(report) == []
-
-
-def test_cli_reports_cycle_in_json_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, _changes("comp-bar", "comp-foo"))
-
+def test_cli_json_reports_cycle_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[comp-foo]"))
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-
     out = capsys.readouterr().out
     assert code == 1
     doc = json.loads(out)
-    matching = [
+    matches = [
         f for f in doc["findings"]
         if f["rule_id"] == "R-LINT-004"
         and f["severity"] == "fail"
         and "comp-foo" in f["message"]
         and "comp-bar" in f["message"]
     ]
-    assert matching, "no fail R-LINT-004 finding naming both components: " + out
+    assert matches
     assert doc["summary"]["hard_failures"] >= 1

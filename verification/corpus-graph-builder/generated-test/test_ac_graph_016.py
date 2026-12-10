@@ -1,15 +1,19 @@
-# hotdocs-criterion: sha256:54a9dbca2023cfbe3c6eb637aa8ede8fa4fe8f99a084786f9116e060215b25de
-"""AC-GRAPH-016: schemas/graph.schema.json validates component_node and
-other_node definitions exactly as specified (R-GRAPH-011)."""
+# hotdocs-criterion: sha256:fdd3321002234b50c0fe2e67270c188b20a2f9207c6bf61d03f3bb7aa7ed3e74
+"""AC-GRAPH-016: schemas/graph.schema.json's component_node and other_node
+definitions accept and reject exactly the instances the criterion lists
+(R-GRAPH-011)."""
 
 import copy
 
 import pytest
 
-import corpus_graph_builder  # noqa: F401  (module under test, per test spec)
+import corpus_graph_builder  # noqa: F401  (the module under test)
 
 
-def base_component():
+ASSET = "schemas/graph.schema.json"
+
+
+def _component():
     return {
         "type": "component",
         "verification": None,
@@ -22,25 +26,26 @@ def base_component():
     }
 
 
-def c_with(**changes):
-    c = copy.deepcopy(base_component())
+def _with(**changes):
+    c = _component()
     for key, value in changes.items():
         c[key] = value
     return c
 
 
-def c_all_none():
-    return {key: None for key in base_component()}
+def _all_none():
+    c = _component()
+    return {key: None for key in c}
 
 
-def c_with_extra():
-    c = base_component()
+def _with_extra():
+    c = _component()
     c["extra"] = 1
     return c
 
 
 COMPONENT_CASES = [
-    ("valid", base_component(), []),
+    ("valid", _component(), []),
     ("none", None, ["/: expected object"]),
     (
         "empty",
@@ -58,7 +63,7 @@ COMPONENT_CASES = [
     ),
     (
         "every_value_none",
-        c_all_none(),
+        _all_none(),
         [
             "/type: expected string",
             "/size_status: expected string",
@@ -70,25 +75,25 @@ COMPONENT_CASES = [
     ),
     (
         "type_capability",
-        c_with(type="capability"),
+        _with(type="capability"),
         ['/type: not allowed: "capability"'],
     ),
     (
         "size_status_huge",
-        c_with(size_status="huge"),
+        _with(size_status="huge"),
         ['/size_status: not allowed: "huge"'],
     ),
     (
         "owners_none_item",
-        c_with(owners=[None]),
+        _with(owners=[None]),
         ["/owners/0: expected string"],
     ),
     (
         "documents_none_value",
-        c_with(documents={"component.md": None}),
+        _with(documents={"component.md": None}),
         ["/documents/component.md: expected string"],
     ),
-    ("extra_key", c_with_extra(), ["/: unexpected extra"]),
+    ("extra_key", _with_extra(), ["/: unexpected extra"]),
 ]
 
 
@@ -103,22 +108,22 @@ OTHER_CASES = [
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
+    "instance, expected",
     [(inst, exp) for _, inst, exp in COMPONENT_CASES],
     ids=[name for name, _, _ in COMPONENT_CASES],
 )
 def test_component_node_validation(asset_runner, instance, expected):
-    run = asset_runner("schemas/graph.schema.json")
+    run = asset_runner(ASSET)
     result = run("validate", [copy.deepcopy(instance), "component_node"])
     assert list(result) == expected
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
+    "instance, expected",
     [(inst, exp) for _, inst, exp in OTHER_CASES],
     ids=[name for name, _, _ in OTHER_CASES],
 )
 def test_other_node_validation(asset_runner, instance, expected):
-    run = asset_runner("schemas/graph.schema.json")
+    run = asset_runner(ASSET)
     result = run("validate", [copy.deepcopy(instance), "other_node"])
     assert list(result) == expected

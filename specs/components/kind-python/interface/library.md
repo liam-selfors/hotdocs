@@ -4,7 +4,7 @@ One module file, `kind_python.py`, never a package.
 
 ```
 KIND: str           # "python"
-GATE_VERSION: str   # "kind-python@1.0.0"
+GATE_VERSION: str   # "kind-python@2.0.0"
 class AssetError(Exception)
 layout_errors(asset_file: Path) -> list[str]
 surface(asset_file: Path) -> dict
