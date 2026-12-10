@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9ce09060f614fcacba64dc4bf1633002366adf0c84150ecc613eac953ae929c4",
+  "spec_bundle_hash": "sha256:2eaba723d2f0cf011f4b1c2e629ee5f85b02b97402794e918215a560ccab6d07",
   "spec_bundle_parts": {
     "spec": "sha256:ff3c4c86ca9667c75e7da786eeef14a04872023e18107cdac54d667343ee00f3",
-    "dependency_code": "sha256:7812aec5ae0e98b56bf0eec650022ab68c4507f997ecbeca5e1e5960978f5f98"
+    "dependency_code": "sha256:06d4e815f862a4990468e283ec8ef62b8824436776ded491d051088413ed55e8"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T16:37:01Z",
+  "generated_at": "2026-12-10T21:56:16Z",
   "verification_run_id": "verifier-orchestrator-attempt-1",
   "verification_report": {
     "component_id": "comp-verifier-orchestrator",
@@ -217,29 +217,13 @@
       "R-VERIFY-020": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8135593220338984,
+    "mutation_score": 0.9491525423728814,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 118,
-    "mutation_killed": 96,
+    "mutation_killed": 112,
     "mutation_survivors": [
-      "verifier_orchestrator.py:292: isinstance(node, ast.Compare) and len(node.ops) == 1 -> isinstance(node, ast.Compare) or len(node.ops) == 1",
-      "verifier_orchestrator.py:319: message is None -> message is not None",
-      "verifier_orchestrator.py:243: pid not in skip and token in runs.split(':') -> pid not in skip or token in runs.split(':')",
-      "verifier_orchestrator.py:315: message is None -> message is not None",
-      "verifier_orchestrator.py:354: raw is None -> raw is not None",
-      "verifier_orchestrator.py:356: raw is None -> raw is not None",
       "verifier_orchestrator.py:435: not code_dir.is_dir() or _drift(documented, code_dir, module_name, repo_root) -> not code_dir.is_dir() and _drift(documented, code_dir, module_name, repo_root)",
-      "verifier_orchestrator.py:243: pid not in skip -> pid in skip",
-      "verifier_orchestrator.py:243: token in runs.split(':') -> token not in runs.split(':')",
-      "verifier_orchestrator.py:313: line.startswith('>') and line[1:].strip().startswith('assert ') -> line.startswith('>') or line[1:].strip().startswith('assert ')",
-      "verifier_orchestrator.py:358: raw is True or raw == 'pass' -> raw is True and raw == 'pass'",
-      "verifier_orchestrator.py:546: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
-      "verifier_orchestrator.py:144: depth == 0 -> depth != 0",
-      "verifier_orchestrator.py:201: True -> False",
-      "verifier_orchestrator.py:230: entry.stat().st_uid != os.getuid() -> entry.stat().st_uid == os.getuid()",
-      "verifier_orchestrator.py:263: True -> False",
-      "verifier_orchestrator.py:314: 'DriverMisuse: ' in e -> 'DriverMisuse: ' not in e",
       "verifier_orchestrator.py:128: False -> True",
       "verifier_orchestrator.py:358: True -> False",
       "verifier_orchestrator.py:479: authoring is not None -> authoring is None",
@@ -299,7 +283,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -433,11 +417,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -516,6 +495,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {
