@@ -112,7 +112,8 @@ outside `__pycache__`, in the order `## Layout` states, is parsed once;
 within a file, sites are taken in `ast.walk` order. A comparison with
 exactly one operator has it swapped `==`↔`!=`, `<`↔`>=`, `>`↔`<=`,
 `is`↔`is not`, `in`↔`not in`; an `and`/`or` is flipped to the other; a
-binary `+`↔`-`, `*`↔`/`, `//`↔`%`; a boolean constant is negated. Never
+binary `+`↔`-`, `*`↔`/`, `//`↔`%`; a boolean constant is negated,
+except the value of a call's `flush=` keyword argument (`D431`). Never
 a numeric constant, a chained comparison or anything else. Each site is
 `{"description": "<relative path>:<line>: <before> -> <after>", "file":
 <relative path>, "index": <position among that file's sites>}`, `before`
