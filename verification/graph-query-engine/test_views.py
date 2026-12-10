@@ -126,8 +126,6 @@ def _synthetic_corpus(tmp_path, decisions: dict[str, str]):
     for name, text in decisions.items():
         (dec / f"{name}.md").write_text(text)
     c = duckdb.connect()
-    c.execute("INSTALL yaml FROM community")
-    c.execute("LOAD yaml")
     from graph_query_engine import load_views
     load_views(c, tmp_path)
     return c

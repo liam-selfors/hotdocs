@@ -16,16 +16,12 @@
   statement raises — a caller needs to know immediately if a view
   failed to create, not discover it later as a missing-table error.
 
-  `read_yaml_frontmatter` MUST NOT be allowed to raise merely because a
-  glob it reads matches zero files (unlike `read_text`, which tolerates
-  this natively): a corpus legitimately has no `specs/vars/*.md`,
-  `specs/product/*.md`, `specs/decisions/*.md` or
-  `specs/components/*/component.md` files in some states (a project
-  `hotdocs init` set up without `--example` has no component at all)
-  (`D13`). After substituting `{repo_root}`, `load_views` MUST replace
-  each call `read_yaml_frontmatter('<glob>', filename:=true)` whose
-  glob matches no file (DuckDB's `glob`) with
-  `(SELECT NULL::VARCHAR AS id, NULL::VARCHAR AS title, NULL::VARCHAR AS status, NULL::VARCHAR AS filename WHERE false)`.
-  Every view then still exists and returns zero rows. That relation,
-  the glob checks and `R-GQE-005`'s empty view are the only SQL the
-  Python holds.
+  No view needs DuckDB's `yaml` extension (`D414`). After substituting
+  `{repo_root}`, `load_views` MUST replace each call
+  `read_yaml_frontmatter('<glob>', filename:=true)` with the relation
+  `interface/library.md` defines for that glob: its files' frontmatter
+  parsed with PyYAML, or, when the glob matches no file (DuckDB's
+  `glob`), `(SELECT NULL::VARCHAR AS id, NULL::VARCHAR AS title, NULL::VARCHAR AS status, NULL::VARCHAR AS filename WHERE false)`,
+  so every view exists even in an empty corpus (`D13`). It MUST NOT
+  install or load any extension. Those relations and `R-GQE-005`'s
+  empty view are the only SQL the Python holds.

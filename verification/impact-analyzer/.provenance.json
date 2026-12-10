@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:b9f06128de2f37008c14866a5a57dab1e898ef334f027eecc77726b19aefb11f",
+  "spec_bundle_hash": "sha256:11fc430608e4cb24050ffcb5427829917e487c6afb4b89269499043b2ea54759",
   "spec_bundle_parts": {
     "spec": "sha256:250bb14f4315f79d3317c1cb2cc6bb436b6b8e9e8b45189f2604ccc145ecc441",
-    "dependency_code": "sha256:fecb8c2b5d5bcdca0e441a9204aa340ce9c9c5bf4d09ba227b7708978439db23"
+    "dependency_code": "sha256:1124b1d33cc5a3215b007a318359874db7a8fcca3d07716ae56b07c25552aa9e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T02:01:34Z",
+  "generated_at": "2026-12-10T01:00:25Z",
   "verification_run_id": "impact-analyzer-attempt-1",
   "verification_report": {
     "component_id": "comp-impact-analyzer",
@@ -200,7 +200,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -211,7 +211,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",

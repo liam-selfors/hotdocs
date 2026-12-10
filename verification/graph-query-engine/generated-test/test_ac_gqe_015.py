@@ -1,11 +1,15 @@
-# hotdocs-criterion: sha256:3173dc79c66999d21b0a8d6a0f30ca1f3b31d8c05eca8cd40d958e5e712e318c
-"""AC-GQE-015: bundle_size over the fixture corpus plus testing.md's EXTENDED files."""
-
+# hotdocs-criterion: sha256:441fbd468fab56a360ea0c56147a812ecebe0ea4852e2f72eba4c56aaf300799
 from pathlib import Path
 
 import duckdb
 
 import graph_query_engine
+
+
+def _write(repo_root, rel, content):
+    path = Path(repo_root) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content.encode("utf-8"))
 
 
 FIXTURE = {
@@ -74,6 +78,7 @@ FIXTURE = {
         "title: One\n"
         "status: ratified\n"
         "owners: [team]\n"
+        "last_ratified_commit: 0000000\n"
         "---\n"
         "\n"
         "# D1\n"
@@ -115,32 +120,27 @@ EXTENDED = {
 }
 
 
-def _write(repo_root: Path, files: dict) -> None:
-    for rel, text in files.items():
-        path = repo_root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-
-
 def test_ac_gqe_015_bundle_size_extended_corpus(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _write(repo_root, FIXTURE)
-    _write(repo_root, EXTENDED)
+    for rel, content in FIXTURE.items():
+        _write(repo_root, rel, content)
+    for rel, content in EXTENDED.items():
+        _write(repo_root, rel, content)
 
     con = duckdb.connect()
     try:
-        con.execute("INSTALL yaml FROM community")
-        con.execute("LOAD yaml")
         graph_query_engine.load_views(con, repo_root)
-
         rows = con.execute(
             "SELECT component_id, generator_words, criterion_words_max FROM bundle_size"
         ).fetchall()
     finally:
         con.close()
 
-    got = {(str(c), int(g), int(m)) for c, g, m in rows}
-    assert len(rows) == 3, rows
-    assert got == {("foo", 38, 41), ("bar", 12, 0), ("baz", 7, 11)}
+    got = [(str(r[0]), int(r[1]), int(r[2])) for r in rows]
+    assert len(got) == len(set(got)), got
+    assert set(got) == {
+        ("foo", 38, 41),
+        ("bar", 12, 0),
+        ("baz", 7, 11),
+    }

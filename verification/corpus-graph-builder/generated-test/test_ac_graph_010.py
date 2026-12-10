@@ -1,4 +1,12 @@
-# hotdocs-criterion: sha256:37b7814433ea44f11b091bf9a32a27cfe3f75033ee67a7b3f3c0f224c9fbc51a
+# hotdocs-criterion: sha256:007e7694772804e927d364a35713dff18a3906c403fabd2878cdd00af8e87efd
+"""AC-GRAPH-010: build_corpus_graph loads graph-query-engine by file path.
+
+Given a repo_root holding comp-a and no gen/ directory, with every sys.path
+entry that names graph-query-engine removed and graph_query_engine popped
+from sys.modules, build_corpus_graph(repo_root) still returns a graph whose
+nodes include comp-a.
+"""
+
 import sys
 from pathlib import Path
 
@@ -20,7 +28,7 @@ def _build_fixture(repo_root):
         + "id: comp-a\n"
         + "title: Component A\n"
         + "status: draft\n"
-        + "owners: [pipeline-team]\n"
+        + "owners: [team-a]\n"
         + "depends_on: []\n"
         + "realizes: []\n"
         + "uses_var: []\n"
@@ -32,19 +40,19 @@ def _build_fixture(repo_root):
         + "\n"
         + "## Purpose\n"
         + "\n"
-        + "A small fixture component.\n"
+        + "A fixture component.\n"
     )
     _write(repo_root / "specs" / "components" / "a" / "component.md", component_md)
 
 
-def test_ac_graph_010_loads_graph_query_engine_without_sys_path(tmp_path, monkeypatch):
+def test_ac_graph_010_loads_graph_query_engine_by_path(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_fixture(repo_root)
     assert not (repo_root / "gen").exists()
 
-    filtered = [p for p in sys.path if "graph-query-engine" not in str(p)]
-    monkeypatch.setattr(sys, "path", filtered)
+    stripped_path = [p for p in sys.path if "graph-query-engine" not in str(p)]
+    monkeypatch.setattr(sys, "path", stripped_path)
     monkeypatch.delitem(sys.modules, "graph_query_engine", raising=False)
 
     assert not any("graph-query-engine" in str(p) for p in sys.path)
