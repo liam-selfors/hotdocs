@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7d7c6f07302a38f717162df79e4189ebc5365a61372f913dc956a323a0cac48e
+# hotdocs-criterion: sha256:d0248b35651cc52794fbc845c702e611cb8345ebcde1d315f16d3e9182baf0e5
 import importlib.util
 import sys
 from pathlib import Path
@@ -8,6 +8,14 @@ import spec_reviewer
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def write(path, text):
@@ -46,8 +54,8 @@ def build_corpus(repo_root):
         comp / "requirements" / "R-FOO-001.md",
         "# R-FOO-001\n"
         "\n"
-        "**R-FOO-001** — `foo(x)` MUST return `2 * x`, so `foo(2)` returns `4`;"
-        " it accepts `--opt=<v>`.\n",
+        "**R-FOO-001** — `foo(x)` MUST return `2 * x`, so `foo(2)` returns `4`; "
+        "`foo` accepts `--opt=<v>`.\n",
     )
     write(
         comp / "acceptance" / "AC-FOO-001.md",
@@ -69,7 +77,9 @@ def build_corpus(repo_root):
         "\n"
         "```\n"
         "foo(x: int) -> int\n"
-        "```\n",
+        "```\n"
+        "\n"
+        "`foo(2)` returns `4`; `foo` takes `--opt=<v>`.\n",
     )
     write(
         comp / "constraints.md",
@@ -90,7 +100,7 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_review_003_invisible_reference_only_for_when_then_tokens(tmp_path):
+def test_ac_review_003_invisible_reference_from_when_then_only(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)

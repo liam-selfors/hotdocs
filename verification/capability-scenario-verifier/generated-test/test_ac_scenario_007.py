@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:abc42e4e2e97a2e0acdf37a4d15416444381561893e8800fe2ba17eac7547757
+# hotdocs-criterion: sha256:919f7de853950fe5a490092bd3441c53c0863bb930d212652dd6d79f11fe29f1
 import json
 import sys
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import capability_scenario_verifier
 
 
-CAPABILITY_ID = "P-X"
+CAP_ID = "P-X"
 MODEL = "claude-sonnet-5"
 
 
@@ -14,76 +14,30 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
+def write(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def _adapter_source(versions):
+def kind_python_source(versions):
     return (
         "import sys\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": "
-        + repr(versions)
-        + ", \"lockfile_sha256\": None,\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": " + repr(versions) + ", "
+        "\"lockfile_sha256\": None,\n"
         "            \"interpreter\": sys.executable}\n"
     )
 
 
-def _test_author_source():
-    content = "def test_x():\n    assert True\n"
-    return (
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    cid = bundle[\"criterion_id\"]\n"
-        "    path = " + repr("verification/capabilities/" + CAPABILITY_ID + "/generated-test/test_")
-        + " + cid.lower().replace('-', '_') + '.py'\n"
-        "    return {\n"
-        "        \"component_id\": " + repr(CAPABILITY_ID) + ",\n"
-        "        \"criterion_id\": cid,\n"
-        "        \"model\": model,\n"
-        "        \"seed\": seed,\n"
-        "        \"prompt_version\": \"v1\",\n"
-        "        \"cache_hit\": False,\n"
-        "        \"file\": {\"path\": path, \"content\": " + repr(content) + "},\n"
-        "        \"model_call_error\": None,\n"
-        "        \"repair_attempts\": 0,\n"
-        "        \"probe_findings\": [],\n"
-        "    }\n"
-    )
-
-
-def _llm_endpoint_source():
-    return (
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n"
-    )
-
-
-def _component_md(slug, title, realizes):
-    return (
+def build_fixture(repo_root, author_log, run_log):
+    # Capability
+    write(
+        repo_root / "specs" / "product" / "x.md",
         "---\n"
-        "id: comp-" + slug + "\n"
-        "title: " + title + "\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "realizes: " + realizes + "\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# " + title + "\n"
-        "\n"
-        "A fixture component.\n"
-    )
-
-
-def _product_md():
-    return (
-        "---\n"
-        "id: " + CAPABILITY_ID + "\n"
+        "id: P-X\n"
         "title: Capability X\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
@@ -93,112 +47,186 @@ def _product_md():
         "\n"
         "### CS-X-001\n"
         "\n"
-        "Covers: " + CAPABILITY_ID + "\n"
+        "Covers: P-X\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
         "Given a thing\n"
         "When it runs\n"
         "Then it works\n"
-        "```\n"
+        "```\n",
+    )
+
+    # Realizing component
+    write(
+        repo_root / "specs" / "components" / "zero-impl" / "component.md",
+        "---\n"
+        "id: comp-zero-impl\n"
+        "title: Zero Impl\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# Zero Impl\n",
+    )
+    write(repo_root / "gen" / "zero-impl" / "zero_impl.py", "VALUE = 1\n")
+
+    # Non-realizing component
+    write(
+        repo_root / "specs" / "components" / "other" / "component.md",
+        "---\n"
+        "id: comp-other\n"
+        "title: Other\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "realizes: []\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# Other\n",
+    )
+    write(repo_root / "gen" / "other" / "other.py", "OTHER = 1\n")
+
+    # Planted python adapter
+    write(repo_root / "gen" / "kind-python" / "kind_python.py", kind_python_source({}))
+
+    # Generated test content: records each time it actually runs
+    generated_content = (
+        "def test_x():\n"
+        "    with open(" + repr(str(run_log)) + ", \"a\") as f:\n"
+        "        f.write(\"ran\\n\")\n"
+        "    assert True\n"
+    )
+
+    # Fake test-author
+    write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    cid = bundle[\"criterion_id\"] if isinstance(bundle, dict) else getattr(bundle, \"criterion_id\")\n"
+        "    with open(" + repr(str(author_log)) + ", \"a\") as f:\n"
+        "        f.write(str(cid) + \"\\n\")\n"
+        "    name = \"test_\" + str(cid).lower().replace(\"-\", \"_\") + \".py\"\n"
+        "    return {\n"
+        "        \"component_id\": \"comp-zero-impl\",\n"
+        "        \"criterion_id\": cid,\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"prompt_version\": \"v1\",\n"
+        "        \"cache_hit\": False,\n"
+        "        \"file\": {\"path\": \"verification/capabilities/P-X/generated-test/\" + name,\n"
+        "                 \"content\": " + repr(generated_content) + "},\n"
+        "        \"model_call_error\": None,\n"
+        "        \"repair_attempts\": 0,\n"
+        "        \"probe_findings\": [],\n"
+        "    }\n",
+    )
+
+    # Fake llm-endpoint
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n",
     )
 
 
-def _build_repo(repo_root):
-    repo_root = Path(repo_root)
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", _adapter_source({}))
-    _write(repo_root / "gen" / "test-author" / "test_author.py", _test_author_source())
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", _llm_endpoint_source())
-    _write(repo_root / "specs" / "product" / "x.md", _product_md())
-
-    _write(repo_root / "specs" / "components" / "alpha" / "component.md",
-           _component_md("alpha", "Alpha", "[" + CAPABILITY_ID + "]"))
-    _write(repo_root / "gen" / "alpha" / "alpha.py", "VALUE = 1\n")
-
-    _write(repo_root / "specs" / "components" / "beta" / "component.md",
-           _component_md("beta", "Beta", "[]"))
-    _write(repo_root / "gen" / "beta" / "beta.py", "OTHER = 1\n")
-    return repo_root
+def record_path(repo_root):
+    return repo_root / "verification" / "capabilities" / CAP_ID / ".provenance.json"
 
 
-def _record_path(repo_root):
-    return Path(repo_root) / "verification" / "capabilities" / CAPABILITY_ID / ".provenance.json"
+def read_record(repo_root):
+    return json.loads(record_path(repo_root).read_text(encoding="utf-8"))
 
 
-def _committed_hit(tmp_path):
-    repo_root = _build_repo(tmp_path / "repo")
-    capability_scenario_verifier.run_capability_gates(
-        CAPABILITY_ID, repo_root, MODEL, 0, None)
-    assert _record_path(repo_root).is_file()
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is True
-    return repo_root
+def check_hit(repo_root):
+    result = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
+    return field(result, "hit"), result
 
 
-def _change_one_byte(repo_root):
-    path = Path(repo_root) / "gen" / "alpha" / "alpha.py"
-    data = bytearray(path.read_bytes())
-    index = data.index(b"1")
-    data[index] = ord("2")
-    path.write_bytes(bytes(data))
+def count_lines(path):
+    p = Path(path)
+    if not p.exists():
+        return 0
+    return len([line for line in p.read_text(encoding="utf-8").splitlines() if line.strip()])
 
 
-def test_code_byte_change_in_realizing_component_is_a_miss(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    _change_one_byte(repo_root)
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is False
+def test_ac_scenario_007_content_hash_tracks_code_spec_and_environment(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    author_log = logs / "author.log"
+    run_log = logs / "run.log"
+    build_fixture(repo_root, author_log, run_log)
 
+    # Establish a committed record that is a hit.
+    first = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, MODEL, 0, None)
+    assert field(first, "hit") is False
+    first_report = field(first, "capability_scenario_report")
+    assert first_report is not None
+    assert field(first_report[CAP_ID], "overall") == "pass", first_report
+    assert record_path(repo_root).is_file()
+    hash_before = read_record(repo_root)["content_hash"]
+    assert isinstance(hash_before, str) and hash_before.startswith("sha256:")
+    runs_after_first = count_lines(run_log)
+    assert runs_after_first >= 1
 
-def test_capability_product_spec_change_is_a_miss(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    product = Path(repo_root) / "specs" / "product" / "x.md"
-    product.write_text(product.read_text() + "\nAn added line.\n")
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is False
+    hit, result = check_hit(repo_root)
+    assert hit is True
+    assert field(result, "capability_scenario_report") is not None
 
+    # A non-realizing component's file changes: still a hit.
+    other_file = repo_root / "gen" / "other" / "other.py"
+    other_file.write_text("OTHER = 2\n", encoding="utf-8")
+    hit, _ = check_hit(repo_root)
+    assert hit is True
 
-def test_environment_versions_change_is_a_miss(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    _write(Path(repo_root) / "gen" / "kind-python" / "kind_python.py",
-           _adapter_source({"python": "3.14.7"}))
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is False
-
-
-def test_non_realizing_component_change_still_hits(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    path = Path(repo_root) / "gen" / "beta" / "beta.py"
-    path.write_text("OTHER = 2\n")
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is True
-
-
-def test_pycache_in_realizing_component_still_hits(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    pyc = Path(repo_root) / "gen" / "alpha" / "__pycache__" / "alpha.cpython-314.pyc"
+    # A __pycache__ file appears in a realizing component: still a hit.
+    pyc = repo_root / "gen" / "zero-impl" / "__pycache__" / "zero_impl.cpython-314.pyc"
     pyc.parent.mkdir(parents=True, exist_ok=True)
-    pyc.write_bytes(b"\x00\x01fake bytecode\x02")
-    check = capability_scenario_verifier.check_capability_provenance(CAPABILITY_ID, repo_root)
-    assert field(check, "hit") is True
+    pyc.write_bytes(b"\x00\x01\x02junk")
+    hit, _ = check_hit(repo_root)
+    assert hit is True
 
+    # One byte of a realizing component's code changes: miss.
+    code_file = repo_root / "gen" / "zero-impl" / "zero_impl.py"
+    original_code = code_file.read_bytes()
+    changed_code = original_code.replace(b"1", b"2", 1)
+    assert len(changed_code) == len(original_code) and changed_code != original_code
+    code_file.write_bytes(changed_code)
+    hit, result = check_hit(repo_root)
+    assert hit is False
+    code_file.write_bytes(original_code)
+    hit, _ = check_hit(repo_root)
+    assert hit is True
 
-def test_run_after_change_reruns_and_records_new_content_hash(tmp_path):
-    repo_root = _committed_hit(tmp_path)
-    before = json.loads(_record_path(repo_root).read_text())["content_hash"]
+    # The capability's own specs/product file changes: miss.
+    product_file = repo_root / "specs" / "product" / "x.md"
+    original_product = product_file.read_bytes()
+    product_file.write_bytes(original_product + b"\n")
+    hit, _ = check_hit(repo_root)
+    assert hit is False
+    product_file.write_bytes(original_product)
+    hit, _ = check_hit(repo_root)
+    assert hit is True
 
-    _change_one_byte(repo_root)
-    result = capability_scenario_verifier.run_capability_gates(
-        CAPABILITY_ID, repo_root, MODEL, 0, None)
+    # The planted python adapter reports different versions: miss.
+    adapter_file = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter_file.write_text(kind_python_source({"python": "3.14.7"}), encoding="utf-8")
+    hit, _ = check_hit(repo_root)
+    assert hit is False
+    adapter_file.write_text(kind_python_source({}), encoding="utf-8")
+    hit, _ = check_hit(repo_root)
+    assert hit is True
 
-    assert field(result, "hit") is False
-    report = field(result, "capability_scenario_report")
-    assert report is not None
-    assert CAPABILITY_ID in report
-    entry = report[CAPABILITY_ID]
-    scenario_ids = [field(s, "id") for s in field(entry, "scenarios")]
-    assert "CS-X-001" in scenario_ids
-
-    after = json.loads(_record_path(repo_root).read_text())["content_hash"]
-    assert isinstance(after, str) and after.startswith("sha256:")
-    assert after != before
+    # After the first change, run_capability_gates re-runs the scenarios
+    # and records a different content_hash.
+    code_file.write_bytes(changed_code)
+    second = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, MODEL, 0, None)
+    assert field(second, "hit") is False
+    assert count_lines(run_log) > runs_after_first
+    hash_after = read_record(repo_root)["content_hash"]
+    assert isinstance(hash_after, str) and hash_after.startswith("sha256:")
+    assert hash_after != hash_before

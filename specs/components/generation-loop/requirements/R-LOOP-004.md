@@ -21,7 +21,8 @@
   A `verification_failed` attempt that follows another
   `verification_failed` attempt ends the loop at once with `stop_reason`
   `repeated_failure` (`D433`) when both reports' failing criteria are the
-  same: the list of `[id, failure_detail]` of every criterion whose
-  `result` is `fail`, in report order, `failure_detail` `null` when
-  absent, is equal for the two. Another attempt would get the same
-  feedback and fail the same way.
+  same and each says how it failed: the list of `[id, failure_detail]`
+  of every criterion whose `result` is `fail`, in report order, is equal
+  for the two, is not empty, and holds no absent or `null`
+  `failure_detail`. Another attempt would get the same feedback and fail
+  the same way.

@@ -18,7 +18,11 @@ Then generate and verify were each called twice, both attempts'
   "repeated_failure"
 
 Given the same, but the verify stand-in's failure_detail "actual" is
-  "attribute" on its first call and "claim" on every later call
+  "a1", "a2" and "a3" on its first, second and third calls
+When run_attempts is called the same way
+Then generate was called three times and stop_reason is "max_attempts"
+
+Given the same as the first, but the criterion has no failure_detail
 When run_attempts is called the same way
 Then generate was called three times and stop_reason is "max_attempts"
 
