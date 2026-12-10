@@ -7,9 +7,9 @@ Kind: generated-test
 Given ANTHROPIC_API_KEY set to "sk-test-77", a hotdocs.toml whose [llm]
   table is provider "claude-cli", model "m" and auth "key", and the
   claude command replaced by a recorder that prints a blank line and
-  then "bad key sk-test-77 rejected" to stderr and exits 1
+  then "invalid api key sk-test-77 rejected" to stderr and exits 1
 When complete("hi", "m") is called
-Then model_call_error is {"category": "auth", "message": "claude command failed (auth): claude said: bad key [redacted] rejected"}
+Then model_call_error is {"category": "auth", "message": "claude command failed (auth): claude said: invalid api key [redacted] rejected"}
 
 Given the same with a recorder that prints to stderr one line made of
   "network down" immediately followed by 300 "x" characters, and exits 1
