@@ -26,9 +26,9 @@ Then model_call_error is {"category": "auth", "message": "claude command failed 
 Given ANTHROPIC_API_KEY unset, no auth, and a recorder that prints
   "Not logged in · Please run /login" to stdout and exits 1
 When complete("hi", "m") is called
-Then model_call_error is {"category": "auth", "message": "claude command failed (auth)"}
+Then model_call_error is {"category": "auth", "message": "claude command failed (auth): claude said: Not logged in · Please run /login; sign in by running claude once in a terminal (a sandbox can keep claude from reading its saved login), or use an API key with auth = \"key\""}
 
 Given the recorder printing "Invalid API key" to stderr, exiting 1, and auth "key"
 When complete("hi", "m") is called
-Then model_call_error is {"category": "auth", "message": "claude command failed (auth)"}
+Then model_call_error is {"category": "auth", "message": "claude command failed (auth): claude said: Invalid API key"}
 ```
