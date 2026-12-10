@@ -27,8 +27,9 @@ A dataclass with these fields in this order that also reads as a mapping
 
 - `findings` holds the deterministic checks' results; `kind` is
   `asset_interface_missing`, `bundle_unavailable` (`R-REVIEW-009`),
-  `invisible_reference`, `model_call_error` (`R-REVIEW-010`) or
-  `model_unparseable`. An `asset_interface_missing` finding belongs to
+  `invisible_reference`, `model_call_error` (`R-REVIEW-010`),
+  `model_unparseable` or `uncovered` (an interface fact no criterion
+  names: `R-REVIEW-013`, `D432`). An `asset_interface_missing` or `uncovered` finding belongs to
   no criterion: its `criterion_id` is the component's id (`comp-foo`)
   and its `token` the asset's path, such as `static/app.js`
   (`R-REVIEW-008`).
