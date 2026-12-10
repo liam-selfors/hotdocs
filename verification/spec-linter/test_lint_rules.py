@@ -12,6 +12,8 @@ the specific unit file (`component.md`, one `requirements/R-*.md`, one
 `acceptance/AC-*.md`) that actually owns the content being tested.
 """
 
+from pathlib import Path
+
 from conftest import REPO_ROOT, run_lint, has_finding
 
 
