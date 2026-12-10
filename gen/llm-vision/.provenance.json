@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:34:58Z",
+  "generated_at": "2026-12-10T17:41:24Z",
   "verification_run_id": "llm-vision-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-vision",
@@ -99,6 +99,16 @@
     "interface_drift": false,
     "mutation_score": 0.927536231884058,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 69,
+    "mutation_killed": 64,
+    "mutation_survivors": [
+      "llm_vision.py:66: Path(repo_root) / relative -> Path(repo_root) * relative",
+      "llm_vision.py:277: 'claude command failed (%s)' % category -> 'claude command failed (%s)' // category",
+      "llm_vision.py:280: auth_flag == '--safe-mode' -> auth_flag != '--safe-mode'",
+      "llm_vision.py:352: not failing and completed.returncode == 0 -> not failing or completed.returncode == 0",
+      "llm_vision.py:358: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -141,7 +151,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

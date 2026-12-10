@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:11:20Z",
+  "generated_at": "2026-12-10T17:39:34Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -347,6 +347,36 @@
     "interface_drift": false,
     "mutation_score": 0.8878923766816144,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 223,
+    "mutation_killed": 198,
+    "mutation_survivors": [
+      "spec_linter.py:77: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+      "spec_linter.py:169: False -> True",
+      "spec_linter.py:55: base / name / '__init__.py' -> base / name * '__init__.py'",
+      "spec_linter.py:394: c.type(doc) == 'product' -> c.type(doc) != 'product'",
+      "spec_linter.py:647: c.fm(doc).get('depends_on') or [] -> c.fm(doc).get('depends_on') and []",
+      "spec_linter.py:55: base / name -> base * name",
+      "spec_linter.py:108: value.startswith('[') and value.endswith(']') -> value.startswith('[') or value.endswith(']')",
+      "spec_linter.py:266: 'status' in fm -> 'status' not in fm",
+      "spec_linter.py:686: m and close < len(lines) -> m or close < len(lines)",
+      "spec_linter.py:689: close + 1 -> close - 1",
+      "spec_linter.py:815: repo_root / p -> repo_root * p",
+      "spec_linter.py:824: f.rationale is not None -> f.rationale is None",
+      "spec_linter.py:779: p / '.git' -> p * '.git'",
+      "spec_linter.py:178: f.severity == 'warn' -> f.severity != 'warn'",
+      "spec_linter.py:182: f.severity == 'skipped' -> f.severity != 'skipped'",
+      "spec_linter.py:396: '###\\\\s+`?' + re.escape(source) + '(?![A-Za-z0-9_-])' -> '###\\\\s+`?' + re.escape(source) - '(?![A-Za-z0-9_-])'",
+      "spec_linter.py:700: t.strip().startswith('Implements:') and rel in t -> t.strip().startswith('Implements:') or rel in t",
+      "spec_linter.py:794: i + 1 >= len(args) -> i + 1 < len(args)",
+      "spec_linter.py:392: i + 1 -> i - 1",
+      "spec_linter.py:396: '###\\\\s+`?' + re.escape(source) -> '###\\\\s+`?' - re.escape(source)",
+      "spec_linter.py:687: close + 1 -> close - 1",
+      "spec_linter.py:794: i + 1 -> i - 1",
+      "spec_linter.py:398: i + 1 -> i - 1",
+      "spec_linter.py:397: k + 1 -> k - 1",
+      "spec_linter.py:397: i + 1 -> i - 1"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -399,7 +429,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

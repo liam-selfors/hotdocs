@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T11:20:03Z",
+  "generated_at": "2026-12-10T18:12:11Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -114,6 +114,14 @@
     "interface_drift": false,
     "mutation_score": 0.9032258064516129,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 31,
+    "mutation_killed": 28,
+    "mutation_survivors": [
+      "test_supply.py:37: parent.name == 'gen' -> parent.name != 'gen'",
+      "test_supply.py:45: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "test_supply.py:45: _tool_root() / 'gen' -> _tool_root() * 'gen'"
+    ],
     "assets": [
       {
         "kind": "python",

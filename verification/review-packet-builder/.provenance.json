@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:03e418a8da3794ead3a14b658136868ec0f70a60ecc5347ad6760399a7579e91",
+  "spec_bundle_hash": "sha256:8dbaac17c973891fbdcbb3a94fbe28da8fcb0464c588a863c693421e345822f0",
   "spec_bundle_parts": {
-    "spec": "sha256:a96e5079e5b94db15bc83d7a73da61f22cf54b53536e50963fd56c9009e96ab7",
-    "dependency_code": "sha256:486f5b17b6dba764d7e98d402ae39ccc83cf1d100ebdd9647a0ac1395580b83d"
+    "spec": "sha256:e9340af912ee808c0c6bfe69fe060fc104292b69ea73456d25516cd0f72c1fb5",
+    "dependency_code": "sha256:eb5295bceb919245cfbfd10b59bf1c12beccfc590f326df0dba952ebcd11057d"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T21:14:17Z",
+  "generated_at": "2026-12-10T19:22:03Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -140,14 +140,28 @@
       "R-PACKET-014": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8076923076923077,
+    "mutation_score": 0.8888888888888888,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 81,
+    "mutation_killed": 72,
+    "mutation_survivors": [
+      "review_packet_builder.py:130: merge_base and merge_base != head -> merge_base or merge_base != head",
+      "review_packet_builder.py:144: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "review_packet_builder.py:118: _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is not None -> _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is None",
+      "review_packet_builder.py:130: merge_base != head -> merge_base == head",
+      "review_packet_builder.py:142: False -> True",
+      "review_packet_builder.py:145: False -> True",
+      "review_packet_builder.py:129: _git(repo_root, 'merge-base', 'HEAD', default) or '' -> _git(repo_root, 'merge-base', 'HEAD', default) and ''",
+      "review_packet_builder.py:180: at_head and (not at_base) -> at_head or not at_base",
+      "review_packet_builder.py:280: n + 1 -> n - 1"
+    ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
-        "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-        "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+        "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -188,14 +202,14 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "flagged": false,
     "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -291,8 +305,24 @@
         "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
         "line": 11
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
+        "line": 12
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 12
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 24
       }
     ],
+    "digests": [],
     "unused_allowlist_entries": [
       {
         "file": "verification/corpus-graph.json",
@@ -371,6 +401,14 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_008.py",
         "type": "AWS Access Key"
       },
@@ -397,6 +435,14 @@
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
         "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
       },
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
@@ -451,8 +497,8 @@
     {
       "kind": "python",
       "path": ".",
-      "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-      "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+      "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
         "python": "3.14.10",
         "packages": {

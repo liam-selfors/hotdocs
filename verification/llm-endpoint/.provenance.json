@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:27:27Z",
+  "generated_at": "2026-12-10T17:00:51Z",
   "verification_run_id": "llm-endpoint-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-endpoint",
@@ -143,6 +143,24 @@
     "interface_drift": false,
     "mutation_score": 0.912751677852349,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 149,
+    "mutation_killed": 136,
+    "mutation_survivors": [
+      "llm_endpoint.py:145: provider is not None -> provider is None",
+      "llm_endpoint.py:186: getattr(backend, '__name__', None) or type(backend).__name__ -> getattr(backend, '__name__', None) and type(backend).__name__",
+      "llm_endpoint.py:191: _read(result, 'backend') or name -> _read(result, 'backend') and name",
+      "llm_endpoint.py:289: not isinstance(text, str) or not text -> not isinstance(text, str) and (not text)",
+      "llm_endpoint.py:735: entry['needs_base_url'] and (not base) -> entry['needs_base_url'] or not base",
+      "llm_endpoint.py:553: parsed is None or parsed.scheme not in ('http', 'https') or (not parsed.netloc) -> parsed is None and parsed.scheme not in ('http', 'https') and (not parsed.netloc)",
+      "llm_endpoint.py:562: not isinstance(api_key_env, str) or not _VAR_NAME.match(api_key_env) -> not isinstance(api_key_env, str) and (not _VAR_NAME.match(api_key_env))",
+      "llm_endpoint.py:745: provider == 'claude-cli' -> provider != 'claude-cli'",
+      "llm_endpoint.py:479: '--' + name.replace('_', '-') -> '--' - name.replace('_', '-')",
+      "llm_endpoint.py:627: False -> True",
+      "llm_endpoint.py:651: True -> False",
+      "llm_endpoint.py:503: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'",
+      "llm_endpoint.py:666: end < len(lines) -> end >= len(lines)"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -185,7 +203,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

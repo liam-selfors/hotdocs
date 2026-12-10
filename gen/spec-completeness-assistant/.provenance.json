@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T13:20:30Z",
+  "generated_at": "2026-12-10T18:34:24Z",
   "verification_run_id": "spec-completeness-assistant-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-completeness-assistant",
@@ -115,6 +115,17 @@
     "interface_drift": false,
     "mutation_score": 0.8983050847457628,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 59,
+    "mutation_killed": 53,
+    "mutation_survivors": [
+      "spec_completeness_assistant.py:46: rationale is not None -> rationale is None",
+      "spec_completeness_assistant.py:54: False -> True",
+      "spec_completeness_assistant.py:60: False -> True",
+      "spec_completeness_assistant.py:400: _get(reviews.get(comp_id), 'findings') or [] -> _get(reviews.get(comp_id), 'findings') and []",
+      "spec_completeness_assistant.py:401: _get(finding, 'kind') == 'invisible_reference' -> _get(finding, 'kind') != 'invisible_reference'",
+      "spec_completeness_assistant.py:442: _get(data['criterion_reviews'].get(comp_id), 'findings') or [] -> _get(data['criterion_reviews'].get(comp_id), 'findings') and []"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -157,7 +168,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

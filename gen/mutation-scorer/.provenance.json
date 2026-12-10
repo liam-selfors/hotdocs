@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T11:19:28Z",
+  "generated_at": "2026-12-10T18:11:35Z",
   "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
@@ -93,6 +93,24 @@
     "interface_drift": false,
     "mutation_score": 0.8169014084507042,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 71,
+    "mutation_killed": 58,
+    "mutation_survivors": [
+      "mutation_scorer.py:85: True -> False",
+      "mutation_scorer.py:278: code is None -> code is not None",
+      "mutation_scorer.py:352: 10 * elapsed -> 10 / elapsed",
+      "mutation_scorer.py:289: True -> False",
+      "mutation_scorer.py:201: True -> False",
+      "mutation_scorer.py:237: not entry.name.isdigit() or entry.stat().st_uid != os.getuid() -> not entry.name.isdigit() and entry.stat().st_uid != os.getuid()",
+      "mutation_scorer.py:243: var.startswith(b'HOTDOCS_RUNS=') and token in var[13:].decode(errors='replace').split(':') -> var.startswith(b'HOTDOCS_RUNS=') or token in var[13:].decode(errors='replace').split(':')",
+      "mutation_scorer.py:237: entry.stat().st_uid != os.getuid() -> entry.stat().st_uid == os.getuid()",
+      "mutation_scorer.py:243: token in var[13:].decode(errors='replace').split(':') -> token not in var[13:].decode(errors='replace').split(':')",
+      "mutation_scorer.py:372: True -> False",
+      "mutation_scorer.py:239: entry / 'environ' -> entry * 'environ'",
+      "mutation_scorer.py:151: idx + 1 -> idx - 1",
+      "mutation_scorer.py:179: idx + 1 -> idx - 1"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -135,7 +153,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

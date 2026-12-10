@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T11:28:19Z",
+  "generated_at": "2026-12-10T18:13:54Z",
   "verification_run_id": "test-author-attempt-1",
   "verification_report": {
     "component_id": "comp-test-author",
@@ -257,6 +257,16 @@
     "interface_drift": false,
     "mutation_score": 0.9509803921568627,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 102,
+    "mutation_killed": 97,
+    "mutation_survivors": [
+      "test_author.py:151: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
+      "test_author.py:221: repo_root is not None -> repo_root is None",
+      "test_author.py:329: flags['--repo-root'] is not None -> flags['--repo-root'] is None",
+      "test_author.py:151: base / module_name -> base * module_name",
+      "test_author.py:163: False -> True"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -299,7 +309,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:18:28Z",
+  "generated_at": "2026-12-10T17:02:15Z",
   "verification_run_id": "kind-python-attempt-1",
   "verification_report": {
     "component_id": "comp-kind-python",
@@ -143,6 +143,18 @@
     "interface_drift": false,
     "mutation_score": 0.8852459016393442,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 61,
+    "mutation_killed": 54,
+    "mutation_survivors": [
+      "kind_python.py:167: proc.returncode != 0 or not isinstance(names, list) -> proc.returncode != 0 and (not isinstance(names, list))",
+      "kind_python.py:223: proc.returncode != 0 or not isinstance(value, dict) -> proc.returncode != 0 and (not isinstance(value, dict))",
+      "kind_python.py:245: fcntl is not None -> fcntl is None",
+      "kind_python.py:135: True -> False",
+      "kind_python.py:257: env / 'Scripts' / 'python.exe' -> env / 'Scripts' * 'python.exe'",
+      "kind_python.py:217: True -> False",
+      "kind_python.py:257: env / 'Scripts' -> env * 'Scripts'"
+    ],
     "assets": [
       {
         "kind": "python",

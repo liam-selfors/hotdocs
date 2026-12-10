@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T13:47:23Z",
+  "generated_at": "2026-12-10T18:43:29Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -160,6 +160,35 @@
     "interface_drift": false,
     "mutation_score": 0.8235294117647058,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 136,
+    "mutation_killed": 112,
+    "mutation_survivors": [
+      "capability_scenario_verifier.py:68: directory / module_name -> directory * module_name",
+      "capability_scenario_verifier.py:205: sys.platform == 'darwin' -> sys.platform != 'darwin'",
+      "capability_scenario_verifier.py:29: False -> True",
+      "capability_scenario_verifier.py:69: package / '__init__.py' -> package * '__init__.py'",
+      "capability_scenario_verifier.py:232: pid not in skip and token in runs.split(':') -> pid not in skip or token in runs.split(':')",
+      "capability_scenario_verifier.py:590: _get(env, 'drivers') or [] -> _get(env, 'drivers') and []",
+      "capability_scenario_verifier.py:219: entry.stat().st_uid != uid -> entry.stat().st_uid == uid",
+      "capability_scenario_verifier.py:232: pid not in skip -> pid in skip",
+      "capability_scenario_verifier.py:232: token in runs.split(':') -> token not in runs.split(':')",
+      "capability_scenario_verifier.py:259: False -> True",
+      "capability_scenario_verifier.py:470: False -> True",
+      "capability_scenario_verifier.py:591: _get(driver, 'versions') or {} -> _get(driver, 'versions') and {}",
+      "capability_scenario_verifier.py:607: lock.read_bytes() + b'\\x00' -> lock.read_bytes() - b'\\x00'",
+      "capability_scenario_verifier.py:609: True -> False",
+      "capability_scenario_verifier.py:188: True -> False",
+      "capability_scenario_verifier.py:188: True -> False",
+      "capability_scenario_verifier.py:243: True -> False",
+      "capability_scenario_verifier.py:246: False -> True",
+      "capability_scenario_verifier.py:246: False -> True",
+      "capability_scenario_verifier.py:254: False -> True",
+      "capability_scenario_verifier.py:254: True -> False",
+      "capability_scenario_verifier.py:208: True -> False",
+      "capability_scenario_verifier.py:221: entry / 'environ' -> entry * 'environ'",
+      "capability_scenario_verifier.py:683: True -> False"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -202,7 +231,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

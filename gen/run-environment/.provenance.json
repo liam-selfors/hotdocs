@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:13:22Z",
+  "generated_at": "2026-12-10T16:56:41Z",
   "verification_run_id": "run-environment-attempt-1",
   "verification_report": {
     "component_id": "comp-run-environment",
@@ -87,6 +87,19 @@
     "interface_drift": false,
     "mutation_score": 0.8490566037735849,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 53,
+    "mutation_killed": 45,
+    "mutation_survivors": [
+      "run_environment.py:146: True -> False",
+      "run_environment.py:246: True -> False",
+      "run_environment.py:181: False -> True",
+      "run_environment.py:182: False -> True",
+      "run_environment.py:183: False -> True",
+      "run_environment.py:184: False -> True",
+      "run_environment.py:185: False -> True",
+      "run_environment.py:218: True -> False"
+    ],
     "assets": [
       {
         "kind": "python",

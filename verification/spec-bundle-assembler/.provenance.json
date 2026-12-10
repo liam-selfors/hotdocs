@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T11:13:52Z",
+  "generated_at": "2026-12-10T18:03:03Z",
   "verification_run_id": "spec-bundle-assembler-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -210,8 +210,24 @@
       "R-ASSEMBLE-018": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.945054945054945,
+    "mutation_score": 0.8791208791208791,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 91,
+    "mutation_killed": 80,
+    "mutation_survivors": [
+      "spec_bundle_assembler.py:310: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
+      "spec_bundle_assembler.py:558: opts['--format'] == 'json' -> opts['--format'] != 'json'",
+      "spec_bundle_assembler.py:187: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "spec_bundle_assembler.py:264: len(blocking) > 1 -> len(blocking) <= 1",
+      "spec_bundle_assembler.py:330: attr.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) -> attr.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj)))",
+      "spec_bundle_assembler.py:282: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
+      "spec_bundle_assembler.py:283: _get(comp, 'interface_guarantees') or {} -> _get(comp, 'interface_guarantees') and {}",
+      "spec_bundle_assembler.py:530: i >= len(args) -> i < len(args)",
+      "spec_bundle_assembler.py:265: len(blocking) - 1 -> len(blocking) + 1",
+      "spec_bundle_assembler.py:333: name + '.' -> name - '.'",
+      "spec_bundle_assembler.py:559: False -> True"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -254,7 +270,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

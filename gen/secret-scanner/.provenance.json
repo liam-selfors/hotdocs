@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T09:01:29Z",
+  "generated_at": "2026-12-10T17:00:07Z",
   "verification_run_id": "secret-scanner-attempt-1",
   "verification_report": {
     "component_id": "comp-secret-scanner",
@@ -341,6 +341,19 @@
     "interface_drift": false,
     "mutation_score": 0.9322033898305084,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 118,
+    "mutation_killed": 110,
+    "mutation_survivors": [
+      "secret_scanner.py:69: False -> True",
+      "secret_scanner.py:548: unstaged is None or staged is None -> unstaged is None and staged is None",
+      "secret_scanner.py:395: _tool_root() / 'gen' / 'cache-manager' -> _tool_root() / 'gen' * 'cache-manager'",
+      "secret_scanner.py:400: base / 'cache_manager' -> base * 'cache_manager'",
+      "secret_scanner.py:196: len(run) in (40, 64) and hashlib.sha1(run.encode('utf-8')).hexdigest() == finding.secret_hash -> len(run) in (40, 64) or hashlib.sha1(run.encode('utf-8')).hexdigest() == finding.secret_hash",
+      "secret_scanner.py:395: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "secret_scanner.py:403: package / '__init__.py' -> package * '__init__.py'",
+      "secret_scanner.py:389: p.name == 'gen' -> p.name != 'gen'"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -391,7 +404,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

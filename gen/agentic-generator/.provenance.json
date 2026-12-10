@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T13:15:50Z",
+  "generated_at": "2026-12-10T18:38:40Z",
   "verification_run_id": "agentic-generator-attempt-1",
   "verification_report": {
     "component_id": "comp-agentic-generator",
@@ -202,8 +202,30 @@
       "R-AGENT-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8429752066115702,
+    "mutation_score": 0.859504132231405,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 121,
+    "mutation_killed": 104,
+    "mutation_survivors": [
+      "agentic_generator.py:350: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+      "agentic_generator.py:92: version is None or version.returncode != 0 -> version is None and version.returncode != 0",
+      "agentic_generator.py:97: kind not in _ENGINE_MINIMUMS or match is None -> kind not in _ENGINE_MINIMUMS and match is None",
+      "agentic_generator.py:103: info is None or info.returncode != 0 -> info is None and info.returncode != 0",
+      "agentic_generator.py:147: line and (not line.startswith('#')) -> line or not line.startswith('#')",
+      "agentic_generator.py:250: path == '' or os.path.isabs(path) -> path == '' and os.path.isabs(path)",
+      "agentic_generator.py:80: True -> False",
+      "agentic_generator.py:133: True -> False",
+      "agentic_generator.py:139: True -> False",
+      "agentic_generator.py:184: True -> False",
+      "agentic_generator.py:213: True -> False",
+      "agentic_generator.py:514: not os.path.isfile(full) or os.path.islink(full) -> not os.path.isfile(full) and os.path.islink(full)",
+      "agentic_generator.py:543: True -> False",
+      "agentic_generator.py:244: True -> False",
+      "agentic_generator.py:293: True -> False",
+      "agentic_generator.py:317: True -> False",
+      "agentic_generator.py:357: line.index('[') + 1 -> line.index('[') - 1"
+    ],
     "assets": [
       {
         "kind": "python",

@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T13:09:00Z",
+  "generated_at": "2026-12-10T18:33:23Z",
   "verification_run_id": "spec-reviewer-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-reviewer",
@@ -141,6 +141,22 @@
     "interface_drift": false,
     "mutation_score": 0.9140625,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 128,
+    "mutation_killed": 117,
+    "mutation_survivors": [
+      "spec_reviewer.py:54: False -> True",
+      "spec_reviewer.py:118: start < 0 or end < start -> start < 0 and end < start",
+      "spec_reviewer.py:225: False -> True",
+      "spec_reviewer.py:57: key not in _REPORT_FIELDS -> key in _REPORT_FIELDS",
+      "spec_reviewer.py:226: True -> False",
+      "spec_reviewer.py:450: isinstance(gap, dict) and gap.get('kind') == 'contradiction' -> isinstance(gap, dict) or gap.get('kind') == 'contradiction'",
+      "spec_reviewer.py:492: '--write-proposals' in flags -> '--write-proposals' not in flags",
+      "spec_reviewer.py:492: '--fresh' in flags -> '--fresh' not in flags",
+      "spec_reviewer.py:427: True -> False",
+      "spec_reviewer.py:427: True -> False",
+      "spec_reviewer.py:230: offset + m.start() -> offset - m.start()"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -183,7 +199,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

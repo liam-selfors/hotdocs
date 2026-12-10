@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:31:35Z",
+  "generated_at": "2026-12-10T17:40:40Z",
   "verification_run_id": "hotdocs-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-hotdocs-cli",
@@ -87,6 +87,20 @@
     "interface_drift": false,
     "mutation_score": 0.85,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 60,
+    "mutation_killed": 51,
+    "mutation_survivors": [
+      "hotdocs_cli.py:146: '.' in module -> '.' not in module",
+      "hotdocs_cli.py:290: code == 2 and captured.startswith('usage error:') -> code == 2 or captured.startswith('usage error:')",
+      "hotdocs_cli.py:75: parent.name == 'gen' -> parent.name != 'gen'",
+      "hotdocs_cli.py:88: isinstance(version, str) and version -> isinstance(version, str) or version",
+      "hotdocs_cli.py:140: k == prefix or k.startswith(prefix + '.') -> k == prefix and k.startswith(prefix + '.')",
+      "hotdocs_cli.py:159: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "hotdocs_cli.py:101: len(words) > len(best[0]) -> len(words) <= len(best[0])",
+      "hotdocs_cli.py:116: index + 1 -> index - 1",
+      "hotdocs_cli.py:262: provider and model_name -> provider or model_name"
+    ],
     "assets": [
       {
         "kind": "python",
@@ -129,7 +143,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

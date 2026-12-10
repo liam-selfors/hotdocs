@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
     "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T10:41:00Z",
+  "generated_at": "2026-12-10T17:53:39Z",
   "verification_run_id": "impact-analyzer-attempt-1",
   "verification_report": {
     "component_id": "comp-impact-analyzer",
@@ -158,6 +158,13 @@
     "interface_drift": false,
     "mutation_score": 0.9714285714285714,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 70,
+    "mutation_killed": 68,
+    "mutation_survivors": [
+      "impact_analyzer.py:92: ref.returncode == 0 -> ref.returncode != 0",
+      "impact_analyzer.py:140: True -> False"
+    ],
     "assets": [
       {
         "kind": "python",
