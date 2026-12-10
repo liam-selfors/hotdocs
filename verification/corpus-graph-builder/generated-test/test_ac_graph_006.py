@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:a6c2761967b59f436bd768e49039936ccea663d3958e74b33dd4ce44dcc1e10a
+# hotdocs-criterion: sha256:a4863f3a4c6e94abd1cd374dc6f8f5e7e7a6e32f044b7a6dd6ed91613e133dab
+"""AC-GRAPH-006: building writes nothing; writing adds or changes only
+verification/corpus-graph.json (R-GRAPH-006)."""
+
 from pathlib import Path
 
 import corpus_graph_builder
@@ -10,44 +13,45 @@ def _write(path, text):
 
 
 def _build_fixture(repo_root):
+    comp_dir = repo_root / "specs" / "components" / "a"
     _write(
-        repo_root / "specs" / "components" / "a" / "component.md",
+        comp_dir / "component.md",
         "---\n"
-        "id: comp-a\n"
-        "title: Component A\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: []\n"
-        "uses_var: []\n"
-        "sealed: true\n"
-        "source_path: legacy/a/\n"
-        "---\n"
-        "\n"
-        "# Component A\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A small fixture component.\n",
+        + "id: comp-a\n"
+        + "title: Component A\n"
+        + "status: draft\n"
+        + "owners: [team-a]\n"
+        + "depends_on: []\n"
+        + "realizes: []\n"
+        + "uses_var: []\n"
+        + "sealed: true\n"
+        + "source_path: legacy/a/\n"
+        + "---\n"
+        + "\n"
+        + "# Component A\n"
+        + "\n"
+        + "## Purpose\n"
+        + "\n"
+        + "A small fixture component.\n",
     )
     _write(
-        repo_root / "specs" / "components" / "a" / "requirements" / "R-A-001.md",
+        comp_dir / "requirements" / "R-A-001.md",
         "# R-A-001\n"
-        "\n"
-        "**R-A-001** - The component MUST do one thing.\n",
+        + "\n"
+        + "**R-A-001** - The component MUST do one thing.\n",
     )
     _write(
-        repo_root / "specs" / "components" / "a" / "acceptance" / "AC-A-001.md",
+        comp_dir / "acceptance" / "AC-A-001.md",
         "# AC-A-001\n"
-        "\n"
-        "Covers: R-A-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a thing\n"
-        "When it runs\n"
-        "Then it does one thing\n"
-        "```\n",
+        + "\n"
+        + "Covers: R-A-001\n"
+        + "Kind: generated-test\n"
+        + "\n"
+        + "```gherkin\n"
+        + "Given a thing\n"
+        + "When it runs\n"
+        + "Then it does one thing\n"
+        + "```\n",
     )
 
 
@@ -59,14 +63,7 @@ def _snapshot(repo_root):
     return snap
 
 
-def _diff(before, after):
-    added = set(after) - set(before)
-    removed = set(before) - set(after)
-    changed = {k for k in set(before) & set(after) if before[k] != after[k]}
-    return added, removed, changed
-
-
-def test_ac_graph_006(tmp_path):
+def test_ac_graph_006_only_corpus_graph_json_is_written(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_fixture(repo_root)
@@ -76,10 +73,11 @@ def test_ac_graph_006(tmp_path):
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
 
     after_build = _snapshot(repo_root)
-    added, removed, changed = _diff(before, after_build)
-    assert added == set(), "build_corpus_graph added files: " + repr(sorted(added))
-    assert removed == set(), "build_corpus_graph removed files: " + repr(sorted(removed))
-    assert changed == set(), "build_corpus_graph changed files: " + repr(sorted(changed))
+    assert after_build == before, (
+        "build_corpus_graph added or changed files: "
+        + repr(sorted(set(after_build) ^ set(before))
+               + [k for k in before if k in after_build and before[k] != after_build[k]])
+    )
 
     result = corpus_graph_builder.write_corpus_graph(graph, repo_root)
 
@@ -87,9 +85,13 @@ def test_ac_graph_006(tmp_path):
     assert Path(result).resolve() == expected.resolve()
 
     after_write = _snapshot(repo_root)
-    added, removed, changed = _diff(after_build, after_write)
-    assert removed == set(), "write_corpus_graph removed files: " + repr(sorted(removed))
-    assert added | changed == {"verification/corpus-graph.json"}, (
-        "files added or changed: " + repr(sorted(added | changed))
+    added = sorted(set(after_write) - set(before))
+    removed = sorted(set(before) - set(after_write))
+    changed = sorted(
+        k for k in before if k in after_write and before[k] != after_write[k]
     )
+
+    assert removed == []
+    assert changed == []
+    assert added == ["verification/corpus-graph.json"]
     assert expected.is_file()

@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:3f2fc0ce3ca646221f8e1eab2e36ca11612b82dece5151302f8822d9c02fe082
-from pathlib import Path
+# hotdocs-criterion: sha256:90b83b2efd050833f891ceb563b65c03c609a839e5ea7938a7091696f39d45b2
+"""AC-LINT-036: a bounded-context split decision, or a single glossary,
+gives no R-LINT-014 finding (covers R-LINT-014)."""
+
+import pytest
 
 import spec_linter
 
@@ -132,85 +135,75 @@ def field(value, name):
 GLOSSARY = (
     '# Glossary\n'
     '\n'
-    'Canonical vocabulary.\n'
-    '\n'
     '- **Foo** — a thing that is made.\n'
 )
 
 GLOSSARY_BILLING = (
     '# Billing Glossary\n'
     '\n'
-    'Vocabulary of the billing subsystem.\n'
-    '\n'
-    '- **Invoice** — a request for payment.\n'
+    '- **Invoice** — a bill sent to a customer.\n'
 )
 
 
-def split_doc(phrase):
+def architecture_split(phrase):
     return (
         '---\n'
         'id: arch-glossary-split\n'
         'title: Glossary Split\n'
         'status: draft\n'
         'owners: [team-a]\n'
+        'depends_on: []\n'
         '---\n'
         '\n'
         '# Glossary Split\n'
         '\n'
-        '## Purpose\n'
-        '\n'
-        'Billing and the core spec pipeline share no vocabulary, so the\n'
-        'glossary is split along a ' + phrase + ' line: billing terms live\n'
-        'in `specs/glossary-billing.md`, everything else in\n'
-        '`specs/glossary.md`.\n'
+        'Billing and core share no vocabulary, so the glossary is split\n'
+        'along a ' + phrase + ' line into `specs/glossary.md` and\n'
+        '`specs/glossary-billing.md`.\n'
     )
 
 
-def r014_findings(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-014"]
+def lint_014(repo_root):
+    report = spec_linter.lint(None, repo_root)
+    findings = field(report, "findings")
+    return [f for f in findings if field(f, "rule_id") == "R-LINT-014"]
 
 
-def test_two_glossaries_with_bounded_context_split_has_no_r_lint_014(tmp_path):
-    repo_root = Path(tmp_path)
-    write_corpus(repo_root, {
+@pytest.mark.parametrize("phrase", ["bounded-context", "Bounded Context", "BOUNDED-CONTEXT"])
+def test_split_glossary_with_bounded_context_decision_has_no_finding(tmp_path, phrase):
+    write_corpus(tmp_path, {
         'specs/glossary.md': GLOSSARY,
         'specs/glossary-billing.md': GLOSSARY_BILLING,
-        'specs/architecture/glossary-split.md': split_doc('bounded context'),
+        'specs/architecture/glossary-split.md': architecture_split(phrase),
     })
-    report = spec_linter.lint(None, repo_root)
-    assert r014_findings(report) == []
+    assert lint_014(tmp_path) == []
 
 
-def test_bounded_context_match_is_case_insensitive_and_hyphenated(tmp_path):
-    repo_root = Path(tmp_path)
-    write_corpus(repo_root, {
-        'specs/glossary.md': GLOSSARY,
-        'specs/glossary-billing.md': GLOSSARY_BILLING,
-        'specs/architecture/glossary-split.md': split_doc('Bounded-Context'),
-    })
-    report = spec_linter.lint(None, repo_root)
-    assert r014_findings(report) == []
+def test_single_glossary_without_architecture_file_has_no_finding(tmp_path):
+    write_corpus(tmp_path, {'specs/glossary.md': GLOSSARY})
+    assert not (tmp_path / 'specs' / 'architecture').exists()
+    assert lint_014(tmp_path) == []
 
 
-def test_single_glossary_without_architecture_file_has_no_r_lint_014(tmp_path):
-    repo_root = Path(tmp_path)
-    write_corpus(repo_root, {'specs/glossary.md': GLOSSARY})
-    assert not (repo_root / 'specs' / 'architecture').exists()
-    report = spec_linter.lint(None, repo_root)
-    assert r014_findings(report) == []
-
-
-def test_two_glossaries_without_split_decision_do_get_r_lint_014(tmp_path):
-    # Contrast case from R-LINT-014: without the architecture decision, the
-    # extra glossary file is flagged, so the two clean cases above are
-    # meaningful rather than vacuous.
-    repo_root = Path(tmp_path)
-    write_corpus(repo_root, {
+def test_control_split_glossary_without_decision_is_flagged(tmp_path):
+    # Control for the two scenarios above (R-LINT-014): the same split with
+    # no bounded-context decision gives one finding, for the extra file only.
+    write_corpus(tmp_path, {
         'specs/glossary.md': GLOSSARY,
         'specs/glossary-billing.md': GLOSSARY_BILLING,
     })
-    report = spec_linter.lint(None, repo_root)
-    found = r014_findings(report)
+    found = lint_014(tmp_path)
     assert len(found) == 1
-    assert field(found[0], "severity") == "fail"
+    assert field(found[0], "file") == 'specs/glossary-billing.md'
+    assert field(found[0], "severity") == 'fail'
+
+
+def test_control_architecture_file_without_phrase_does_not_count(tmp_path):
+    write_corpus(tmp_path, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/glossary-billing.md': GLOSSARY_BILLING,
+        'specs/architecture/glossary-split.md': architecture_split('subsystem'),
+    })
+    found = lint_014(tmp_path)
+    assert len(found) == 1
+    assert field(found[0], "file") == 'specs/glossary-billing.md'

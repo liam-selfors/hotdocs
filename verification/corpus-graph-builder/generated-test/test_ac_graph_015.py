@@ -1,12 +1,10 @@
-# hotdocs-criterion: sha256:262d0336b0f3b5a4a54d6a00efb1cd8048d3692e28f90609fda4e8d567f8b7b5
+# hotdocs-criterion: sha256:9b60eab487ae3169c1fab56196ca9c1cd663f322f21b73475286d6c012dc0df6
 import copy
 
 import pytest
 
-import corpus_graph_builder
+import corpus_graph_builder  # noqa: F401  (module under test, per the test spec)
 
-
-RATES = ("orphan_capability_rate", "orphan_component_rate", "orphan_var_rate")
 
 G = {
     "nodes": {},
@@ -28,6 +26,8 @@ C = {
     "owners": ["pipeline-team"],
     "documents": {"component.md": "# A\n"},
 }
+
+RATES = ["orphan_capability_rate", "orphan_component_rate", "orphan_var_rate"]
 
 
 def g_with(key, value):
@@ -95,7 +95,7 @@ CASES = [
         ],
     ),
     (
-        "extra_aggregate_key",
+        "extra_aggregate",
         g_with(
             "aggregates",
             {
@@ -110,16 +110,17 @@ CASES = [
 ]
 
 
-def test_module_imports():
-    assert corpus_graph_builder is not None
+def test_ac_graph_015_g_itself_is_valid(asset_runner):
+    run = asset_runner("schemas/graph.schema.json")
+    assert run("validate", [copy.deepcopy(G)]) == []
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
+    "instance, expected",
     [(case[1], case[2]) for case in CASES],
     ids=[case[0] for case in CASES],
 )
-def test_ac_graph_015_graph_schema_validation(asset_runner, instance, expected):
+def test_ac_graph_015(asset_runner, instance, expected):
     run = asset_runner("schemas/graph.schema.json")
     result = run("validate", [instance])
     assert list(result) == expected

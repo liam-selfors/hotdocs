@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6fff10d26189e72d5b8213be059ffda3ba6a90d82fb4b10bce1bc49fe4de4327
+# hotdocs-criterion: sha256:f6d7c0ca26735874fea33ad572547a3b7c121713b9594b797ecf359647877812
 import json
 
 import spec_linter
@@ -129,52 +129,59 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_PATH = 'specs/components/foo/component.md'
-DANGLING_ID = 'comp-bar'
+DANGLING_ID = "comp-nonexistent-bar"
+COMPONENT_PATH = "specs/components/foo/component.md"
 
 
-def dangling_changes():
+def _dangling_corpus(repo_root):
     original = CLEAN_CORPUS[COMPONENT_PATH]
-    assert 'depends_on: []\n' in original
+    assert "depends_on: []\n" in original
     changed = original.replace(
-        'depends_on: []\n', 'depends_on: [' + DANGLING_ID + ']\n'
+        "depends_on: []\n", "depends_on: [" + DANGLING_ID + "]\n"
     )
-    return {COMPONENT_PATH: changed}
+    write_corpus(repo_root, {COMPONENT_PATH: changed})
 
 
-def lint_003_findings(findings):
-    return [f for f in findings if field(f, 'rule_id') == 'R-LINT-003']
+def _r003_fail_findings(findings):
+    return [
+        f for f in findings
+        if field(f, "rule_id") == "R-LINT-003"
+        and field(f, "severity") == "fail"
+    ]
 
 
-def test_clean_corpus_has_no_r_lint_003(tmp_path):
+def test_clean_corpus_has_no_r_lint_003_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert lint_003_findings(field(report, 'findings')) == []
+    findings = list(field(report, "findings"))
+    assert [f for f in findings if field(f, "rule_id") == "R-LINT-003"] == []
 
 
-def test_dangling_depends_on_is_fail_finding_naming_id(tmp_path):
-    write_corpus(tmp_path, dangling_changes())
+def test_dangling_depends_on_is_fail_finding_naming_the_id(tmp_path):
+    _dangling_corpus(tmp_path)
+
     report = spec_linter.lint(None, tmp_path)
-    findings = lint_003_findings(field(report, 'findings'))
-    assert findings, 'expected an R-LINT-003 finding for the dangling id'
-    naming = [f for f in findings if DANGLING_ID in field(f, 'message')]
-    assert naming, [field(f, 'message') for f in findings]
-    for f in naming:
-        assert field(f, 'severity') == 'fail'
-        assert field(f, 'file') == COMPONENT_PATH
-    assert field(report, 'hard_failures') >= 1
+    findings = list(field(report, "findings"))
+
+    matching = _r003_fail_findings(findings)
+    assert matching, "no fail-severity R-LINT-003 finding in " + repr(findings)
+    naming = [f for f in matching if DANGLING_ID in field(f, "message")]
+    assert naming, "no R-LINT-003 finding names " + repr(DANGLING_ID) + ": " + repr(matching)
+    assert any(
+        str(field(f, "file")).replace("\\", "/").endswith(COMPONENT_PATH)
+        for f in naming
+    )
+    assert field(report, "hard_failures") >= 1
 
 
-def test_dangling_depends_on_via_cli_json(tmp_path, capsys):
-    write_corpus(tmp_path, dangling_changes())
-    code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
+def test_cli_json_report_contains_dangling_finding_and_exits_1(tmp_path, capsys):
+    _dangling_corpus(tmp_path)
+
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
+
     assert code == 1
-    doc = json.loads(out)
-    findings = [
-        f for f in doc['findings']
-        if f['rule_id'] == 'R-LINT-003' and DANGLING_ID in f['message']
-    ]
-    assert findings, doc
-    assert all(f['severity'] == 'fail' for f in findings)
-    assert doc['summary']['hard_failures'] >= 1
+    report = json.loads(out)
+    matching = _r003_fail_findings(report["findings"])
+    assert any(DANGLING_ID in f["message"] for f in matching), repr(report)
+    assert report["summary"]["hard_failures"] >= 1

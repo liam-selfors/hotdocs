@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:aa454cde7ba21e6e2c2f20e05194614c0a9985e97ecaad4cfdb9bcdc3c0af913",
+  "spec_bundle_hash": "sha256:637cce240513a7c6c4556b42aab64595eadbaa1870bb00083a6a4305aab2d35c",
   "spec_bundle_parts": {
-    "spec": "sha256:45efc1f63ad740a6ccb99db8b32569d397749adebebbb33ebf27fc6ab530a498",
-    "dependency_code": "sha256:45f9377cc81092b412df6292d46900cd1e40445304963821175ccd906d094de9"
+    "spec": "sha256:59f0ac24319d484176607e88a899cfe9c2237ea952e04356cdbee9367519a3e9",
+    "dependency_code": "sha256:6aa75e7f8f669991f5442b57faf10a322bbc47aacf81b198223caf9cdbe67d50"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T21:27:25Z",
+  "generated_at": "2026-12-09T23:17:45Z",
   "verification_run_id": "decision-drift-detector-attempt-1",
   "verification_report": {
     "component_id": "comp-decision-drift-detector",
@@ -77,7 +77,7 @@
       "R-DRIFT-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8235294117647058,
+    "mutation_score": 0.84,
     "mutation_error": null,
     "assets": [
       {
@@ -132,7 +132,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",

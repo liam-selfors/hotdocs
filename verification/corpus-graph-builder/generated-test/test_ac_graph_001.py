@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8a031a701ec07f2d89f83751d611727ae118bbda3ba510cbaf6b4bb31c727b8c
+# hotdocs-criterion: sha256:8574d012bf1e8c20d0cfe8d28999be844c56065c7f9d987ccf5b4fe8a5154165
 from pathlib import Path
 
 import corpus_graph_builder
@@ -17,80 +17,70 @@ def frontmatter(lines):
     return "---\n" + "\n".join(lines) + "\n---\n"
 
 
-def component_doc(slug):
-    return (
+def capability(repo_root, name, cap_id, title):
+    write(
+        repo_root / "specs" / "product" / (name + ".md"),
         frontmatter([
-            "id: " + "comp-" + slug,
-            "title: " + "Component " + slug.upper(),
+            "id: " + cap_id,
+            "title: " + title,
             "status: draft",
-            "owners: [test-team]",
+            "owners: [pipeline-team]",
+        ])
+        + "\n# " + title + "\n\nA capability.\n",
+    )
+
+
+def component(repo_root, slug):
+    write(
+        repo_root / "specs" / "components" / slug / "component.md",
+        frontmatter([
+            "id: comp-" + slug,
+            "title: Component " + slug.upper(),
+            "status: draft",
+            "owners: [pipeline-team]",
             "depends_on: []",
             "realizes: []",
             "uses_var: []",
             "sealed: true",
-            "source_path: " + "legacy/" + slug + "/",
+            "source_path: legacy/" + slug + "/",
         ])
-        + "\n# Component " + slug.upper() + "\n\n## Purpose\n\nA test component.\n"
+        + "\n# Component " + slug.upper() + "\n\n## Purpose\n\nA component.\n",
     )
 
 
 def build_fixture(repo_root):
-    specs = repo_root / "specs"
-
+    capability(repo_root, "one", "P-ONE", "Capability One")
+    capability(repo_root, "two", "P-TWO", "Capability Two")
+    for slug in ("a", "b", "c"):
+        component(repo_root, slug)
     write(
-        specs / "product" / "one.md",
-        frontmatter([
-            "id: P-ONE",
-            "title: Capability One",
-            "status: draft",
-            "owners: [test-team]",
-        ])
-        + "\n# Capability One\n\nThe first capability.\n",
-    )
-    write(
-        specs / "product" / "two.md",
-        frontmatter([
-            "id: P-TWO",
-            "title: Capability Two",
-            "status: draft",
-            "owners: [test-team]",
-        ])
-        + "\n# Capability Two\n\nThe second capability.\n",
-    )
-
-    for slug in ["a", "b", "c"]:
-        write(specs / "components" / slug / "component.md", component_doc(slug))
-
-    write(
-        specs / "components" / "a" / "requirements" / "R-A-001.md",
-        "# R-A-001\n\n**R-A-001** \u2014 Component a MUST do one thing.\n",
-    )
-    write(
-        specs / "components" / "a" / "acceptance" / "AC-A-001.md",
-        "# AC-A-001\n\nCovers: R-A-001\nKind: llm-judge\n\n"
-        "```gherkin\nGiven a thing\nWhen it runs\nThen it does one thing\n```\n",
-    )
-
-    write(
-        specs / "vars" / "VAR-ONE.md",
+        repo_root / "specs" / "vars" / "VAR-ONE.md",
         frontmatter([
             "id: VAR-ONE",
             "title: Var One",
             "status: draft",
-            "owners: [test-team]",
+            "owners: [pipeline-team]",
         ])
-        + "\n# Var One\n\nA test variable.\n",
+        + "\n# Var One\n\nA var declaration.\n",
     )
-
     write(
-        specs / "decisions" / "D1.md",
+        repo_root / "specs" / "decisions" / "D1.md",
         frontmatter([
             "id: D1",
             "title: Decision One",
             "status: draft",
-            "owners: [test-team]",
+            "owners: [pipeline-team]",
         ])
-        + "\n# Decision One\n\nA test decision.\n",
+        + "\n# D1\n\nA decision.\n",
+    )
+    write(
+        repo_root / "specs" / "components" / "a" / "requirements" / "R-A-001.md",
+        "# R-A-001\n\n**R-A-001** \u2014 Component A MUST do one thing.\n",
+    )
+    write(
+        repo_root / "specs" / "components" / "a" / "acceptance" / "AC-A-001.md",
+        "# AC-A-001\n\nCovers: R-A-001\nKind: generated-test\n\n"
+        "```gherkin\nGiven a thing\nWhen it runs\nThen it works\n```\n",
     )
 
 
@@ -102,7 +92,7 @@ def test_ac_graph_001_nodes_are_capabilities_components_and_vars(tmp_path):
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
     nodes = field(graph, "nodes")
 
-    expected_types = {
+    expected = {
         "P-ONE": "capability",
         "P-TWO": "capability",
         "comp-a": "component",
@@ -111,6 +101,6 @@ def test_ac_graph_001_nodes_are_capabilities_components_and_vars(tmp_path):
         "VAR-ONE": "var",
     }
 
-    assert set(nodes.keys()) == set(expected_types.keys())
-    for node_id, expected_type in expected_types.items():
-        assert field(nodes[node_id], "type") == expected_type, node_id
+    assert set(nodes.keys()) == set(expected.keys())
+    for node_id, node_type in expected.items():
+        assert field(nodes[node_id], "type") == node_type, node_id

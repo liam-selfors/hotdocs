@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:945b77640b94414b67c7ec0d9ac2d851bc0cd6f59429b1af4011b95219f30664
+# hotdocs-criterion: sha256:2225a21e2ce08e18290df25086e5a920e0e8fc3a8be9985a9c5672966b5125f3
 from pathlib import Path
 
 import spec_linter
@@ -129,63 +129,64 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def arch_doc(doc_id, title, status, depends_on=None):
-    text = (
+def arch_doc(doc_id, title, status, depends_on):
+    return (
         '---\n'
         'id: ' + doc_id + '\n'
         'title: ' + title + '\n'
         'status: ' + status + '\n'
         'owners: [team-a]\n'
-    )
-    if depends_on is not None:
-        text += 'depends_on: [' + ', '.join(depends_on) + ']\n'
-    text += (
+        'depends_on: [' + ', '.join(depends_on) + ']\n'
         '---\n'
         '\n'
         '# ' + title + '\n'
         '\n'
         'An architecture document.\n'
     )
-    return text
 
 
-def test_ac_lint_037_dangling_and_deprecated_depends_on(tmp_path):
+def rel_file(value, repo_root):
+    text = str(value).replace('\\', '/')
+    p = Path(text)
+    if p.is_absolute():
+        try:
+            return p.resolve().relative_to(Path(repo_root).resolve()).as_posix()
+        except ValueError:
+            return text
+    return p.as_posix()
+
+
+def test_ac_lint_037_dangling_and_deprecated_depends_on_fail(tmp_path):
     repo_root = tmp_path
     write_corpus(repo_root, {
         'specs/architecture/x.md': arch_doc(
-            'arch-x', 'X', 'draft',
-            depends_on=['arch-gone', 'arch-old', 'arch-ok'],
-        ),
-        'specs/architecture/old.md': arch_doc('arch-old', 'Old', 'deprecated'),
-        'specs/architecture/ok.md': arch_doc('arch-ok', 'Ok', 'draft'),
+            'arch-x', 'X', 'draft', ['arch-gone', 'arch-old', 'arch-ok']),
+        'specs/architecture/old.md': arch_doc(
+            'arch-old', 'Old', 'deprecated', []),
+        'specs/architecture/ok.md': arch_doc(
+            'arch-ok', 'Ok', 'draft', []),
     })
 
     report = spec_linter.lint(None, repo_root)
     findings = list(field(report, 'findings'))
 
-    def norm(p):
-        return str(p).replace('\\', '/')
-
-    x_findings = [
+    x_lint003 = [
         f for f in findings
         if field(f, 'rule_id') == 'R-LINT-003'
-        and field(f, 'severity') == 'fail'
-        and norm(field(f, 'file')) == 'specs/architecture/x.md'
+        and rel_file(field(f, 'file'), repo_root) == 'specs/architecture/x.md'
     ]
-    messages = [field(f, 'message') for f in x_findings]
+    x_fail = [f for f in x_lint003 if field(f, 'severity') == 'fail']
 
-    assert len(x_findings) == 2, messages
+    assert len(x_fail) == 2, [field(f, 'message') for f in x_lint003]
 
+    messages = [str(field(f, 'message')) for f in x_fail]
     gone = [m for m in messages if 'arch-gone' in m]
     old = [m for m in messages if 'arch-old' in m]
+
     assert len(gone) == 1, messages
-    assert 'does not exist' in gone[0], messages
+    assert 'does not exist' in gone[0], gone[0]
     assert len(old) == 1, messages
     assert gone[0] != old[0], messages
 
-    all_003_on_x = [
-        field(f, 'message') for f in findings
-        if field(f, 'rule_id') == 'R-LINT-003'
-        and norm(field(f, 'file')) == 'specs/architecture/x.md'
-    ]
-    assert not any('arch-ok' in m for m in all_003_on_x), all_003_on_x
+    assert not any('arch-ok' in str(field(f, 'message')) for f in x_lint003), \
+        [field(f, 'message') for f in x_lint003]

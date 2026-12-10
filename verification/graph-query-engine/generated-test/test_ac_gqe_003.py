@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:2e559373ecf7057ad22ce4c160cf5a74e7ba7a1d42bf5886274d952429facde5
-"""AC-GQE-003: component_docs returns one row per component, frontmatter
-fields joined with the component.md's full raw text."""
+# hotdocs-criterion: sha256:fd3e753ea4162005abcf809723be39f3a32b2efd7614ee8b0c4e4e681ea3ede7
+"""AC-GQE-003: component_docs returns one row per component, frontmatter joined with raw text."""
 
 from pathlib import Path
 
@@ -9,34 +8,40 @@ import duckdb
 import graph_query_engine
 
 
+FOO_COMPONENT = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [team]\n"
+    "depends_on: [comp-bar]\n"
+    "realizes: [P-X]\n"
+    "uses_var: [VAR-X]\n"
+    "depends_on_guarantees: [G-BAR-001]\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "one two three\n"
+)
+
+BAR_COMPONENT = (
+    "---\n"
+    "id: comp-bar\n"
+    "title: Bar\n"
+    "status: draft\n"
+    "owners: [team]\n"
+    "realizes: [P-X]\n"
+    "---\n"
+    "\n"
+    "# Bar\n"
+)
+
+README = "# Readme\n\nNotes.\n"
+
 FIXTURE = {
-    "specs/components/foo/component.md": (
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "depends_on: [comp-bar]\n"
-        "realizes: [P-X]\n"
-        "uses_var: [VAR-X]\n"
-        "depends_on_guarantees: [G-BAR-001]\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "one two three\n"
-    ),
-    "specs/components/bar/component.md": (
-        "---\n"
-        "id: comp-bar\n"
-        "title: Bar\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "realizes: [P-X]\n"
-        "---\n"
-        "\n"
-        "# Bar\n"
-    ),
+    "specs/components/foo/component.md": FOO_COMPONENT,
+    "specs/components/bar/component.md": BAR_COMPONENT,
     "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
     "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
     "specs/components/foo/acceptance/AC-FOO-001.md": (
@@ -52,7 +57,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# X\n"
         "\n"
         "### CS-X-001\n"
@@ -68,7 +72,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# V\n"
     ),
     "specs/decisions/D1.md": (
@@ -78,7 +81,6 @@ FIXTURE = {
         "status: ratified\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# D1\n"
     ),
     "specs/decisions/D2.md": (
@@ -90,12 +92,11 @@ FIXTURE = {
         "supersedes: D1\n"
         "builds_on: [D1]\n"
         "---\n"
-        "\n"
         "# D2\n"
     ),
-    "specs/product/README.md": "# Readme\n\nNotes.\n",
-    "specs/vars/README.md": "# Readme\n\nNotes.\n",
-    "specs/decisions/README.md": "# Readme\n\nNotes.\n",
+    "specs/product/README.md": README,
+    "specs/vars/README.md": README,
+    "specs/decisions/README.md": README,
 }
 
 
@@ -107,37 +108,34 @@ def write_fixture(repo_root: Path) -> None:
             fh.write(text)
 
 
-def as_list(value):
-    if value is None:
-        return None
-    if isinstance(value, (list, tuple)):
-        return [str(v) for v in value]
-    return value
+def query_dicts(con, sql):
+    cur = con.execute(sql)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
-def test_component_docs_rows(tmp_path):
-    repo_root = tmp_path
+def test_ac_gqe_003_component_docs(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     write_fixture(repo_root)
 
     con = duckdb.connect()
     try:
-        con.execute("INSTALL yaml FROM community")
-        con.execute("LOAD yaml")
         graph_query_engine.load_views(con, repo_root)
-
-        cur = con.execute("SELECT * FROM component_docs")
-        columns = [d[0] for d in cur.description]
-        rows = [dict(zip(columns, r)) for r in cur.fetchall()]
+        rows = query_dicts(con, "SELECT * FROM component_docs")
     finally:
         con.close()
 
-    assert len(rows) == 2, rows
+    assert len(rows) == 2
 
-    ids = sorted(str(r["id"]) for r in rows)
-    assert ids == ["comp-bar", "comp-foo"]
+    foo_rows = [r for r in rows if r.get("id") == "comp-foo"]
+    assert len(foo_rows) == 1
+    foo = foo_rows[0]
 
-    foo = next(r for r in rows if r["id"] == "comp-foo")
     assert foo["title"] == "Foo"
-    assert as_list(foo["depends_on"]) == ["comp-bar"]
+    assert list(foo["depends_on"]) == ["comp-bar"]
     assert isinstance(foo["body"], str)
     assert "one two three" in foo["body"]
+
+    ids = sorted(r.get("id") for r in rows)
+    assert ids == ["comp-bar", "comp-foo"]

@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:c47862fbb63efcc5e7c5e9d7da19ccbca60baad5928a3906371fe241880be599
-from pathlib import Path
+# hotdocs-criterion: sha256:db5c39daaf13c1a0793a687adbda2d46835a46c18cdc08f5a51a730fc4d6620f
+"""AC-LINT-043: a directory under specs/components/ with files but no
+component.md is exactly one R-LINT-037 fail finding (covers R-LINT-037)."""
 
 import spec_linter
 
@@ -130,7 +131,7 @@ def field(value, name):
 
 
 def test_ac_lint_043_component_dir_without_component_md(tmp_path):
-    repo_root = Path(tmp_path)
+    repo_root = tmp_path
     write_corpus(repo_root, {
         "specs/components/ghost/requirements/R-GHOST-001.md":
             "# R-GHOST-001\n\n**R-GHOST-001** — x.\n",
@@ -139,13 +140,10 @@ def test_ac_lint_043_component_dir_without_component_md(tmp_path):
     report = spec_linter.lint(None, repo_root)
 
     findings = list(field(report, "findings"))
-    assert len(findings) == 1, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in findings
-    ]
-    f = findings[0]
-    assert field(f, "rule_id") == "R-LINT-037"
-    assert field(f, "severity") == "fail"
-    assert field(f, "file") == "specs/components/ghost/"
-    assert field(f, "line") == 1
-    assert field(f, "message") == "specs/components/ghost/ has no component.md"
+    assert len(findings) == 1, findings
+    finding = findings[0]
+    assert field(finding, "rule_id") == "R-LINT-037"
+    assert field(finding, "severity") == "fail"
+    assert field(finding, "file") == "specs/components/ghost/"
+    assert field(finding, "line") == 1
+    assert field(finding, "message") == "specs/components/ghost/ has no component.md"

@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fdb9b6c815f1d63353f929db38dfb96f176389c548892c20e4185f7db00cb9a6",
+  "spec_bundle_hash": "sha256:182e2cbdeb35d8ee2608140ef2ea5e32447387cbaee6c071063050271148bfbe",
   "spec_bundle_parts": {
-    "spec": "sha256:75bef7043b5a43eb879adfb1652c007c1b31713972cfe828aa2a00aa44318422",
-    "dependency_code": "sha256:45f9377cc81092b412df6292d46900cd1e40445304963821175ccd906d094de9"
+    "spec": "sha256:a4e367b002541d3caa2eb1198c5c3c63751475b6a0d66576cb320ccb31db2cdf",
+    "dependency_code": "sha256:6aa75e7f8f669991f5442b57faf10a322bbc47aacf81b198223caf9cdbe67d50"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-08T21:25:41Z",
+  "generated_at": "2026-12-09T23:15:32Z",
   "verification_run_id": "corpus-loader-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-loader",
@@ -62,7 +62,7 @@
       "R-CORPUS-002": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.875,
+    "mutation_score": 0.8813559322033898,
     "mutation_error": null,
     "assets": [
       {
@@ -117,7 +117,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",

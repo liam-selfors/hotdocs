@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:289f02f8fdf61170fde09e9de8eb5e4cd48c69b23773a7ff460651e400099d8b
+# hotdocs-criterion: sha256:973381cac4e2dc9e914cffc898e4f05d5dbf1de9ef71e41cabe338d3114c0410
+"""AC-LINT-046: guarantee_references resolves each depends_on_guarantees edge.
+
+Covers: R-LINT-020
+"""
+
 import spec_linter  # noqa: F401
 
 
@@ -18,24 +23,24 @@ def edges(*rows):
 
 def test_ac_lint_046_guarantee_references(asset_runner):
     run = asset_runner("sql/rules.sql")
-    tables = {
-        "nodes": nodes(
-            ("G-BAR-001", None, None, "guarantee", "comp-bar"),
-            ("G-BAZ-001", None, None, "guarantee", "comp-baz"),
-            ("comp-bar", "Bar", "draft", "component", None),
-        ),
-        "edges": edges(
-            ("comp-foo", "comp-bar", "depends_on"),
-            ("comp-qux", "comp-baz", "depends_on"),
-            ("comp-foo", "G-BAR-001", "depends_on_guarantees"),
-            ("comp-foo", "G-BAZ-001", "depends_on_guarantees"),
-            ("comp-foo", "G-NONE-001", "depends_on_guarantees"),
-            ("comp-foo", "G-NONE-001", "depends_on_guarantees"),
-            ("comp-foo", "comp-baz", "realizes"),
-        ),
-    }
 
-    result = run("guarantee_references", [{}, tables])
+    node_table = nodes(
+        ("G-BAR-001", None, None, "guarantee", "comp-bar"),
+        ("G-BAZ-001", None, None, "guarantee", "comp-baz"),
+        ("comp-bar", "Bar", "draft", "component", None),
+    )
+    edge_table = edges(
+        ("comp-foo", "comp-bar", "depends_on"),
+        ("comp-qux", "comp-baz", "depends_on"),
+        ("comp-foo", "G-BAR-001", "depends_on_guarantees"),
+        ("comp-foo", "G-BAZ-001", "depends_on_guarantees"),
+        ("comp-foo", "G-NONE-001", "depends_on_guarantees"),
+        ("comp-foo", "G-NONE-001", "depends_on_guarantees"),
+        ("comp-foo", "comp-baz", "realizes"),
+    )
+
+    result = run("guarantee_references",
+                 [{}, {"nodes": node_table, "edges": edge_table}])
 
     assert result == [
         {"source_id": "comp-foo", "target_id": "G-BAR-001",

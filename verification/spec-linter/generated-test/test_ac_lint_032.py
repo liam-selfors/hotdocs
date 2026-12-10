@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:ec22718a416fc4d5184aa8ca0fc719a067fa240a60f6b422b48e3937e55a39b4
-"""AC-LINT-032: a project's component that shadows a tool component (R-LINT-032)."""
+# hotdocs-criterion: sha256:fa329c18d5630912797baf40b359f94e6c0e1f919711894d9695ea48ef82678d
+"""AC-LINT-032: a hotdocs-init project's component that shadows a tool component fails lint."""
 
 import re
 from pathlib import Path
@@ -134,151 +134,95 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def tool_root():
-    gen = next(p for p in Path(spec_linter.__file__).resolve().parents
-               if p.name == "gen")
+def _tool_root():
+    gen = next(p for p in Path(spec_linter.__file__).resolve().parents if p.name == "gen")
     return gen.parent
 
 
-def shadow_slug():
-    # The criterion's slug; fall back to the linter's own directory, which
-    # certainly exists directly under the tool's gen/.
-    gen = tool_root() / "gen"
+def _shadow_slug():
+    """The criterion's "cache-manager" when the tool has it; otherwise a slug
+    the tool certainly has (the linter's own), so the test always exercises
+    a real shadowing component."""
+    gen = _tool_root() / "gen"
     if (gen / "cache-manager").is_dir():
         return "cache-manager"
     return "spec-linter"
 
 
-def component_files(slug):
-    comp = slug
-    return {
-        'specs/components/' + comp + '/component.md': (
-            '---\n'
-            'id: comp-' + comp + '\n'
-            'title: Shadowing component\n'
-            'status: draft\n'
-            'owners: [team-a]\n'
-            'depends_on: []\n'
-            'realizes: [P-FOO]\n'
-            'sealed: false\n'
-            '---\n'
-            '\n'
-            '# Shadowing component\n'
-            '\n'
-            '## Purpose\n'
-            '\n'
-            'Manages a cache.\n'
-            '\n'
-            '## Scope\n'
-            '\n'
-            '**In scope:** caching. **Out of scope:** everything else.\n'
-            '\n'
-            '## Definitions\n'
-            '\n'
-            'No deltas from `specs/glossary.md`.\n'
-            '\n'
-            '## Behavior\n'
-            '\n'
-            'See `requirements/`.\n'
-            '\n'
-            '## Interfaces\n'
-            '\n'
-            'See `interface/`.\n'
-            '\n'
-            '## Data\n'
-            '\n'
-            'None.\n'
-            '\n'
-            '## Acceptance criteria\n'
-            '\n'
-            'See `acceptance/`.\n'
-            '\n'
-            '## Non-functional constraints\n'
-            '\n'
-            'See `constraints.md`.\n'
-            '\n'
-            '## Open questions\n'
-            '\n'
-            'None.\n'
-            '\n'
-            '## Change log\n'
-            '\n'
-            '- Initial draft.\n'
-        ),
-        'specs/components/' + comp + '/requirements/R-SHADOW-001.md': (
-            '# R-SHADOW-001\n'
-            '\n'
-            '**R-SHADOW-001** — `get()` MUST return `None` for a missing key.\n'
-        ),
-        'specs/components/' + comp + '/interface/library.md': (
-            '# Library\n'
-            '\n'
-            '```\n'
-            'get(key: str) -> str | None\n'
-            '```\n'
-        ),
-        'specs/components/' + comp + '/acceptance/AC-SHADOW-001.md': (
-            '# AC-SHADOW-001\n'
-            '\n'
-            'Covers: R-SHADOW-001\n'
-            'Kind: generated-test\n'
-            '\n'
-            '```gherkin\n'
-            'Given an empty cache\n'
-            'When get("k") is called\n'
-            'Then the result is None\n'
-            '```\n'
-        ),
-        'specs/components/' + comp + '/constraints.md': (
-            '# Non-Functional Constraints\n'
-            '\n'
-            '- **Pure.** No I/O.\n'
-        ),
-    }
+PREFIXES = {"cache-manager": "CACHE", "spec-linter": "LINT"}
 
 
-def lint032(repo_root):
-    report = spec_linter.lint(None, repo_root)
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-032"]
+def _component_files(slug):
+    """A second component, the clean corpus's foo copied under another slug."""
+    prefix = PREFIXES[slug]
+    name = slug.replace("-", " ").title()
+    files = {}
+    for rel, text in CLEAN_CORPUS.items():
+        if not rel.startswith("specs/components/foo/"):
+            continue
+        new_rel = rel.replace("specs/components/foo/", "specs/components/" + slug + "/")
+        new_rel = new_rel.replace("R-FOO-001", "R-" + prefix + "-001")
+        new_rel = new_rel.replace("AC-FOO-001", "AC-" + prefix + "-001")
+        new_text = text.replace("comp-foo", "comp-" + slug)
+        new_text = new_text.replace("R-FOO-001", "R-" + prefix + "-001")
+        new_text = new_text.replace("AC-FOO-001", "AC-" + prefix + "-001")
+        new_text = new_text.replace("title: Foo\n", "title: " + name + "\n")
+        new_text = new_text.replace("# Foo\n", "# " + name + "\n")
+        files[new_rel] = new_text
+    return files
 
 
-def names_foo(finding):
-    file = str(field(finding, "file") or "")
-    message = str(field(finding, "message") or "")
-    return ("specs/components/foo/" in file
-            or re.search(r"(?<![\w-])(comp-)?foo(?![\w-])", message) is not None)
+def _build(repo_root, slug, with_marker):
+    write_corpus(repo_root, _component_files(slug))
+    if with_marker:
+        (repo_root / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
+
+
+def _lint032(report):
+    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-032"]
+
+
+def _names(finding, slug):
+    text = str(field(finding, "message")) + " " + str(field(finding, "file"))
+    return re.search(r"(?<![A-Za-z0-9_-])" + re.escape(slug) + r"(?![A-Za-z0-9_-])", text) is not None
 
 
 def test_project_component_shadowing_tool_component_fails(tmp_path):
-    slug = shadow_slug()
-    assert (tool_root() / "gen" / slug).is_dir()
-    assert not (tool_root() / "gen" / "foo").is_dir()
+    slug = _shadow_slug()
+    gen = _tool_root() / "gen"
+    assert (gen / slug).is_dir()
+    assert not (gen / "foo").exists()
 
-    write_corpus(tmp_path, component_files(slug))
+    _build(tmp_path, slug, with_marker=True)
+    report = spec_linter.lint(None, tmp_path)
+    found = _lint032(report)
+
+    assert len(found) == 1, [field(f, "message") for f in found]
+    finding = found[0]
+    assert field(finding, "severity") == "fail"
+    assert slug in str(field(finding, "message"))
+    assert not any(_names(f, "foo") for f in found)
+    assert report.hard_failures >= 1
+
+
+def test_project_without_marker_has_no_finding(tmp_path):
+    slug = _shadow_slug()
+    _build(tmp_path, slug, with_marker=False)
+    report = spec_linter.lint(None, tmp_path)
+    assert _lint032(report) == []
+
+
+def test_clean_corpus_with_marker_has_no_finding(tmp_path):
+    write_corpus(tmp_path)
     (tmp_path / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
-
-    findings = lint032(tmp_path)
-
-    shadow = [f for f in findings if slug in str(field(f, "message"))]
-    assert shadow, findings
-    for f in shadow:
-        assert field(f, "severity") == "fail"
-    assert not [f for f in findings if names_foo(f)], findings
-    for f in findings:
-        assert slug in str(field(f, "message"))
+    report = spec_linter.lint(None, tmp_path)
+    assert _lint032(report) == []
 
 
-def test_without_marker_file_no_finding(tmp_path):
-    slug = shadow_slug()
-    write_corpus(tmp_path, component_files(slug))
-    assert not (tmp_path / ".hotdocs-tool.json").exists()
-
-    assert lint032(tmp_path) == []
-
-
-def test_tool_own_repository_no_finding():
-    root = tool_root()
+def test_tool_own_repository_has_no_finding():
+    root = _tool_root()
     if not (root / "specs").is_dir():
-        pytest.skip("tool repository has no specs/ tree to lint")
-    assert lint032(root) == []
+        pytest.skip("the tool's own spec corpus is not present")
+    assert not (root / ".hotdocs-tool.json").exists()
+    report = spec_linter.lint(None, root)
+    assert _lint032(report) == []

@@ -1,14 +1,15 @@
-# hotdocs-criterion: sha256:ec072ca8b805f95c5d9481f6d580b4d428eddc357b5718084e1c0da470b380ba
+# hotdocs-criterion: sha256:ee5cf29f0452d778b19a85d6245c477f6f876b603e239e77a7a6ce5c0e6d530d
 """AC-GQE-005: component_provenance rows match each committed .provenance.json exactly."""
 
 import json
+from pathlib import Path
 
 import duckdb
 
 import graph_query_engine
 
 
-FIXTURE = {
+FILES = {
     "specs/components/foo/component.md": (
         "---\n"
         "id: comp-foo\n"
@@ -49,12 +50,9 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# X\n"
-        "\n"
         "### CS-X-001\n"
         "Covers: P-X\n"
-        "\n"
         "### CS-X-002\n"
         "Covers: P-X\n"
     ),
@@ -65,7 +63,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# V\n"
     ),
     "specs/decisions/D1.md": (
@@ -74,8 +71,8 @@ FIXTURE = {
         "title: One\n"
         "status: ratified\n"
         "owners: [team]\n"
+        "last_ratified_commit: 0000000\n"
         "---\n"
-        "\n"
         "# D1\n"
     ),
     "specs/decisions/D2.md": (
@@ -87,7 +84,6 @@ FIXTURE = {
         "supersedes: D1\n"
         "builds_on: [D1]\n"
         "---\n"
-        "\n"
         "# D2\n"
     ),
     "specs/product/README.md": "# Readme\n\nNotes.\n",
@@ -95,101 +91,81 @@ FIXTURE = {
     "specs/decisions/README.md": "# Readme\n\nNotes.\n",
 }
 
-# Values deliberately avoid date/time-looking strings so auto-detection
-# keeps every field a plain JSON-equivalent type.
+
+# Values chosen so DuckDB's JSON auto-detection keeps each one's plain JSON
+# type (no timestamp-looking strings, no nulls, no empty lists).
 PROVENANCE = {
     "foo": {
-        "spec_bundle_hash": "sha256:aaaa1111",
-        "generator_model": "anthropic:model-one",
-        "attempt": 2,
-        "files": ["foo.py", "helpers.py"],
-        "verification_report": {"passed": True, "total": 3, "failed": 0},
-        "license_scan": {"ok": True, "findings": 0},
-        "secret_scan": {"ok": True, "findings": 0},
+        "spec_bundle_hash": "sha256:" + "a" * 64,
+        "model": "anthropic:claude-sonnet-5",
+        "generator_version": "generator v3",
+        "attempts": 2,
+        "verification_report": {
+            "passed": True,
+            "criteria_total": 3,
+            "criteria_passed": 3,
+        },
+        "license_scan": {"passed": True, "findings": ["MIT"]},
+        "secret_scan": {"passed": True, "count": 0},
         "provenance_hit": False,
     },
     "bar": {
-        "spec_bundle_hash": "sha256:bbbb2222",
-        "generator_model": "ollama:model-two",
-        "attempt": 1,
-        "files": ["bar.py", "extra.py"],
-        "verification_report": {"passed": False, "total": 5, "failed": 2},
-        "license_scan": {"ok": False, "findings": 1},
-        "secret_scan": {"ok": True, "findings": 0},
+        "spec_bundle_hash": "sha256:" + "b" * 64,
+        "model": "ollama:llama3.1:8b",
+        "generator_version": "generator v2",
+        "attempts": 1,
+        "verification_report": {
+            "passed": False,
+            "criteria_total": 5,
+            "criteria_passed": 4,
+        },
+        "license_scan": {"passed": False, "findings": ["GPL-3.0", "MIT"]},
+        "secret_scan": {"passed": True, "count": 7},
         "provenance_hit": True,
     },
 }
 
 
-def _write(root, rel, text):
-    path = root / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
-
-
-def _connect():
-    con = duckdb.connect()
-    con.execute("INSTALL yaml FROM community")
-    con.execute("LOAD yaml")
-    return con
-
-
-def test_component_provenance_rows_match_their_own_json(tmp_path):
-    repo_root = tmp_path
-    for rel, text in FIXTURE.items():
-        _write(repo_root, rel, text)
+def write_corpus(repo_root: Path) -> None:
+    for rel, text in FILES.items():
+        path = repo_root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
     for slug, content in PROVENANCE.items():
-        _write(
-            repo_root,
-            "verification/" + slug + "/.provenance.json",
-            json.dumps(content, indent=2) + "\n",
-        )
+        path = repo_root / "verification" / slug / ".provenance.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(content, indent=2) + "\n", encoding="utf-8")
 
-    con = _connect()
+
+def query_rows(con, sql):
+    cur = con.execute(sql)
+    names = [d[0] for d in cur.description]
+    return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def test_component_provenance_rows_match_their_json_files(tmp_path):
+    repo_root = tmp_path
+    write_corpus(repo_root)
+
+    con = duckdb.connect()
     graph_query_engine.load_views(con, repo_root)
 
-    result = con.execute("SELECT * FROM component_provenance")
-    columns = [d[0] for d in result.description]
-    rows = [dict(zip(columns, r)) for r in result.fetchall()]
+    rows = query_rows(con, "SELECT * FROM component_provenance")
+    by_id = {row["component_id"]: row for row in rows}
 
-    by_id = {}
-    for row in rows:
-        assert row["component_id"] not in by_id, "duplicate row for " + repr(row["component_id"])
-        by_id[row["component_id"]] = row
+    assert sorted(by_id) == ["comp-bar", "comp-foo"]
+    assert len(rows) == 2
 
-    assert set(by_id) == {"comp-foo", "comp-bar"}
+    for slug in ("foo", "bar"):
+        path = repo_root / "verification" / slug / ".provenance.json"
+        expected = json.loads(path.read_text(encoding="utf-8"))
+        row = dict(by_id["comp-" + slug])
 
-    for slug, content in PROVENANCE.items():
-        row = by_id["comp-" + slug]
-        for key, expected in content.items():
-            assert key in row, "missing passthrough field " + repr(key)
-            assert row[key] == expected, (
-                "field " + repr(key) + " of comp-" + slug + ": "
-                + repr(row[key]) + " != " + repr(expected)
+        assert row.pop("component_id") == "comp-" + slug
+        filename = row.pop("filename", None)
+        if filename is not None:
+            assert str(filename).replace("\\", "/").endswith(
+                "verification/" + slug + "/.provenance.json"
             )
 
-
-def test_component_provenance_single_component(tmp_path):
-    repo_root = tmp_path
-    for rel, text in FIXTURE.items():
-        _write(repo_root, rel, text)
-    content = PROVENANCE["foo"]
-    _write(
-        repo_root,
-        "verification/foo/.provenance.json",
-        json.dumps(content) + "\n",
-    )
-
-    con = _connect()
-    graph_query_engine.load_views(con, repo_root)
-
-    result = con.execute(
-        "SELECT * FROM component_provenance WHERE component_id = 'comp-foo'"
-    )
-    columns = [d[0] for d in result.description]
-    rows = [dict(zip(columns, r)) for r in result.fetchall()]
-
-    assert len(rows) == 1
-    row = rows[0]
-    for key, expected in content.items():
-        assert row[key] == expected
+        assert row == expected
