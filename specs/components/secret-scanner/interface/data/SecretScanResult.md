@@ -3,13 +3,16 @@
 ```json
 {
   "scope": "full",
-  "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+  "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
   "flagged": false,
   "matches": [
     { "rule_id": "AWS Access Key", "risk_tier": "high", "file": "gen/foo/config.py", "line": 12 }
   ],
   "allowed": [
     { "rule_id": "AWS Access Key", "file": "verification/foo/test_x.py", "line": 3 }
+  ],
+  "digests": [
+    { "rule_id": "Hex High Entropy String", "file": "verification/foo/generated-test/test_ac_foo_005.py", "line": 68 }
   ],
   "unused_allowlist_entries": [
     { "file": "verification/foo/old.py", "type": "AWS Access Key" }
@@ -27,7 +30,9 @@ the secret or its hash (`R-SECRET-001`).
 
 `allowed` lists every finding the allowlist suppressed and
 `unused_allowlist_entries` every entry that matched nothing
-(`R-SECRET-012`); neither affects `flagged`. An invalid allowlist adds
+(`R-SECRET-012`); neither affects `flagged`. `digests` lists the
+digest-shaped hex findings in tests that `R-SECRET-015` keeps out of
+`matches`, sorted like `matches`; it never affects `flagged`. An invalid allowlist adds
 one match with `rule_id` `"allowlist-invalid"`.
 
 Each match's `file` is relative to `repo_root` with `/` separators

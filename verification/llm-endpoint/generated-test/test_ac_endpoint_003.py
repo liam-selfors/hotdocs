@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3bbdacdfa29d5166222fcd64e72f19a01d063f0e0251616d2b071350a3379fe2
+# hotdocs-criterion: sha256:0fe26ff436960d4fa7148860aa76eee413946c02956664c6a0d983b8097d1324
 import io
 import urllib.error
 
@@ -9,11 +9,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_endpoint_003_http_429_is_rate_limit_without_retry(tmp_path, monkeypatch):
+def test_ac_endpoint_003_http_429_maps_to_rate_limit_without_retry(tmp_path, monkeypatch):
     # Keep the call log and any config discovery inside a fresh directory.
-    work = tmp_path / "work"
-    work.mkdir()
-    monkeypatch.chdir(work)
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
 
     call_log = tmp_path / "backend_calls.log"
@@ -26,21 +26,25 @@ def test_ac_endpoint_003_http_429_is_rate_limit_without_retry(tmp_path, monkeypa
             429,
             "Too Many Requests",
             {},
-            io.BytesIO(b'{"error": "vendor says slow down"}'),
+            io.BytesIO(b'{"error": "vendor rate limit text"}'),
         )
 
     response = llm_endpoint.complete(
-        "hello", "anthropic:claude-sonnet-5", backend=mock_backend
+        "Say hello.",
+        "anthropic:claude-sonnet-5",
+        backend=mock_backend,
     )
 
-    # Exactly one call was made to the backend: no internal retry loop.
-    assert call_log.is_file(), "mock backend was never called"
+    # The mock backend was called exactly once: no internal retry loop.
+    assert call_log.is_file(), "the mock backend was never called"
     lines = [line for line in call_log.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert len(lines) == 1, "expected exactly one backend call, got " + repr(len(lines))
 
-    # The failure is structured data, not a boolean.
+    # The failure is returned as structured data, not raised.
     assert field(response, "text") is None
+
     error = field(response, "model_call_error")
     assert error is not None
-    assert not isinstance(error, bool)
-    assert field(error, "category") == "rate_limit"
+    assert not isinstance(error, bool), "model_call_error must be structured, not a boolean"
+    category = field(error, "category")
+    assert category == "rate_limit"

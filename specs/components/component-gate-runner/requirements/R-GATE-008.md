@@ -5,6 +5,7 @@
   passing that attempt's `GenerationResult`, its `VerificationReport` or
   `None`, and the provenance key's `spec_bundle_hash`. An exception from
   that call MUST NOT change this component's result. `attempts` in
-  `ProvenanceInputs` is the number of files in
-  `<repo_root>/.hotdocs/attempts/<component_id>/` after the loop, the
-  directory `write_attempt_record` writes to.
+  `ProvenanceInputs` is the number of entries in the loop's `attempts`
+  list, so it always agrees with `attempt_history` (`D422`); the
+  directory `write_attempt_record` writes to keeps every run's records
+  and is never counted.

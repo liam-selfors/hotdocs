@@ -17,4 +17,4 @@ after the first (`python`) entry; each kind's adapter is found by
 parent of the nearest directory named `gen` above this module's own
 file.
 
-Implements: `specs/architecture/mutation-runs.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/run-environment.md`
+Implements: `specs/architecture/mutation-runs.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/run-environment.md`, `specs/architecture/shared-code.md`

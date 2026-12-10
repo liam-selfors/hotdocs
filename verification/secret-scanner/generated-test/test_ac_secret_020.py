@@ -1,31 +1,40 @@
-# hotdocs-criterion: sha256:7206430142254eaaff86735511e95e478e65856da092e4aef27362c494e84095
+# hotdocs-criterion: sha256:2f21ef1a1782715cd279d3a2a6cbc98087b0b1c5bc8594ad36d72fd964b93931
+"""AC-SECRET-020: schemas/allowlist.schema.json accepts exactly the Allowlist shape.
+
+Covers: R-SECRET-014
+"""
+
 import copy
 
 import pytest
 
-import secret_scanner  # noqa: F401
+import secret_scanner  # noqa: F401  (module under test, per the test spec)
 
 
 H = "sha1:" + "0" * 40
+
 E = {
     "file": "verification/foo/t.py",
     "type": "AWS Access Key",
     "hashed_secret": H,
     "reason": "public-constant",
 }
+
 L = {"version": 1, "entries": [E]}
-F = "^(?!/)(?!(.*/)?\\.\\.(/|$))[A-Za-z0-9_./-]+$"
-HASH_PATTERN = "^sha1:[0-9a-f]{40}$"
+
+F = r"^(?!/)(?!(.*/)?\.\.(/|$))[A-Za-z0-9_./-]+$"
 
 
 def with_(obj, **changes):
+    """Return a deep copy of obj with each key in changes replaced."""
     out = copy.deepcopy(obj)
-    for k, v in changes.items():
-        out[k] = v
+    for key, value in changes.items():
+        out[key] = value
     return out
 
 
 def plus(obj, key, value):
+    """Return a deep copy of obj with one key added."""
     out = copy.deepcopy(obj)
     out[key] = value
     return out
@@ -41,14 +50,18 @@ CASES = [
     ("root-none", None, ["/: expected object"]),
     ("root-empty", {}, ["/: missing version", "/: missing entries"]),
     (
-        "top-values-none",
+        "top-level-none-values",
         {"version": None, "entries": None},
         ["/version: expected integer", "/entries: expected array"],
     ),
     ("version-2", with_(L, version=2), ["/version: not allowed: 2"]),
     ("version-true", with_(L, version=True), ["/version: expected integer"]),
     ("root-extra", plus(L, "extra", 1), ["/: unexpected extra"]),
-    ("entry-none", with_(L, entries=[None]), ["/entries/0: expected object"]),
+    (
+        "entry-none",
+        with_(L, entries=[None]),
+        ["/entries/0: expected object"],
+    ),
     (
         "entry-empty",
         with_(L, entries=[{}]),
@@ -60,7 +73,7 @@ CASES = [
         ],
     ),
     (
-        "entry-values-none",
+        "entry-all-none",
         with_(
             L,
             entries=[
@@ -90,7 +103,7 @@ CASES = [
         ["/entries/0/file: does not match " + F],
     ),
     (
-        "file-dotdot-middle",
+        "file-dotdot-inner",
         with_(L, entries=[with_(E, file="a/../b.py")]),
         ["/entries/0/file: does not match " + F],
     ),
@@ -100,9 +113,9 @@ CASES = [
         ["/entries/0/file: does not match " + F],
     ),
     (
-        "hash-no-prefix",
+        "hashed-secret-no-prefix",
         with_(L, entries=[with_(E, hashed_secret="0" * 40)]),
-        ["/entries/0/hashed_secret: does not match " + HASH_PATTERN],
+        ["/entries/0/hashed_secret: does not match ^sha1:[0-9a-f]{40}$"],
     ),
     (
         "reason-other",
@@ -113,11 +126,11 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
+    "instance, expected",
+    [(inst, exp) for _, inst, exp in CASES],
+    ids=[name for name, _, _ in CASES],
 )
-def test_ac_secret_020_allowlist_schema_validate(asset_runner, instance, expected):
+def test_ac_secret_020_allowlist_schema_validation(asset_runner, instance, expected):
     run = asset_runner("schemas/allowlist.schema.json")
     result = run("validate", [copy.deepcopy(instance)])
     assert list(result) == expected

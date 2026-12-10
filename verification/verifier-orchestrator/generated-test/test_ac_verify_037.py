@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b610650b12c40f60e03949fb2b2aa071008bbbc16574744c30eabe665bc84671
+# hotdocs-criterion: sha256:888e6fa0f2d8decd818d51d2b67e854520d5e5164d5a4a1619726c47e5ed284b
 import hashlib
 import json
 from pathlib import Path
@@ -6,27 +6,48 @@ from pathlib import Path
 import verifier_orchestrator
 
 
+CRITERION_TEXT = (
+    "Given the foo module\n"
+    "When run() is called\n"
+    "Then it returns 1\n"
+)
+REQUIREMENT_TEXT = "**R-FOO-001** - run() MUST return 1."
+INTERFACE_TEXT = "# Library\n\n```\nrun() -> int\n```"
+GLOSSARY_TEXT = "# Glossary\n\nNothing here."
+TESTING_TEXT = ""
+
+BUNDLE = {
+    "component_id": "comp-foo",
+    "criterion_id": "AC-FOO-001",
+    "covers": "R-FOO-001",
+    "criterion_text": CRITERION_TEXT,
+    "requirement_text": REQUIREMENT_TEXT,
+    "interface": INTERFACE_TEXT,
+    "glossary": GLOSSARY_TEXT,
+    "dependency_interfaces": {},
+    "testing": TESTING_TEXT,
+}
+
+DRIVER_MISUSE_MESSAGE = (
+    "browser driver: Element has no drag; see specs/architecture/test-driver-browser.md"
+)
+ATTRIBUTE_ERROR_MESSAGE = "'Element' object has no attribute 'drag'"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-BUNDLE_TEXT = {
-    "criterion_text": "Given foo\nWhen run is called\nThen it returns 1",
-    "requirement_text": "# R-FOO-001\n\n**R-FOO-001** - run() MUST return 1.",
-    "interface": "# Library\n\n```\nrun()\n```",
-    "glossary": "# Glossary",
-    "testing": "",
-}
-
-
 def header_line():
+    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
     payload = json.dumps(
-        {k: BUNDLE_TEXT[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        {k: BUNDLE[k] for k in keys},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return "# hotdocs-criterion: sha256:" + digest + "\n"
 
 
 def write(path, text):
@@ -36,27 +57,17 @@ def write(path, text):
 
 def assembler_source():
     return (
-        "BUNDLE_TEXT = " + repr(BUNDLE_TEXT) + "\n"
+        "BUNDLE = " + repr(BUNDLE) + "\n"
         "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-FOO-001',\n"
-        "        'criterion_text': BUNDLE_TEXT['criterion_text'],\n"
-        "        'requirement_text': BUNDLE_TEXT['requirement_text'],\n"
-        "        'interface': BUNDLE_TEXT['interface'],\n"
-        "        'glossary': BUNDLE_TEXT['glossary'],\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': BUNDLE_TEXT['testing'],\n"
-        "    }\n"
+        "    return dict(BUNDLE)\n"
     )
 
 
 def probe_source():
     return (
-        "class ProbeReport:\n"
+        "class _ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
@@ -66,19 +77,39 @@ def probe_source():
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n"
+        "    return _ProbeReport()\n"
     )
 
 
-def build_fixture(root, raise_line):
-    comp = root / "specs" / "components" / "foo"
+def committed_test_source(driver_misuse):
+    if driver_misuse:
+        body = (
+            "class DriverMisuse(AttributeError): pass\n"
+            "\n"
+            "\n"
+            "def test_drag():\n"
+            "    raise DriverMisuse(" + repr(DRIVER_MISUSE_MESSAGE) + ")\n"
+        )
+    else:
+        body = (
+            "class DriverMisuse(AttributeError): pass\n"
+            "\n"
+            "\n"
+            "def test_drag():\n"
+            "    raise AttributeError(" + repr(ATTRIBUTE_ERROR_MESSAGE) + ")\n"
+        )
+    return header_line() + body
+
+
+def build_fixture(repo_root, driver_misuse):
+    comp = repo_root / "specs" / "components" / "foo"
     write(
         comp / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team-foo]\n"
         "depends_on: []\n"
         "realizes: [P-FOO]\n"
         "---\n"
@@ -89,23 +120,10 @@ def build_fixture(root, raise_line):
         "\n"
         "Returns one.\n",
     )
-    write(
-        root / "specs" / "product" / "foo.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "---\n"
-        "\n"
-        "# P-FOO\n"
-        "\n"
-        "Foo returns one.\n",
-    )
-    write(comp / "interface" / "library.md", "# Library\n\n```\nrun()\n```\n")
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
         comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** - run() MUST return 1.\n",
+        "# R-FOO-001\n\n" + REQUIREMENT_TEXT + "\n",
     )
     write(
         comp / "acceptance" / "AC-FOO-001.md",
@@ -115,66 +133,70 @@ def build_fixture(root, raise_line):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given foo\n"
-        "When run is called\n"
-        "Then it returns 1\n"
-        "```\n",
+        + CRITERION_TEXT
+        + "```\n",
     )
-    write(root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
-    write(root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
-    write(root / "gen" / "test-probe" / "test_probe.py", probe_source())
-
-    committed = root / "verification" / "foo" / "generated-test" / "test_ac_foo_001.py"
+    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
     write(
-        committed,
-        header_line() + "\n"
-        "class DriverMisuse(AttributeError):\n"
-        "    pass\n"
+        repo_root / "specs" / "product" / "foo.md",
+        "---\n"
+        "id: P-FOO\n"
+        "title: Foo capability\n"
+        "status: draft\n"
+        "owners: [team-foo]\n"
+        "---\n"
         "\n"
+        "# Foo capability\n"
         "\n"
-        "def test_drag():\n"
-        "    " + raise_line + "\n",
+        "Foo returns one.\n",
     )
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
+
+    write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        assembler_source(),
+    )
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+
+    committed = (
+        repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_001.py"
+    )
+    write(committed, committed_test_source(driver_misuse))
     return committed
 
 
-def criterion(report, cid):
-    for c in field(report, "criteria"):
-        if field(c, "id") == cid:
-            return c
-    raise AssertionError("criterion " + cid + " not in report")
+def find_criterion(report, criterion_id):
+    for entry in field(report, "criteria"):
+        if field(entry, "id") == criterion_id:
+            return entry
+    raise AssertionError("criterion " + criterion_id + " not in report")
 
 
-def test_driver_misuse_is_test_origin_and_discards(tmp_path):
-    root = tmp_path.resolve()
-    committed = build_fixture(
-        root,
-        "raise DriverMisuse("
-        + repr("browser driver: Element has no drag; see specs/architecture/test-driver-browser.md")
-        + ")",
-    )
+def test_driver_misuse_is_a_test_failure_and_discards_the_committed_test(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    committed = build_fixture(repo_root, driver_misuse=True)
     assert committed.is_file()
 
-    report = verifier_orchestrator.verify("comp-foo", root)
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
 
-    c = criterion(report, "AC-FOO-001")
-    assert field(c, "result") == "fail"
-    assert field(c, "failure_origin") == "test"
+    crit = find_criterion(report, "AC-FOO-001")
+    assert field(crit, "result") == "fail"
+    assert field(crit, "failure_origin") == "test"
     assert not committed.exists()
     assert field(report, "overall") == "fail"
 
 
-def test_plain_attribute_error_is_implementation_origin_and_kept(tmp_path):
-    root = tmp_path.resolve()
-    committed = build_fixture(
-        root,
-        "raise AttributeError(" + repr("'Element' object has no attribute 'drag'") + ")",
-    )
+def test_plain_attribute_error_is_an_implementation_failure_and_keeps_the_test(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    committed = build_fixture(repo_root, driver_misuse=False)
     assert committed.is_file()
 
-    report = verifier_orchestrator.verify("comp-foo", root)
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
 
-    c = criterion(report, "AC-FOO-001")
-    assert field(c, "result") == "fail"
-    assert field(c, "failure_origin") == "implementation"
-    assert committed.is_file()
+    crit = find_criterion(report, "AC-FOO-001")
+    assert field(crit, "result") == "fail"
+    assert field(crit, "failure_origin") == "implementation"
+    assert committed.exists()

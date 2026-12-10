@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6d841b04a9b2add4523e8c24e7b6327c973b3da169f359c3a3f1b752ec3cb299
+# hotdocs-criterion: sha256:c736ab1681c5878e48f4cde9e62420cfbe75ec653a4431b3c245e562650ca8a2
 import kind_python
 
 
@@ -19,4 +19,8 @@ def test_ac_kpy_012_guidance_returns_new_exact_dict_each_call(monkeypatch):
     assert "extra" not in second
 
     third = kind_python.guidance()
+    assert third == {"generator": "", "test_author": ""}
+
+    second["other"] = "added"
+    assert first == {"generator": "", "test_author": "", "extra": "added"}
     assert third == {"generator": "", "test_author": ""}

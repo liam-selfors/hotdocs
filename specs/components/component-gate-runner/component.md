@@ -3,7 +3,7 @@ id: comp-component-gate-runner
 title: Component Gate Runner
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-provenance-checker, comp-spec-bundle-assembler, comp-generation-loop, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-provenance-writer, comp-provenance-tracker]
+depends_on: [comp-provenance-checker, comp-spec-bundle-assembler, comp-generation-loop, comp-verifier-orchestrator, comp-license-scanner, comp-secret-scanner, comp-provenance-writer, comp-provenance-tracker, comp-spec-reviewer]
 realizes: [P-ZERO-EDIT, P-COMPLIANCE-GATE]
 model_pin: claude-opus-5-5
 sealed: false
@@ -64,4 +64,4 @@ None.
 ## Change log
 
 `D76`, `D86`–`D93`, `D166`, `D170`, `D314`, `D345`, `D359`, `D370`,
-`D371`.
+`D371`, `D419`, `D420`, `D421`, `D422`.

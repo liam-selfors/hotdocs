@@ -1,12 +1,20 @@
-# hotdocs-criterion: sha256:72ffb27d859306e2853c6cf9c1ba4a7b9709126626859cb3eba488802dd6ad26
+# hotdocs-criterion: sha256:904b69218ebecc030ff0f9588fb28a049b11033756b6c0f4fe3943f542d6df11
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
 import spec_reviewer
 
 
-FENCE = "```"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
 
 GLOSSARY = (
     "# Glossary\n"
@@ -44,19 +52,19 @@ FOO_AC = (
     "Covers: R-FOO-001\n"
     "Kind: generated-test\n"
     "\n"
-    + FENCE + "gherkin\n"
+    "```gherkin\n"
     "Given x = 2\n"
     "When foo(x) is called\n"
     "Then it returns 4\n"
-    + FENCE + "\n"
+    "```\n"
 )
 
 FOO_LIBRARY = (
     "# Library\n"
     "\n"
-    + FENCE + "\n"
+    "```\n"
     "foo(x: int) -> int\n"
-    + FENCE + "\n"
+    "```\n"
     "\n"
     "Returns `dep_word`.\n"
 )
@@ -82,18 +90,18 @@ BAZ_COMPONENT = (
     "\n"
     "## Purpose\n"
     "\n"
-    "Baz names a word.\n"
+    "Baz adds one to a number.\n"
 )
 
-BAZ_BOLD_LINE = "**R-BAZ-001** — `baz(x)` MUST return `iface_word`."
+BAZ_BOLD = "**R-BAZ-001** — `baz(x)` MUST return `x + 1`."
 
 BAZ_REQ = (
     "# R-BAZ-001\n"
     "\n"
-    + BAZ_BOLD_LINE + "\n"
+    + BAZ_BOLD + "\n"
 )
 
-BAZ_THEN_LINE = "Then it returns the word"
+BAZ_THEN = "Then it returns 3"
 
 BAZ_AC = (
     "# AC-BAZ-001\n"
@@ -101,29 +109,22 @@ BAZ_AC = (
     "Covers: R-BAZ-001\n"
     "Kind: generated-test\n"
     "\n"
-    + FENCE + "gherkin\n"
+    "```gherkin\n"
     "Given x = 2\n"
     "When baz(x) is called\n"
-    + BAZ_THEN_LINE + "\n"
-    + FENCE + "\n"
+    + BAZ_THEN + "\n"
+    "```\n"
 )
-
-BAZ_IFACE_LINE = "Returns `iface_word`."
 
 BAZ_LIBRARY = (
     "# Library\n"
     "\n"
-    + FENCE + "\n"
-    "baz(x: int) -> str\n"
-    + FENCE + "\n"
+    "```\n"
+    "baz(x: int) -> int\n"
+    "```\n"
     "\n"
-    + BAZ_IFACE_LINE + "\n"
+    "Returns `iface_word`.\n"
 )
-
-
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def build_corpus(repo_root):
@@ -156,34 +157,42 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_review_010_prompt_holds_criterion_bundle_fields(tmp_path):
+def test_ac_review_010_prompt_holds_bundle_fields(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)
     assert_lint_clean(repo_root)
 
     prompts = []
+    reply_text = json.dumps({"writable": True, "gaps": []})
 
     def backend(prompt, model, **params):
         prompts.append(prompt)
         return {
-            "text": '{"writable": true, "gaps": []}',
+            "text": reply_text,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
         }
 
-    spec_reviewer.check(["comp-baz"], repo_root, model="mock", llm_backend=backend)
+    report = spec_reviewer.check(["comp-baz"], repo_root, model="mock", llm_backend=backend)
+
+    checked = field(report, "criteria_checked")
+    assert "AC-BAZ-001" in checked
 
     baz_prompts = [p for p in prompts if "AC-BAZ-001" in p]
     assert len(baz_prompts) == 1, prompts
     prompt = baz_prompts[0]
 
-    assert "comp-baz" in prompt
-    assert "AC-BAZ-001" in prompt
-    assert "R-BAZ-001" in prompt
-    assert BAZ_THEN_LINE in prompt
-    assert BAZ_BOLD_LINE in prompt
-    assert BAZ_IFACE_LINE in prompt
-    assert "a test term" in prompt
-    assert "Returns `dep_word`." in prompt
+    expected = [
+        "comp-baz",
+        "AC-BAZ-001",
+        "R-BAZ-001",
+        BAZ_THEN,
+        BAZ_BOLD,
+        "Returns `iface_word`.",
+        "a test term",
+        "Returns `dep_word`.",
+    ]
+    for piece in expected:
+        assert piece in prompt, "missing from prompt: " + repr(piece)

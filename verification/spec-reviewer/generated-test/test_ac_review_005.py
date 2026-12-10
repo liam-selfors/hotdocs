@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b46346a40e38f3504a72e83e9d8fb0181f6ad8978146419679cc473cb6bb7a48
+# hotdocs-criterion: sha256:d019effa3d2c6dc69fff4661a1500b6c22d5a1890b3d4791481fdaf21a98ea5e
 import importlib.util
 import json
 import sys
@@ -7,9 +7,21 @@ from pathlib import Path
 import spec_reviewer
 
 
-GLOSSARY = "# Glossary\n\n- **Foo** — a test term.\n"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
-COMPONENT_MD = (
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+GLOSSARY = "# Glossary\n\n- **Foo** \u2014 a test term.\n"
+
+COMPONENT = (
     "---\n"
     "id: comp-foo\n"
     "title: Foo\n"
@@ -27,9 +39,9 @@ COMPONENT_MD = (
     "Foo doubles a number.\n"
 )
 
-REQ_001 = "# R-FOO-001\n\n**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
+REQUIREMENT = "# R-FOO-001\n\n**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n"
 
-AC_001 = (
+CRITERION = (
     "# AC-FOO-001\n"
     "\n"
     "Covers: R-FOO-001\n"
@@ -42,11 +54,11 @@ AC_001 = (
     "```\n"
 )
 
-LIBRARY_MD = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
+LIBRARY = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
 
-CONSTRAINTS_MD = "# Constraints\n\nNone.\n"
+CONSTRAINTS = "# Constraints\n\nNone.\n"
 
-REPLY_TEXT = json.dumps(
+REPLY = json.dumps(
     {
         "writable": False,
         "gaps": [
@@ -70,54 +82,30 @@ EXPECTED_TEXT = (
 )
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
 def build_corpus(repo_root):
     specs = repo_root / "specs"
-    write(specs / "glossary.md", GLOSSARY)
     comp = specs / "components" / "foo"
-    write(comp / "component.md", COMPONENT_MD)
-    write(comp / "requirements" / "R-FOO-001.md", REQ_001)
-    write(comp / "acceptance" / "AC-FOO-001.md", AC_001)
-    write(comp / "interface" / "library.md", LIBRARY_MD)
-    write(comp / "constraints.md", CONSTRAINTS_MD)
+    (comp / "requirements").mkdir(parents=True)
+    (comp / "acceptance").mkdir(parents=True)
+    (comp / "interface").mkdir(parents=True)
+    (specs / "glossary.md").write_text(GLOSSARY, encoding="utf-8")
+    (comp / "component.md").write_text(COMPONENT, encoding="utf-8")
+    (comp / "requirements" / "R-FOO-001.md").write_text(REQUIREMENT, encoding="utf-8")
+    (comp / "acceptance" / "AC-FOO-001.md").write_text(CRITERION, encoding="utf-8")
+    (comp / "interface" / "library.md").write_text(LIBRARY, encoding="utf-8")
+    (comp / "constraints.md").write_text(CONSTRAINTS, encoding="utf-8")
 
 
 def assert_lint_clean(repo_root):
-    gen = next(
-        p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen"
-    )
+    gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
-    path = (
-        base / "spec_linter.py"
-        if (base / "spec_linter.py").is_file()
-        else base / "spec_linter" / "__init__.py"
-    )
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    spec_linter = load_module(path, "spec_linter")
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
 def backend(prompt, model, **params):
-    return {
-        "text": REPLY_TEXT,
-        "model": model,
-        "backend": "mock",
-        "model_call_error": None,
-    }
-
-
-def normalize(paths):
-    return [str(p).replace("\\", "/") for p in paths]
+    return {"text": REPLY, "model": model, "backend": "mock", "model_call_error": None}
 
 
 def test_write_proposals_writes_one_file_per_criterion(tmp_path):
@@ -127,19 +115,15 @@ def test_write_proposals_writes_one_file_per_criterion(tmp_path):
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(
-        ["AC-FOO-001"],
-        repo_root,
-        model="mock",
-        llm_backend=backend,
-        write_proposals=True,
+        ["AC-FOO-001"], repo_root, model="mock", llm_backend=backend, write_proposals=True
     )
 
-    proposals = field(report, "proposals")
-    assert normalize(proposals) == [".hotdocs/proposals/AC-FOO-001.md"]
+    proposals = [Path(str(p)).as_posix() for p in field(report, "proposals")]
+    assert proposals == [".hotdocs/proposals/AC-FOO-001.md"]
 
-    proposal_file = repo_root / ".hotdocs" / "proposals" / "AC-FOO-001.md"
-    assert proposal_file.is_file()
-    assert proposal_file.read_text(encoding="utf-8") == EXPECTED_TEXT
+    written = repo_root / ".hotdocs" / "proposals" / "AC-FOO-001.md"
+    assert written.is_file()
+    assert written.read_text(encoding="utf-8") == EXPECTED_TEXT
 
 
 def test_without_write_proposals_writes_nothing(tmp_path):
@@ -149,12 +133,8 @@ def test_without_write_proposals_writes_nothing(tmp_path):
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(
-        ["AC-FOO-001"],
-        repo_root,
-        model="mock",
-        llm_backend=backend,
+        ["AC-FOO-001"], repo_root, model="mock", llm_backend=backend
     )
 
-    proposals = field(report, "proposals")
-    assert list(proposals) == []
+    assert list(field(report, "proposals")) == []
     assert not (repo_root / ".hotdocs" / "proposals").exists()

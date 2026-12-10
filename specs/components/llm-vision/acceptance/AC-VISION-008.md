@@ -30,5 +30,5 @@ Given a scripted fake printing nothing on standard output, the line
   "rate limit reached" on standard error, and exiting 2
 When the same call is made
 Then the model_call_error is {"category": "rate_limit", "message":
-  "claude command failed (rate_limit)"}
+  "claude command failed (rate_limit): claude said: rate limit reached"}
 ```

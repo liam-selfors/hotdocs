@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:27b3676172c3d9a75fe9ebfe38787fe3c2c9c30dd304a53721bcb6641fc1ec1e
+# hotdocs-criterion: sha256:6fdea4bd2a019632dca49fcce936dd42eb463c170389af4a5877e5cf1ceea6e9
 import importlib
-import importlib.abc
 import shutil
 import sys
 from pathlib import Path
@@ -8,87 +7,61 @@ from pathlib import Path
 import criterion_compiler
 
 
-MODULE_NAME = "criterion_compiler"
+def _source_location():
+    original_file = Path(criterion_compiler.__file__).resolve()
+    if original_file.name == "__init__.py":
+        return original_file.parent, True
+    return original_file, False
 
 
-def _source_of_module():
-    """Return (path, is_package) for the real module under test."""
-    origin = Path(criterion_compiler.__file__).resolve()
-    if origin.name == "__init__.py":
-        return origin.parent, True
-    return origin, False
+def test_ac_compile_015_loads_by_path_alone(tmp_path):
+    source, is_package = _source_location()
 
-
-def _provides_module(entry):
-    base = Path(entry) if entry else Path.cwd()
-    try:
-        return (base / (MODULE_NAME + ".py")).is_file() or (
-            base / MODULE_NAME / "__init__.py"
-        ).is_file()
-    except OSError:
-        return False
-
-
-class _BlockPlainImport(importlib.abc.MetaPathFinder):
-    """Make the first (plain) import attempt fail, as when the module is not
-    otherwise importable, so the documented fallback paths get used."""
-
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname == MODULE_NAME or fullname.startswith(MODULE_NAME + "."):
-            raise ImportError("blocked plain import of " + fullname)
-        return None
-
-
-def _resolve(repo_root, blocker):
-    """The documented resolution algorithm (R-COMPILE-014)."""
-    try:
-        sys.meta_path.insert(0, blocker)
-        try:
-            return importlib.import_module(MODULE_NAME)
-        finally:
-            sys.meta_path.remove(blocker)
-    except ImportError:
-        pass
-    candidates = [
-        repo_root / "pipeline" / "criterion-compiler",
-        repo_root / "gen" / "criterion-compiler",
-    ]
-    for candidate in reversed(candidates):
-        sys.path.insert(0, str(candidate))
-    importlib.invalidate_caches()
-    return importlib.import_module(MODULE_NAME)
-
-
-def test_resolves_from_pipeline_criterion_compiler(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    location = repo_root / "pipeline" / "criterion-compiler"
-    location.mkdir(parents=True)
-
-    source, is_package = _source_of_module()
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
+    fresh_dir = tmp_path / "fresh"
+    fresh_dir.mkdir()
     if is_package:
-        shutil.copytree(source, location / MODULE_NAME, ignore=ignore)
+        shutil.copytree(
+            source,
+            fresh_dir / "criterion_compiler",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
     else:
-        shutil.copy2(source, location / (MODULE_NAME + ".py"))
+        shutil.copy2(source, fresh_dir / "criterion_compiler.py")
 
-    # Fresh state: module (and any submodules) removed from sys.modules;
-    # monkeypatch restores the originals at teardown.
-    for key in list(sys.modules):
-        if key == MODULE_NAME or key.startswith(MODULE_NAME + "."):
-            monkeypatch.delitem(sys.modules, key)
+    saved_modules = {
+        name: mod
+        for name, mod in sys.modules.items()
+        if name == "criterion_compiler" or name.startswith("criterion_compiler.")
+    }
+    saved_path = list(sys.path)
 
-    # Drop sys.path entries that would otherwise provide the original module.
-    filtered = [p for p in sys.path if not _provides_module(p)]
-    monkeypatch.setattr(sys, "path", filtered)
-    monkeypatch.setattr(sys, "meta_path", list(sys.meta_path))
-    importlib.invalidate_caches()
+    try:
+        for name in list(saved_modules):
+            del sys.modules[name]
+        assert "criterion_compiler" not in sys.modules
 
-    module = _resolve(repo_root, _BlockPlainImport())
+        sys.path.insert(0, str(fresh_dir))
+        importlib.invalidate_caches()
 
-    module_file = Path(module.__file__).resolve()
-    location_resolved = location.resolve()
-    assert module_file == location_resolved or location_resolved in module_file.parents, (
-        "module resolved from " + str(module_file) + ", expected under " + str(location_resolved)
-    )
-    assert hasattr(module, "compile") and callable(module.compile)
-    assert hasattr(module, "compile_criterion") and callable(module.compile_criterion)
+        module = importlib.import_module("criterion_compiler")
+
+        module_file = Path(module.__file__).resolve()
+        fresh_resolved = fresh_dir.resolve()
+        assert fresh_resolved in module_file.parents, (
+            "module __file__ " + repr(str(module_file))
+            + " does not lie in " + repr(str(fresh_resolved))
+        )
+
+        assert hasattr(module, "compile")
+        assert callable(module.compile)
+        assert hasattr(module, "compile_criterion")
+        assert callable(module.compile_criterion)
+    finally:
+        sys.path[:] = saved_path
+        for name in [
+            n for n in list(sys.modules)
+            if n == "criterion_compiler" or n.startswith("criterion_compiler.")
+        ]:
+            del sys.modules[name]
+        sys.modules.update(saved_modules)
+        importlib.invalidate_caches()

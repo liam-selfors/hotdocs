@@ -72,6 +72,11 @@ def _bootstrap(component_id: str, model: str, seed: int) -> tuple[bool, str]:
     # timeout) from the current directory (R-ENDPOINT-007).
     proc = subprocess.run(cmd, capture_output=True, text=True, cwd=Path.cwd())
     lines = (proc.stdout + proc.stderr).splitlines()
+    # Keep the whole bootstrap output: the summary line alone does not say
+    # why a seed failed.
+    log_dir = Path.cwd() / ".hotdocs" / "bootstrap-logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    (log_dir / f"{component_id}-seed{seed}.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     summary = next((l for l in reversed(lines) if l.startswith(("PASS", "FAIL"))), lines[-1] if lines else "")
     landed = proc.returncode == 0 and summary.startswith("PASS") and not any(
         l.startswith("PROVENANCE MISS") for l in lines)

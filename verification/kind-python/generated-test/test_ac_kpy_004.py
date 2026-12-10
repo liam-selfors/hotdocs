@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e5fa201f58a60d6420251b47ae1c34446166a4c5b45c7aee8177f7ecbfb73f8f
+# hotdocs-criterion: sha256:e81552e8c364f44e7e3b5308df2014f3e38a0f078f82c5c37a87a07a02148b96
 import pytest
 
 import kind_python
@@ -11,34 +11,33 @@ CALC_SOURCE = (
 )
 
 
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def test_ac_kpy_004(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     code_dir = tmp_path / "calc"
-    code_dir.mkdir(parents=True, exist_ok=True)
-    calc_file = code_dir / "calc.py"
-    calc_file.write_text(CALC_SOURCE, encoding="utf-8")
+    _write(code_dir / "calc.py", CALC_SOURCE)
 
-    run = kind_python.asset_runner(tmp_path / "calc")
+    run = kind_python.asset_runner(code_dir)
     assert callable(run)
 
     assert run("add", [1, 2]) == 3
     assert run("add", ["a", "b"]) == "ab"
-
     assert run("nothing", []) is None
-
     assert run("pair", [5]) == [5, {"k": None}, True]
 
-    # The code is read at call time: rewriting the file changes the result.
-    calc_file.write_text("def add(a, b):\n    return 'new'\n", encoding="utf-8")
+    _write(code_dir / "calc.py", "def add(a, b):\n    return 'new'\n")
     assert run("add", [1, 2]) == "new"
 
-    # An interpreter that cannot be started.
-    nope = str(tmp_path / "nope")
-    monkeypatch.setenv("HOTDOCS_PYTHON", nope)
+    missing = tmp_path / "nope"
+    monkeypatch.setenv("HOTDOCS_PYTHON", str(missing))
 
     with pytest.raises(kind_python.AssetError) as excinfo:
         run("add", [1, 2])
-    assert str(excinfo.value) == "cannot start " + nope
+    assert str(excinfo.value) == "cannot start " + str(missing)
 
-    assert kind_python.surface(tmp_path / "calc") == {"names": []}
+    assert kind_python.surface(code_dir) == {"names": []}

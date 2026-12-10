@@ -59,3 +59,24 @@ platform's equivalent) when the timeout fires and killed before the run
 itself. Killing the run's process group is not enough: a descendant
 that started its own session, as a nested verification does, leaves
 the group and outlives the run, busy, with no parent.
+
+## Ending a run
+
+Parent links miss a process whose parent has already exited: it is
+re-parented to process 1 and is no longer anyone's descendant. A
+mutant of code that kills processes can leave exactly such a process,
+which then runs for hours (issue #66, `D428`). So every run is also
+marked, and cleaned up by its mark:
+
+- Each run gets a fresh token, 32 lowercase hex digits from
+  `secrets.token_hex(16)`, and its environment's `HOTDOCS_RUNS` is the
+  inherited `HOTDOCS_RUNS` with `:<token>` appended (just `<token>` when
+  none is inherited). A nested run so keeps every outer run's token.
+- When the run ends, by exiting or by its timeout, after the process
+  tree is killed, every process of the current user still running whose
+  environment's `HOTDOCS_RUNS`, split on `:`, holds the token is killed
+  with `SIGKILL`. Environments are read with `ps -E -o pid=,command=`
+  on macOS and from `/proc/<pid>/environ` on Linux; a process whose
+  environment cannot be read is skipped. The run's own process and this
+  process are never killed.
+

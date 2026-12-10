@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:eaefe9fb4b533d2d8dcc5bcd0cd049c3db620590f01902e974a8ef94492c12be
+# hotdocs-criterion: sha256:20a18d62288211d32c7805b20b00b59d360147d4517cba3ab02d12619c2a3b16
 import importlib.metadata
 import json
 import re
@@ -45,25 +45,25 @@ def envinfo(python, root, lock=""):
         capture_output=True,
         text=True,
     )
-    lines = [l for l in proc.stdout.splitlines() if l.strip()]
+    lines = [line for line in proc.stdout.splitlines() if line.strip()]
     return json.loads(lines[-1])
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def _norm(name):
+    return re.sub(r"[-_.]+", "-", name.lower())
 
 
-def _norm(s):
-    return re.sub(r"[-_.]+", "-", s.lower())
-
-
-def _pyyaml_closure():
+def _installed():
     dists = {}
     for d in importlib.metadata.distributions():
         dists.setdefault(_norm(str(d.metadata["Name"])), d)
+    return dists
+
+
+def _closure(root_name):
+    dists = _installed()
     seen = set()
-    queue = ["pyyaml"]
+    queue = [root_name]
     while queue:
         k = queue.pop()
         if k in seen or k not in dists:
@@ -75,15 +75,15 @@ def _pyyaml_closure():
     return seen
 
 
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def test_ac_kpy_014(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
-    try:
-        pyyaml_version = importlib.metadata.version("PyYAML")
-        pyyaml_installed = True
-    except importlib.metadata.PackageNotFoundError:
-        pyyaml_installed = False
-    assert pyyaml_installed, "the criterion needs PyYAML installed in the test Python"
+    pyyaml_version = importlib.metadata.version("PyYAML")
 
     _write(tmp_path / "gen" / "a" / "a.py", "import os\nfrom . import b\n")
     _write(tmp_path / "gen" / "a" / "__pycache__" / "x.py", "import yaml\n")
@@ -94,7 +94,7 @@ def test_ac_kpy_014(tmp_path, monkeypatch):
     versions = field(result, "versions")
     assert versions == envinfo(sys.executable, tmp_path)
     assert "pyyaml" not in versions["packages"]
-    keys1 = set(versions["packages"])
+    earlier_keys = set(versions["packages"])
 
     _write(tmp_path / "gen" / "c" / "c.py", "def f():\n    import yaml.constructor\n")
 
@@ -104,8 +104,6 @@ def test_ac_kpy_014(tmp_path, monkeypatch):
     assert versions2 == envinfo(sys.executable, tmp_path)
     assert versions2["packages"]["pyyaml"] == pyyaml_version
 
-    keys2 = set(versions2["packages"])
-    assert keys1 <= keys2
-    assert "pyyaml" in keys2
-    expected = keys1 | _pyyaml_closure()
-    assert keys2 == expected
+    reach = _closure("pyyaml")
+    assert "pyyaml" in reach
+    assert set(versions2["packages"]) == earlier_keys | {"pyyaml"} | reach

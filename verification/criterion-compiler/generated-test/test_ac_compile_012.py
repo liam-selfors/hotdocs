@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:22b012a0355e76d715f5d1b7ce39278368b9ac5e3f8476e2691b43364c576c9f
+# hotdocs-criterion: sha256:a919e3a32fb92e853f52ef67c026a720735fc689f4346fcc294a1b0e5e293109
+"""AC-COMPILE-012 (covers R-COMPILE-007): bare fixture references are
+substituted as literals at compile time; expressions, field access and
+unresolved identifiers are specific, located compile errors."""
+
 import criterion_compiler
 
 
@@ -8,19 +12,19 @@ def field(value, name):
 
 def _surface():
     return criterion_compiler.InterfaceSurface(
-        functions={"make_thing": ["a", "b"]},
+        functions={"make": ["a", "b"]},
         types={},
-        module_name="widget_mod",
+        module_name="target_mod",
     )
 
 
 def _criterion(gherkin):
     return criterion_compiler.ParsedCriterion(
-        criterion_id="AC-WIDGET-001",
-        covers="R-WIDGET-001",
+        criterion_id="AC-FAKE-001",
+        covers="R-FAKE-001",
         kind="compiled",
         gherkin=gherkin,
-        file="specs/components/widget/acceptance/AC-WIDGET-001.md",
+        file="specs/components/fake/acceptance/AC-FAKE-001.md",
     )
 
 
@@ -28,61 +32,58 @@ def _compile(gherkin):
     return criterion_compiler.compile_criterion(_criterion(gherkin), _surface())
 
 
-def test_bare_fixture_reference_is_substituted_at_compile_time():
+def test_bare_reference_substituted_in_whole_and_nested_positions():
     gherkin = (
         'Given a user_id is "u1"\n'
-        'When make_thing is invoked with [user_id, {"owner": user_id}]\n'
-        'Then status equals "ok"\n'
+        'When make is invoked with [user_id, {"owner": user_id}]\n'
+        "Then value equals 1\n"
     )
     out = _compile(gherkin)
     assert field(out, "status") == "compiled", out
     source = field(out, "source")
-    lines = source.splitlines()
-
-    call_lines = [ln for ln in lines if "make_thing(" in ln]
+    call_lines = [line for line in source.splitlines() if "make(" in line]
     assert call_lines, source
-    call_line = call_lines[0]
-    assert call_line.count('"u1"') >= 2, call_line
-    assert '{"owner": "u1"}' in call_line, call_line
-    assert "user_id" not in call_line, call_line
+    for line in call_lines:
+        assert "user_id" not in line, line
+        assert line.count('"u1"') >= 2, line
+        assert '{"owner": "u1"}' in line, line
+    assert any(line.strip() == 'user_id = "u1"' for line in source.splitlines()), source
 
-    assert any(ln.strip() == 'user_id = "u1"' for ln in lines), source
 
-
-def test_operator_on_fixture_is_rejected_as_not_a_literal():
+def test_operator_on_bound_fixture_is_located_not_a_literal_error():
     gherkin = (
         'Given a user_id is "u1"\n'
-        "When make_thing is invoked with [user_id + 1]\n"
-        'Then status equals "ok"\n'
+        "When make is invoked with [user_id + 1]\n"
+        "Then value equals 1\n"
     )
     out = _compile(gherkin)
     assert field(out, "status") == "error", out
     message = field(out, "message")
     assert message.startswith("line 2: "), message
-    assert "is not a literal" in message, message
     assert "user_id + 1" in message, message
+    assert "is not a literal" in message, message
 
 
-def test_field_access_on_fixture_is_rejected():
+def test_field_access_on_bound_fixture_is_located_error():
     gherkin = (
         'Given a user_id is "u1"\n'
-        "When make_thing is invoked with [user_id.id]\n"
-        'Then status equals "ok"\n'
+        "When make is invoked with [user_id.id]\n"
+        "Then value equals 1\n"
     )
     out = _compile(gherkin)
     assert field(out, "status") == "error", out
     message = field(out, "message")
     assert message.startswith("line 2: "), message
+    assert "user_id.id" in message, message
     assert "is not a literal" in message, message
     assert "field/index access" in message, message
-    assert "user_id.id" in message, message
 
 
-def test_unbound_identifier_is_unresolved_reference_error():
+def test_unbound_identifier_is_located_unresolved_reference_error():
     gherkin = (
         'Given a user_id is "u1"\n'
-        "When make_thing is invoked with [does_not_exist]\n"
-        'Then status equals "ok"\n'
+        "When make is invoked with [does_not_exist]\n"
+        "Then value equals 1\n"
     )
     out = _compile(gherkin)
     assert field(out, "status") == "error", out

@@ -8,4 +8,8 @@
   `mutation_error` is set, or when the score falls below 0.8, or 0.9
   when a `generated-test` criterion is freeform-derived, written with
   no Given/When/Then block (`specs/architecture/acceptance-criteria.md`,
-  `D80`).
+  `D80`). The report MUST carry that threshold as `mutation_threshold`
+  and the scorer's `mutants` and `killed` as `mutation_mutants` and
+  `mutation_killed`, and its `survivors` as `mutation_survivors` (`[]`
+  when no mutant ran, `D427`), so a failure can say which gate failed and by how
+  much (`D419`); all three are `null` whenever `mutation_score` is.

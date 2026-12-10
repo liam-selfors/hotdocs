@@ -9,19 +9,13 @@ export function hiddenByStatus(nodes, filter) {
 export function init(document) {
   const buttons = document.querySelectorAll("button[data-filter]");
   for (const button of buttons) {
-    button.addEventListener("click", function () {
-      const elements = Array.from(document.querySelectorAll("li.node"));
-      const nodes = elements.map(function (element) {
-        return {
-          id: element.getAttribute("data-node-id"),
-          status: element.getAttribute("data-status"),
-        };
-      });
-      const hidden = hiddenByStatus(nodes, button.getAttribute("data-filter"));
-      for (const element of elements) {
-        const flag = hidden[element.getAttribute("data-node-id")];
-        element.hidden = flag;
-        element.classList.toggle("hidden", flag);
+    button.addEventListener("click", () => {
+      const elements = [...document.querySelectorAll("li.node")];
+      const nodes = elements.map((el) => ({ id: el.dataset.nodeId, status: el.dataset.status }));
+      const hidden = hiddenByStatus(nodes, button.dataset.filter);
+      for (const el of elements) {
+        el.hidden = hidden[el.dataset.nodeId];
+        el.classList.toggle("hidden", hidden[el.dataset.nodeId]);
       }
     });
   }

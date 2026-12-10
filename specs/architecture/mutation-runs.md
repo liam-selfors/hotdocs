@@ -76,7 +76,13 @@ copy, in this order:
   the copy in order of relative path compared as `/`-joined strings,
   and Python's operator swaps, are
   `specs/architecture/asset-kind-python.md`'s "Strength check", stated
-  there exactly as this document stated them before `D344`.
+  there exactly as this document stated them before `D344`. A site
+  whose `description` line (`<relative path>:<line>:`) lies inside a
+  matching copy of a shared block the component does not own is
+  dropped before any mutant runs (`specs/architecture/shared-code.md`,
+  `D427`); the shared blocks are those of the documents on the
+  component's `interface/library.md` `Implements:` line under
+  `<repo_root>`.
 - *Assets* (`specs/architecture/asset-kinds.md`, `D343`): after every
   Python site come, for each asset the component declares, in
   declaration order, the sites the kind's adapter lists with

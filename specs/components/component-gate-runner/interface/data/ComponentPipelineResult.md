@@ -11,6 +11,7 @@
   "surface_report": null,
   "verification": { "...": "a VerificationReport" },
   "attempts": [{"number": 1, "outcome": "verification_failed", "...": "generation-loop's attempt entry"}],
+  "contradictions": [],
   "license_scan": { "...": "a LicenseScanResult" },
   "secret_scan": { "...": "a SecretScanResult" }
 }
@@ -55,5 +56,11 @@ report and `attempts` is `[]`; `blocked` is `true`, with `block_reason`
 `license_scan.blocked` and `secret_scan.flagged` are reported as-is;
 whether they stop a merge is decided by `hotdocs verify` (`D371`), not
 here.
+
+`contradictions` is `open_contradictions`' list on a non-sealed miss
+(`R-GATE-014`), and `[]` on a short-circuiting hit, for a sealed
+component, or when the call raised. With `block_reason`
+`"spec_contradiction"`, `verification`, `surface_report`, the scans and
+`model_call_error` are `null` and `attempts` is `[]`.
 
 Returned as a dict with exactly these keys.

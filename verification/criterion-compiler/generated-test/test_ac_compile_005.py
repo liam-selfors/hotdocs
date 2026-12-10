@@ -1,119 +1,142 @@
-# hotdocs-criterion: sha256:0a4b7595c9eae58cf47ae6c48d0704a6271fe9612f18727d539458f955e259e4
+# hotdocs-criterion: sha256:0046954fcfbd7ec8847d967b94482804b2ca6d34221c42059f682468bbc712ea
+"""AC-COMPILE-005: compile-criteria compiles only Kind: compiled criteria and
+passes through (counts as skipped, never errors on) criteria of any other kind.
+"""
+
 from pathlib import Path
 
 import criterion_compiler
-
-
-SLUG = "foo-widget"
-COMPONENT_ID = "comp-" + SLUG
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / SLUG
-    write(
+def _build_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / "widget"
+
+    _write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Foo Widget\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [widget-team]\n"
         "depends_on: []\n"
         "sealed: true\n"
-        "source_path: legacy/foo/\n"
+        "source_path: legacy/widget/\n"
         "---\n"
         "\n"
-        "# Foo Widget\n"
+        "# Widget\n"
         "\n"
-        "## Purpose\n"
+        "A tiny fixture component.\n",
+    )
+
+    _write(
+        comp / "constraints.md",
+        "# Constraints\n\nNone.\n",
+    )
+
+    _write(
+        comp / "requirements" / "R-WID-001.md",
+        "# R-WID-001\n"
         "\n"
-        "A fixture component.\n",
+        "**R-WID-001** — `echo` MUST return its input.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** - The widget MUST bind a payload.\n",
+    _write(
+        comp / "requirements" / "R-WID-002.md",
+        "# R-WID-002\n"
+        "\n"
+        "**R-WID-002** — The widget SHOULD be pleasant to use.\n",
     )
-    write(
-        comp / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n\n**R-FOO-002** - The widget MUST read pleasantly.\n",
-    )
-    write(
+
+    _write(
         comp / "interface" / "library.md",
-        "# Library\n\n```\nadd(a, b) -> int\n```\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
+        "# Library\n"
         "\n"
-        "Covers: R-FOO-001\n"
+        "```\n"
+        "echo(value: int) -> dict\n"
+        "```\n",
+    )
+
+    _write(
+        comp / "acceptance" / "AC-WID-001.md",
+        "# AC-WID-001\n"
+        "\n"
+        "Covers: R-WID-001\n"
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
         "Given a payload is 1\n"
+        "When echo is invoked with {\"value\": payload}\n"
         "Then status equals 1\n"
         "```\n",
     )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        "# AC-FOO-002\n"
+
+    _write(
+        comp / "acceptance" / "AC-WID-002.md",
+        "# AC-WID-002\n"
         "\n"
-        "Covers: R-FOO-002\n"
+        "Covers: R-WID-002\n"
         "Kind: llm-judge\n"
         "\n"
         "```gherkin\n"
-        "Given the widget documentation\n"
-        "When a reviewer reads it\n"
-        "Then it reads pleasantly and clearly\n"
+        "Given a developer reads the widget documentation\n"
+        "When they try to use the widget for the first time\n"
+        "Then they find it pleasant and unsurprising\n"
         "```\n",
     )
 
 
-def test_llm_judge_criterion_is_skipped_not_errored(tmp_path):
+def test_ac_compile_005_llm_judge_passed_through_compiled_emitted(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root)
-    out_dir = repo_root / "verification" / SLUG / "compiled"
+    _build_fixture(repo_root)
+    out_dir = tmp_path / "out"
 
-    report = criterion_compiler.compile(COMPONENT_ID, repo_root, "pytest", out_dir)
+    report = criterion_compiler.compile(
+        "comp-widget", repo_root, target="pytest", out_dir=out_dir
+    )
 
-    outputs = list(field(report, "outputs"))
     summary = field(report, "summary")
+    outputs = field(report, "outputs")
+
+    # The llm-judge criterion is counted as skipped, not as an error.
+    assert field(summary, "skipped_non_compiled_kind") == 1, summary
+    assert field(summary, "errors") == 0, (summary, outputs)
+    assert field(summary, "compiled") == 1, (summary, outputs)
+
+    # No output entry reports an error at all, in particular not for AC-WID-002.
+    for entry in outputs:
+        assert field(entry, "status") != "error", entry
+        assert not (
+            field(entry, "criterion_id") == "AC-WID-002"
+            and field(entry, "status") == "error"
+        ), entry
 
     # The compiled criterion produced an emitted test file.
     compiled_entries = [
-        o for o in outputs if field(o, "criterion_id") == "AC-FOO-001"
+        e for e in outputs if field(e, "criterion_id") == "AC-WID-001"
     ]
     assert len(compiled_entries) == 1, outputs
     entry = compiled_entries[0]
     assert field(entry, "status") == "compiled", entry
-    emitted = Path(field(entry, "file"))
-    if not emitted.is_absolute():
-        emitted = repo_root / emitted
-    assert emitted.is_file(), emitted
-    assert emitted.name == "test_ac_foo_001.py"
+    assert field(entry, "covers") == "R-WID-001", entry
 
-    # The llm-judge criterion is not an error.
-    for o in outputs:
-        if field(o, "criterion_id") == "AC-FOO-002":
-            assert field(o, "status") != "error", o
-    assert not any(field(o, "status") == "error" for o in outputs), outputs
-    assert field(summary, "errors") == 0, summary
-    assert field(summary, "compiled") == 1, summary
+    entry_file = Path(field(entry, "file"))
+    if not entry_file.is_absolute():
+        entry_file = repo_root / entry_file
+    assert entry_file.is_file(), entry_file
+    assert entry_file.name == "test_ac_wid_001.py", entry_file
 
-    # The llm-judge criterion appears in skipped_non_compiled_kind.
-    skipped = field(summary, "skipped_non_compiled_kind")
-    if isinstance(skipped, (list, tuple, set)):
-        ids = [s if isinstance(s, str) else field(s, "criterion_id") for s in skipped]
-        assert "AC-FOO-002" in ids, skipped
-        assert "AC-FOO-001" not in ids, skipped
-    else:
-        assert skipped == 1, summary
+    emitted = out_dir / "test_ac_wid_001.py"
+    assert emitted.is_file(), sorted(p.name for p in out_dir.glob("*"))
+    assert emitted.read_text(encoding="utf-8").strip() != ""
+
+    # Nothing was emitted for the llm-judge criterion.
+    assert not (out_dir / "test_ac_wid_002.py").exists()

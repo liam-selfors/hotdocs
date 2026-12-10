@@ -1,32 +1,35 @@
-# hotdocs-criterion: sha256:5e183948f57f51c1ea40d48973762c0947ca36263c4cbf5a1444a708822b8fbf
+# hotdocs-criterion: sha256:491b08052e6cf3a78026f4fff843d122a2a70860969708f96fe8806a6e66bb42
 import kind_python
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def test_ac_kpy_003(tmp_path, monkeypatch):
+def test_ac_kpy_003_flat_module_surface(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-
-    write(
-        tmp_path / "my-mod" / "my_mod.py",
-        "import os\nfrom json import dumps\n\nALPHA = 1\n_hidden = 2\n\n\n"
-        "def beta():\n    return 3\n\n\nclass Gamma:\n    pass\n",
+    code_dir = tmp_path / "my-mod"
+    _write(
+        code_dir / "my_mod.py",
+        "import os\nfrom json import dumps\n\nALPHA = 1\n_hidden = 2\n\n\ndef beta():\n    return 3\n\n\nclass Gamma:\n    pass\n",
     )
-    result = kind_python.surface(tmp_path / "my-mod")
+    result = kind_python.surface(code_dir)
     assert result == {"names": ["ALPHA", "Gamma", "beta", "dumps", "os"]}
 
-    write(tmp_path / "pk" / "pk" / "__init__.py", "from .sub import val\n")
-    write(tmp_path / "pk" / "pk" / "sub.py", "val = 1\n")
-    result = kind_python.surface(tmp_path / "pk")
+
+def test_ac_kpy_003_package_surface(tmp_path, monkeypatch):
+    monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
+    code_dir = tmp_path / "pk"
+    _write(code_dir / "pk" / "__init__.py", "from .sub import val\n")
+    _write(code_dir / "pk" / "sub.py", "val = 1\n")
+    result = kind_python.surface(code_dir)
     assert result == {"names": ["sub", "val"]}
 
-    write(tmp_path / "bad" / "bad.py", "raise RuntimeError('no')\n")
-    result = kind_python.surface(tmp_path / "bad")
+
+def test_ac_kpy_003_failing_import_gives_empty_names(tmp_path, monkeypatch):
+    monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
+    code_dir = tmp_path / "bad"
+    _write(code_dir / "bad.py", "raise RuntimeError('no')\n")
+    result = kind_python.surface(code_dir)
     assert result == {"names": []}
