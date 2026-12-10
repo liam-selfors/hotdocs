@@ -1,4 +1,4 @@
-"""Generation loop: bounded generate / surface-check / verify attempts."""
+"""Generation loop: generate, check the surface, verify, retry with failed ids."""
 
 import dataclasses
 import hashlib
@@ -14,147 +14,10 @@ RETRIED_CATEGORIES = ("truncated_response", "missing_module", "empty_response",
                       "agent_budget_exhausted", "agent_unfinished", "undecodable_file",
                       "missing_asset", "malformed_layout")
 
-_JSON_REQUEST = ('Reply with JSON only, exactly '
-                 '{"result": "pass" | "fail", "rationale": "..."}.')
 _SCREENSHOT_LINE = ("Judge only what these screenshots show; they are the pages "
                     "the named criteria left open.")
-
-
-def _get(obj, key, default=None):
-    """Dual dict-or-attribute access."""
-    if isinstance(obj, dict):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
-
-
-def _tool_root():
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "gen":
-            return parent.parent
-    return None
-
-
-def _load(slug, repo_root):
-    module = slug.replace("-", "_")
-    base = Path(repo_root) / "gen" / slug
-    if not base.is_dir():
-        base = _tool_root() / "gen" / slug
-    path = base / f"{module}.py"
-    name = f"_generation_loop_dep_{module}_{uuid.uuid4().hex}"
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        sys.modules.pop(name, None)
-    return mod
-
-
-def _test_file(repo_root, slug, criterion_id):
-    name = "test_" + criterion_id.lower().replace("-", "_") + ".py"
-    return Path(repo_root) / "verification" / slug / "generated-test" / name
-
-
-def _unwrap_fence(text):
-    m = re.match(r"^```[^\n]*\n(.*?)\n?```\s*$", text, re.S)
-    if m:
-        return m.group(1)
-    return text
-
-
-def _read_judgment(response):
-    err = _get(response, "model_call_error")
-    if err is not None:
-        return {"result": "fail",
-                "rationale": "judge unavailable: model_call_error "
-                             f"{_get(err, 'category')}: {_get(err, 'message')}"}
-    text = _unwrap_fence((_get(response, "text") or "").strip())
-    try:
-        data = json.loads(text)
-    except ValueError:
-        return {"result": "fail", "rationale": "judge unavailable: unparseable reply"}
-    result = data.get("result") if isinstance(data, dict) else None
-    if result not in ("pass", "fail"):
-        return {"result": "fail",
-                "rationale": f"judge unavailable: invalid result {result!r}"}
-    return {"result": result, "rationale": data.get("rationale")}
-
-
-def make_closures(model, seed, repo_root, llm_backend=None):
-    repo_root = Path(repo_root)
-    loaded = {}
-
-    def _dep(slug):
-        if slug not in loaded:
-            loaded[slug] = _load(slug, repo_root)
-        return loaded[slug]
-
-    def test_author(bundle):
-        return _dep("test-author").author_test(
-            bundle, model, seed=seed, repo_root=repo_root, llm_backend=llm_backend)
-
-    def judge(bundle):
-        slug = bundle["component_id"][len("comp-"):] \
-            if bundle["component_id"].startswith("comp-") else bundle["component_id"]
-        criterion_text = bundle["criterion_text"]
-        requirement_text = bundle["requirement_text"]
-
-        ids = None
-        for line in criterion_text.splitlines():
-            if line.startswith("Screenshots:"):
-                ids = [part.strip() for part in line[len("Screenshots:"):].split(",")]
-                break
-
-        if ids is not None:
-            images = []
-            for cid in ids:
-                shot_dir = (repo_root / ".hotdocs" / "screenshots" / slug
-                            / ("test_" + cid.lower().replace("-", "_")))
-                images.extend(sorted(shot_dir.glob("*.png")))
-            if not images:
-                return {"result": "fail",
-                        "rationale": "judge unavailable: no screenshots for "
-                                     + ", ".join(ids)}
-            prompt = (
-                "You are judging whether a component meets one acceptance criterion.\n\n"
-                f"## Criterion\n\n{criterion_text}\n\n"
-                f"## Requirement\n\n{requirement_text}\n\n"
-                f"{_SCREENSHOT_LINE}\n\n"
-                f"{_JSON_REQUEST}\n"
-            )
-            response = _dep("llm-vision").complete_with_images(
-                prompt, images, model, repo_root=repo_root)
-            return _read_judgment(response)
-
-        code_dir = repo_root / "gen" / slug
-        parts = []
-        for path in sorted(code_dir.rglob("*")):
-            if "__pycache__" in path.relative_to(code_dir).parts or not path.is_file():
-                continue
-            rel = path.relative_to(code_dir).as_posix()
-            content = path.read_text(encoding="utf-8", errors="replace")
-            parts.append(f"### {rel}\n\n{content}\n")
-        prompt = (
-            "You are judging whether a component's code meets one acceptance criterion.\n\n"
-            f"## Criterion\n\n{criterion_text}\n\n"
-            f"## Requirement\n\n{requirement_text}\n\n"
-            f"## Interface\n\n{bundle['interface']}\n\n"
-            "## Code\n\n" + "\n".join(parts) + "\n"
-            f"{_JSON_REQUEST}\n"
-        )
-        response = _dep("llm-endpoint").complete(prompt, model, backend=llm_backend)
-        return _read_judgment(response)
-
-    return (test_author, judge)
-
-
-def _jsonable(obj):
-    if hasattr(obj, "to_dict"):
-        return obj.to_dict()
-    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-        return dataclasses.asdict(obj)
-    return obj
+_JSON_REQUEST = ('Reply with JSON only, exactly of the form '
+                 '{"result": "pass" | "fail", "rationale": "..."}.')
 
 
 @dataclass
@@ -177,132 +40,298 @@ class AttemptLoopResult:
         }
 
 
+def _jsonable(value):
+    if value is None or isinstance(value, dict):
+        return value
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        return to_dict()
+    return dataclasses.asdict(value)
+
+
+def _get(obj, key):
+    if isinstance(obj, dict):
+        return obj.get(key)
+    return getattr(obj, key, None)
+
+
+def _tool_root():
+    here = Path(__file__).resolve()
+    return next(d.parent for d in here.parents if d.name == "gen")
+
+
+def _load(slug, repo_root):
+    module = slug.replace("-", "_")
+    directory = Path(repo_root) / "gen" / slug
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / slug
+    name = f"_generation_loop_dep_{module}_{uuid.uuid4().hex}"
+    spec = importlib.util.spec_from_file_location(name, directory / f"{module}.py")
+    loaded = importlib.util.module_from_spec(spec)
+    sys.modules[name] = loaded
+    try:
+        spec.loader.exec_module(loaded)
+    finally:
+        sys.modules.pop(name, None)
+    return loaded
+
+
+def _loader(repo_root):
+    cache = {}
+
+    def dep(slug):
+        if slug not in cache:
+            cache[slug] = _load(slug, repo_root)
+        return cache[slug]
+
+    return dep
+
+
+def _slug(component_id):
+    return component_id.removeprefix("comp-")
+
+
+def _test_file(repo_root, slug, criterion_id):
+    name = "test_" + criterion_id.lower().replace("-", "_") + ".py"
+    return Path(repo_root) / "verification" / slug / "generated-test" / name
+
+
+def _sha256(path):
+    if not path.is_file():
+        return None
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _is_number(value):
+    return isinstance(value, (int, float))
+
+
+def _unavailable(reason):
+    return {"result": "fail", "rationale": f"judge unavailable: {reason}"}
+
+
+def _unfence(text):
+    text = text.strip()
+    match = re.match(r"^```[^\n]*\n(.*?)\n?```$", text, re.S)
+    if match:
+        text = match.group(1)
+    return text.strip()
+
+
+def _read_verdict(response):
+    error = _get(response, "model_call_error")
+    if error is not None:
+        return _unavailable(f"model call error: {_get(error, 'category')}")
+    text = _unfence(_get(response, "text") or "")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return _unavailable("unparseable reply")
+    result = data.get("result") if isinstance(data, dict) else None
+    if result not in ("pass", "fail"):
+        return _unavailable(f"invalid result {result!r}")
+    return {"result": result, "rationale": data.get("rationale")}
+
+
+def make_closures(model, seed, repo_root, llm_backend=None):
+    root = Path(repo_root)
+    dep = _loader(root)
+
+    def test_author(bundle):
+        return dep("test-author").author_test(
+            bundle, model, seed=seed, repo_root=repo_root, llm_backend=llm_backend)
+
+    def judge(bundle):
+        criterion_text = bundle["criterion_text"]
+        requirement_text = bundle["requirement_text"]
+        slug = _slug(bundle["component_id"])
+        ids = None
+        for line in criterion_text.splitlines():
+            if line.startswith("Screenshots:"):
+                ids = [part.strip() for part in line[len("Screenshots:"):].split(",")]
+                break
+        if ids is not None:
+            images = []
+            for cid in ids:
+                directory = (root / ".hotdocs" / "screenshots" / slug
+                             / ("test_" + cid.lower().replace("-", "_")))
+                images.extend(sorted(p for p in directory.glob("*.png") if p.is_file()))
+            if not images:
+                return _unavailable("no screenshots for " + ", ".join(ids))
+            prompt = (
+                "You are judging whether a component satisfies one acceptance criterion.\n\n"
+                f"## Criterion\n\n{criterion_text}\n\n"
+                f"## Requirement\n\n{requirement_text}\n\n"
+                f"{_SCREENSHOT_LINE}\n\n"
+                f"{_JSON_REQUEST}\n"
+            )
+            response = dep("llm-vision").complete_with_images(
+                prompt, images, model, repo_root=repo_root)
+            return _read_verdict(response)
+        code_dir = root / "gen" / slug
+        sections = []
+        for path in sorted(code_dir.rglob("*")):
+            rel = path.relative_to(code_dir)
+            if "__pycache__" in rel.parts or not path.is_file():
+                continue
+            content = path.read_text(encoding="utf-8", errors="replace")
+            sections.append(f"### {rel.as_posix()}\n\n{content}")
+        prompt = (
+            "You are judging whether a component's implementation satisfies one "
+            "acceptance criterion.\n\n"
+            f"## Criterion\n\n{criterion_text}\n\n"
+            f"## Requirement\n\n{requirement_text}\n\n"
+            f"## Interface\n\n{bundle['interface']}\n\n"
+            "## Implementation\n\n" + "\n\n".join(sections) + "\n\n"
+            f"{_JSON_REQUEST}\n"
+        )
+        response = dep("llm-endpoint").complete(prompt, model, backend=llm_backend)
+        return _read_verdict(response)
+
+    return test_author, judge
+
+
 def run_attempts(component_id, bundle, repo_root, model, *, mode="single",
                  max_attempts=3, retry_feedback=None, seed=0, llm_backend=None,
                  allow_unisolated_exec=False, on_attempt=None):
-    if mode not in ("single", "agentic") or max_attempts < 1:
-        raise ValueError(f"invalid mode {mode!r} or max_attempts {max_attempts!r}")
+    if mode not in ("single", "agentic"):
+        raise ValueError(f"unknown mode: {mode!r}")
+    if max_attempts < 1:
+        raise ValueError(f"max_attempts must be at least 1, got {max_attempts}")
 
-    repo_root = Path(repo_root)
-    slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
-    modules = {}
-
-    def _dep(dep_slug):
-        if dep_slug not in modules:
-            modules[dep_slug] = _load(dep_slug, repo_root)
-        return modules[dep_slug]
-
+    dep = _loader(repo_root)
     test_author, judge = make_closures(model, seed, repo_root, llm_backend)
+    slug = _slug(component_id)
 
     feedback = sorted(set(retry_feedback or []))
     attempts = []
-    gen_result = None
-    ver_report = None
-    surf_report = None
     passed = False
-    stop_reason = None
+    stop_reason = "max_attempts"
+    generation_result = surface_report = verification_report = None
+    prev_signature = None
     prev_hashes = {}
     reauthored = set()
 
     for number in range(1, max_attempts + 1):
-        feedback_arg = list(feedback) or None
         if mode == "single":
-            gen_result = _dep("generator").generate(
-                bundle, model, feedback_arg, repo_root=repo_root, llm_backend=llm_backend)
+            result = dep("generator").generate(
+                bundle, model, feedback or None,
+                repo_root=repo_root, llm_backend=llm_backend)
         else:
-            gen_result = _dep("agentic-generator").generate_agentic(
-                bundle, model, feedback_arg, repo_root=repo_root,
-                allow_unisolated_exec=allow_unisolated_exec)
-        ver_report = None
-        surf_report = None
+            result = dep("agentic-generator").generate_agentic(
+                bundle, model, feedback or None,
+                repo_root=repo_root, allow_unisolated_exec=allow_unisolated_exec)
+        generation_result = result
+        surface_report = None
+        verification_report = None
+        error_category = None
+        surface_ok = None
+        overall = None
+        failed = []
+        signature = None
+
+        error = _get(result, "model_call_error")
+        if _get(result, "refused") is not None:
+            outcome = "refused"
+        elif error is not None or not (_get(result, "files") or {}):
+            outcome = "generation_failed"
+            error_category = _get(error, "category")
+        else:
+            surface_report = dep("surface-checker").check_surface(component_id, repo_root)
+            if not _get(surface_report, "ok"):
+                outcome = "surface_failed"
+                surface_ok = False
+            else:
+                surface_ok = True
+                verification_report = dep("verifier-orchestrator").verify(
+                    component_id, repo_root, judge=judge, test_author=test_author)
+                overall = _get(verification_report, "overall")
+                outcome = "passed" if overall == "pass" else "verification_failed"
+                criteria = _get(verification_report, "criteria") or []
+                failing = [c for c in criteria if _get(c, "result") == "fail"]
+                failed = sorted({
+                    _get(c, "covers") for c in failing
+                    if _get(c, "failure_origin") not in ("test", "environment")
+                })
+                signature = [[_get(c, "id"), _get(c, "failure_detail")] for c in failing]
+
+        stop = None
+        if outcome == "passed":
+            stop = "passed"
+        elif outcome == "refused":
+            stop = "refused"
+        elif outcome == "generation_failed":
+            if error_category == "environment":
+                stop = "environment"
+            elif error_category not in RETRIED_CATEGORIES:
+                stop = "not_retried"
+        elif outcome == "verification_failed":
+            criteria = _get(verification_report, "criteria") or []
+            score = _get(verification_report, "mutation_score")
+            threshold = _get(verification_report, "mutation_threshold")
+            if any(_get(c, "failure_origin") == "environment" for c in criteria):
+                stop = "environment"
+            elif (not signature
+                  and _get(verification_report, "mutation_error") is None
+                  and _is_number(score) and _is_number(threshold)
+                  and score < threshold):
+                stop = "mutation"
+            elif (signature and signature == prev_signature
+                  and all(detail is not None for _, detail in signature)):
+                stop = "repeated_failure"
+        if stop is None and number == max_attempts:
+            stop = "max_attempts"
+
+        reauthored_now = []
+        hashes = {}
+        if outcome == "verification_failed":
+            for c in _get(verification_report, "criteria") or []:
+                if (_get(c, "kind") == "generated-test" and _get(c, "result") == "fail"
+                        and _get(c, "failure_origin") == "implementation"):
+                    cid = _get(c, "id")
+                    hashes[cid] = _sha256(_test_file(repo_root, slug, cid))
+            if stop is None:
+                reauthored_now = sorted(
+                    cid for cid, digest in hashes.items()
+                    if digest is not None and prev_hashes.get(cid) == digest
+                    and cid not in reauthored)
+                for cid in reauthored_now:
+                    _test_file(repo_root, slug, cid).unlink()
+                    reauthored.add(cid)
 
         entry = {
             "number": number,
-            "outcome": None,
+            "outcome": outcome,
             "retry_feedback": list(feedback),
-            "error_category": None,
-            "surface_ok": None,
-            "overall": None,
-            "failed_requirements": [],
-            "transcript_sha256": _get(gen_result, "transcript_sha256"),
-            "reauthored_tests": [],
+            "error_category": error_category,
+            "surface_ok": surface_ok,
+            "overall": overall,
+            "failed_requirements": failed,
+            "transcript_sha256": _get(result, "transcript_sha256"),
+            "reauthored_tests": reauthored_now,
         }
-        hashes = {}
-
-        if _get(gen_result, "refused") is not None:
-            entry["outcome"] = "refused"
-            stop_reason = "refused"
-        elif not (_get(gen_result, "files") or {}):
-            category = _get(_get(gen_result, "model_call_error"), "category")
-            entry["outcome"] = "generation_failed"
-            entry["error_category"] = category
-            if category == "environment":
-                stop_reason = "environment"
-            elif category not in RETRIED_CATEGORIES:
-                stop_reason = "not_retried"
-        else:
-            surf_report = _dep("surface-checker").check_surface(component_id, repo_root)
-            if not _get(surf_report, "ok"):
-                entry["outcome"] = "surface_failed"
-                entry["surface_ok"] = False
-            else:
-                entry["surface_ok"] = True
-                ver_report = _dep("verifier-orchestrator").verify(
-                    component_id, repo_root, judge=judge, test_author=test_author)
-                overall = _get(ver_report, "overall")
-                entry["overall"] = overall
-                criteria = _get(ver_report, "criteria") or []
-                entry["failed_requirements"] = sorted({
-                    _get(c, "covers") for c in criteria
-                    if _get(c, "result") == "fail"
-                    and _get(c, "failure_origin") not in ("test", "environment")
-                })
-                if overall == "pass":
-                    entry["outcome"] = "passed"
-                    passed = True
-                    stop_reason = "passed"
-                else:
-                    entry["outcome"] = "verification_failed"
-                    if any(_get(c, "failure_origin") == "environment" for c in criteria):
-                        stop_reason = "environment"
-                    for c in criteria:
-                        if (_get(c, "kind") == "generated-test"
-                                and _get(c, "result") == "fail"
-                                and _get(c, "failure_origin") == "implementation"):
-                            path = _test_file(repo_root, slug, _get(c, "id"))
-                            if path.is_file():
-                                hashes[_get(c, "id")] = hashlib.sha256(
-                                    path.read_bytes()).hexdigest()
-                    if stop_reason is None and number < max_attempts:
-                        deleted = []
-                        for cid, digest in hashes.items():
-                            if prev_hashes.get(cid) == digest and cid not in reauthored:
-                                _test_file(repo_root, slug, cid).unlink()
-                                reauthored.add(cid)
-                                deleted.append(cid)
-                        entry["reauthored_tests"] = sorted(deleted)
-
-        prev_hashes = hashes
-        feedback = sorted(set(feedback) | set(entry["failed_requirements"]))
         attempts.append(entry)
 
+        if outcome == "passed" and mode == "single":
+            dep("generator").commit_cache(result, repo_root=repo_root)
+
         if on_attempt is not None:
-            on_attempt(entry, gen_result, ver_report)
+            on_attempt(entry, result, verification_report)
 
-        if passed and mode == "single":
-            _dep("generator").commit_cache(gen_result, repo_root=repo_root)
-
-        if stop_reason is not None:
+        if stop is not None:
+            stop_reason = stop
+            passed = stop == "passed"
             break
 
-    if stop_reason is None:
-        stop_reason = "max_attempts"
+        feedback = sorted(set(feedback) | set(failed))
+        prev_signature = signature if outcome == "verification_failed" else None
+        prev_hashes = hashes
 
     return AttemptLoopResult(
         passed=passed,
         stop_reason=stop_reason,
         attempts=attempts,
-        generation_result=gen_result,
-        verification_report=ver_report,
-        surface_report=surf_report,
+        generation_result=generation_result,
+        verification_report=verification_report,
+        surface_report=surface_report,
     )

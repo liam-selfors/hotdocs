@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ca0b2a9ed801693b808d563cf4fd3ed4029d750c178dec3026089b5d0aebfbc0",
+  "spec_bundle_hash": "sha256:35e3e7829b9b23d5bededcf07c98ce1b2a8a410fbeb3c701db91322cbbd0b0d1",
   "spec_bundle_parts": {
-    "spec": "sha256:403643dcea5659e4d9918cc00464a097a1264eb893bafe8c8354220959ff9373",
-    "dependency_code": "sha256:b27110cc8002c9bac821e22ca5223e0932b0a71532833d2642baabcfd7664a60"
+    "spec": "sha256:a19fba6338d62f18f7735f76cf765628452d9315a343b678b6f92c1e924073d1",
+    "dependency_code": "sha256:35a5e5d2ffe96579e772c445d6b4b51f462ba1a883980f74f876201581543007"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T01:39:36Z",
+  "generated_at": "2026-12-10T18:55:45Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -91,6 +91,18 @@
         "covers": "R-LOOP-006",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOOP-011",
+        "covers": "R-LOOP-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-LOOP-012",
+        "covers": "R-LOOP-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -103,14 +115,28 @@
       "R-LOOP-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9117647058823529,
+    "mutation_score": 0.8941176470588236,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 85,
+    "mutation_killed": 76,
+    "mutation_survivors": [
+      "generation_loop.py:196: False -> True",
+      "generation_loop.py:208: False -> True",
+      "generation_loop.py:44: value is None -> value is not None",
+      "generation_loop.py:67: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "generation_loop.py:67: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "generation_loop.py:175: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
+      "generation_loop.py:236: error is not None or not (_get(result, 'files') or {}) -> error is not None and (not (_get(result, 'files') or {}))",
+      "generation_loop.py:60: d.name == 'gen' -> d.name != 'gen'",
+      "generation_loop.py:222: feedback or None -> feedback and None"
+    ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
-        "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-        "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+        "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -151,14 +177,14 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "flagged": false,
     "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",
@@ -257,6 +283,21 @@
       },
       {
         "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
+        "line": 12
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 12
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 24
+      },
+      {
+        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
         "line": 10359
       },
@@ -293,47 +334,44 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
-        "line": 107
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
-        "line": 108
-      },
-      {
-        "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
         "line": 13
       },
       {
-        "rule_id": "AWS Access Key",
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 18
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 19
+      },
+      {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
         "line": 16
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 17
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
         "line": 16
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 25
+        "line": 21
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 25
+        "line": 21
+      }
+    ],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
+        "line": 13
       }
     ],
     "unused_allowlist_entries": [
@@ -394,6 +432,26 @@
         "type": "AWS Access Key"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
+        "type": "Base64 High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_015.py",
         "type": "AWS Access Key"
       },
@@ -420,6 +478,10 @@
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
         "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
       }
     ],
     "notified": false,
@@ -430,8 +492,8 @@
     {
       "kind": "python",
       "path": ".",
-      "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-      "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+      "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
         "python": "3.14.10",
         "packages": {

@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "nodes": {
-      "description": "Every capability, component and var node, keyed by its id.",
+      "description": "Every component, capability and var node, keyed by id.",
       "type": "object",
       "additionalProperties": {
         "anyOf": [
@@ -22,15 +22,15 @@
         "type": "object",
         "properties": {
           "from": {
-            "description": "The id the edge starts at.",
+            "description": "The edge's source id.",
             "type": "string"
           },
           "to": {
-            "description": "The id the edge points to.",
+            "description": "The edge's target id.",
             "type": "string"
           },
           "kind": {
-            "description": "The relationship the edge records.",
+            "description": "The relationship the edge declares.",
             "type": "string",
             "enum": [
               "depends_on",
@@ -89,7 +89,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The node type, always component here.",
+          "description": "The node type.",
           "type": "string",
           "const": "component"
         },
@@ -110,7 +110,7 @@
           "additionalProperties": true
         },
         "size_status": {
-          "description": "The component's word count against the size cap.",
+          "description": "The component's size against the word cap.",
           "type": "string",
           "enum": [
             "ok",
@@ -123,7 +123,7 @@
           "type": "boolean"
         },
         "pinned_overrides": {
-          "description": "The JSON list in gen/<slug>/.overrides.json.",
+          "description": "The list in gen/<slug>/.overrides.json.",
           "type": "array"
         },
         "owners": {
@@ -157,7 +157,7 @@
       "type": "object",
       "properties": {
         "type": {
-          "description": "The node type of a capability or var.",
+          "description": "The node type.",
           "type": "string",
           "enum": [
             "capability",

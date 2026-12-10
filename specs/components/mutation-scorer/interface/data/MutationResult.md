@@ -6,7 +6,9 @@
   "mutation_error": null,
   "faulty_tests": [],
   "mutants": 25,
-  "killed": 23
+  "killed": 23,
+  "survivors": ["qux.py:12: a < b -> a >= b", "qux.py:30: x + 1 -> x - 1"],
+  "shared_sites_skipped": 4
 }
 ```
 
@@ -15,4 +17,8 @@ killed over mutants, `1.0` with no mutants, and `null` whenever
 `mutation_error` is set or no test was left to run; `faulty_tests` are
 the given paths that failed alone in the sandbox
 (`specs/architecture/mutation-runs.md`, "Faulty tests"), in the order
-given.
+given. `survivors` holds the `description` of every mutant the tests did not
+kill, in site order (`R-MUT-002`), `[]` when none ran.
+`shared_sites_skipped` counts the Python sites dropped as lying
+in a matching shared-block copy (`R-MUT-006`); they are not in
+`mutants`.

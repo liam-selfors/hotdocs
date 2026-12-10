@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e1f0879905c05232d3f0a53a5d092a63ef8525e7a16ef6b61cb48686289dfb1e
+# hotdocs-criterion: sha256:26d686f2803743ec6e9161822826b86061ec0db346fcc7b61b4c311466372179
 import sys
 from pathlib import Path
 
@@ -28,13 +28,12 @@ def report_entry(report, key):
 
 
 def write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-    return path
 
 
-def plant_kind_python(repo_root):
+def plant_common(repo_root, log_path):
+    # Planted python adapter, so no criterion depends on the tool's own.
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -44,129 +43,128 @@ def plant_kind_python(repo_root):
         "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
         "            \"interpreter\": sys.executable}\n",
     )
-
-
-def plant_fake_llm_endpoint(repo_root, log_path):
-    write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
-        "        fh.write('complete\\n')\n"
-        "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n",
-    )
-
-
-def plant_fake_test_author(repo_root, log_path, rel_path, content):
+    # Fake test-author, matching author_test(bundle, model, seed=, repo_root=, llm_backend=).
     write(
         repo_root / "gen" / "test-author" / "test_author.py",
+        "LOG = " + repr(str(log_path)) + "\n"
+        "GATE_VERSION = \"generated_test@3.0.0\"\n"
+        "\n"
+        "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
-        "        fh.write('author_test\\n')\n"
+        "    with open(LOG, \"a\") as fh:\n"
+        "        fh.write(\"author_test \" + str(bundle[\"criterion_id\"]) + \"\\n\")\n"
+        "    cid = str(bundle[\"criterion_id\"])\n"
+        "    name = \"test_\" + cid.lower().replace(\"-\", \"_\") + \".py\"\n"
         "    return {\n"
-        "        \"component_id\": \"\",\n"
-        "        \"criterion_id\": bundle[\"criterion_id\"],\n"
+        "        \"component_id\": bundle.get(\"component_id\"),\n"
+        "        \"criterion_id\": cid,\n"
         "        \"model\": model,\n"
         "        \"seed\": seed,\n"
         "        \"prompt_version\": \"v1\",\n"
         "        \"cache_hit\": False,\n"
-        "        \"file\": {\"path\": " + repr(rel_path) + ", \"content\": " + repr(content) + "},\n"
+        "        \"file\": {\"path\": \"verification/capabilities/fake/generated-test/\" + name,\n"
+        "                 \"content\": \"def test_x():\\n    assert True\\n\"},\n"
         "        \"model_call_error\": None,\n"
         "        \"repair_attempts\": 0,\n"
         "        \"probe_findings\": [],\n"
         "    }\n",
     )
-
-
-def component_md(slug, realizes_line, sealed_lines):
-    text = (
-        "---\n"
-        "id: comp-" + slug + "\n"
-        "title: " + slug.capitalize() + "\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
+    # Fake llm-endpoint, matching complete(prompt, model, *, backend=None, **params).
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    with open(LOG, \"a\") as fh:\n"
+        "        fh.write(\"complete\\n\")\n"
+        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n",
     )
-    if realizes_line is not None:
-        text += realizes_line + "\n"
-    text += sealed_lines
-    text += "---\n\n# " + slug.capitalize() + "\n\nA fixture component.\n"
-    return text
 
 
-def capability_md(cap_id, title, scenario_id, kind):
+def component_md(cid, title, extra_lines):
     return (
         "---\n"
-        "id: " + cap_id + "\n"
+        "id: " + cid + "\n"
         "title: " + title + "\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [pipeline-team]\n"
+        + "".join(line + "\n" for line in extra_lines)
+        + "---\n"
+        "\n"
+        "# " + title + "\n"
+    )
+
+
+def capability_md(pid, title, scenario_id):
+    return (
+        "---\n"
+        "id: " + pid + "\n"
+        "title: " + title + "\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
         "---\n"
         "\n"
         "# " + title + "\n"
         "\n"
         "### " + scenario_id + "\n"
         "\n"
-        "Covers: " + cap_id + "\n"
-        "Kind: " + kind + "\n"
+        "Covers: " + pid + "\n"
+        "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a fixture capability\n"
-        "When its scenario runs\n"
-        "Then it holds\n"
+        "Given a configured project\n"
+        "When the capability is exercised\n"
+        "Then it behaves as described\n"
         "```\n"
     )
 
 
-def test_report_keys_only_capabilities_realized_in_blast_radius(tmp_path):
+def test_report_keyed_only_by_capabilities_realized_in_blast_radius(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    log_path.write_text("")
-
-    plant_kind_python(repo_root)
-    plant_fake_llm_endpoint(repo_root, log_path)
-    plant_fake_test_author(
-        repo_root,
-        log_path,
-        "verification/capabilities/P-ZERO-EDIT/generated-test/test_cs_zero_edit_001.py",
-        "def test_x():\n    assert True\n",
-    )
+    log_path = tmp_path / "fake_calls.log"
+    plant_common(repo_root, log_path)
 
     write(
         repo_root / "specs" / "components" / "foo" / "component.md",
-        component_md("foo", "realizes: [P-ZERO-EDIT]", "sealed: false\n"),
+        component_md("comp-foo", "Foo", ["realizes: [P-ZERO-EDIT]", "sealed: false"]),
     )
     write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
+
     write(
         repo_root / "specs" / "components" / "bar" / "component.md",
-        component_md("bar", None, "sealed: false\n"),
+        component_md("comp-bar", "Bar", ["sealed: false"]),
     )
     write(repo_root / "gen" / "bar" / "bar.py", "VALUE = 2\n")
 
     write(
         repo_root / "specs" / "product" / "zero-edit.md",
-        capability_md("P-ZERO-EDIT", "Zero edit", "CS-ZERO-EDIT-001", "llm-judge"),
+        capability_md("P-ZERO-EDIT", "Zero Edit", "CS-ZERO-EDIT-001"),
     )
     write(
         repo_root / "specs" / "product" / "unrelated.md",
-        capability_md("P-UNRELATED", "Unrelated", "CS-UNRELATED-001", "llm-judge"),
+        capability_md("P-UNRELATED", "Unrelated", "CS-UNRELATED-001"),
     )
 
-    def judge(bundle):
-        with open(log_path, "a") as fh:
-            fh.write("judge\n")
-        return {"result": "pass", "rationale": "ok"}
+    calls = []
 
     def test_author(bundle):
-        with open(log_path, "a") as fh:
-            fh.write("test_author\n")
+        calls.append(bundle)
+        sid = field(bundle, "scenario_id")
+        name = "test_" + str(sid).lower().replace("-", "_") + ".py"
+        cap = field(bundle, "capability_id")
         return {
             "model_call_error": None,
             "file": {
-                "path": "verification/capabilities/P-ZERO-EDIT/generated-test/test_cs_zero_edit_001.py",
+                "path": "verification/capabilities/" + str(cap) + "/generated-test/" + name,
                 "content": "def test_x():\n    assert True\n",
             },
         }
+
+    def judge(bundle):
+        return {"result": "pass", "rationale": "fake judge"}
 
     report = capability_scenario_verifier.run_capability_scenarios(
         ["comp-foo", "comp-bar"], repo_root, judge=judge, test_author=test_author
@@ -178,64 +176,62 @@ def test_report_keys_only_capabilities_realized_in_blast_radius(tmp_path):
 def test_sealed_component_code_directory_is_its_source_path(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    log_path.write_text("")
-
-    rel_path = "verification/capabilities/P-SEALED/generated-test/test_cs_sealed_001.py"
-    test_content = (
-        "from pathlib import Path\n"
-        "\n"
-        "import baz_sealed_code\n"
-        "\n"
-        "\n"
-        "def test_cs_sealed_001():\n"
-        "    assert baz_sealed_code.VALUE == 42\n"
-        "    assert 'pipeline' in Path(baz_sealed_code.__file__).resolve().parts\n"
-    )
-
-    plant_kind_python(repo_root)
-    plant_fake_llm_endpoint(repo_root, log_path)
-    plant_fake_test_author(repo_root, log_path, rel_path, test_content)
+    log_path = tmp_path / "fake_calls.log"
+    plant_common(repo_root, log_path)
 
     write(
         repo_root / "specs" / "components" / "baz" / "component.md",
         component_md(
-            "baz",
-            "realizes: [P-SEALED]",
-            "sealed: true\nsource_path: pipeline/baz/\n",
+            "comp-baz",
+            "Baz",
+            ["realizes: [P-SEALED]", "sealed: true", "source_path: pipeline/baz/"],
         ),
     )
-    write(repo_root / "pipeline" / "baz" / "baz_sealed_code.py", "VALUE = 42\n")
+    module_name = "baz_sealed_marker_mod"
+    write(
+        repo_root / "pipeline" / "baz" / (module_name + ".py"),
+        "VALUE = 42\n",
+    )
     assert not (repo_root / "gen" / "baz").exists()
 
     write(
         repo_root / "specs" / "product" / "sealed.md",
-        capability_md("P-SEALED", "Sealed", "CS-SEALED-001", "generated-test"),
+        capability_md("P-SEALED", "Sealed", "CS-SEALED-001"),
     )
 
-    def judge(bundle):
-        with open(log_path, "a") as fh:
-            fh.write("judge\n")
-        return {"result": "pass", "rationale": "ok"}
+    calls = []
+    test_content = (
+        "import " + module_name + "\n"
+        "\n"
+        "\n"
+        "def test_imports_sealed_code():\n"
+        "    assert " + module_name + ".VALUE == 42\n"
+    )
 
     def test_author(bundle):
-        with open(log_path, "a") as fh:
-            fh.write("test_author\n")
+        calls.append(bundle)
         return {
             "model_call_error": None,
-            "file": {"path": rel_path, "content": test_content},
+            "file": {
+                "path": "verification/capabilities/P-SEALED/generated-test/test_cs_sealed_001.py",
+                "content": test_content,
+            },
         }
 
+    def judge(bundle):
+        return {"result": "pass", "rationale": "fake judge"}
+
+    sys.modules.pop(module_name, None)
     report = capability_scenario_verifier.run_capability_scenarios(
         ["comp-baz"], repo_root, judge=judge, test_author=test_author
     )
 
+    assert calls, "the injected test_author was never called"
     assert report_keys(report) == {"P-SEALED"}
     entry = report_entry(report, "P-SEALED")
     scenarios = list(field(entry, "scenarios"))
     assert len(scenarios) == 1
     scenario = scenarios[0]
     assert field(scenario, "id") == "CS-SEALED-001"
-    assert field(scenario, "kind") == "generated-test"
     assert field(scenario, "result") == "pass", scenario
     assert field(entry, "overall") == "pass"

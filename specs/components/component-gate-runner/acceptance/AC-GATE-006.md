@@ -14,7 +14,8 @@ Given current_sealed_key returning None, current_provenance_key
 When run_component_gates is called
 Then write_provenance was called once, after both scans, with inputs
   whose gate_versions is {"verifier": "v@1"}, provenance_hit is false,
-  attempts is 2, attempt_history is the two attempt entries, and
+  attempts is 2 (with .hotdocs/attempts/comp-foo/ holding three files
+  from an earlier run before the call), attempt_history is the two attempt entries, and
   generation_result, verification_report, license_scan_result and
   secret_scan_result are the faked dependencies' results
 

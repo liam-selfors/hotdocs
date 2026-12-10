@@ -78,7 +78,10 @@ file's hash in a ratified decision (`allowlist_sha256` in its frontmatter):
 the scanner honors a non-empty list only while its hash matches.
 
 Run `init` again any time; it never overwrites. `hotdocs init --reconfigure`
-changes only the provider.
+changes only the provider. `hotdocs init --check` changes nothing: it
+reports anything missing and makes one tiny call to the configured
+model, so run it before a long `generate`, and again on a new machine or
+inside a sandbox.
 
 Running `hotdocs` from inside a Claude Code session (an agent driving it)
 with `claude-cli`: Claude Code sets `ANTHROPIC_API_KEY` for the commands
@@ -283,11 +286,18 @@ how a team keeps every machine on the same key.
 
 ## 6. Reading a failure
 
+To re-run a component's committed tests the way verification does,
+with its `gen/<slug>/` importable and its asset fixtures (such as
+`asset_runner`) provided, use `hotdocs verify-component comp-<slug>`.
+Plain `pytest verification/<slug>/` has neither.
+
 `hotdocs generate` lists each attempt and, if none passed, ends with
 `blocked` and a reason:
 
 - `model_call_error` — no usable code was produced. A network, auth,
   rate-limit or timeout error is not retried: run it again later.
+  With `claude-cli`, the message quotes what `claude` itself said, such
+  as `Not logged in`; `hotdocs init --check` reproduces it in seconds.
   `truncated_response` means the reply was cut off: raise the provider's
   output limit (below). For `empty_response` the message shows the start
   of what the model replied, which often names a detail the spec left

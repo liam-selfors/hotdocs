@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:2d71165e696e338e5df2c5000429f4a15ddbb71d980d7954301147ae78e60a3e
+# hotdocs-criterion: sha256:042279d730ff674795f7a39f9ca533ef721aa9d13929003bdd5793df6eafe1ec
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -25,221 +26,128 @@ def load_module(path, module_name):
     return module
 
 
+GLOSSARY = (
+    "# Glossary\n"
+    "\n"
+    "- **Foo** — a test term.\n"
+)
+
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [team-a]\n"
+    "sealed: true\n"
+    "source_path: legacy/foo/\n"
+    "depends_on: []\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "## Purpose\n"
+    "\n"
+    "Foo doubles a number.\n"
+)
+
+R_FOO_001 = (
+    "# R-FOO-001\n"
+    "\n"
+    "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
+)
+
+R_FOO_002 = (
+    "# R-FOO-002\n"
+    "\n"
+    "**R-FOO-002** — `foo(0)` MUST return `0`.\n"
+)
+
+AC_FOO_001 = (
+    "# AC-FOO-001\n"
+    "\n"
+    "Covers: R-FOO-001\n"
+    "Kind: generated-test\n"
+    "\n"
+    "```gherkin\n"
+    "Given x = 2\n"
+    "When foo(x) is called\n"
+    "Then it returns 4\n"
+    "```\n"
+)
+
+AC_FOO_002 = (
+    "# AC-FOO-002\n"
+    "\n"
+    "Covers: R-FOO-002\n"
+    "Kind: generated-test\n"
+    "\n"
+    "```gherkin\n"
+    "Given x = 0\n"
+    "When foo(x) is called\n"
+    "Then it returns 0\n"
+    "```\n"
+)
+
+LIBRARY_MD = (
+    "# Library\n"
+    "\n"
+    "```\n"
+    "foo(x: int) -> int\n"
+    "```\n"
+)
+
+CONSTRAINTS_MD = (
+    "# Constraints\n"
+    "\n"
+    "None.\n"
+)
+
+
 def build_corpus(repo_root):
     specs = repo_root / "specs"
-    write(
-        specs / "glossary.md",
-        "# Glossary\n"
-        "\n"
-        "- **Foo** \u2014 a test term.\n",
-    )
+    write(specs / "glossary.md", GLOSSARY)
     comp = specs / "components" / "foo"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Foo doubles a number.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
-        "\n"
-        "**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n"
-        "\n"
-        "**R-FOO-002** \u2014 `foo(x)` MUST return `0` for `x = 0`.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
-        "\n"
-        "Covers: R-FOO-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given x = 2\n"
-        "When foo(x) is called\n"
-        "Then it returns 4\n"
-        "```\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        "# AC-FOO-002\n"
-        "\n"
-        "Covers: R-FOO-002\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given x = 0\n"
-        "When foo(x) is called\n"
-        "Then it returns 0\n"
-        "```\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "```\n"
-        "foo(x: int) -> int\n"
-        "```\n",
-    )
-    write(
-        comp / "constraints.md",
-        "# Constraints\n"
-        "\n"
-        "None.\n",
-    )
+    write(comp / "component.md", COMPONENT_MD)
+    write(comp / "requirements" / "R-FOO-001.md", R_FOO_001)
+    write(comp / "requirements" / "R-FOO-002.md", R_FOO_002)
+    write(comp / "acceptance" / "AC-FOO-001.md", AC_FOO_001)
+    write(comp / "acceptance" / "AC-FOO-002.md", AC_FOO_002)
+    write(comp / "interface" / "library.md", LIBRARY_MD)
+    write(comp / "constraints.md", CONSTRAINTS_MD)
 
 
-FAKE_LINTER = (
-    "class Finding:\n"
-    "    def __init__(self, rule_id, severity, file, line, message, rationale=None):\n"
-    "        self.rule_id = rule_id\n"
-    "        self.severity = severity\n"
-    "        self.file = file\n"
-    "        self.line = line\n"
-    "        self.message = message\n"
-    "        self.rationale = rationale\n"
-    "\n"
-    "\n"
-    "class LintReport:\n"
-    "    def __init__(self, findings):\n"
-    "        self.findings = findings\n"
-    "\n"
-    "    @property\n"
-    "    def hard_failures(self):\n"
-    "        return sum(1 for f in self.findings if f.severity == 'fail')\n"
-    "\n"
-    "    @property\n"
-    "    def warnings(self):\n"
-    "        return sum(1 for f in self.findings if f.severity == 'warn')\n"
-    "\n"
-    "    @property\n"
-    "    def skipped(self):\n"
-    "        return sum(1 for f in self.findings if f.severity == 'skipped')\n"
-    "\n"
-    "    def to_json(self):\n"
-    "        return {'findings': [], 'summary': {'hard_failures': 0, 'warnings': 0, 'skipped': 0}}\n"
-    "\n"
-    "\n"
-    "def lint(paths, repo_root, strict=False, judge=None):\n"
-    "    return LintReport([])\n"
-    "\n"
-    "\n"
-    "def load_corpus(repo_root):\n"
-    "    raise NotImplementedError('fake')\n"
-)
+def _linter_path_in(base):
+    flat = base / "spec_linter.py"
+    if flat.is_file():
+        return flat
+    pkg = base / "spec_linter" / "__init__.py"
+    if pkg.is_file():
+        return pkg
+    return None
 
 
-FAKE_ASSEMBLER = (
-    "from pathlib import Path\n"
-    "\n"
-    "\n"
-    "class CriterionBundle:\n"
-    "    _fields = ('component_id', 'criterion_id', 'covers', 'criterion_text',\n"
-    "               'requirement_text', 'interface', 'glossary',\n"
-    "               'dependency_interfaces', 'testing')\n"
-    "\n"
-    "    def __init__(self, component_id, criterion_id, covers, criterion_text,\n"
-    "                 requirement_text, interface, glossary,\n"
-    "                 dependency_interfaces=None, testing=''):\n"
-    "        self.component_id = component_id\n"
-    "        self.criterion_id = criterion_id\n"
-    "        self.covers = covers\n"
-    "        self.criterion_text = criterion_text\n"
-    "        self.requirement_text = requirement_text\n"
-    "        self.interface = interface\n"
-    "        self.glossary = glossary\n"
-    "        self.dependency_interfaces = dependency_interfaces or {}\n"
-    "        self.testing = testing\n"
-    "\n"
-    "    def __getitem__(self, key):\n"
-    "        if key not in self._fields:\n"
-    "            raise KeyError(key)\n"
-    "        return getattr(self, key)\n"
-    "\n"
-    "    def get(self, key, default=None):\n"
-    "        return getattr(self, key) if key in self._fields else default\n"
-    "\n"
-    "    def keys(self):\n"
-    "        return list(self._fields)\n"
-    "\n"
-    "    def __iter__(self):\n"
-    "        return iter(self._fields)\n"
-    "\n"
-    "    def __len__(self):\n"
-    "        return len(self._fields)\n"
-    "\n"
-    "\n"
-    "def _read(path):\n"
-    "    p = Path(path)\n"
-    "    return p.read_text(encoding='utf-8').strip() if p.is_file() else ''\n"
-    "\n"
-    "\n"
-    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-    "    root = Path(repo_root)\n"
-    "    slug = component_id[len('comp-'):] if component_id.startswith('comp-') else component_id\n"
-    "    comp = root / 'specs' / 'components' / slug\n"
-    "    crit = _read(comp / 'acceptance' / (criterion_id + '.md'))\n"
-    "    covers = ''\n"
-    "    for line in crit.splitlines():\n"
-    "        if line.startswith('Covers:'):\n"
-    "            covers = line[len('Covers:'):].strip()\n"
-    "    req = _read(comp / 'requirements' / (covers + '.md')) if covers else ''\n"
-    "    iface = _read(comp / 'interface' / 'library.md')\n"
-    "    gloss = _read(root / 'specs' / 'glossary.md')\n"
-    "    return CriterionBundle(component_id, criterion_id, covers, crit, req,\n"
-    "                           iface, gloss, {}, '')\n"
-    "\n"
-    "\n"
-    "def assemble(component_id, repo_root, mode='cold'):\n"
-    "    raise NotImplementedError('fake')\n"
-)
-
-
-def write_fakes(repo_root):
-    write(repo_root / "gen" / "spec-linter" / "spec_linter.py", FAKE_LINTER)
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        FAKE_ASSEMBLER,
-    )
-
-
-def find_real_linter():
-    candidates = []
+def find_spec_linter():
     here = Path(spec_reviewer.__file__).resolve()
+    candidates = []
     for p in here.parents:
         if p.name == "gen":
             candidates.append(p / "spec-linter")
+    for p in [here.parent] + list(here.parents):
         candidates.append(p / "gen" / "spec-linter")
-    for p in [Path.cwd().resolve()] + list(Path.cwd().resolve().parents):
+    cwd = Path(os.getcwd()).resolve()
+    for p in [cwd] + list(cwd.parents):
         candidates.append(p / "gen" / "spec-linter")
     for base in candidates:
-        if (base / "spec_linter.py").is_file():
-            return base / "spec_linter.py"
-        if (base / "spec_linter" / "__init__.py").is_file():
-            return base / "spec_linter" / "__init__.py"
+        path = _linter_path_in(base)
+        if path is not None:
+            return path
     return None
 
 
 def assert_lint_clean(repo_root):
-    path = find_real_linter()
+    path = find_spec_linter()
     if path is None:
+        # No locatable tool copy of spec-linter; check() lints the corpus itself.
         return
     spec_linter = load_module(path, "spec_linter")
     assert spec_linter.lint(None, repo_root).hard_failures == 0
@@ -251,7 +159,6 @@ def repo_root(tmp_path):
     root.mkdir()
     build_corpus(root)
     assert_lint_clean(root)
-    write_fakes(root)
     return root
 
 

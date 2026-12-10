@@ -1,8 +1,11 @@
-# hotdocs-criterion: sha256:38ed90c60ce8c139c3afb0b7777179cc9071b9e6d2cccda348698b67369d44b6
+# hotdocs-criterion: sha256:77696289e175e5977ab0190b9db2857ee05ac0452512f42964ae3e8dce293ba3
+"""AC-REVIEW-006: glossary_judge builds a judge that makes one complete() call
+and parses {"conflicts": <bool>, "rationale": <str>} from the reply, else None."""
+
 import spec_reviewer
 
 
-def make_backend(reply_text=None, error=None):
+def _make_backend(text=None, error=None):
     calls = []
 
     def backend(prompt, model, **params):
@@ -15,7 +18,7 @@ def make_backend(reply_text=None, error=None):
                 "model_call_error": error,
             }
         return {
-            "text": reply_text,
+            "text": text,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
@@ -24,18 +27,19 @@ def make_backend(reply_text=None, error=None):
     return backend, calls
 
 
-def test_glossary_judge_parses_reply_and_calls_once_with_all_texts():
-    backend, calls = make_backend('ok {"conflicts": true, "rationale": "narrower"}')
+def test_judge_parses_reply_and_calls_backend_once(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    backend, calls = _make_backend(
+        text='ok {"conflicts": true, "rationale": "narrower"}'
+    )
+
     judge = spec_reviewer.glossary_judge("mock", backend)
     assert callable(judge)
 
     result = judge("Foo", "local meaning", "glossary meaning")
 
     assert result is not None
-    assert isinstance(result, (tuple, list))
     assert tuple(result) == (True, "narrower")
-    assert result[0] is True
-
     assert len(calls) == 1
     prompt = calls[0]["prompt"]
     assert isinstance(prompt, str)
@@ -44,24 +48,36 @@ def test_glossary_judge_parses_reply_and_calls_once_with_all_texts():
     assert "glossary meaning" in prompt
 
 
-def test_glossary_judge_returns_none_for_no_json_reply():
-    backend, calls = make_backend("no json")
+def test_judge_returns_none_for_reply_without_json(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    backend, calls = _make_backend(text="no json")
+
     judge = spec_reviewer.glossary_judge("mock", backend)
-    assert judge("Foo", "local meaning", "glossary meaning") is None
+    result = judge("Foo", "local meaning", "glossary meaning")
+
+    assert result is None
     assert len(calls) == 1
 
 
-def test_glossary_judge_returns_none_for_non_bool_conflicts():
-    backend, calls = make_backend('{"conflicts": "yes", "rationale": "r"}')
+def test_judge_returns_none_for_non_bool_conflicts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    backend, calls = _make_backend(text='{"conflicts": "yes", "rationale": "r"}')
+
     judge = spec_reviewer.glossary_judge("mock", backend)
-    assert judge("Foo", "local meaning", "glossary meaning") is None
+    result = judge("Foo", "local meaning", "glossary meaning")
+
+    assert result is None
     assert len(calls) == 1
 
 
-def test_glossary_judge_returns_none_for_model_call_error():
-    backend, calls = make_backend(
+def test_judge_returns_none_for_model_call_error(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    backend, calls = _make_backend(
         error={"category": "timeout", "message": "the call timed out"}
     )
+
     judge = spec_reviewer.glossary_judge("mock", backend)
-    assert judge("Foo", "local meaning", "glossary meaning") is None
+    result = judge("Foo", "local meaning", "glossary meaning")
+
+    assert result is None
     assert len(calls) == 1

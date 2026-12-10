@@ -14,7 +14,7 @@ depends_on: []
 ```
 hotdocs generate <component-id> --model=<model-id> [--seed=<n>] \
   [--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] [--mode=single|agentic] \
-  [--allow-unisolated-exec] [--repo-root=<dir>] [--format=json|text]
+  [--allow-unisolated-exec] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
 ```
 
 The one command a developer uses to (re)generate a component
@@ -36,6 +36,9 @@ next argument.
 - `--mode` — `single` (default) or `agentic` (`R-GATE-010`).
 - `--allow-unisolated-exec` — takes no value; lets agentic mode run the
   model's code with no OS sandbox.
+- `--allow-gaps` — takes no value; generates even when `spec check`'s
+  kept verdicts record a contradiction for one of the component's
+  criteria as they now read (`R-GATE-014`, `D430`).
 - `--repo-root` — default the current directory.
 - `--format` — `json` prints the `ComponentPipelineResult` as JSON,
   converted as `specs/architecture/json-values.md` gives (`D318`);
@@ -45,16 +48,32 @@ next argument.
   `blocked`/`flagged`; then `model_call_error: <category>: <message>`
   when one is set, `surface: <message>` for each of `surface_report`'s
   `findings` when `block_reason` is `"surface_check_failed"`, `<criterion id>: <failure_detail.message>` for each
-  `"fail"` criterion when `block_reason` is `"test_authoring_failed"`, `mutation_error: <message>` when the
-  verification report's `mutation_error` is set (`D324`), and
+  `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or
+  `"verification_failed"`, each followed, when its `failure_detail` has
+  them, by `  expected: <expected>` and `  actual: <actual>`, each value
+  as `repr` cut to its first 300 characters (`D433`), `<criterion id>: contradiction: <missing>`
+  for each of `contradictions` when `block_reason` is
+  `"spec_contradiction"`, `mutation_error: <message>` when the
+  verification report's `mutation_error` is set (`D324`),
+  `mutation: <score> (<killed>/<mutants>) < <threshold>` when its
+  `mutation_score` is below its `mutation_threshold` (score with three
+  decimals, threshold with two: `mutation: 0.605 (23/38) < 0.80`,
+  `D419`), followed by `  survived: <description>` for each of its
+  `mutation_survivors` (`D427`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
   access).
+
+When `run_component_gates` raises `PreconditionFailure` (the spec
+bundle cannot be built, for example a hard lint failure in the
+component's own spec, `R-ASSEMBLE-005`), `main` prints one line to
+stderr, `generate: <component-id>: <the exception's message>`, no
+traceback, and returns `1` (`D425`).
 
 **Exit codes:**
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The gauntlet concluded — a hit, a pass, or a verification failure alike. |
-| `1` | `block_reason` is `"model_call_error"` or `"test_authoring_failed"`: re-running may succeed. |
+| `0` | The component ended verified: a provenance hit, a passing re-verification, or a passing attempt. |
+| `1` | The result is `blocked`, whatever its `block_reason` (`D419`): the component is not verified, and its last verified files were kept (`R-GATE-013`). |
 | `2` | Usage error: a missing `<component-id>` or `--model`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. |
