@@ -18,3 +18,10 @@
   `mutation_score` is below its `mutation_threshold`, both numbers. Such
   an attempt adds no feedback (`R-LOOP-003`), so another would repeat
   it.
+  A `verification_failed` attempt that follows another
+  `verification_failed` attempt ends the loop at once with `stop_reason`
+  `repeated_failure` (`D433`) when both reports' failing criteria are the
+  same: the list of `[id, failure_detail]` of every criterion whose
+  `result` is `fail`, in report order, `failure_detail` `null` when
+  absent, is equal for the two. Another attempt would get the same
+  feedback and fail the same way.

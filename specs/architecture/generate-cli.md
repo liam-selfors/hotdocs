@@ -49,7 +49,9 @@ next argument.
   when one is set, `surface: <message>` for each of `surface_report`'s
   `findings` when `block_reason` is `"surface_check_failed"`, `<criterion id>: <failure_detail.message>` for each
   `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or
-  `"verification_failed"`, `<criterion id>: contradiction: <missing>`
+  `"verification_failed"`, each followed, when its `failure_detail` has
+  them, by `  expected: <expected>` and `  actual: <actual>`, each value
+  as `repr` cut to its first 300 characters (`D433`), `<criterion id>: contradiction: <missing>`
   for each of `contradictions` when `block_reason` is
   `"spec_contradiction"`, `mutation_error: <message>` when the
   verification report's `mutation_error` is set (`D324`),
