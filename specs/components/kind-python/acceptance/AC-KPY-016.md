@@ -15,8 +15,8 @@ as Python string literals concatenated:
 Given that code directory d
 When strength_sites(d) is called
 Then the list of "description" values is exactly
-  ["out.py:3: True -> False", "out.py:4: verbose is True -> verbose is not True",
-   "out.py:4: True -> False"]
+  ["out.py:4: verbose is True -> verbose is not True",
+   "out.py:4: True -> False", "out.py:3: True -> False"]
 ```
 
 No site comes from `flush=True` or `flush=False`; the `quiet=True`
