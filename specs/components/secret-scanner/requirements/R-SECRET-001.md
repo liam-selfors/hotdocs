@@ -1,11 +1,18 @@
 # R-SECRET-001
 
-**R-SECRET-001** — A full scan MUST check every text file under
-  `repo_root`, with no per-directory or per-component exceptions, using
-  the `detect-secrets` library (`interface/library.md`), never a
-  detector of its own (`D168`). Only these are skipped: any directory
-  named `.git`, `__pycache__`, `.pytest_cache`, `.venv`, `.hotdocs`, or
-  `node_modules`, and any file that does not decode as UTF-8.
+**R-SECRET-001** — A full scan MUST check every text file of the
+  repository at `repo_root`, with no per-directory or per-component
+  exceptions, using the `detect-secrets` library
+  (`interface/library.md`), never a detector of its own (`D168`). The
+  repository's files are those `git -C <repo_root> ls-files -z --cached
+  --others --exclude-standard` lists that exist as regular files (tracked
+  files and untracked files git does not ignore), or, when that command
+  cannot run or exits non-zero (no `git`, not a checkout), every file
+  under `repo_root` (`D423`). Of those, only these are skipped: any file
+  under a directory named `.git`, `__pycache__`, `.pytest_cache`,
+  `.venv`, `.hotdocs`, or `node_modules`, or under a directory holding a
+  file named `pyvenv.cfg` (a virtual environment), and any file that does
+  not decode as UTF-8.
 
   The scan runs every plugin the installed library provides except
   `KeywordDetector` and `IPPublicDetector`, each with its own default
