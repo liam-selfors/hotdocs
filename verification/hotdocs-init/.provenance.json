@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6584d3e8d04273ba4325ffe34ed11ce2be3e3a0f71b4018f2cee8a06f98176ae",
+  "spec_bundle_hash": "sha256:a2d78551abb16fee105603dd64d4b341438d4112e68b80e34fa5d0dd66ec36f6",
   "spec_bundle_parts": {
-    "spec": "sha256:05d2b5aaf856cfe1226162541b496801eee355c0ac7df93d4109f0e7eb570114",
-    "dependency_code": "sha256:16f7579951f6415e769826d2ef2d218846fab3b5fb3d5d2b384f6002831857cc"
+    "spec": "sha256:35843c4f2b6d8ff3960ad215b4655cfc4ce1c0f2acd2b911c92d8a4f2bc43a0b",
+    "dependency_code": "sha256:8125dbe1290e36e5103e39b61d7b16057d45d2a9dc754ed576fc02512d001cab"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -23,11 +23,11 @@
     "generated_test": "generated_test@3.0.0",
     "verifier": "verifier-orchestrator@4.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-09T01:50:02Z",
+  "generated_at": "2026-12-10T10:52:34Z",
   "verification_run_id": "hotdocs-init-attempt-1",
   "verification_report": {
     "component_id": "comp-hotdocs-init",
@@ -36,133 +36,73 @@
         "id": "AC-INIT-001",
         "covers": "R-INIT-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-002",
         "covers": "R-INIT-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-003",
         "covers": "R-INIT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-004",
         "covers": "R-INIT-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-005",
         "covers": "R-INIT-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-006",
         "covers": "R-INIT-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-007",
         "covers": "R-INIT-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-008",
         "covers": "R-INIT-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-009",
         "covers": "R-INIT-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-010",
         "covers": "R-INIT-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-INIT-011",
         "covers": "R-INIT-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
+      },
+      {
+        "id": "AC-INIT-012",
+        "covers": "R-INIT-010",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -174,17 +114,18 @@
       "R-INIT-006": "pass",
       "R-INIT-007": "pass",
       "R-INIT-008": "pass",
-      "R-INIT-009": "pass"
+      "R-INIT-009": "pass",
+      "R-INIT-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.896551724137931,
+    "mutation_score": 0.9050632911392406,
     "mutation_error": null,
     "assets": [
       {
         "kind": "python",
         "path": ".",
-        "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-        "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+        "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -233,14 +174,14 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "flagged": false,
     "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 14
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",
@@ -339,6 +280,21 @@
       },
       {
         "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
+        "line": 12
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 12
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 24
+      },
+      {
+        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
         "line": 10359
       },
@@ -375,47 +331,44 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Base64 High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
-        "line": 107
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
-        "line": 108
-      },
-      {
-        "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
         "line": 13
       },
       {
-        "rule_id": "AWS Access Key",
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 18
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 19
+      },
+      {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
         "line": 16
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 17
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
         "line": 16
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 25
+        "line": 21
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 25
+        "line": 21
+      }
+    ],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
+        "line": 13
       }
     ],
     "unused_allowlist_entries": [
@@ -476,6 +429,26 @@
         "type": "AWS Access Key"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
+        "type": "Base64 High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_015.py",
         "type": "AWS Access Key"
       },
@@ -502,6 +475,10 @@
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
         "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
       }
     ],
     "notified": false,
@@ -512,8 +489,8 @@
     {
       "kind": "python",
       "path": ".",
-      "definition_sha256": "sha256:7eeb11e59ec0413e8593c9bc8497ad49cd032f8510426fea6463ce84371d7ba4",
-      "adapter_sha256": "sha256:4d6ee8170b278706989090c9f2e7385e0aa876405a5785e1276a20540cddabe2",
+      "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
         "python": "3.14.10",
         "packages": {

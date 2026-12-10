@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:e7b4492157e2024ccdef8b5ef53f86c1089c362b032e9581b8004c8bd12526b9
+# hotdocs-criterion: sha256:3a5ee09fabd9b1dbf41ccb80a6f379d8d8345f2dc8327aaa6cf272bef86db913
 import importlib.util
-import json
 import sys
 from pathlib import Path
 
@@ -62,6 +61,10 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
@@ -73,96 +76,74 @@ def load_spec_linter():
     return spec_linter
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+TARGET_COMPONENT_MD = "specs/components/foo/component.md"
 
 
-def build_clean(repo_root):
-    files = {}
-    files.update(component_files("foo"))
-    files.update(component_files("baz", depends_on="[comp-foo]"))
-    write_fixture(repo_root, files)
+def _norm(file_value):
+    return "" if file_value is None else str(file_value).replace("\\", "/")
 
 
-def break_baz(repo_root):
-    """Delete the Kind: line from baz's acceptance file: a hard lint failure."""
-    path = repo_root / "specs/components/baz/acceptance/AC-BAZ-001.md"
-    text = path.read_text(encoding="utf-8")
-    new = "".join(
-        line for line in text.splitlines(keepends=True)
-        if not line.startswith("Kind:")
-    )
-    assert new != text
-    path.write_text(new, encoding="utf-8")
+def _hard_fail_findings_in_component_md(spec_linter, repo_root):
+    report = spec_linter.lint(None, repo_root)
+    findings = list(field(report, "findings"))
+    return [
+        f for f in findings
+        if field(f, "severity") == "fail" and _norm(field(f, "file")).endswith(TARGET_COMPONENT_MD)
+    ]
 
 
-def looks_like_bundle(stdout):
-    stdout = stdout.strip()
-    if not stdout:
-        return False
-    try:
-        doc = json.loads(stdout)
-    except ValueError:
-        return False
-    return isinstance(doc, dict) and ("spec" in doc or "spec_bundle_hash" in doc)
-
-
-@pytest.mark.parametrize("component_id", ["comp-foo", "comp-baz"])
-def test_cli_refuses_with_precondition_failure_when_corpus_not_lint_clean(tmp_path, capsys, component_id):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_clean(repo_root)
+def test_clean_fixture_assembles(tmp_path):
+    """Sanity baseline: the lint-clean fixture assembles, so the failure below is the finding's doing."""
+    repo_root = tmp_path
+    write_fixture(repo_root, component_files("foo"))
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
-    # Control: the clean corpus assembles.
-    capsys.readouterr()
-    rc_clean = spec_bundle_assembler.main(
-        [component_id, "--repo-root=" + str(repo_root), "--format=json"]
-    )
-    clean_out = capsys.readouterr().out
-    assert rc_clean == 0
-    assert looks_like_bundle(clean_out)
-
-    # Introduce a hard-fail finding in baz (somewhere in the corpus).
-    break_baz(repo_root)
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
-
-    rc = spec_bundle_assembler.main(
-        [component_id, "--repo-root=" + str(repo_root), "--format=json"]
-    )
-    out = capsys.readouterr().out
-    assert rc == 1
-    assert not looks_like_bundle(out)
+    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    assert field(bundle, "component_id") == "comp-foo"
 
 
-@pytest.mark.parametrize("component_id", ["comp-foo", "comp-baz"])
-def test_library_refuses_to_produce_bundle_when_corpus_not_lint_clean(tmp_path, component_id):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_clean(repo_root)
+def test_hard_fail_in_target_component_md_refuses_assembly(tmp_path):
+    repo_root = tmp_path
+    # depends_on naming a component that does not exist is a hard-fail
+    # finding reported against the target's own component.md.
+    write_fixture(repo_root, component_files("foo", depends_on="[comp-missing]"))
     spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
-    # Control: the clean corpus yields a bundle.
-    clean = spec_bundle_assembler.assemble(component_id, repo_root)
-    assert field(clean, "component_id") == component_id
-    assert field(clean, "spec")
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
+    in_component_md = _hard_fail_findings_in_component_md(spec_linter, repo_root)
+    assert in_component_md, (
+        "precondition: expected a fail-severity finding in " + TARGET_COMPONENT_MD
+    )
 
-    break_baz(repo_root)
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
+    with pytest.raises(Exception) as excinfo:
+        spec_bundle_assembler.assemble("comp-foo", repo_root)
 
-    try:
-        result = spec_bundle_assembler.assemble(component_id, repo_root)
-    except Exception:
-        return  # precondition failure raised: no bundle produced
-    # If a result is returned instead, it must not be a (partial) bundle.
-    is_bundle = isinstance(result, spec_bundle_assembler.SpecBundle) if hasattr(
-        spec_bundle_assembler, "SpecBundle") else False
-    assert not is_bundle
-    spec_text = None
-    try:
-        spec_text = field(result, "spec")
-    except (KeyError, AttributeError, TypeError):
-        spec_text = None
-    assert not spec_text
+    exc = excinfo.value
+    assert type(exc).__name__ == "PreconditionFailure", (
+        "expected PreconditionFailure, got " + type(exc).__name__ + ": " + str(exc)
+    )
+    expected_cls = getattr(spec_bundle_assembler, "PreconditionFailure", None)
+    if expected_cls is not None:
+        assert isinstance(exc, expected_cls)
+
+    message = str(exc)
+    assert message.startswith("corpus is not lint-clean: "), message
+    assert TARGET_COMPONENT_MD in message, message
+
+
+def test_hard_fail_in_target_component_md_cli_exits_1(tmp_path, capsys):
+    repo_root = tmp_path
+    write_fixture(repo_root, component_files("foo", depends_on="[comp-missing]"))
+    spec_linter = load_spec_linter()
+    assert _hard_fail_findings_in_component_md(spec_linter, repo_root)
+
+    code = spec_bundle_assembler.main(
+        ["comp-foo", "--repo-root=" + str(repo_root), "--format=json"]
+    )
+    captured = capsys.readouterr()
+    assert code == 1
+    # No bundle, partial or otherwise, is printed.
+    assert '"spec_bundle_hash"' not in captured.out
+    assert '"component_id"' not in captured.out

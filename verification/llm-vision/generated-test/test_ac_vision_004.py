@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:47fd2929618ee0f468ee6f8d522cb747d43e7c054b47ae1cc1a2780b1e31bb9e
+# hotdocs-criterion: sha256:a6229ab3519c25658febca4d90bacc94dfdfb9b4ecd9e5e9878e3744cec12441
 import base64
 import json
 import struct
@@ -36,36 +36,32 @@ class _Reply:
 
 
 def test_ac_vision_004(tmp_path, monkeypatch):
-    img_dir = tmp_path / "images"
-    img_dir.mkdir()
-    a = png(img_dir / "a.png")
-    b = png(img_dir / "b.png", rgb=(10, 200, 10))
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    a = png(images_dir / "a.png")
+    b = png(images_dir / "b.png", rgb=(10, 200, 10))
 
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    monkeypatch.chdir(run_dir)
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
 
     calls = []
-    reply_doc = {
-        "content": [
-            {"type": "text", "text": "pa"},
-            {"type": "tool_use"},
-            {"type": "text", "text": "ss"},
-        ]
-    }
+    reply_doc = {"content": [
+        {"type": "text", "text": "pa"},
+        {"type": "tool_use"},
+        {"type": "text", "text": "ss"},
+    ]}
 
     def fake_urlopen(request, *args, **kwargs):
+        url = request.full_url if hasattr(request, "full_url") else request.get_full_url()
         headers = {k.lower(): v for k, v in request.header_items()}
         data = request.data
-        if isinstance(data, bytes):
+        if isinstance(data, (bytes, bytearray)):
             data = data.decode("utf-8")
-        calls.append({
-            "url": request.full_url,
-            "headers": headers,
-            "body": json.loads(data),
-        })
+        body = json.loads(data)
+        calls.append({"url": url, "headers": headers, "body": body})
         return _Reply(reply_doc)
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
@@ -84,16 +80,14 @@ def test_ac_vision_004(tmp_path, monkeypatch):
     expected_body = {
         "model": "m",
         "max_tokens": 4096,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": a_b64}},
-                    {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b_b64}},
-                    {"type": "text", "text": "judge"},
-                ],
-            }
-        ],
+        "messages": [{
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": a_b64}},
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": b_b64}},
+                {"type": "text", "text": "judge"},
+            ],
+        }],
     }
     assert call["body"] == expected_body
 

@@ -1,10 +1,12 @@
-# hotdocs-criterion: sha256:bdf39086c0a38d962d6bc6cae62a7cd5b1d87348c4af07441563697bca90693a
+# hotdocs-criterion: sha256:6a9f5fe26f750989ea2ec5e978f165baf1ec435989a34d330905321932ba28f1
 import json
 import os
 import stat
 import struct
 import sys
 import zlib
+
+import pytest
 
 import llm_vision
 
@@ -22,35 +24,27 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def assistant_line(text):
-    return json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
-
-
-def success_line(text):
-    return json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": text})
-
-
-def make_fake(directory, stdout_lines, stderr_lines, exit_code):
+def write_fake(directory, stdout_lines, stderr_lines, exit_code):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "claude"
     source = (
         "#!" + sys.executable + "\n"
-        "import json, os, sys\n"
-        "d = os.path.dirname(os.path.abspath(__file__))\n"
-        "with open(os.path.join(d, 'argv.json'), 'w') as f:\n"
-        "    f.write(json.dumps(sys.argv))\n"
-        "data = sys.stdin.read()\n"
-        "with open(os.path.join(d, 'stdin.txt'), 'w') as f:\n"
-        "    f.write(data)\n"
-        "with open(os.path.join(d, 'env.json'), 'w') as f:\n"
-        "    f.write(json.dumps(os.environ.get('ANTHROPIC_API_KEY')))\n"
-        "for line in " + repr(list(stdout_lines)) + ":\n"
-        "    sys.stdout.write(line + '\\n')\n"
-        "sys.stdout.flush()\n"
-        "for line in " + repr(list(stderr_lines)) + ":\n"
-        "    sys.stderr.write(line + '\\n')\n"
-        "sys.stderr.flush()\n"
-        "sys.exit(" + repr(int(exit_code)) + ")\n"
+        + "import json, os, sys\n"
+        + "here = os.path.dirname(os.path.abspath(__file__))\n"
+        + "data = sys.stdin.read()\n"
+        + "with open(os.path.join(here, 'argv.json'), 'w') as f:\n"
+        + "    json.dump(sys.argv, f)\n"
+        + "with open(os.path.join(here, 'stdin.txt'), 'w') as f:\n"
+        + "    f.write(data)\n"
+        + "with open(os.path.join(here, 'env.json'), 'w') as f:\n"
+        + "    json.dump(os.environ.get('ANTHROPIC_API_KEY'), f)\n"
+        + "for line in " + repr(list(stdout_lines)) + ":\n"
+        + "    sys.stdout.write(line + '\\n')\n"
+        + "for line in " + repr(list(stderr_lines)) + ":\n"
+        + "    sys.stderr.write(line + '\\n')\n"
+        + "sys.stdout.flush()\n"
+        + "sys.stderr.flush()\n"
+        + "sys.exit(" + repr(int(exit_code)) + ")\n"
     )
     path.write_text(source)
     path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -58,7 +52,11 @@ def make_fake(directory, stdout_lines, stderr_lines, exit_code):
 
 
 def default_fake(directory, reply):
-    return make_fake(directory, [assistant_line(reply), success_line(reply)], [], 0)
+    lines = [
+        json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}),
+        json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": reply}),
+    ]
+    return write_fake(directory, lines, [], 0)
 
 
 def read_argv(fake):
@@ -69,72 +67,87 @@ def read_env(fake):
     return json.loads((fake.parent / "env.json").read_text())
 
 
-def setup(tmp_path, monkeypatch):
-    cwd = tmp_path / "cwd"
-    cwd.mkdir()
-    monkeypatch.chdir(cwd)
+@pytest.fixture
+def workdir(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    return work
+
+
+def test_bare_auth_failure_gets_api_key_hint(tmp_path, workdir, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
-    images = tmp_path / "images"
-    images.mkdir()
-    a = png(images / "a.png")
-    return cwd, a
-
-
-def test_bare_auth_failure_message(tmp_path, monkeypatch):
-    _, a = setup(tmp_path, monkeypatch)
-    fake = make_fake(
+    image = png(tmp_path / "a.png")
+    fake = write_fake(
         tmp_path / "fake",
         [json.dumps({"type": "result", "subtype": "error", "is_error": True, "result": "Invalid API key"})],
         [],
         1,
     )
-    resp = llm_vision.complete_with_images("p", [a], "claude-cli:opus-x", claude_command=str(fake))
+    response = llm_vision.complete_with_images(
+        "p", [image], "claude-cli:opus-x", claude_command=str(fake)
+    )
     argv = read_argv(fake)
     assert argv[-1] == "--bare"
-    assert field(resp, "text") is None
-    assert field(resp, "model_call_error") == {
+    assert field(response, "text") is None
+    assert field(response, "model_call_error") == {
         "category": "auth",
-        "message": "claude command failed (auth): ANTHROPIC_API_KEY is set, so claude used it instead of your claude.ai login; unset it, or set auth = \"login\" in hotdocs.toml's [llm] table",
+        "message": (
+            "claude command failed (auth): ANTHROPIC_API_KEY is set, so claude used it "
+            "instead of your claude.ai login; unset it, or set auth = \"login\" in "
+            "hotdocs.toml's [llm] table"
+        ),
     }
 
 
-def test_login_auth_from_config(tmp_path, monkeypatch):
-    cwd, a = setup(tmp_path, monkeypatch)
-    (cwd / "hotdocs.toml").write_text(
+def test_login_auth_uses_safe_mode_and_strips_key(tmp_path, workdir, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    (workdir / "hotdocs.toml").write_text(
         "[llm]\n"
-        "provider = \"claude-cli\"\n"
-        "model = \"opus-x\"\n"
-        "auth = \"login\"\n"
+        + "provider = \"claude-cli\"\n"
+        + "model = \"opus-x\"\n"
+        + "auth = \"login\"\n"
     )
+    image = png(tmp_path / "a.png")
     fake = default_fake(tmp_path / "fake", "ok")
-    resp = llm_vision.complete_with_images("p", [a], "opus-x", claude_command=str(fake))
+    response = llm_vision.complete_with_images(
+        "p", [image], "opus-x", claude_command=str(fake)
+    )
     argv = read_argv(fake)
     assert argv[-1] == "--safe-mode"
     assert read_env(fake) is None
-    assert field(resp, "model_call_error") is None
-    assert field(resp, "text") == "ok"
+    assert field(response, "model_call_error") is None
+    assert field(response, "text") == "ok"
 
 
-def test_text_blocks_joined(tmp_path, monkeypatch):
-    _, a = setup(tmp_path, monkeypatch)
-    fake = make_fake(
-        tmp_path / "fake",
-        [assistant_line("se"), assistant_line("en"), success_line("seen")],
-        [],
-        0,
+def test_reply_joins_text_blocks_of_assistant_events(tmp_path, workdir, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    image = png(tmp_path / "a.png")
+    lines = [
+        json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "se"}]}}),
+        json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "en"}]}}),
+        json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "seen"}),
+    ]
+    fake = write_fake(tmp_path / "fake", lines, [], 0)
+    response = llm_vision.complete_with_images(
+        "p", [image], "claude-cli:opus-x", claude_command=str(fake)
     )
-    resp = llm_vision.complete_with_images("p", [a], "claude-cli:opus-x", claude_command=str(fake))
-    assert field(resp, "model_call_error") is None
-    assert field(resp, "text") == "seen"
+    assert (fake.parent / "argv.json").is_file()
+    assert field(response, "model_call_error") is None
+    assert field(response, "text") == "seen"
 
 
-def test_rate_limit_from_stderr(tmp_path, monkeypatch):
-    _, a = setup(tmp_path, monkeypatch)
-    fake = make_fake(tmp_path / "fake", [], ["rate limit reached"], 2)
-    resp = llm_vision.complete_with_images("p", [a], "claude-cli:opus-x", claude_command=str(fake))
-    assert field(resp, "text") is None
-    assert field(resp, "model_call_error") == {
+def test_stderr_rate_limit_is_classified_and_quoted(tmp_path, workdir, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    image = png(tmp_path / "a.png")
+    fake = write_fake(tmp_path / "fake", [], ["rate limit reached"], 2)
+    response = llm_vision.complete_with_images(
+        "p", [image], "claude-cli:opus-x", claude_command=str(fake)
+    )
+    assert (fake.parent / "argv.json").is_file()
+    assert field(response, "text") is None
+    assert field(response, "model_call_error") == {
         "category": "rate_limit",
-        "message": "claude command failed (rate_limit)",
+        "message": "claude command failed (rate_limit): claude said: rate limit reached",
     }
