@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bf162e987a3b7ad694c6c802f30911694cfbf423a215d2ebdb2b8ed201686b6c
+# hotdocs-criterion: sha256:00b06c8c0eb76a8f6b959733c3cb095215e26cc19e2157ab9eaecf589e3c5dc8
 import json
 from pathlib import Path
 
@@ -14,11 +14,11 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _component(repo_root, slug, sealed, body):
+def _component_md(slug, sealed, body):
     lines = [
         "---",
-        "id: comp-" + slug,
-        "title: Component " + slug.upper(),
+        "id: " + "comp-" + slug,
+        "title: " + "Component " + slug,
         "status: draft",
         "owners: [pipeline-team]",
         "depends_on: []",
@@ -27,44 +27,18 @@ def _component(repo_root, slug, sealed, body):
         "sealed: " + ("true" if sealed else "false"),
     ]
     if sealed:
-        lines.append("source_path: legacy/" + slug + "/")
+        lines.append("source_path: " + "legacy/" + slug + "/")
     lines.append("---")
-    text = "\n".join(lines) + "\n" + body + "\n"
-    comp_dir = repo_root / "specs" / "components" / slug
-    _write(comp_dir / "component.md", text)
-    upper = slug.upper()
-    rid = "R-" + upper + "-001"
-    acid = "AC-" + upper + "-001"
-    _write(
-        comp_dir / "requirements" / (rid + ".md"),
-        "# " + rid + "\n\n**" + rid + "** — The component MUST exist.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / (acid + ".md"),
-        "# " + acid + "\n\nCovers: " + rid + "\nKind: llm-judge\n\n"
-        "The component exists.\n",
-    )
+    lines.append("")
+    lines.append(body)
+    return "\n".join(lines) + "\n"
 
 
 def _build_fixture(repo_root):
-    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** — a thing.\n")
     _write(
-        repo_root / "specs" / "product" / "x.md",
-        "---\nid: P-X\ntitle: Capability X\nstatus: draft\nowners: [pipeline-team]\n---\n\n# Capability X\n",
+        repo_root / "specs" / "components" / "a" / "component.md",
+        _component_md("a", True, "# Component a\n\n## Purpose\n\nA small component."),
     )
-    _write(
-        repo_root / "specs" / "vars" / "y.md",
-        "---\nid: VAR-Y\ntitle: Var Y\nstatus: draft\nowners: [pipeline-team]\n---\n\n# Var Y\n",
-    )
-    _write(
-        repo_root / "specs" / "decisions" / "D1.md",
-        "---\nid: D1\ntitle: Decision One\nstatus: draft\nowners: [pipeline-team]\n---\n\n# D1\n",
-    )
-
-    _component(repo_root, "a", True, "\n# Component A\n\n## Purpose\n\nA small component.")
-    _component(repo_root, "b", False, "\n# Component B\n\n## Purpose\n\nAnother small component.")
-    _component(repo_root, "big", True, " ".join(["word"] * 4001))
-
     _write(repo_root / "gen" / "a" / ".overrides.json", json.dumps(["x.py"]))
     manifest = {
         "spec_bundle_hash": "sha256:abc",
@@ -73,9 +47,30 @@ def _build_fixture(repo_root):
     }
     _write(repo_root / "verification" / "a" / ".provenance.json", json.dumps(manifest))
 
+    _write(
+        repo_root / "specs" / "components" / "b" / "component.md",
+        _component_md("b", False, "# Component b\n\n## Purpose\n\nAnother small component."),
+    )
 
-def _check_nodes(nodes):
+    big_body = " ".join(["word"] * 4001)
+    _write(
+        repo_root / "specs" / "components" / "big" / "component.md",
+        _component_md("big", True, big_body),
+    )
+
+
+def test_ac_graph_003_component_node_fields(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_fixture(repo_root)
+
+    graph = corpus_graph_builder.build_corpus_graph(repo_root)
+
+    as_dict = graph.to_dict()
+    nodes = field(as_dict, "nodes")
+
     a = nodes["comp-a"]
+    assert field(a, "type") == "component"
     assert field(a, "verification") == {"component_id": "comp-a", "overall": "pass"}
     assert field(a, "provenance") == {
         "spec_bundle_hash": "sha256:abc",
@@ -83,32 +78,33 @@ def _check_nodes(nodes):
     }
     assert field(a, "size_status") == "ok"
     assert field(a, "sealed") is True
-    assert list(field(a, "pinned_overrides")) == ["x.py"]
+    assert field(a, "pinned_overrides") == ["x.py"]
 
     b = nodes["comp-b"]
+    assert field(b, "type") == "component"
     assert field(b, "verification") is None
     assert field(b, "provenance") is None
     assert field(b, "sealed") is False
-    assert list(field(b, "pinned_overrides")) == []
+    assert field(b, "pinned_overrides") == []
 
     big = nodes["comp-big"]
+    assert field(big, "type") == "component"
     assert field(big, "size_status") == "over"
-
-
-def test_ac_graph_003(tmp_path):
-    repo_root = Path(tmp_path)
-    _build_fixture(repo_root)
-
-    graph = corpus_graph_builder.build_corpus_graph(repo_root)
-
-    _check_nodes(field(graph, "nodes"))
 
     data = graph.to_json_bytes()
     assert isinstance(data, bytes)
     parsed = json.loads(data.decode("utf-8"))
-    _check_nodes(parsed["nodes"])
-
-    as_dict = graph.to_dict()
-    _check_nodes(as_dict["nodes"])
-
-    assert not (repo_root / "verification" / "corpus-graph.json").exists()
+    pnodes = parsed["nodes"]
+    assert pnodes["comp-a"]["verification"] == {"component_id": "comp-a", "overall": "pass"}
+    assert pnodes["comp-a"]["provenance"] == {
+        "spec_bundle_hash": "sha256:abc",
+        "generated_at": "2026-11-08T00:19:53Z",
+    }
+    assert pnodes["comp-a"]["size_status"] == "ok"
+    assert pnodes["comp-a"]["sealed"] is True
+    assert pnodes["comp-a"]["pinned_overrides"] == ["x.py"]
+    assert pnodes["comp-b"]["verification"] is None
+    assert pnodes["comp-b"]["provenance"] is None
+    assert pnodes["comp-b"]["sealed"] is False
+    assert pnodes["comp-b"]["pinned_overrides"] == []
+    assert pnodes["comp-big"]["size_status"] == "over"
