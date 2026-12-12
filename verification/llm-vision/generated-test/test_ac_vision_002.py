@@ -1,7 +1,9 @@
-# hotdocs-criterion: sha256:a6e1d66baec472e6881662e582ebfa54f655b712e6794a8e597c9f26ee73287c
+# hotdocs-criterion: sha256:2e2664b1709192713d79fe1379c932c1fa412037fc6bacfc6e22ee463ba2e989
 import struct
 import urllib.error
 import zlib
+
+import pytest
 
 import llm_vision
 
@@ -19,18 +21,35 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _fresh(tmp_path, monkeypatch):
-    work = tmp_path / "work"
-    work.mkdir()
-    monkeypatch.chdir(work)
+def as_plain(result):
+    if isinstance(result, dict):
+        assert set(result.keys()) == {"text", "model", "backend", "model_call_error"}
+    return {
+        "text": field(result, "text"),
+        "model": field(result, "model"),
+        "backend": field(result, "backend"),
+        "model_call_error": field(result, "model_call_error"),
+    }
+
+
+def error_plain(err):
+    assert err is not None
+    return {"category": field(err, "category"), "message": field(err, "message")}
+
+
+@pytest.fixture
+def fresh(tmp_path, monkeypatch):
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    images_dir = tmp_path / "images"
-    images_dir.mkdir()
-    return png(images_dir / "a.png")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    a = png(tmp_path / "a.png")
+    return a
 
 
-def test_injected_backend_reply_returned_and_called_once(tmp_path, monkeypatch):
-    a = _fresh(tmp_path, monkeypatch)
+def test_injected_backend_reply_is_returned_and_called_once_positionally(fresh):
+    a = fresh
     calls = []
 
     def backend(*args, **kwargs):
@@ -39,8 +58,7 @@ def test_injected_backend_reply_returned_and_called_once(tmp_path, monkeypatch):
 
     result = llm_vision.complete_with_images("judge this", [a], "anthropic:m", backend=backend)
 
-    assert isinstance(result, dict)
-    assert result == {
+    assert as_plain(result) == {
         "text": "looks fine",
         "model": "anthropic:m",
         "backend": "injected",
@@ -55,33 +73,41 @@ def test_injected_backend_reply_returned_and_called_once(tmp_path, monkeypatch):
     assert args[2] == "anthropic:m"
 
 
-def test_injected_backend_http_429_is_rate_limit(tmp_path, monkeypatch):
-    a = _fresh(tmp_path, monkeypatch)
+def test_injected_backend_http_429_is_rate_limit_not_raised(fresh):
+    a = fresh
+    calls = []
 
     def backend(prompt, images, model):
+        calls.append((prompt, images, model))
         raise urllib.error.HTTPError("https://example.invalid/", 429, "Too Many Requests", {}, None)
 
     result = llm_vision.complete_with_images("judge this", [a], "anthropic:m", backend=backend)
 
-    assert field(result, "model_call_error") == {
+    plain = as_plain(result)
+    assert plain["text"] is None
+    assert plain["model"] == "anthropic:m"
+    assert error_plain(plain["model_call_error"]) == {
         "category": "rate_limit",
         "message": "rate_limit from injected backend",
     }
-    assert field(result, "text") is None
-    assert field(result, "model") == "anthropic:m"
+    assert len(calls) == 1
 
 
-def test_injected_backend_timeout_error_is_timeout(tmp_path, monkeypatch):
-    a = _fresh(tmp_path, monkeypatch)
+def test_injected_backend_timeout_error_is_timeout_not_raised(fresh):
+    a = fresh
+    calls = []
 
     def backend(prompt, images, model):
-        raise TimeoutError("took too long")
+        calls.append((prompt, images, model))
+        raise TimeoutError("slow")
 
     result = llm_vision.complete_with_images("judge this", [a], "anthropic:m", backend=backend)
 
-    assert field(result, "model_call_error") == {
+    plain = as_plain(result)
+    assert plain["text"] is None
+    assert plain["model"] == "anthropic:m"
+    assert error_plain(plain["model_call_error"]) == {
         "category": "timeout",
         "message": "timeout from injected backend",
     }
-    assert field(result, "text") is None
-    assert field(result, "model") == "anthropic:m"
+    assert len(calls) == 1

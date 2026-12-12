@@ -1,9 +1,12 @@
-# hotdocs-criterion: sha256:62107425c9aa9f594398c02fb740fae2c70d8fbcfdc59c8ecb831d60ecac8d23
-"""AC-SECRET-003: a full scan with zero matches returns a complete, clean
-SecretScanResult: flagged false, matches [], and to_dict() holds both."""
+# hotdocs-criterion: sha256:f04705730b7dcf24ac0bd71cf2e3156669019f6a142b91ae1b8228b887c84a56
+"""AC-SECRET-003: a full scan with zero matches returns a complete,
+clean SecretScanResult (flagged false, matches []), and its to_dict()
+holds both."""
 
-import json
+import os
 from pathlib import Path
+
+import pytest
 
 import secret_scanner
 
@@ -12,108 +15,114 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_fake_cache_manager(repo_root):
-    """A fake cache-manager that always misses, matching the documented
-    interface: CacheKey and CachedResult built by keyword, get -> Miss,
-    put -> None."""
-    lines = [
-        "class CacheKey:",
-        "    def __init__(self, spec_bundle_hash=None, gate_inputs_hash=None,",
-        "                 gate_version=None, model_pin=None):",
-        "        self.spec_bundle_hash = spec_bundle_hash",
-        "        self.gate_inputs_hash = gate_inputs_hash",
-        "        self.gate_version = gate_version",
-        "        self.model_pin = model_pin",
-        "",
-        "",
-        "class CachedResult:",
-        "    def __init__(self, gate_type=None, payload=None, stored_at=None):",
-        "        self.gate_type = gate_type",
-        "        self.payload = payload",
-        "        self.stored_at = stored_at",
-        "",
-        "",
-        "class Miss:",
-        "    def __eq__(self, other):",
-        "        return isinstance(other, Miss)",
-        "",
-        "    def __hash__(self):",
-        "        return 0",
-        "",
-        "",
-        "class SchemaValidationError(ValueError):",
-        "    pass",
-        "",
-        "",
-        "def get(cache_key, *, repo_root=None):",
-        "    return Miss()",
-        "",
-        "",
-        "def put(cache_key, result, *, repo_root=None):",
-        "    return None",
-        "",
-        "",
-        "def now_iso():",
-        "    return " + repr("2026-01-01T00:00:00Z"),
-        "",
-        "",
-        "def stats(*, repo_root=None):",
-        "    return {" + repr("entry_count") + ": 0}",
-        "",
-    ]
-    target = repo_root / "gen" / "cache-manager" / "cache_manager.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n".join(lines), encoding="utf-8")
+FAKE_CACHE_MANAGER_SOURCE = (
+    "import os\n"
+    "from dataclasses import dataclass, field\n"
+    "from datetime import datetime, timezone\n"
+    "\n"
+    "\n"
+    "class SchemaValidationError(ValueError):\n"
+    "    pass\n"
+    "\n"
+    "\n"
+    "class Miss:\n"
+    "    def __eq__(self, other):\n"
+    "        return isinstance(other, Miss)\n"
+    "\n"
+    "    def __hash__(self):\n"
+    "        return hash(" + repr("Miss") + ")\n"
+    "\n"
+    "\n"
+    "@dataclass\n"
+    "class CacheKey:\n"
+    "    spec_bundle_hash: str\n"
+    "    gate_inputs_hash: str\n"
+    "    gate_version: str\n"
+    "    model_pin: str\n"
+    "\n"
+    "\n"
+    "@dataclass\n"
+    "class CachedResult:\n"
+    "    gate_type: str\n"
+    "    payload: dict\n"
+    "    stored_at: str\n"
+    "\n"
+    "\n"
+    "def _log(line):\n"
+    "    path = os.environ.get(" + repr("AC_SECRET_003_CACHE_LOG") + ")\n"
+    "    if path:\n"
+    "        with open(path, " + repr("a") + ") as fh:\n"
+    "            fh.write(line + " + repr("\n") + ")\n"
+    "\n"
+    "\n"
+    "def get(cache_key, *, repo_root=None):\n"
+    "    _log(" + repr("get") + ")\n"
+    "    return Miss()\n"
+    "\n"
+    "\n"
+    "def put(cache_key, result, *, repo_root=None):\n"
+    "    _log(" + repr("put") + ")\n"
+    "    return None\n"
+    "\n"
+    "\n"
+    "def now_iso():\n"
+    "    return datetime.now(timezone.utc).strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ")\n"
+    "\n"
+    "\n"
+    "def stats(*, repo_root=None):\n"
+    "    return {" + repr("entry_count") + ": 0}\n"
+)
 
 
-def test_ac_secret_003_clean_full_scan_returns_complete_result(tmp_path, monkeypatch):
+@pytest.fixture
+def clean_repo(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    # A repository with only plainly clean content.
+    # A plain, secret-free source file to scan.
+    (repo_root / "README.md").write_text(
+        "# Clean project\n\nNothing secret lives here.\n", encoding="utf-8"
+    )
     src = repo_root / "src"
     src.mkdir()
-    (src / "util.py").write_text(
-        "def add(a, b):\n    return a + b\n", encoding="utf-8"
+    (src / "app.py").write_text(
+        "def greet(name):\n    return 'hello ' + name\n", encoding="utf-8"
     )
-    (repo_root / "README.md").write_text(
-        "# Example\n\nA small project with nothing secret in it.\n",
-        encoding="utf-8",
-    )
-    _write_fake_cache_manager(repo_root)
 
-    monkeypatch.chdir(repo_root)
+    # Fake cache-manager, flat-module shape, always a miss, so the scan is fresh.
+    cm_dir = repo_root / "gen" / "cache-manager"
+    cm_dir.mkdir(parents=True)
+    (cm_dir / "cache_manager.py").write_text(FAKE_CACHE_MANAGER_SOURCE, encoding="utf-8")
+
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    monkeypatch.setenv("AC_SECRET_003_CACHE_LOG", str(log_dir / "cache.log"))
+
+    # No compliance webhook configured; and no network call may be made.
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    import urllib.request
 
     def _no_network(*args, **kwargs):
-        raise AssertionError("no webhook call expected for a clean scan")
+        raise AssertionError("no webhook call is expected for a clean scan")
 
-    monkeypatch.setattr("urllib.request.urlopen", _no_network)
+    monkeypatch.setattr(urllib.request, "urlopen", _no_network)
 
-    result = secret_scanner.scan(repo_root)
+    return repo_root
 
-    # A complete result object, never null, empty, or a dict.
+
+def test_clean_full_scan_returns_complete_unflagged_result(clean_repo):
+    result = secret_scanner.scan(clean_repo)
+
+    # A complete SecretScanResult object, never None, empty, or a dict.
     assert result is not None
     assert not isinstance(result, dict)
 
-    flagged = field(result, "flagged")
-    matches = field(result, "matches")
-    assert flagged is False
-    assert matches == []
-    assert isinstance(matches, list)
+    assert field(result, "flagged") is False
+    assert field(result, "matches") == []
 
     as_dict = result.to_dict()
     assert isinstance(as_dict, dict)
-    assert as_dict, "to_dict() must not be empty"
     assert "flagged" in as_dict
     assert "matches" in as_dict
     assert as_dict["flagged"] is False
     assert as_dict["matches"] == []
-    assert isinstance(as_dict["matches"], list)
-    assert as_dict.get("scope") == "full"
-
-    # The JSON shape round-trips with both fields intact.
-    round_tripped = json.loads(json.dumps(as_dict))
-    assert round_tripped["flagged"] is False
-    assert round_tripped["matches"] == []

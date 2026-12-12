@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:d12ea0ddf151d3513294dd01670d2e1f5b323432ef27dab3107873a01c18edde
+# hotdocs-criterion: sha256:4637813c8040fb341714bd9648df01c404c078accfacf0e44baf40a3f9f01412
+"""AC-PROVCHECK-002: a manifest whose spec_bundle_hash differs from the
+supplied one is a definitive miss, with verification_report, license_scan
+and secret_scan all null (R-PROVCHECK-003)."""
+
 import hashlib
 import json
 from pathlib import Path
@@ -6,117 +10,112 @@ from pathlib import Path
 import provenance_checker
 
 
+H = "sha256:" + "1" * 64
+OTHER = "sha256:" + "2" * 64
+PK = "sha256:" + "a" * 64
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-PK = "sha256:" + "a" * 64
-H = "sha256:" + "1" * 64
-OTHER_H = "sha256:" + "2" * 64
 
 
 def _sha(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _write(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
+def _build_repo(repo_root):
+    repo_root = Path(repo_root)
 
-
-def _plant_python_adapter(repo_root):
-    versions = {"python": "3.12.4", "packages": PK}
-    src = (
+    # Fake python adapter (D344), deterministic provision.
+    kind_dir = repo_root / "gen" / "kind-python"
+    kind_dir.mkdir(parents=True)
+    provision_result = {
+        "ok": True,
+        "reason": "",
+        "versions": {"python": "3.12.4", "packages": PK},
+        "lockfile_sha256": None,
+        "interpreter": "/fake/python",
+    }
+    source = (
         "KIND = " + repr("python") + "\n"
         "\n"
         "def guidance():\n"
         "    return " + repr({"generator": "", "test_author": ""}) + "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {\n"
-        "        " + repr("ok") + ": True,\n"
-        "        " + repr("reason") + ": " + repr("") + ",\n"
-        "        " + repr("versions") + ": " + repr(versions) + ",\n"
-        "        " + repr("lockfile_sha256") + ": None,\n"
-        "        " + repr("interpreter") + ": " + repr("/fake/python") + ",\n"
-        "    }\n"
+        "    return " + repr(provision_result) + "\n"
     )
-    return _write(repo_root / "gen" / "kind-python" / "kind_python.py", src)
+    kind_file = kind_dir / "kind_python.py"
+    kind_file.write_text(source)
+    pa = _sha(kind_file)
 
-
-def _plant_component(repo_root):
-    text = (
+    # Component frontmatter: no assets line, not sealed.
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "depends_on: []\n"
         "---\n"
         "\n"
         "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component.\n"
     )
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
-
-def _build_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    adapter = _plant_python_adapter(repo_root)
-    _plant_component(repo_root)
     p_entry = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": _sha(adapter),
+        "adapter_sha256": pa,
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
+
     manifest = {
         "spec_bundle_hash": H,
         "gate_versions": {},
-        "verification_report": {"criteria": [], "overall": "pass"},
-        "license_scan": {"component_id": "comp-foo", "blocked": False},
-        "secret_scan": {"scope": "full", "flagged": False},
+        "verification_report": {"criteria": []},
+        "license_scan": {},
+        "secret_scan": {},
         "assets": [p_entry],
         "drivers": [],
     }
-    _write(
-        repo_root / "gen" / "foo" / ".provenance.json",
-        json.dumps(manifest, indent=2),
-    )
+    gen_foo = repo_root / "gen" / "foo"
+    gen_foo.mkdir(parents=True)
+    (gen_foo / ".provenance.json").write_text(json.dumps(manifest))
     return repo_root
 
 
-def test_different_spec_bundle_hash_is_definitive_miss(tmp_path):
-    repo_root = _build_repo(tmp_path)
+def test_differing_spec_bundle_hash_is_definitive_miss(tmp_path):
+    repo_root = _build_repo(tmp_path / "repo")
 
-    result = provenance_checker.check_provenance("comp-foo", OTHER_H, {}, repo_root)
-
-    assert field(result, "hit") is False
-    assert field(result, "verification_report") is None
-    assert field(result, "license_scan") is None
-    assert field(result, "secret_scan") is None
-
-
-def test_manifest_with_matching_hash_unchanged_by_miss_check(tmp_path):
-    # The miss must not be caused by an absent/unreadable manifest: the
-    # manifest is still present and still records H after the check.
-    repo_root = _build_repo(tmp_path)
-    manifest_path = repo_root / "gen" / "foo" / ".provenance.json"
-    before = manifest_path.read_bytes()
-
-    result = provenance_checker.check_provenance("comp-foo", OTHER_H, {}, repo_root)
+    result = provenance_checker.check_provenance(
+        "comp-foo", OTHER, {}, repo_root
+    )
 
     assert field(result, "hit") is False
     assert field(result, "verification_report") is None
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None
-    assert manifest_path.read_bytes() == before
-    assert json.loads(before.decode("utf-8"))["spec_bundle_hash"] == H
+
+
+def test_differing_spec_bundle_hash_is_definitive_miss_via_cli(tmp_path, capsys):
+    repo_root = _build_repo(tmp_path / "repo")
+
+    code = provenance_checker.main([
+        "check",
+        "comp-foo",
+        "--spec-bundle-hash=" + OTHER,
+        "--gate-versions={}",
+        "--repo-root=" + str(repo_root),
+        "--format=json",
+    ])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    doc = json.loads(out)
+    assert doc["hit"] is False
+    assert doc["verification_report"] is None
+    assert doc["license_scan"] is None
+    assert doc["secret_scan"] is None

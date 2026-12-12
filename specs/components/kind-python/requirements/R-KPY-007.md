@@ -11,7 +11,9 @@ tree. A node is a site when it is:
 - an `ast.BoolOp`, its `And`↔`Or`;
 - an `ast.BinOp` whose operator is `Add`↔`Sub`, `Mult`↔`Div` or
   `FloorDiv`↔`Mod`;
-- an `ast.Constant` whose value is a `bool`, negated.
+- an `ast.Constant` whose value is a `bool`, negated, unless it is the
+  value of a `flush` keyword argument of a call, which only changes
+  when output is written, never what is written (`D431`).
 
 Nothing else is a site: a chained comparison, a numeric or string
 constant (a docstring included), a unary operator, an augmented

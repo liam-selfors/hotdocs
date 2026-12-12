@@ -16,21 +16,21 @@
       }
     },
     "edges": {
-      "description": "Every depends_on, realizes and uses_var relationship, sorted by from, to, kind.",
+      "description": "Every depends_on, realizes and uses_var edge, sorted by from, to, kind.",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "from": {
-            "description": "The id the edge starts at.",
+            "description": "The edge's source id.",
             "type": "string"
           },
           "to": {
-            "description": "The id the edge points to.",
+            "description": "The edge's target id.",
             "type": "string"
           },
           "kind": {
-            "description": "The relationship kind.",
+            "description": "The relationship the edge declares.",
             "type": "string",
             "enum": [
               "depends_on",
@@ -110,7 +110,7 @@
           "additionalProperties": true
         },
         "size_status": {
-          "description": "The component's word count against the size cap.",
+          "description": "The component's size against the word cap.",
           "type": "string",
           "enum": [
             "ok",
@@ -119,15 +119,15 @@
           ]
         },
         "sealed": {
-          "description": "The component's sealed frontmatter flag.",
+          "description": "The frontmatter's sealed flag.",
           "type": "boolean"
         },
         "pinned_overrides": {
-          "description": "The JSON list in gen/<slug>/.overrides.json, else empty.",
+          "description": "The list in gen/<slug>/.overrides.json.",
           "type": "array"
         },
         "owners": {
-          "description": "The component's frontmatter owners.",
+          "description": "The frontmatter's owners list.",
           "type": "array",
           "items": {
             "type": "string"

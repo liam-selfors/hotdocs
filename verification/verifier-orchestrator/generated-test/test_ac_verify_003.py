@@ -1,16 +1,8 @@
-# hotdocs-criterion: sha256:d2dfbcd6657291671becb7d42538f3875a443d64f21a624474e10b5dbc03d238
-import json
-import os
-import socket
+# hotdocs-criterion: sha256:26cf99132947aa1f192caac5ac745ccc25ab53b6b1df252b5928128bd62fe28e
+import shutil
 from pathlib import Path
 
 import verifier_orchestrator
-
-
-SLUG = "judgefix"
-COMPONENT_ID = "comp-judgefix"
-CRITERION_ID = "AC-JUDGEFIX-001"
-REQUIREMENT_ID = "R-JUDGEFIX-001"
 
 
 def field(value, name):
@@ -24,19 +16,21 @@ def write(path, text):
 
 def assembler_source(log_path):
     return (
+        "from pathlib import Path\n"
+        "\n"
         "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(str(criterion_id) + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(str(criterion_id) + '\\n')\n"
         "    return {\n"
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
-        "        'covers': " + repr(REQUIREMENT_ID) + ",\n"
-        "        'criterion_text': " + repr("Given the component spec\nWhen a reviewer reads it\nThen it is clear") + ",\n"
-        "        'requirement_text': " + repr("The component MUST be described clearly.") + ",\n"
-        "        'interface': " + repr("# Library\n\nbar_baz(x) -> int") + ",\n"
-        "        'glossary': '',\n"
+        "        'covers': 'R-WIDGET-001',\n"
+        "        'criterion_text': 'Given the widget docs When read Then clear',\n"
+        "        'requirement_text': 'The widget docs MUST be clear.',\n"
+        "        'interface': '# Library',\n"
+        "        'glossary': '# Glossary',\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': '',\n"
         "    }\n"
@@ -57,83 +51,71 @@ def probe_source():
     )
 
 
-def model_sentinel_source(log_path, name):
+def llm_endpoint_source(log_path):
     return (
         "LOG = " + repr(str(log_path)) + "\n"
         "\n"
-        "def _record(what):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(what + '\\n')\n"
-        "\n"
-        "def " + name + "(*args, **kwargs):\n"
-        "    _record(" + repr(name) + ")\n"
-        "    raise RuntimeError('model must not be called')\n"
+        "def complete(*args, **kwargs):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('called\\n')\n"
+        "    raise RuntimeError('no model may be called in this test')\n"
     )
 
 
 def build_fixture(repo_root, logs):
-    comp = repo_root / "specs" / "components" / SLUG
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Widget** — a thing.\n")
+    write(
+        repo_root / "specs" / "product" / "widget.md",
+        "---\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
+        "status: draft\n"
+        "owners: [tester]\n"
+        "---\n"
+        "\n"
+        "# Widget capability\n"
+        "\n"
+        "Widgets exist.\n",
+    )
+    comp = repo_root / "specs" / "components" / "widget"
     write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Judge Fixture\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [tester]\n"
         "depends_on: []\n"
-        "realizes: [P-JUDGEFIX]\n"
+        "realizes: [P-WIDGET]\n"
         "---\n"
         "\n"
-        "# Judge Fixture\n"
+        "# Widget\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component with one llm-judge criterion.\n",
+        "A widget component.\n",
     )
     write(
-        comp / "requirements" / (REQUIREMENT_ID + ".md"),
-        "# " + REQUIREMENT_ID + "\n"
-        "\n"
-        "**" + REQUIREMENT_ID + "** — The component MUST be described clearly.\n",
+        comp / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n\n**R-WIDGET-001** — The widget documentation MUST be clear.\n",
     )
     write(
-        comp / "interface" / "library.md",
-        "# Library\n"
+        comp / "acceptance" / "AC-WIDGET-001.md",
+        "# AC-WIDGET-001\n"
         "\n"
-        "```\n"
-        "bar_baz(x) -> int\n"
-        "```\n",
-    )
-    write(
-        comp / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
-        "\n"
-        "Covers: " + REQUIREMENT_ID + "\n"
+        "Covers: R-WIDGET-001\n"
         "Kind: llm-judge\n"
         "\n"
         "```gherkin\n"
-        "Given the component spec\n"
-        "When a reviewer reads it\n"
+        "Given the widget documentation\n"
+        "When a reader reads it\n"
         "Then it is clear\n"
         "```\n",
     )
+    write(comp / "interface" / "library.md", "# Library\n\n```\nwidget_size()\n```\n")
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        repo_root / "specs" / "product" / "judgefix.md",
-        "---\n"
-        "id: P-JUDGEFIX\n"
-        "title: Judge Fixture Capability\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "---\n"
-        "\n"
-        "# Judge Fixture Capability\n"
-        "\n"
-        "A capability the fixture component realizes.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** — a thing.\n")
+    write(repo_root / "gen" / "widget" / "widget.py", "")
 
-    write(repo_root / "gen" / SLUG / (SLUG + ".py"), "")
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         assembler_source(logs["assembler"]),
@@ -141,58 +123,39 @@ def build_fixture(repo_root, logs):
     write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
     write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        model_sentinel_source(logs["model"], "complete"),
-    )
-    write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        model_sentinel_source(logs["model"], "author_test"),
+        llm_endpoint_source(logs["llm"]),
     )
 
-
-def read_lines(path):
-    if not path.exists():
-        return []
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    live = (
+        Path(verifier_orchestrator.__file__).resolve().parents[1] / "spec-bundle-assembler"
+    ).resolve().parents[1]
+    compiler_src = live / "pipeline" / "criterion-compiler"
+    if compiler_src.is_dir():
+        shutil.copytree(
+            compiler_src,
+            repo_root / "pipeline" / "criterion-compiler",
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
 
 
 def test_llm_judge_criterion_skipped_without_judge(tmp_path, monkeypatch):
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    logs = {"assembler": log_dir / "assembler.log", "model": log_dir / "model.log"}
+    logs = {
+        "assembler": tmp_path / "assembler.log",
+        "llm": tmp_path / "llm.log",
+    }
     build_fixture(repo_root, logs)
 
-    for name in (
-        "ANTHROPIC_API_KEY",
-        "OPENAI_API_KEY",
-        "GEMINI_API_KEY",
-        "GOOGLE_API_KEY",
-        "OLLAMA_HOST",
-    ):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.chdir(repo_root)
-
-    network_attempts = []
-
-    def blocked_connect(self, address, *args, **kwargs):
-        network_attempts.append(repr(address))
-        raise OSError("network blocked by test")
-
-    def blocked_create_connection(address, *args, **kwargs):
-        network_attempts.append(repr(address))
-        raise OSError("network blocked by test")
-
-    monkeypatch.setattr(socket.socket, "connect", blocked_connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", blocked_connect)
-    monkeypatch.setattr(socket, "create_connection", blocked_create_connection)
-
-    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root)
+    report = verifier_orchestrator.verify("comp-widget", repo_root, judge=None, test_author=None)
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
-    assert len(matching) == 1, criteria
-    entry = matching[0]
+    entries = [c for c in criteria if field(c, "id") == "AC-WIDGET-001"]
+    assert len(entries) == 1, criteria
+    entry = entries[0]
 
     assert field(entry, "kind") == "llm-judge"
     assert field(entry, "result") == "skipped"
@@ -200,14 +163,5 @@ def test_llm_judge_criterion_skipped_without_judge(tmp_path, monkeypatch):
         assert "rationale" in entry
     assert field(entry, "rationale") is None
 
-    as_dict = report.to_dict() if hasattr(report, "to_dict") else report
-    json.dumps(as_dict)
-    dict_entries = [c for c in as_dict["criteria"] if c["id"] == CRITERION_ID]
-    assert len(dict_entries) == 1
-    assert dict_entries[0]["result"] == "skipped"
-    assert "rationale" in dict_entries[0]
-    assert dict_entries[0]["rationale"] is None
-
-    # verify did not call a model itself to produce the result
-    assert read_lines(logs["model"]) == []
-    assert network_attempts == []
+    # verify did not call a model itself to produce that result
+    assert not logs["llm"].exists() or logs["llm"].read_text(encoding="utf-8") == ""

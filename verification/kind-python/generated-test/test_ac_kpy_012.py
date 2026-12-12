@@ -1,8 +1,8 @@
-# hotdocs-criterion: sha256:d35413ea1525e4899d1ffbdfa5fa326fd53aac868dc70eddcd38ab2f0f537dbd
+# hotdocs-criterion: sha256:c736ab1681c5878e48f4cde9e62420cfbe75ec653a4431b3c245e562650ca8a2
 import kind_python
 
 
-def test_guidance_returns_new_exact_dict_each_call(monkeypatch):
+def test_ac_kpy_012_guidance_returns_new_exact_dict_each_call(monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     first = kind_python.guidance()
@@ -14,12 +14,13 @@ def test_guidance_returns_new_exact_dict_each_call(monkeypatch):
     assert second == {"generator": "", "test_author": ""}
 
     first["extra"] = "added"
-    assert "extra" not in second
+
     assert second == {"generator": "", "test_author": ""}
+    assert "extra" not in second
 
     third = kind_python.guidance()
     assert third == {"generator": "", "test_author": ""}
 
-    second["other"] = "x"
-    assert "other" not in first
+    second["other"] = "added"
     assert first == {"generator": "", "test_author": "", "extra": "added"}
+    assert third == {"generator": "", "test_author": ""}

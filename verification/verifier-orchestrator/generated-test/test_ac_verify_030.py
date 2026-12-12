@@ -1,16 +1,8 @@
-# hotdocs-criterion: sha256:f1ea6fcf2f7c286f0e1a72a828c2ffc170e7da7bf524b64258591e5fe445f05b
-"""AC-VERIFY-030: an unprovisioned run environment fails every generated-test
-criterion with failure_origin "environment", without calling test_author."""
-
+# hotdocs-criterion: sha256:60667d47e8e542cb0090e4bd66264ac1779b1b9451f3a81fa2ea57ac953e4dc1
+import json
 from pathlib import Path
 
 import verifier_orchestrator
-
-
-COMPONENT_ID = "comp-qux"
-SLUG = "qux"
-CRITERION_ID = "AC-QUX-001"
-REQUIREMENT_ID = "R-QUX-001"
 
 
 def field(value, name):
@@ -18,100 +10,95 @@ def field(value, name):
 
 
 def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def fake_kind_source(provision_ok):
-    if provision_ok:
-        provision_result = {"ok": True, "reason": "", "versions": {"fake": "1.0"}, "lockfile_sha256": None}
-    else:
-        provision_result = {
-            "ok": False,
-            "reason": "fake needs fakeprog >= 2",
-            "versions": {},
-            "lockfile_sha256": None,
-        }
-    return (
-        "import re\n"
-        "from pathlib import Path\n"
-        "\n"
-        "KIND = " + repr("fake") + "\n"
-        "\n"
-        "def layout_errors(*args, **kwargs):\n"
-        "    return []\n"
-        "\n"
-        "def surface(*args, **kwargs):\n"
-        "    return {'names': []}\n"
-        "\n"
-        "def guidance():\n"
-        "    return " + repr({"generator": "Fake generator text.", "test_author": "Fake test text."}) + "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return dict(" + repr(provision_result) + ")\n"
-        "\n"
-        "def asset_runner(asset_file):\n"
-        "    def run(entry, args):\n"
-        "        for line in Path(asset_file).read_text().splitlines():\n"
-        "            if line.startswith(entry + '='):\n"
-        "                return int(line[len(entry) + 1:])\n"
-        "        raise KeyError(entry)\n"
-        "    return run\n"
-        "\n"
-        "def strength_sites(asset_file):\n"
-        "    return [{'description': '1: a'}, {'description': '2: b'}]\n"
-        "\n"
-        "def apply_site(asset_file, site):\n"
-        "    path = Path(asset_file)\n"
-        "    lines = path.read_text().splitlines()\n"
-        "    index = int(site['description'].split(':')[0]) - 1\n"
-        "    key, value = lines[index].split('=')\n"
-        "    lines[index] = key + '=' + str(int(value) + 1)\n"
-        "    path.write_text('\\n'.join(lines) + '\\n')\n"
-    )
+FAKE_ADAPTER_SOURCE = (
+    "from pathlib import Path\n"
+    "\n"
+    "KIND = 'fake'\n"
+    "\n"
+    "\n"
+    "def layout_errors(*args, **kwargs):\n"
+    "    return []\n"
+    "\n"
+    "\n"
+    "def surface(*args, **kwargs):\n"
+    "    return {'names': []}\n"
+    "\n"
+    "\n"
+    "def guidance():\n"
+    "    return {'generator': 'Fake generator text.', 'test_author': 'Fake test text.'}\n"
+    "\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {'ok': False, 'reason': 'fake needs fakeprog >= 2', 'versions': {}, 'lockfile_sha256': None}\n"
+    "\n"
+    "\n"
+    "def asset_runner(asset_file):\n"
+    "    def run(entry, args):\n"
+    "        for line in Path(asset_file).read_text().splitlines():\n"
+    "            key, _, val = line.partition('=')\n"
+    "            if key == entry:\n"
+    "                return int(val)\n"
+    "        raise KeyError(entry)\n"
+    "    return run\n"
+    "\n"
+    "\n"
+    "def strength_sites(asset_file):\n"
+    "    return [{'description': '1: a'}, {'description': '2: b'}]\n"
+    "\n"
+    "\n"
+    "def apply_site(asset_file, site):\n"
+    "    path = Path(asset_file)\n"
+    "    lines = path.read_text().splitlines()\n"
+    "    index = int(site['description'].split(':')[0]) - 1\n"
+    "    key, _, val = lines[index].partition('=')\n"
+    "    lines[index] = key + '=' + str(int(val) + 1)\n"
+    "    path.write_text('\\n'.join(lines) + '\\n')\n"
+)
 
 
-def assembler_source():
-    bundle = {
-        "component_id": COMPONENT_ID,
-        "criterion_id": CRITERION_ID,
-        "covers": REQUIREMENT_ID,
-        "criterion_text": "Given a table When read Then a is 1",
-        "requirement_text": "Qux MUST read its table.",
-        "interface": "# Library\n\nread_table() -> dict\n",
-        "glossary": "",
-        "dependency_interfaces": {},
-        "testing": "",
-    }
-    return (
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    bundle = dict(" + repr(bundle) + ")\n"
-        "    bundle['component_id'] = component_id\n"
-        "    bundle['criterion_id'] = criterion_id\n"
-        "    return bundle\n"
-    )
+ASSEMBLER_SOURCE = (
+    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+    "    return {\n"
+    "        'component_id': component_id,\n"
+    "        'criterion_id': criterion_id,\n"
+    "        'covers': 'R-QUX-001',\n"
+    "        'criterion_text': 'Given a table When read Then a is 1',\n"
+    "        'requirement_text': 'R-QUX-001 qux reads its table.',\n"
+    "        'interface': 'qux_read(entry)',\n"
+    "        'glossary': '',\n"
+    "        'dependency_interfaces': {},\n"
+    "        'testing': '',\n"
+    "    }\n"
+)
 
 
-def probe_source():
-    return (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
-    )
+PROBE_SOURCE = (
+    "class _Report:\n"
+    "    def __init__(self):\n"
+    "        self.ok = True\n"
+    "        self.findings = []\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+    "\n"
+    "\n"
+    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+    "    return _Report()\n"
+)
 
 
-def build_fixture(repo_root, asset_decl, plant_fake_kind):
-    comp_dir = repo_root / "specs" / "components" / SLUG
+def build_fixture(repo_root, asset_decl, plant_fake):
+    repo_root = Path(repo_root)
+    comp = repo_root / "specs" / "components" / "qux"
     write(
-        comp_dir / "component.md",
+        comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
+        "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
         "owners: [qux-team]\n"
@@ -124,38 +111,32 @@ def build_fixture(repo_root, asset_decl, plant_fake_kind):
         "\n"
         "## Purpose\n"
         "\n"
-        "Qux reads a small table.\n",
+        "Reads a table.\n",
+    )
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n\n**R-QUX-001** — qux MUST read its table.\n",
     )
     write(
-        comp_dir / "requirements" / (REQUIREMENT_ID + ".md"),
-        "# " + REQUIREMENT_ID + "\n"
-        "\n"
-        "**" + REQUIREMENT_ID + "** — Qux MUST read its table.\n",
+        comp / "interface" / "library.md",
+        "# Library\n\n```\nqux_read(entry)\n```\n",
     )
     write(
-        comp_dir / "interface" / "library.md",
-        "# Library\n"
+        comp / "acceptance" / "AC-QUX-001.md",
+        "# AC-QUX-001\n"
         "\n"
-        "```\n"
-        "read_table() -> dict\n"
-        "```\n",
-    )
-    write(
-        comp_dir / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
-        "\n"
-        "Covers: " + REQUIREMENT_ID + "\n"
+        "Covers: R-QUX-001\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
         "Given the table data/table.txt\n"
-        "When the entry a is read\n"
-        "Then it is 1\n"
+        "When qux reads entry a\n"
+        "Then the value is 1\n"
         "```\n",
     )
-    write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        repo_root / "specs" / "product" / "qux.md",
+        repo_root / "specs" / "product" / "P-QUX.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
@@ -165,83 +146,84 @@ def build_fixture(repo_root, asset_decl, plant_fake_kind):
         "\n"
         "# P-QUX\n"
         "\n"
-        "Qux reads tables.\n",
+        "Qux reads a table.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Table** — a file of lines.\n")
-
-    write(repo_root / "gen" / SLUG / (SLUG + ".py"), "")
-    write(repo_root / "gen" / SLUG / "data" / "table.txt", "a=1\nb=2\n")
-
-    if plant_fake_kind:
-        write(repo_root / "specs" / "architecture" / "asset-kind-fake.md", "# Fake asset kind\n\nA fake kind.\n")
-        write(repo_root / "gen" / "kind-fake" / "kind_fake.py", fake_kind_source(provision_ok=False))
-
-    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Qux** — a fixture.\n")
+    write(repo_root / "gen" / "qux" / "qux.py", "")
+    write(repo_root / "gen" / "qux" / "data" / "table.txt", "a=1\nb=2\n")
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        ASSEMBLER_SOURCE,
+    )
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", PROBE_SOURCE)
+    if plant_fake:
+        write(
+            repo_root / "specs" / "architecture" / "asset-kind-fake.md",
+            "# Asset kind: fake\n\nA fake kind for tests.\n",
+        )
+        write(repo_root / "gen" / "kind-fake" / "kind_fake.py", FAKE_ADAPTER_SOURCE)
 
 
 def make_test_author(log_path):
-    def author(bundle):
+    log_path = Path(log_path)
+
+    def test_author(bundle):
         with open(log_path, "a", encoding="utf-8") as handle:
             handle.write("called\n")
         return {
-            "component_id": COMPONENT_ID,
-            "criterion_id": CRITERION_ID,
             "model": "fake-model",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
+            "model_call_error": None,
             "file": {
                 "path": "verification/qux/generated-test/test_ac_qux_001.py",
                 "content": "def test_ok():\n    assert True\n",
             },
-            "model_call_error": None,
-            "repair_attempts": 0,
-            "probe_findings": [],
         }
 
-    return author
+    return test_author
 
 
-def find_criterion(report):
-    criteria = field(report, "criteria")
-    matches = [c for c in criteria if field(c, "id") == CRITERION_ID]
-    assert len(matches) == 1, criteria
-    return matches[0]
+def find_criterion(report, criterion_id):
+    for c in field(report, "criteria"):
+        if field(c, "id") == criterion_id:
+            return c
+    raise AssertionError("criterion " + repr(criterion_id) + " not in report")
 
 
-def test_unprovisioned_fake_kind_fails_criterion_without_authoring(tmp_path):
+def test_unprovisioned_fake_asset_fails_with_environment_origin(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root, "fake:data/table.txt", plant_fake_kind=True)
-    log_path = tmp_path / "test_author.log"
+    build_fixture(repo_root, "fake:data/table.txt", plant_fake=True)
+    log_path = tmp_path / "author_calls.log"
 
     report = verifier_orchestrator.verify(
-        COMPONENT_ID, repo_root, test_author=make_test_author(log_path)
+        "comp-qux", repo_root, test_author=make_test_author(log_path)
     )
 
     calls = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
-    assert calls == [], "test_author must never be called"
+    assert calls == [], "test_author was called: " + repr(calls)
 
-    criterion = find_criterion(report)
-    assert field(criterion, "result") == "fail"
-    assert field(criterion, "failure_origin") == "environment"
-    assert field(field(criterion, "failure_detail"), "message") == "fake needs fakeprog >= 2"
-
+    c = find_criterion(report, "AC-QUX-001")
+    assert field(c, "result") == "fail"
+    assert field(c, "failure_origin") == "environment"
+    assert field(field(c, "failure_detail"), "message") == "fake needs fakeprog >= 2"
     assert field(report, "mutation_score") is None
     assert field(report, "overall") == "fail"
 
 
-def test_unknown_asset_kind_fails_criterion_as_environment(tmp_path):
+def test_unknown_asset_kind_fails_with_environment_origin(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root, "nokind:data/table.txt", plant_fake_kind=False)
-    log_path = tmp_path / "test_author.log"
+    build_fixture(repo_root, "nokind:data/table.txt", plant_fake=False)
+    log_path = tmp_path / "author_calls.log"
 
     report = verifier_orchestrator.verify(
-        COMPONENT_ID, repo_root, test_author=make_test_author(log_path)
+        "comp-qux", repo_root, test_author=make_test_author(log_path)
     )
 
-    criterion = find_criterion(report)
-    assert field(field(criterion, "failure_detail"), "message") == "unknown asset kind: nokind"
-    assert field(criterion, "failure_origin") == "environment"
+    c = find_criterion(report, "AC-QUX-001")
+    assert field(c, "result") == "fail"
+    assert field(field(c, "failure_detail"), "message") == "unknown asset kind: nokind"
+    assert field(c, "failure_origin") == "environment"

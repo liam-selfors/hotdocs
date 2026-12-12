@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f1b8d5fa884c2efdb7b9ec2882c26d91b42fd0c9ade79f8e06194ba07ec0bc7d
+# hotdocs-criterion: sha256:a3b061b37ea537cc5912f556e1c0ff170666ba9e33c90d556e630c08f09dc259
 import re
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 import graph_query_engine
 
 
-ERROR_CASES = [
+CASES = [
     ("SELECT 'abc;\n", 1),
     ("-- name: q\nSELECT 1;\n/* never closed;\n", 3),
     ("\n\n-- name: q\nSELECT \"x;\n", 4),
@@ -18,18 +18,18 @@ ERROR_CASES = [
 ]
 
 
-@pytest.mark.parametrize("text,line", ERROR_CASES)
-def test_split_sql_raises_value_error_with_line(text, line):
-    pattern = "line " + str(line) + r"(?!\d)"
+@pytest.mark.parametrize("text,line", CASES)
+def test_split_sql_raises_value_error_naming_line(text, line):
     with pytest.raises(ValueError) as excinfo:
         graph_query_engine.split_sql(text)
     message = str(excinfo.value)
-    assert re.search(pattern, message), (
-        "expected message to contain " + repr("line " + str(line))
-        + ", got " + repr(message)
+    assert re.search(r"line " + str(line) + r"(?![0-9])", message), (
+        "expected 'line " + str(line) + "' in message " + repr(message)
+        + " for text " + repr(text)
     )
 
 
 @pytest.mark.parametrize("text", ["", "-- only\n/* c */\n"])
 def test_split_sql_empty_or_comment_only_returns_empty_list(text):
-    assert graph_query_engine.split_sql(text) == []
+    result = graph_query_engine.split_sql(text)
+    assert result == []

@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:0cb60a8c9d1eb30e63a6873858eceddea1b7e08b45a715224092c6d9cdbd9dec
+# hotdocs-criterion: sha256:d30d1620091240bf49023fd1587ff092a50c88a25ba84daaa0180349f8190ddc
+"""AC-LINT-024: a component's Purpose section must not cite a decision id.
+
+Covers: R-LINT-024
+"""
+
 import spec_linter
 
 
@@ -123,23 +128,13 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
+COMPONENT = 'specs/components/foo/component.md'
+ORIGINAL_PURPOSE = '## Purpose\n\nMakes a foo.\n\n'
+CITATION_SENTENCE = 'extracted once D30 found a real coupling'
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-COMPONENT = 'specs/components/foo/component.md'
-CITATION_SENTENCE = 'Makes a foo, extracted once D30 found a real coupling.\n'
-
-PURPOSE_CITING = CLEAN_CORPUS[COMPONENT].replace(
-    '## Purpose\n\nMakes a foo.\n',
-    '## Purpose\n\n' + CITATION_SENTENCE,
-)
-
-RATIONALE_CITING = CLEAN_CORPUS[COMPONENT].replace(
-    '## Purpose\n\nMakes a foo.\n',
-    '## Purpose\n\nMakes a foo.\n\n## Rationale\n\n'
-    + 'Extracted once D30 found a real coupling.\n',
-)
 
 
 def lint024(report):
@@ -147,30 +142,97 @@ def lint024(report):
             if field(f, "rule_id") == "R-LINT-024"]
 
 
-def test_purpose_decision_citation_fails_rationale_does_not(tmp_path):
-    assert PURPOSE_CITING != CLEAN_CORPUS[COMPONENT]
-    assert RATIONALE_CITING != CLEAN_CORPUS[COMPONENT]
+def component_with_purpose(purpose_text):
+    original = CLEAN_CORPUS[COMPONENT]
+    assert ORIGINAL_PURPOSE in original
+    return original.replace(
+        ORIGINAL_PURPOSE,
+        '## Purpose\n\n' + purpose_text + '\n\n',
+    )
 
-    # First component: decision citation inside Purpose -> R-LINT-024 fail.
+
+def component_with_rationale(rationale_text):
+    original = CLEAN_CORPUS[COMPONENT]
+    assert ORIGINAL_PURPOSE in original
+    return original.replace(
+        ORIGINAL_PURPOSE,
+        ORIGINAL_PURPOSE + '## Rationale\n\n' + rationale_text + '\n\n',
+    )
+
+
+def test_clean_corpus_has_no_r_lint_024(tmp_path):
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    assert lint024(report) == []
+
+
+def test_purpose_citing_bare_decision_fails_r_lint_024(tmp_path):
+    text = component_with_purpose(
+        'Makes a foo, ' + CITATION_SENTENCE + '.')
+    assert CITATION_SENTENCE in text
+    write_corpus(tmp_path, {COMPONENT: text})
+
+    report = spec_linter.lint(None, tmp_path)
+    found = lint024(report)
+
+    assert len(found) >= 1
+    for f in found:
+        assert field(f, "severity") == "fail"
+        assert field(f, "file") == COMPONENT
+    assert field(report, "hard_failures") >= 1
+
+
+def test_purpose_citing_decision_fails_via_cli_exit_code(tmp_path):
+    text = component_with_purpose(
+        'Makes a foo, ' + CITATION_SENTENCE + '.')
+    write_corpus(tmp_path, {COMPONENT: text})
+
+    code = spec_linter.main(['--repo-root=' + str(tmp_path)])
+    assert code == 1
+
+
+def test_purpose_citing_backtick_decision_fails_r_lint_024(tmp_path):
+    text = component_with_purpose(
+        'Makes a foo, extracted once `D30` found a real coupling.')
+    write_corpus(tmp_path, {COMPONENT: text})
+
+    report = spec_linter.lint(None, tmp_path)
+    found = lint024(report)
+
+    assert len(found) >= 1
+    for f in found:
+        assert field(f, "severity") == "fail"
+        assert field(f, "file") == COMPONENT
+
+
+def test_citation_moved_to_rationale_gives_no_r_lint_024(tmp_path):
+    text = component_with_rationale(
+        'Extracted once D30 found a real coupling.')
+    assert '## Rationale' in text
+    assert 'D30' in text
+    purpose_part = text.split('## Purpose', 1)[1].split('## Rationale', 1)[0]
+    assert 'D30' not in purpose_part
+    write_corpus(tmp_path, {COMPONENT: text})
+
+    report = spec_linter.lint(None, tmp_path)
+    assert lint024(report) == []
+
+
+def test_both_components_side_by_side(tmp_path):
     bad_root = tmp_path / "bad"
-    bad_root.mkdir()
-    write_corpus(bad_root, {COMPONENT: PURPOSE_CITING})
-
-    bad_report = spec_linter.lint(None, bad_root)
-    bad = lint024(bad_report)
-    assert len(bad) >= 1, field(bad_report, "findings")
-    for finding in bad:
-        assert field(finding, "severity") == "fail"
-        assert field(finding, "file") == COMPONENT
-    assert field(bad_report, "hard_failures") >= 1
-
-    exit_code = spec_linter.main(["--repo-root=" + str(bad_root)])
-    assert exit_code == 1
-
-    # Second component: Purpose has no citation; same citation moved to Rationale.
     good_root = tmp_path / "good"
+    bad_root.mkdir()
     good_root.mkdir()
-    write_corpus(good_root, {COMPONENT: RATIONALE_CITING})
 
-    good_report = spec_linter.lint(None, good_root)
-    assert lint024(good_report) == [], field(good_report, "findings")
+    write_corpus(bad_root, {COMPONENT: component_with_purpose(
+        'Makes a foo, ' + CITATION_SENTENCE + '.')})
+    write_corpus(good_root, {COMPONENT: component_with_rationale(
+        'Extracted once D30 found a real coupling.')})
+
+    bad = spec_linter.lint(None, bad_root)
+    good = spec_linter.lint(None, good_root)
+
+    bad_found = lint024(bad)
+    assert len(bad_found) >= 1
+    assert all(field(f, "severity") == "fail" for f in bad_found)
+    assert lint024(good) == []

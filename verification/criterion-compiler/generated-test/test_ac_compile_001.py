@@ -1,27 +1,37 @@
-# hotdocs-criterion: sha256:d6d98599cc6e9cd06b82dc4260b1800195ef2ce92c3c3a24358e7ba65665c35b
+# hotdocs-criterion: sha256:081ca44a103b3e989dfd76f0050c8e41f700f6de960c1e3c56b142d9d588dff7
+"""AC-COMPILE-001: an unmatched step is a located compile error, never a silent skip.
+
+Covers: R-COMPILE-001
+"""
+
 from pathlib import Path
 
 import criterion_compiler
+
+
+SLUG = "widget"
+COMPONENT_ID = "comp-widget"
+CRITERION_ID = "AC-WIDGET-001"
+REQUIREMENT_ID = "R-WIDGET-001"
+UNMATCHED_STEP = "When a wizard appears"
+UNMATCHED_LINE = 8  # line of the unmatched step in the acceptance file
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FENCE = "```"
-
-
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "widget"
-    write(
+def _build_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / SLUG
+    _write(
         comp / "component.md",
         "---\n"
-        "id: comp-widget\n"
+        "id: " + COMPONENT_ID + "\n"
         "title: Widget\n"
         "status: draft\n"
         "owners: [widget-team]\n"
@@ -32,74 +42,118 @@ def build_fixture(repo_root):
         "\n"
         "# Widget\n"
         "\n"
-        "## Purpose\n"
-        "\n"
-        "A tiny fixture component.\n",
+        "A fixture component.\n",
     )
-    write(
-        comp / "requirements" / "R-WID-001.md",
-        "# R-WID-001\n"
+    _write(
+        comp / "requirements" / (REQUIREMENT_ID + ".md"),
+        "# " + REQUIREMENT_ID + "\n"
         "\n"
-        "**R-WID-001** \u2014 The widget MUST be makeable.\n",
+        "**" + REQUIREMENT_ID + "** — The widget MUST do a thing.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
+    _write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
-        + FENCE + "\n"
+        "```\n"
         "make_widget(name: str) -> dict\n"
-        + FENCE + "\n",
+        "```\n",
     )
-    acceptance_lines = [
-        "# AC-WID-001",                 # line 1
-        "",                             # line 2
-        "Covers: R-WID-001",            # line 3
-        "Kind: compiled",               # line 4
-        "",                             # line 5
-        FENCE + "gherkin",              # line 6
-        'Given a payload is "hi"',      # line 7
-        "When a wizard appears",        # line 8  <- unmatched step
-        "Then name equals " + '"hi"',   # line 9
-        FENCE,                          # line 10
-        "",
-    ]
-    acc = comp / "acceptance" / "AC-WID-001.md"
-    write(acc, "\n".join(acceptance_lines))
-    return acc
+    _write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    acceptance_text = (
+        "# " + CRITERION_ID + "\n"          # 1
+        "\n"                                 # 2
+        "Covers: " + REQUIREMENT_ID + "\n"   # 3
+        "Kind: compiled\n"                   # 4
+        "\n"                                 # 5
+        "```gherkin\n"                       # 6
+        'Given a payload is "x"\n'           # 7
+        + UNMATCHED_STEP + "\n"              # 8
+        "Then result equals 1\n"             # 9
+        "```\n"                              # 10
+    )
+    acc_path = comp / "acceptance" / (CRITERION_ID + ".md")
+    _write(acc_path, acceptance_text)
+    lines = acceptance_text.split("\n")
+    assert lines[UNMATCHED_LINE - 1] == UNMATCHED_STEP
+    return acc_path
 
 
-def run_compile(repo_root, out_dir):
-    try:
-        return criterion_compiler.compile("comp-widget", repo_root, "pytest", out_dir)
-    except Exception:
-        return criterion_compiler.compile("widget", repo_root, "pytest", out_dir)
+def _resolve_report_path(repo_root, file_value):
+    p = Path(str(file_value))
+    if not p.is_absolute():
+        p = repo_root / p
+    return p.resolve()
 
 
-def test_unmatched_step_is_located_compile_error(tmp_path):
+def _assert_located_error_message(message, line_no):
+    assert isinstance(message, str)
+    assert message.startswith("line " + str(line_no) + ": "), message
+    assert "'" + UNMATCHED_STEP + "'" in message, message
+    assert "does not match any recognized template" in message, message
+
+
+def test_compile_marks_unmatched_step_as_located_error(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    acc = build_fixture(repo_root)
+    acc_path = _build_fixture(repo_root)
     out_dir = tmp_path / "out"
 
-    report = run_compile(repo_root, out_dir)
+    report = criterion_compiler.compile(
+        COMPONENT_ID, repo_root, target="pytest", out_dir=out_dir
+    )
 
     outputs = list(field(report, "outputs"))
-    entries = [o for o in outputs if field(o, "criterion_id") == "AC-WID-001"]
-    assert len(entries) == 1, "criterion must appear in the report, not be silently skipped: " + repr(outputs)
-    entry = entries[0]
+    matching = [o for o in outputs if field(o, "criterion_id") == CRITERION_ID]
+    # Not a silent skip: the criterion appears in the report.
+    assert len(matching) == 1, outputs
+    entry = matching[0]
 
     assert field(entry, "status") == "error"
-
-    file_value = Path(field(entry, "file"))
-    if not file_value.is_absolute():
-        file_value = repo_root / file_value
-    assert file_value.resolve() == acc.resolve()
-
-    message = field(entry, "message")
-    assert message.startswith("line 8: "), message
-    assert "'When a wizard appears'" in message, message
-    assert "does not match any recognized template" in message, message
+    assert field(entry, "covers") == REQUIREMENT_ID
+    # Names the exact acceptance file.
+    assert _resolve_report_path(repo_root, field(entry, "file")) == acc_path.resolve()
+    # Names the exact line and the unmatched step text.
+    _assert_located_error_message(field(entry, "message"), UNMATCHED_LINE)
 
     summary = field(report, "summary")
     assert field(summary, "errors") >= 1
+
+    # No compiled test file emitted for the failing criterion.
+    assert not (out_dir / "test_ac_widget_001.py").exists()
+
+
+def test_cli_exits_1_for_unmatched_step(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_fixture(repo_root)
+    out_dir = tmp_path / "out"
+
+    code = criterion_compiler.main(
+        [
+            COMPONENT_ID,
+            "--target=pytest",
+            "--out=" + str(out_dir),
+            "--repo-root=" + str(repo_root),
+        ]
+    )
+    assert code == 1
+
+
+def test_compile_criterion_unmatched_step_is_located_error():
+    gherkin = (
+        'Given a payload is "x"\n'   # 1
+        + UNMATCHED_STEP + "\n"      # 2
+        "Then result equals 1"       # 3
+    )
+    criterion = criterion_compiler.ParsedCriterion(
+        criterion_id=CRITERION_ID,
+        covers=REQUIREMENT_ID,
+        kind="compiled",
+        gherkin=gherkin,
+        file="specs/components/widget/acceptance/AC-WIDGET-001.md",
+    )
+
+    result = criterion_compiler.compile_criterion(criterion)
+
+    assert field(result, "status") == "error"
+    _assert_located_error_message(field(result, "message"), 2)

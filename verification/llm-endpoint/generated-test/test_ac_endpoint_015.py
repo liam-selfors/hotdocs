@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:d77b6a6cc8b92e63196d386fe00a5a28661fa2bf48ef3e8f89b5e0d448672363
+# hotdocs-criterion: sha256:d9a9a0237e6d09a66f29e7ae0d4b21a9cd4559b88a80dfacfa5ccff62f1abc77
+"""AC-ENDPOINT-015: hotdocs.toml's auth entry, unset entries, empty values,
+invalid TOML, and save_config round trip (R-ENDPOINT-007)."""
+
 import pytest
 
 import llm_endpoint
@@ -9,12 +12,11 @@ def field(value, name):
 
 
 @pytest.fixture(autouse=True)
-def _isolate(tmp_path, monkeypatch):
+def _isolate(monkeypatch, tmp_path):
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     work = tmp_path / "cwd"
     work.mkdir()
     monkeypatch.chdir(work)
-    yield
 
 
 def _write(path, text):
@@ -23,17 +25,13 @@ def _write(path, text):
     return path
 
 
-def _llm_table(**entries):
-    lines = ["[llm]"]
-    for key, value in entries.items():
-        lines.append(key + " = " + '"' + value + '"')
-    return "\n".join(lines) + "\n"
-
-
-def test_claude_cli_login_auth_loads_and_resolves(tmp_path):
+def test_claude_cli_auth_login_loads_and_resolves(tmp_path):
     path = _write(
         tmp_path / "a" / "hotdocs.toml",
-        _llm_table(provider="claude-cli", model="m", auth="login"),
+        "[llm]\n"
+        + "provider = " + '"claude-cli"' + "\n"
+        + "model = " + '"m"' + "\n"
+        + "auth = " + '"login"' + "\n",
     )
     config = llm_endpoint.load_config(path)
     assert config is not None
@@ -43,10 +41,13 @@ def test_claude_cli_login_auth_loads_and_resolves(tmp_path):
     assert field(resolved, "auth") == "login"
 
 
-def test_claude_cli_invalid_auth_value_raises(tmp_path):
+def test_invalid_auth_value_raises(tmp_path):
     path = _write(
         tmp_path / "b" / "hotdocs.toml",
-        _llm_table(provider="claude-cli", model="m", auth="token"),
+        "[llm]\n"
+        + "provider = " + '"claude-cli"' + "\n"
+        + "model = " + '"m"' + "\n"
+        + "auth = " + '"token"' + "\n",
     )
     with pytest.raises(ValueError):
         llm_endpoint.load_config(path)
@@ -55,13 +56,16 @@ def test_claude_cli_invalid_auth_value_raises(tmp_path):
 def test_auth_on_non_claude_cli_provider_raises(tmp_path):
     path = _write(
         tmp_path / "c" / "hotdocs.toml",
-        _llm_table(provider="openai", model="m", auth="login"),
+        "[llm]\n"
+        + "provider = " + '"openai"' + "\n"
+        + "model = " + '"m"' + "\n"
+        + "auth = " + '"login"' + "\n",
     )
     with pytest.raises(ValueError):
         llm_endpoint.load_config(path)
 
 
-def test_resolve_provider_with_config_lacking_auth():
+def test_resolve_provider_config_without_auth_entry():
     config = {
         "provider": "openai",
         "model": "x",
@@ -76,7 +80,7 @@ def test_resolve_provider_with_config_lacking_auth():
     assert field(resolved, "auth") is None
 
 
-def test_invalid_toml_raises_with_message(tmp_path):
+def test_invalid_toml_message(tmp_path):
     path = _write(tmp_path / "d" / "hotdocs.toml", "[llm\n")
     with pytest.raises(ValueError) as excinfo:
         llm_endpoint.load_config(path)
@@ -86,7 +90,11 @@ def test_invalid_toml_raises_with_message(tmp_path):
 def test_empty_base_url_and_api_key_env_read_as_unset(tmp_path):
     path = _write(
         tmp_path / "e" / "hotdocs.toml",
-        _llm_table(provider="openai", model="m", base_url="", api_key_env=""),
+        "[llm]\n"
+        + "provider = " + '"openai"' + "\n"
+        + "model = " + '"m"' + "\n"
+        + "base_url = " + '""' + "\n"
+        + "api_key_env = " + '""' + "\n",
     )
     config = llm_endpoint.load_config(path)
     assert config is not None
@@ -94,10 +102,11 @@ def test_empty_base_url_and_api_key_env_read_as_unset(tmp_path):
     assert field(config, "api_key_env") is None
 
 
-def test_save_config_then_load_round_trips_auth(tmp_path):
+def test_save_config_with_auth_round_trips(tmp_path):
     path = tmp_path / "f" / "hotdocs.toml"
     assert not path.exists()
     llm_endpoint.save_config(path, "claude-cli", "m", auth="login")
+
     config = llm_endpoint.load_config(path)
     assert config is not None
     assert field(config, "provider") == "claude-cli"

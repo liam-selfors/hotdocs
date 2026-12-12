@@ -1,20 +1,17 @@
-# hotdocs-criterion: sha256:19ffa1e2f0912d88e58add4cee3e36ff40e53b131a3f7ae36cb9b53733de34c9
-"""AC-INIT-010: schemas/hotdocs-toml.schema.json validates exactly the hotdocs.toml shape.
-
-Covers: R-INIT-009
-"""
+# hotdocs-criterion: sha256:fd546ba4b73b3885e893436e67bbb61ef10530570da5db0da3790b088cbf2cc9
+import copy
 
 import pytest
 
-import hotdocs_init  # noqa: F401  (module under test, imported as the test spec requires)
+import hotdocs_init  # noqa: F401  (module under test, imported as the spec requires)
 
 
 L = {"provider": "claude-cli", "model": "m", "timeout_seconds": 300, "auth": "key"}
-T = {"llm": dict(L), "generate": {"max_attempts": 1, "mode": "agentic"}}
+T = {"llm": L, "generate": {"max_attempts": 1, "mode": "agentic"}}
 
 
 def l_with(key, value):
-    out = dict(L)
+    out = copy.deepcopy(L)
     out[key] = value
     return out
 
@@ -24,18 +21,26 @@ def t_with_llm(llm):
 
 
 def t_plus(key, value):
-    out = {"llm": dict(L), "generate": dict(T["generate"])}
+    out = copy.deepcopy(T)
     out[key] = value
     return out
 
 
-ALL_NONE_LLM = {}
-for _key in ("provider", "model", "base_url", "api_key_env", "timeout_seconds", "auth"):
-    ALL_NONE_LLM[_key] = None
+def all_none_llm():
+    llm = {}
+    for key in ("provider", "model", "base_url", "api_key_env", "timeout_seconds", "auth"):
+        llm[key] = None
+    return llm
+
+
+def l_plus(key, value):
+    out = copy.deepcopy(L)
+    out[key] = value
+    return out
 
 
 CASES = [
-    ("T", T, []),
+    ("T", copy.deepcopy(T), []),
     ("empty", {}, []),
     (
         "ollama",
@@ -49,21 +54,17 @@ CASES = [
         },
         [],
     ),
-    ("root-none", None, ["/: expected object"]),
+    ("none-root", None, ["/: expected object"]),
     (
-        "tables-none",
+        "none-tables",
         {"llm": None, "generate": None},
         ["/llm: expected object", "/generate: expected object"],
     ),
-    ("unexpected-verify", t_plus("verify", {}), ["/: unexpected verify"]),
-    (
-        "llm-empty",
-        {"llm": {}},
-        ["/llm: missing provider", "/llm: missing model"],
-    ),
+    ("verify", t_plus("verify", {}), ["/: unexpected verify"]),
+    ("llm-empty", {"llm": {}}, ["/llm: missing provider", "/llm: missing model"]),
     (
         "llm-all-none",
-        {"llm": ALL_NONE_LLM},
+        {"llm": all_none_llm()},
         [
             "/llm/provider: expected string",
             "/llm/model: expected string",
@@ -73,11 +74,7 @@ CASES = [
             "/llm/auth: expected string",
         ],
     ),
-    (
-        "llm-api-key",
-        t_with_llm(l_with("api_key", "x")),
-        ["/llm: unexpected api_key"],
-    ),
+    ("api-key", t_with_llm(l_plus("api_key", "x")), ["/llm: unexpected api_key"]),
     (
         "provider-azure",
         t_with_llm(l_with("provider", "azure")),
@@ -112,9 +109,9 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
-    [(inst, exp) for _name, inst, exp in CASES],
-    ids=[name for name, _inst, _exp in CASES],
+    "instance, expected",
+    [(case[1], case[2]) for case in CASES],
+    ids=[case[0] for case in CASES],
 )
 def test_ac_init_010_hotdocs_toml_schema(asset_runner, instance, expected):
     run = asset_runner("schemas/hotdocs-toml.schema.json")

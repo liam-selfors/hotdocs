@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:45e8c9df41ace8288a150c69143e9ba5af5b7a47578b367cfcec4dc4dcbd0385
+# hotdocs-criterion: sha256:57dfccd0104261c1b1a23721dd76925347fa715e7cbbc514569f9596cc10e01c
 import importlib.util
 import sys
 from pathlib import Path
@@ -26,48 +26,47 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_run_environment():
+def _write_fixture(tmp_path, script_value):
+    repo_root = tmp_path / "repo"
+    comp_dir = repo_root / "specs" / "components" / "qux"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
+        "---\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [team-qux]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n"
+    )
+    code_dir = repo_root / "gen" / "qux"
+    code_dir.mkdir(parents=True)
+    source = "SCRIPT = " + repr(script_value) + "\n\n\ndef qux():\n    return 4\n"
+    (code_dir / "qux.py").write_text(source)
+
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    test_file = tests_dir / "test_qux_value.py"
+    test_file.write_text(
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_returns_four():\n"
+        "    assert qux.qux() == 4\n"
+    )
+    return repo_root, test_file
+
+
+def _load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
         / "run_environment.py"
     )
     return load_module(path, "run_environment")
-
-
-def write_fixture(tmp_path, script_value):
-    repo_root = tmp_path / "repo"
-    comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
-        "---\n"
-        + "id: comp-qux\n"
-        + "title: Qux\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "sealed: true\n"
-        + "source_path: legacy/qux/\n"
-        + "---\n"
-        + "\n"
-        + "# Qux\n"
-    )
-    code_dir = repo_root / "gen" / "qux"
-    code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text(
-        "SCRIPT = " + repr(script_value) + "\n\n\ndef qux():\n    return 4\n"
-    )
-
-    tests_dir = tmp_path / "tests_outside"
-    tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_value.py"
-    test_file.write_text(
-        "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_returns_four():\n"
-        + "    assert qux.qux() == 4\n"
-    )
-    return repo_root, test_file
 
 
 CASES = [
@@ -80,36 +79,26 @@ CASES = [
 
 
 @pytest.mark.parametrize(
-    "script_value,expected_error",
+    "script_value, expected_error",
     CASES,
-    ids=[
-        "braces-long",
-        "semicolon-long",
-        "braces-short",
-        "no-js-pattern",
-        "no-semicolon-or-brace",
-    ],
+    ids=["js-braces-long", "js-semicolon-long", "js-short", "no-js", "js-no-punct"],
 )
 def test_ac_mut_006_javascript_in_string(tmp_path, script_value, expected_error):
-    repo_root, test_file = write_fixture(tmp_path, script_value)
+    repo_root, test_file = _write_fixture(tmp_path, script_value)
 
-    run_environment = load_run_environment()
+    run_environment = _load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True
 
         result = mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], environment
+            "comp-qux", repo_root, [str(test_file)], environment
         )
 
-        mutation_error = field(result, "mutation_error")
-        mutation_score = field(result, "mutation_score")
-
+        assert field(result, "mutation_error") == expected_error
         if expected_error is None:
-            assert mutation_error is None
-            assert mutation_score is not None
+            assert field(result, "mutation_score") is not None
         else:
-            assert mutation_error == expected_error
-            assert mutation_score is None
+            assert field(result, "mutation_score") is None
     finally:
         environment.close()

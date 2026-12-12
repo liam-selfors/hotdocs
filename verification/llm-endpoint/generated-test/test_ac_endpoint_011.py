@@ -1,8 +1,8 @@
-# hotdocs-criterion: sha256:ef0e4965f8888292ea2f827e942c222c5beab6745f6f6168e45a3ad2e5c19192
+# hotdocs-criterion: sha256:05ee1c6c47c8fa364598a776c4e5b40f61f368859aea43ff5770792550f0bd5f
 import json
+import urllib.request
 
 import pytest
-import urllib.request
 
 import llm_endpoint
 
@@ -12,7 +12,7 @@ def field(value, name):
 
 
 @pytest.fixture
-def clean_env(tmp_path, monkeypatch):
+def fresh_dir(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     work = tmp_path / "work"
     work.mkdir()
@@ -20,7 +20,7 @@ def clean_env(tmp_path, monkeypatch):
     return work
 
 
-def test_ollama_prefix_versus_bare_tag(clean_env):
+def test_ollama_prefix_versus_bare_ollama_tag():
     provider, model = llm_endpoint.parse_model("ollama:llama3.1:8b")
     assert provider == "ollama"
     assert model == "llama3.1:8b"
@@ -29,21 +29,17 @@ def test_ollama_prefix_versus_bare_tag(clean_env):
     assert provider is None
     assert model == "llama3.1:8b"
 
-    resolved = llm_endpoint.resolve_provider("ollama:llama3.1:8b", None)
-    assert field(resolved, "provider") == "ollama"
-    assert field(resolved, "model") == "llama3.1:8b"
 
-
-def test_bare_name_uses_config_and_other_prefix_uses_defaults(clean_env):
-    config_path = clean_env / "hotdocs.toml"
-    config_path.write_text(
+def test_bare_name_uses_configured_provider_and_prefix_uses_its_defaults(fresh_dir):
+    toml_path = fresh_dir / "hotdocs.toml"
+    toml_path.write_text(
         "[llm]\n"
         "provider = " + json.dumps("openai") + "\n"
         "model = " + json.dumps("gpt-6-astra") + "\n"
         "api_key_env = " + json.dumps("MY_KEY") + "\n"
         "timeout_seconds = 400\n"
     )
-    config = llm_endpoint.load_config(config_path)
+    config = llm_endpoint.load_config(toml_path)
     assert config is not None
 
     bare = llm_endpoint.resolve_provider("gpt-6-astra", config)
@@ -55,13 +51,13 @@ def test_bare_name_uses_config_and_other_prefix_uses_defaults(clean_env):
     gem = llm_endpoint.resolve_provider("gemini:gemini-4-argon", config)
     assert field(gem, "provider") == "gemini"
     assert field(gem, "model") == "gemini-4-argon"
-    assert field(gem, "api_key_env") == "GEMINI_API_KEY"
     assert field(gem, "base_url") == "https://generativelanguage.googleapis.com"
+    assert field(gem, "api_key_env") == "GEMINI_API_KEY"
     assert field(gem, "timeout_seconds") == llm_endpoint.DEFAULT_TIMEOUT_SECONDS
     assert field(gem, "timeout_seconds") == 600
 
 
-class _FakeResponse:
+class _FakeReply:
     def __init__(self, payload):
         self._payload = payload
 
@@ -75,9 +71,10 @@ class _FakeResponse:
         return self._payload
 
 
-def test_provider_gets_stripped_model_but_response_keeps_identifier(clean_env, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-a-real-key")
+def test_provider_gets_stripped_model_but_response_keeps_identifier(fresh_dir, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     recorded = []
+
     reply = {
         "id": "msg_test",
         "type": "message",
@@ -91,7 +88,7 @@ def test_provider_gets_stripped_model_but_response_keeps_identifier(clean_env, m
 
     def recorder(request, *args, **kwargs):
         recorded.append(request)
-        return _FakeResponse(json.dumps(reply).encode("utf-8"))
+        return _FakeReply(json.dumps(reply).encode("utf-8"))
 
     monkeypatch.setattr(urllib.request, "urlopen", recorder)
 
@@ -101,7 +98,7 @@ def test_provider_gets_stripped_model_but_response_keeps_identifier(clean_env, m
     request = recorded[-1]
     data = request.data if hasattr(request, "data") else None
     assert data is not None
-    if isinstance(data, bytes):
+    if isinstance(data, (bytes, bytearray)):
         data = data.decode("utf-8")
     body = json.loads(data)
     assert body["model"] == "claude-sonnet-5-5"
@@ -109,13 +106,15 @@ def test_provider_gets_stripped_model_but_response_keeps_identifier(clean_env, m
     assert field(response, "model") == "anthropic:claude-sonnet-5-5"
     assert field(response, "backend") == "anthropic"
     assert field(response, "model_call_error") is None
+    assert field(response, "text") == "hello"
 
 
-def test_injected_backend_receives_identifier_unchanged(clean_env):
-    seen = []
+def test_injected_backend_receives_identifier_unchanged(fresh_dir, tmp_path):
+    log = tmp_path / "backend.log"
 
     def backend(prompt, model, **params):
-        seen.append(model)
+        with open(log, "a") as fh:
+            fh.write(model + "\n")
         return {
             "text": "ok",
             "model": model,
@@ -124,5 +123,7 @@ def test_injected_backend_receives_identifier_unchanged(clean_env):
         }
 
     response = llm_endpoint.complete("hi", "anthropic:claude-sonnet-5-5", backend=backend)
-    assert seen == ["anthropic:claude-sonnet-5-5"]
+
+    lines = log.read_text().splitlines()
+    assert lines == ["anthropic:claude-sonnet-5-5"]
     assert field(response, "model") == "anthropic:claude-sonnet-5-5"

@@ -1,10 +1,8 @@
-# hotdocs-criterion: sha256:f4944de2cde4bb1d7ea476af75436abf0c5381b284cdcd1b66625fdccffb16de
+# hotdocs-criterion: sha256:87f1eea2da95612c99081e1f0fde1336f7ae1d586b21af167b874432c2012ccf
 import json
 import os
 import stat
 import sys
-
-import pytest
 
 import llm_endpoint
 
@@ -14,81 +12,75 @@ def field(value, name):
 
 
 SUCCESS_BODY = (
-    "sys.stdout.write(json.dumps("
-    + repr({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}})
-    + ") + '\\n')\n"
-    + "sys.stdout.write(json.dumps("
-    + repr({"type": "result", "is_error": False, "result": "ok"})
-    + ") + '\\n')\n"
-    + "sys.exit(0)\n"
-)
-
-INVALID_KEY_BODY = (
-    "sys.stderr.write(" + repr("Invalid API key") + " + '\\n')\n"
-    + "sys.exit(1)\n"
-)
-
-NOT_LOGGED_IN_BODY = (
-    "sys.stdout.write(" + repr("Not logged in \u00b7 Please run /login") + " + '\\n')\n"
-    + "sys.exit(1)\n"
+    "events = [\n"
+    "    {'type': 'system', 'subtype': 'init'},\n"
+    "    {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'hello'}]}},\n"
+    "    {'type': 'result', 'is_error': False, 'result': 'hello'},\n"
+    "]\n"
+    "for event in events:\n"
+    "    sys.stdout.write(json.dumps(event) + '\\n')\n"
+    "sys.stdout.flush()\n"
+    "sys.exit(0)\n"
 )
 
 
-def write_recorder(bin_dir, log_path, body):
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    script = bin_dir / "claude"
+def failure_body(stream_name, text):
+    return (
+        "data = " + repr(text) + ".encode('utf-8') + b'\\n'\n"
+        "getattr(sys, " + repr(stream_name) + ").buffer.write(data)\n"
+        "getattr(sys, " + repr(stream_name) + ").flush()\n"
+        "sys.exit(1)\n"
+    )
+
+
+def install_recorder(tmp_path, monkeypatch, body):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log_path = tmp_path / "recorder.log"
     source = (
         "#!" + sys.executable + "\n"
-        + "# -*- coding: utf-8 -*-\n"
-        + "import json, os, sys\n"
-        + "try:\n"
-        + "    sys.stdin.read()\n"
-        + "except Exception:\n"
-        + "    pass\n"
-        + "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
-        + "    f.write(json.dumps({'args': sys.argv[1:], 'key': os.environ.get('ANTHROPIC_API_KEY')}) + '\\n')\n"
-        + "sys.stdout.reconfigure(encoding='utf-8')\n"
-        + "sys.stderr.reconfigure(encoding='utf-8')\n"
+        "import json\n"
+        "import os\n"
+        "import sys\n"
+        "try:\n"
+        "    sys.stdin.read()\n"
+        "except Exception:\n"
+        "    pass\n"
+        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as handle:\n"
+        "    handle.write(json.dumps({'args': sys.argv[1:], "
+        "'key': os.environ.get('ANTHROPIC_API_KEY')}) + '\\n')\n"
         + body
     )
+    script = bin_dir / "claude"
     script.write_text(source, encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return script
-
-
-def write_config(directory, auth):
-    lines = ["[llm]", 'provider = "claude-cli"', 'model = "m"']
-    if auth is not None:
-        lines.append("auth = " + json.dumps(auth))
-    (directory / "hotdocs.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def setup(tmp_path, monkeypatch, auth, body, api_key):
-    work = tmp_path / "work"
-    work.mkdir()
-    bin_dir = tmp_path / "bin"
-    log_path = tmp_path / "recorder.log"
-    write_recorder(bin_dir, log_path, body)
-    write_config(work, auth)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    if api_key is None:
-        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    else:
-        monkeypatch.setenv("ANTHROPIC_API_KEY", api_key)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
-    monkeypatch.chdir(work)
     return log_path
 
 
+def write_config(tmp_path, monkeypatch, auth):
+    work = tmp_path / "work"
+    work.mkdir()
+    text = '[llm]\nprovider = "claude-cli"\nmodel = "m"\n'
+    if auth is not None:
+        text = text + 'auth = "' + auth + '"\n'
+    (work / "hotdocs.toml").write_text(text, encoding="utf-8")
+    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    monkeypatch.chdir(work)
+
+
 def read_records(log_path):
-    assert log_path.is_file(), "recorder never ran"
-    lines = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    return [json.loads(l) for l in lines]
+    lines = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in lines]
 
 
-def test_auth_login_uses_safe_mode_and_strips_key(tmp_path, monkeypatch):
-    log_path = setup(tmp_path, monkeypatch, "login", SUCCESS_BODY, "k1")
+def test_login_auth_uses_safe_mode_and_strips_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k1")
+    write_config(tmp_path, monkeypatch, "login")
+    log_path = install_recorder(tmp_path, monkeypatch, SUCCESS_BODY)
+
     response = llm_endpoint.complete("hi", "m")
+
     assert field(response, "model_call_error") is None
     records = read_records(log_path)
     assert len(records) == 1
@@ -98,21 +90,28 @@ def test_auth_login_uses_safe_mode_and_strips_key(tmp_path, monkeypatch):
     assert records[0]["key"] is None
 
 
-def test_auth_key_uses_bare_and_keeps_key(tmp_path, monkeypatch):
-    log_path = setup(tmp_path, monkeypatch, "key", SUCCESS_BODY, "k1")
+def test_key_auth_uses_bare_and_keeps_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k1")
+    write_config(tmp_path, monkeypatch, "key")
+    log_path = install_recorder(tmp_path, monkeypatch, SUCCESS_BODY)
+
     response = llm_endpoint.complete("hi", "m")
+
     assert field(response, "model_call_error") is None
     records = read_records(log_path)
     assert len(records) == 1
-    args = records[0]["args"]
-    assert "--bare" in args
+    assert "--bare" in records[0]["args"]
     assert records[0]["key"] == "k1"
 
 
-def test_unset_auth_with_key_invalid_key_gives_hint(tmp_path, monkeypatch):
-    log_path = setup(tmp_path, monkeypatch, None, INVALID_KEY_BODY, "k1")
+def test_unset_auth_with_key_set_explains_key_override(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k1")
+    write_config(tmp_path, monkeypatch, None)
+    install_recorder(tmp_path, monkeypatch, failure_body("stderr", "Invalid API key"))
+
     response = llm_endpoint.complete("hi", "m")
-    read_records(log_path)
+
+    assert field(response, "text") is None
     assert field(response, "model_call_error") == {
         "category": "auth",
         "message": (
@@ -121,26 +120,37 @@ def test_unset_auth_with_key_invalid_key_gives_hint(tmp_path, monkeypatch):
             "hotdocs.toml's [llm] table"
         ),
     }
-    assert field(response, "text") is None
 
 
-def test_unset_auth_without_key_not_logged_in(tmp_path, monkeypatch):
-    log_path = setup(tmp_path, monkeypatch, None, NOT_LOGGED_IN_BODY, None)
+def test_unset_auth_without_key_gives_login_hint(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    write_config(tmp_path, monkeypatch, None)
+    install_recorder(
+        tmp_path, monkeypatch, failure_body("stdout", "Not logged in \u00b7 Please run /login")
+    )
+
     response = llm_endpoint.complete("hi", "m")
-    read_records(log_path)
+
+    assert field(response, "text") is None
     assert field(response, "model_call_error") == {
         "category": "auth",
-        "message": "claude command failed (auth)",
+        "message": (
+            "claude command failed (auth): claude said: Not logged in \u00b7 Please run /login; "
+            "sign in by running claude once in a terminal (a sandbox can keep claude from "
+            "reading its saved login), or use an API key with auth = \"key\""
+        ),
     }
-    assert field(response, "text") is None
 
 
-def test_auth_key_invalid_key_plain_message(tmp_path, monkeypatch):
-    log_path = setup(tmp_path, monkeypatch, "key", INVALID_KEY_BODY, "k1")
+def test_key_auth_failure_quotes_claude(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k1")
+    write_config(tmp_path, monkeypatch, "key")
+    install_recorder(tmp_path, monkeypatch, failure_body("stderr", "Invalid API key"))
+
     response = llm_endpoint.complete("hi", "m")
-    read_records(log_path)
+
+    assert field(response, "text") is None
     assert field(response, "model_call_error") == {
         "category": "auth",
-        "message": "claude command failed (auth)",
+        "message": "claude command failed (auth): claude said: Invalid API key",
     }
-    assert field(response, "text") is None

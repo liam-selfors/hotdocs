@@ -1,42 +1,15 @@
-# hotdocs-criterion: sha256:c9865a92cf67a7e8ed7a528e7268edc3dc0230a7710386a76958ea2b1479a67a
+# hotdocs-criterion: sha256:ed7ece372fe55053ae292b5d2bbdd8591dea6e56a9533ec4ad3fa2f169a060e7
 import hashlib
-import json
+import os
 import platform
-import subprocess
-import sys
 import zipfile
-
-import pytest
+from pathlib import Path
 
 import kind_python
 
 
-# R-KPY-004's environment program: python's full version and the sha256 of
-# the sorted, distinct "<normalized name>==<version>" lines of the installed
-# distributions, joined with "\n".
-PROGRAM = (
-    "import hashlib, json, platform, re\n"
-    "from importlib import metadata\n"
-    "lines = sorted({re.sub(r'[-_.]+', '-', d.metadata['Name']).lower() + '==' + d.version for d in metadata.distributions() if d.metadata['Name']})\n"
-    "print(json.dumps({'python': platform.python_version(), 'packages': 'sha256:' + hashlib.sha256('\\n'.join(lines).encode('utf-8')).hexdigest()}))\n"
-)
-
-
-def envinfo(python):
-    proc = subprocess.run([python, "-I", "-c", PROGRAM], capture_output=True, text=True)
-    lines = [line for line in proc.stdout.splitlines() if line.strip()]
-    return json.loads(lines[-1])
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def as_dict(value):
-    names = ["ok", "reason", "versions", "interpreter", "lockfile_sha256"]
-    if isinstance(value, dict):
-        return dict(value)
-    return {name: field(value, name) for name in names}
 
 
 def lock_hash(lock):
@@ -46,8 +19,8 @@ def lock_hash(lock):
 def build_wheel(tmp_path):
     wheels = tmp_path / "wheels"
     wheels.mkdir(parents=True, exist_ok=True)
-    wheel = wheels / "pytest-0.0.1-py3-none-any.whl"
-    with zipfile.ZipFile(wheel, "w") as zf:
+    whl = wheels / "pytest-0.0.1-py3-none-any.whl"
+    with zipfile.ZipFile(str(whl), "w") as zf:
         zf.writestr(
             "pytest-0.0.1.dist-info/METADATA",
             "Metadata-Version: 2.1\nName: pytest\nVersion: 0.0.1\n",
@@ -60,23 +33,28 @@ def build_wheel(tmp_path):
     return wheels
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX layout (bin/python)")
+def expected_versions():
+    # envinfo(str(env / "bin" / "python"), tmp_path, str(lock)) as the spec
+    # determines it here: no python-version pin, so "python" is the
+    # interpreter's full version; the reachable closure is pytest (a root,
+    # and the lock's only name), whose local wheel requires nothing.
+    return {"python": platform.python_version(), "packages": {"pytest": "0.0.1"}}
+
+
 def test_ac_kpy_008(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     env = tmp_path / ".hotdocs" / "env" / "python"
     interpreter = str(env / "bin" / "python")
-    marker = env / ".lock-sha256"
     v = platform.python_version()
 
-    lock_dir = tmp_path / "environments" / "python"
-    lock_dir.mkdir(parents=True, exist_ok=True)
-    lock = lock_dir / "requirements.lock"
+    lock = tmp_path / "environments" / "python" / "requirements.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
 
-    # Part 1: a lock pip cannot satisfy offline.
+    # Part 1: an unsatisfiable lock, offline.
     lock.write_text("--no-index\nPyTest==99.0.0\n", encoding="utf-8")
     h = lock_hash(lock)
-    result = as_dict(kind_python.provision(tmp_path))
+    result = kind_python.provision(tmp_path)
     assert result == {
         "ok": False,
         "reason": "python environment: ERROR: No matching distribution found for PyTest==99.0.0",
@@ -85,34 +63,38 @@ def test_ac_kpy_008(tmp_path, monkeypatch):
         "lockfile_sha256": h,
     }
     assert (env / "bin" / "python").exists()
-    assert not marker.exists()
+    assert not (env / ".lock-sha256").exists()
     assert (tmp_path / ".hotdocs" / "env" / "python.lock").exists()
 
-    # Part 2: the local lock.
+    # Part 2: the local lock of testing.md.
     wheels = build_wheel(tmp_path)
     lock.write_text(
         "--no-index\n--find-links " + str(wheels) + "\npytest==0.0.1\n",
         encoding="utf-8",
     )
-    h = lock_hash(lock)
 
-    first = as_dict(kind_python.provision(tmp_path))
-    expected = {
+    for _ in range(2):
+        h = lock_hash(lock)
+        result = kind_python.provision(tmp_path)
+        assert result == {
+            "ok": True,
+            "reason": "",
+            "versions": expected_versions(),
+            "lockfile_sha256": h,
+            "interpreter": interpreter,
+        }
+        assert os.path.isabs(field(result, "interpreter"))
+        assert (env / ".lock-sha256").read_text(encoding="utf-8") == h + " " + v
+
+    # A stale marker forces a rebuild.
+    (env / ".lock-sha256").write_text("stale")
+    h = lock_hash(lock)
+    result = kind_python.provision(tmp_path)
+    assert result == {
         "ok": True,
         "reason": "",
-        "versions": envinfo(interpreter),
+        "versions": expected_versions(),
         "lockfile_sha256": h,
         "interpreter": interpreter,
     }
-    assert first == expected
-    assert marker.read_text(encoding="utf-8") == h + " " + v
-
-    second = as_dict(kind_python.provision(tmp_path))
-    assert second == expected
-    assert marker.read_text(encoding="utf-8") == h + " " + v
-
-    # Part 3: a stale marker forces a rebuild.
-    marker.write_text("stale")
-    third = as_dict(kind_python.provision(tmp_path))
-    assert third == expected
-    assert marker.read_text(encoding="utf-8") == h + " " + v
+    assert (env / ".lock-sha256").read_text(encoding="utf-8") == h + " " + v

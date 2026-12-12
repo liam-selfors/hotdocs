@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:49ab6a38349b4909c556b36e44159073e3d013b00161dd3ac76a47a1738f459e
+# hotdocs-criterion: sha256:c4da6b64a45e1123a3e73255d2188be41d1876d9968d5b7f6db6167c51f8185f
+"""AC-LINT-035: lint limits every finding, its own and the checkers', to `paths`."""
+
 from pathlib import Path
 
 import spec_linter
@@ -129,31 +131,31 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def component_files(slug, upper, missing_dep):
-    base = 'specs/components/' + slug + '/'
-    rid = 'R-' + upper + '-001'
-    acid = 'AC-' + upper + '-001'
+def component_files(slug, upper, missing):
+    root = 'specs/components/' + slug + '/'
+    req_id = 'R-' + upper + '-001'
+    ac_id = 'AC-' + upper + '-001'
     return {
-        base + 'component.md': (
+        root + 'component.md': (
             '---\n'
             'id: comp-' + slug + '\n'
-            'title: ' + upper + ' component\n'
+            'title: Component ' + upper + '\n'
             'status: draft\n'
             'owners: [team-a]\n'
-            'depends_on: [' + missing_dep + ']\n'
+            'depends_on: [' + missing + ']\n'
             'sealed: true\n'
             'source_path: legacy/' + slug + '/\n'
             '---\n'
             '\n'
-            '# ' + upper + ' component\n'
+            '# Component ' + upper + '\n'
             '\n'
             '## Purpose\n'
             '\n'
-            'Makes a thing.\n'
+            'Does a thing.\n'
             '\n'
             '## Scope\n'
             '\n'
-            '**In scope:** making a thing. **Out of scope:** everything else.\n'
+            '**In scope:** the thing. **Out of scope:** everything else.\n'
             '\n'
             '## Definitions\n'
             '\n'
@@ -187,80 +189,73 @@ def component_files(slug, upper, missing_dep):
             '\n'
             '- Initial draft.\n'
         ),
-        base + 'requirements/' + rid + '.md': (
-            '# ' + rid + '\n'
+        root + 'requirements/' + req_id + '.md': (
+            '# ' + req_id + '\n'
             '\n'
-            '**' + rid + '** — `make_' + slug + '()` MUST return the string `"' + slug + '"`.\n'
+            '**' + req_id + '** — `thing()` MUST return `1`.\n'
         ),
-        base + 'interface/library.md': (
-            '# Library\n'
+        root + 'acceptance/' + ac_id + '.md': (
+            '# ' + ac_id + '\n'
             '\n'
-            'One module file, `' + slug + '.py`.\n'
-            '\n'
-            '```\n'
-            'make_' + slug + '() -> str\n'
-            '```\n'
-        ),
-        base + 'acceptance/' + acid + '.md': (
-            '# ' + acid + '\n'
-            '\n'
-            'Covers: ' + rid + '\n'
+            'Covers: ' + req_id + '\n'
             'Kind: generated-test\n'
             '\n'
             '```gherkin\n'
             'Given nothing\n'
-            'When make_' + slug + '() is called\n'
-            'Then the result is "' + slug + '"\n'
+            'When thing() is called\n'
+            'Then the result is 1\n'
             '```\n'
         ),
-        base + 'constraints.md': (
-            '# ' + upper + ' — Non-Functional Constraints\n'
+        root + 'constraints.md': (
+            '# Component ' + upper + ' — Non-Functional Constraints\n'
             '\n'
             '- **Pure.** No I/O.\n'
         ),
     }
 
 
-def norm(file_value):
-    return str(file_value).replace('\\', '/')
-
-
-def build(tmp_path, monkeypatch):
-    repo_root = tmp_path / 'repo'
-    repo_root.mkdir()
+def build(repo_root):
     changes = {}
-    changes.update(component_files('a', 'A', 'comp-does-not-exist-a'))
-    changes.update(component_files('b', 'B', 'comp-does-not-exist-b'))
+    changes.update(component_files('a', 'A', 'comp-missing-a'))
+    changes.update(component_files('b', 'B', 'comp-missing-b'))
     write_corpus(repo_root, changes)
-    # Relative paths in `paths` resolve the same whether read against
-    # repo_root or the working directory.
+
+
+def norm(path):
+    return str(path).replace('\\', '/')
+
+
+def test_lint_directory_path_limits_findings(tmp_path, monkeypatch):
+    repo_root = tmp_path
+    build(repo_root)
     monkeypatch.chdir(repo_root)
-    return repo_root
 
+    report = spec_linter.lint([Path("specs/components/a")], repo_root)
+    findings = list(field(report, "findings"))
 
-def test_lint_scoped_to_directory_a(tmp_path, monkeypatch):
-    repo_root = build(tmp_path, monkeypatch)
-    report = spec_linter.lint([Path('specs/components/a')], repo_root)
-    findings = list(field(report, 'findings'))
-    assert findings, 'expected at least the R-LINT-003 finding for a'
+    assert findings, "expected at least the R-LINT-003 finding"
     for f in findings:
-        assert norm(field(f, 'file')).startswith('specs/components/a/'), (
-            'finding outside specs/components/a/: ' + repr(f))
+        assert norm(field(f, "file")).startswith("specs/components/a/"), (
+            "finding outside specs/components/a/: " + repr(f)
+        )
     assert any(
-        field(f, 'rule_id') == 'R-LINT-003'
-        and norm(field(f, 'file')) == 'specs/components/a/component.md'
+        field(f, "rule_id") == "R-LINT-003"
+        and norm(field(f, "file")) == "specs/components/a/component.md"
         for f in findings
-    ), 'no R-LINT-003 finding for a/component.md among ' + repr(findings)
+    ), findings
 
 
-def test_lint_scoped_to_file_b(tmp_path, monkeypatch):
-    repo_root = build(tmp_path, monkeypatch)
-    report = spec_linter.lint(
-        [Path('specs/components/b/component.md')], repo_root)
-    findings = list(field(report, 'findings'))
-    assert findings, 'expected at least the R-LINT-003 finding for b'
+def test_lint_file_path_limits_findings(tmp_path, monkeypatch):
+    repo_root = tmp_path
+    build(repo_root)
+    monkeypatch.chdir(repo_root)
+
+    report = spec_linter.lint([Path("specs/components/b/component.md")], repo_root)
+    findings = list(field(report, "findings"))
+
+    assert findings, "expected at least the R-LINT-003 finding"
     for f in findings:
-        assert norm(field(f, 'file')) == 'specs/components/b/component.md', (
-            'finding outside b/component.md: ' + repr(f))
-    assert any(field(f, 'rule_id') == 'R-LINT-003' for f in findings), (
-        'no R-LINT-003 finding among ' + repr(findings))
+        assert norm(field(f, "file")) == "specs/components/b/component.md", (
+            "finding outside specs/components/b/component.md: " + repr(f)
+        )
+    assert any(field(f, "rule_id") == "R-LINT-003" for f in findings), findings

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7f84772b1e1b6280bf9e4a436391eab2e2b47244e37cdc7e4c9b086a6f98348e
+# hotdocs-criterion: sha256:e81552e8c364f44e7e3b5308df2014f3e38a0f078f82c5c37a87a07a02148b96
 import pytest
 
 import kind_python
@@ -11,15 +11,18 @@ CALC_SOURCE = (
 )
 
 
-def test_ac_kpy_004_asset_runner_runs_entries_at_call_time(tmp_path, monkeypatch):
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_ac_kpy_004(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     code_dir = tmp_path / "calc"
-    code_dir.mkdir(parents=True, exist_ok=True)
-    calc_py = code_dir / "calc.py"
-    calc_py.write_text(CALC_SOURCE, encoding="utf-8")
+    _write(code_dir / "calc.py", CALC_SOURCE)
 
-    run = kind_python.asset_runner(tmp_path / "calc")
+    run = kind_python.asset_runner(code_dir)
     assert callable(run)
 
     assert run("add", [1, 2]) == 3
@@ -27,7 +30,7 @@ def test_ac_kpy_004_asset_runner_runs_entries_at_call_time(tmp_path, monkeypatch
     assert run("nothing", []) is None
     assert run("pair", [5]) == [5, {"k": None}, True]
 
-    calc_py.write_text("def add(a, b):\n    return 'new'\n", encoding="utf-8")
+    _write(code_dir / "calc.py", "def add(a, b):\n    return 'new'\n")
     assert run("add", [1, 2]) == "new"
 
     missing = tmp_path / "nope"
@@ -37,4 +40,4 @@ def test_ac_kpy_004_asset_runner_runs_entries_at_call_time(tmp_path, monkeypatch
         run("add", [1, 2])
     assert str(excinfo.value) == "cannot start " + str(missing)
 
-    assert kind_python.surface(tmp_path / "calc") == {"names": []}
+    assert kind_python.surface(code_dir) == {"names": []}

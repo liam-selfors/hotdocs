@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:53ac3cf725cfc193c404d7cf6d3008f76d5a576e9e7411223fca8761e0429d0d
+# hotdocs-criterion: sha256:de5d2e90585107a8ceb88ccdd8e13a33d3be863c5debb69a733d4657f2671c11
 import base64
 import json
 import os
@@ -10,10 +10,6 @@ import zlib
 import llm_vision
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def png(path, rgb=(220, 30, 30)):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
@@ -23,11 +19,19 @@ def png(path, rgb=(220, 30, 30)):
     return path
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def write_fake_claude(directory, reply):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "claude"
-    assistant = {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}
-    result = {"type": "result", "subtype": "success", "is_error": False, "result": reply}
+    assistant_line = json.dumps(
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}
+    )
+    result_line = json.dumps(
+        {"type": "result", "subtype": "success", "is_error": False, "result": reply}
+    )
     source = (
         "#!" + sys.executable + "\n"
         + "import json, os, sys\n"
@@ -39,8 +43,8 @@ def write_fake_claude(directory, reply):
         + "    f.write(data)\n"
         + "with open(os.path.join(here, 'env.json'), 'w') as f:\n"
         + "    f.write(json.dumps(os.environ.get('ANTHROPIC_API_KEY')))\n"
-        + "sys.stdout.write(" + repr(json.dumps(assistant)) + " + '\\n')\n"
-        + "sys.stdout.write(" + repr(json.dumps(result)) + " + '\\n')\n"
+        + "sys.stdout.write(" + repr(assistant_line + "\n") + ")\n"
+        + "sys.stdout.write(" + repr(result_line + "\n") + ")\n"
         + "sys.stdout.flush()\n"
         + "sys.exit(0)\n"
     )
@@ -49,10 +53,10 @@ def write_fake_claude(directory, reply):
     return path
 
 
-def test_ac_vision_006(tmp_path, monkeypatch):
-    workdir = tmp_path / "work"
-    workdir.mkdir()
-    monkeypatch.chdir(workdir)
+def test_ac_vision_006_claude_cli_argv_and_stdin(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
@@ -75,9 +79,12 @@ def test_ac_vision_006(tmp_path, monkeypatch):
         "--verbose", "--safe-mode",
     ]
 
-    stdin = (fake_dir / "stdin.bin").read_bytes().decode("utf-8")
-    assert stdin.endswith("\n")
-    assert stdin.count("\n") == 1
+    stdin_bytes = (fake_dir / "stdin.bin").read_bytes()
+    stdin_text = stdin_bytes.decode("utf-8")
+    assert stdin_text.endswith("\n")
+    assert stdin_text.count("\n") == 1
+    line = stdin_text[:-1]
+    assert "\r" not in line
     expected = {
         "type": "user",
         "message": {
@@ -95,8 +102,9 @@ def test_ac_vision_006(tmp_path, monkeypatch):
             ],
         },
     }
-    assert json.loads(stdin[:-1]) == expected
+    assert json.loads(line) == expected
 
     assert field(result, "text") == "seen"
     assert field(result, "backend") == "claude-cli"
     assert field(result, "model_call_error") is None
+    assert field(result, "model") == "claude-cli:opus-x"

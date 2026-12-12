@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:0c78aea7b9bee90dcc78c43d2d5cfd345c0584805876bd29c85b2a46efa7d1b4
+# hotdocs-criterion: sha256:fe457397a0b8a98503a25a1c6962ec6ed343a495e0539396c2f35d8b99923953
 import struct
-import zlib
 import urllib.request
+import zlib
 
 import llm_vision
 
@@ -19,37 +19,47 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_ac_vision_003_unsupported_provider_and_missing_key_make_no_request(tmp_path, monkeypatch):
+def test_ac_vision_003(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
     images_dir = tmp_path / "images"
     images_dir.mkdir()
     a = png(images_dir / "a.png")
 
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    monkeypatch.chdir(run_dir)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-
     calls = []
+
+    class _Reply:
+        def __init__(self, data):
+            self._data = data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return self._data
 
     def fake_urlopen(request, timeout=None, *args, **kwargs):
         calls.append(request)
-        raise AssertionError("urlopen must not be called")
+        return _Reply(b'{"content": [{"type": "text", "text": "x"}]}')
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
     first = llm_vision.complete_with_images("p", [a], "ollama:llama3.2")
     second = llm_vision.complete_with_images("p", [a], "anthropic:m")
 
-    first_error = field(first, "model_call_error")
-    second_error = field(second, "model_call_error")
-
-    assert first_error is not None
-    assert field(first_error, "category") == "unsupported"
-    assert field(first_error, "message") == "images are not supported for provider ollama"
-
-    assert second_error is not None
-    assert field(second_error, "category") == "auth"
-    assert field(second_error, "message") == "ANTHROPIC_API_KEY is not set"
-
+    assert field(first, "model_call_error") == {
+        "category": "unsupported",
+        "message": "images are not supported for provider ollama",
+    }
+    assert field(second, "model_call_error") == {
+        "category": "auth",
+        "message": "ANTHROPIC_API_KEY is not set",
+    }
     assert calls == []

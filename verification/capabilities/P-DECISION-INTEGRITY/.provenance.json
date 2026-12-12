@@ -12,12 +12,12 @@
       ]
     }
   },
-  "content_hash": "sha256:829cf634dcaed37cef28dd00131891b31f486b84cce705560ce469e07c639ff2",
+  "content_hash": "sha256:50a069be30c3743a4bc7fe5137b57ee6e12fb774349062d17b780b11352b145b",
   "gate_version": "capability_scenario_verifier@4.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-decision-drift-detector",
     "comp-spec-scaffolder"
   ],
-  "seed": 0
+  "seed": 1
 }

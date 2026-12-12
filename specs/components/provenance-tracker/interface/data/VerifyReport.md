@@ -11,7 +11,7 @@
     "P-ZERO-EDIT": { "...": "a CapabilityProvenanceCheckResult" }
   },
   "secret_scan": { "...": "a SecretScanResult, or null" },
-  "not_ready_reasons": ["comp-foo: no provenance for current spec state — run hotdocs generate comp-foo"]
+  "not_ready_reasons": ["comp-foo: no provenance for current spec state (no manifest) — run hotdocs generate comp-foo"]
 }
 ```
 

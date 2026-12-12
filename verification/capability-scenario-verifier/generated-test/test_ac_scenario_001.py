@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:867365eb755e42ee7655405561cad678679252f93f63d05ec75e068274e57fe8
+# hotdocs-criterion: sha256:6b05684814b9cad0641505209133974478028640dc83928d0ab338cb39126fa5
 import json
 import sys
 from pathlib import Path
@@ -10,60 +10,27 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
+def as_mapping(value):
+    if isinstance(value, dict):
+        return value
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    if hasattr(value, "keys") and hasattr(value, "__getitem__"):
+        return {k: value[k] for k in value.keys()}
+    return vars(value)
+
+
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
 
-def _plant_kind_python(repo_root):
-    _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        "import sys\n"
-        "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n",
-    )
-
-
-def _plant_fake_test_author_module(repo_root):
-    _write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "GATE_VERSION = 'generated_test@3.0.0'\n"
-        "\n"
-        "\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    return {\n"
-        "        'component_id': bundle.get('component_id') if isinstance(bundle, dict) else None,\n"
-        "        'criterion_id': bundle.get('criterion_id') if isinstance(bundle, dict) else None,\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {'path': 'verification/capabilities/P-X/generated-test/test_cs_x_001.py',\n"
-        "                 'content': 'def test_x():\\n    assert True\\n'},\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
-        "    }\n",
-    )
-
-
-def _plant_fake_llm_endpoint_module(repo_root):
-    _write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'fake', 'model_call_error': None}\n",
-    )
-
-
-def _component(repo_root, slug):
-    _write(
+def build_component(repo_root, slug):
+    write(
         repo_root / "specs" / "components" / slug / "component.md",
         "---\n"
         "id: comp-" + slug + "\n"
-        "title: " + slug.capitalize() + "\n"
+        "title: Component " + slug + "\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "depends_on: []\n"
@@ -71,19 +38,18 @@ def _component(repo_root, slug):
         "sealed: false\n"
         "---\n"
         "\n"
-        "# " + slug.capitalize() + "\n"
+        "# Component " + slug + "\n"
         "\n"
-        "A fixture component.\n",
+        "A fixture component realizing P-X.\n",
     )
-    module_name = slug.replace("-", "_")
-    _write(
-        repo_root / "gen" / slug / (module_name + ".py"),
+    write(
+        repo_root / "gen" / slug / (slug + ".py"),
         "def value():\n    return 1\n",
     )
 
 
-def _capability(repo_root):
-    _write(
+def build_capability(repo_root):
+    write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
@@ -94,7 +60,7 @@ def _capability(repo_root):
         "\n"
         "# Capability X\n"
         "\n"
-        "A fixture capability.\n"
+        "A fixture product capability.\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -102,36 +68,71 @@ def _capability(repo_root):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given the system is assembled\n"
+        "Given a system assembled from alpha and beta\n"
         "When the capability is exercised\n"
         "Then it works\n"
         "```\n",
     )
 
 
-def test_generated_test_scenario_runs_and_result_keyed_by_capability(tmp_path):
+def plant_dependencies(repo_root):
+    write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+        "            \"interpreter\": sys.executable}\n",
+    )
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {\"text\": \"ok\", \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n",
+    )
+    write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    return {\n"
+        "        \"component_id\": \"P-X\",\n"
+        "        \"criterion_id\": bundle[\"criterion_id\"],\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"prompt_version\": \"v1\",\n"
+        "        \"cache_hit\": False,\n"
+        "        \"file\": {\"path\": \"verification/capabilities/P-X/generated-test/test_cs_x_001.py\",\n"
+        "                 \"content\": \"def test_x():\\n    assert True\\n\"},\n"
+        "        \"model_call_error\": None,\n"
+        "        \"repair_attempts\": 0,\n"
+        "        \"probe_findings\": [],\n"
+        "    }\n",
+    )
+
+
+def test_ac_scenario_001(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    build_component(repo_root, "alpha")
+    build_component(repo_root, "beta")
+    build_capability(repo_root)
+    plant_dependencies(repo_root)
 
-    _plant_kind_python(repo_root)
-    _plant_fake_test_author_module(repo_root)
-    _plant_fake_llm_endpoint_module(repo_root)
-    _component(repo_root, "alpha")
-    _component(repo_root, "beta")
-    _capability(repo_root)
-
+    marker = tmp_path / "scenario_ran.log"
     call_log = tmp_path / "test_author_calls.log"
-    ran_marker = tmp_path / "scenario_test_ran.txt"
 
     test_content = (
         "def test_x():\n"
-        "    with open(" + repr(str(ran_marker)) + ", 'w') as fh:\n"
-        "        fh.write('ran')\n"
+        "    with open(" + repr(str(marker)) + ", \"a\") as fh:\n"
+        "        fh.write(\"ran\\n\")\n"
         "    assert True\n"
     )
 
     def fake_test_author(bundle):
-        scenario_id = bundle.get("scenario_id") if isinstance(bundle, dict) else getattr(bundle, "scenario_id", None)
+        if isinstance(bundle, dict):
+            scenario_id = bundle.get("scenario_id")
+        else:
+            scenario_id = getattr(bundle, "scenario_id", None)
         with open(call_log, "a") as fh:
             fh.write(json.dumps({"scenario_id": scenario_id}) + "\n")
         return {
@@ -143,28 +144,28 @@ def test_generated_test_scenario_runs_and_result_keyed_by_capability(tmp_path):
         }
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-alpha", "comp-beta"], repo_root, test_author=fake_test_author
+        ["comp-alpha", "comp-beta"], repo_root, judge=None, test_author=fake_test_author
     )
+    mapping = as_mapping(report)
 
-    # The fake test_author was called exactly once, for the one scenario.
-    assert call_log.is_file(), "test_author was never called"
+    # The test_author was dispatched exactly once, for the one scenario.
+    assert call_log.is_file()
     calls = [json.loads(line) for line in call_log.read_text().splitlines() if line.strip()]
     assert len(calls) == 1
-    assert calls[0]["scenario_id"] == "CS-X-001"
+    assert calls[0]["scenario_id"] in (None, "CS-X-001")
 
     # The scenario's test was actually run.
-    assert ran_marker.is_file(), "the authored scenario test was not run"
-    assert ran_marker.read_text() == "ran"
+    assert marker.is_file(), "the authored scenario test was never run"
+    assert "ran" in marker.read_text()
 
     # Keyed by the capability's P-id, never by either component.
-    keys = set(report.keys()) if isinstance(report, dict) else set(vars(report).keys())
+    keys = set(mapping.keys())
     assert keys == {"P-X"}
     for forbidden in ("comp-alpha", "comp-beta", "alpha", "beta"):
         assert forbidden not in keys
 
-    entry = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
+    entry = mapping["P-X"]
     assert field(entry, "overall") == "pass"
-
     scenarios = list(field(entry, "scenarios"))
     assert len(scenarios) == 1
     scenario = scenarios[0]

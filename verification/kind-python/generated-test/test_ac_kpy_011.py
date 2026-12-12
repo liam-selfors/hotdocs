@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:963073abb04de0db3ca422c2c8b2979ad6aa7717e2d9e9b5ef14b17dac77d314
+# hotdocs-criterion: sha256:4d83831bb82888f60b0a13bcd1f3e684770f51bc734110f9c4d3f56aec604b3a
 import shutil
 
 import pytest
@@ -59,13 +59,19 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def killed_by(run, suite):
+def _call_outcome(run, entry, args):
+    try:
+        return ("ok", run(entry, list(args)))
+    except kind_python.AssetError as exc:
+        return ("error", str(exc))
+
+
+def _kills(run, suite):
     for entry, args, expected in suite:
-        try:
-            result = run(entry, args)
-        except kind_python.AssetError:
+        status, value = _call_outcome(run, entry, args)
+        if status == "error":
             return True
-        if result != expected:
+        if value != expected:
             return True
     return False
 
@@ -78,42 +84,47 @@ def test_ac_kpy_011_calibration_pair(tmp_path, monkeypatch):
     (code_dir / "grade.py").write_text(GRADE_SOURCE, encoding="utf-8")
 
     sites = kind_python.strength_sites(code_dir)
-    descriptions = [field(s, "description") for s in sites]
+    descriptions = [field(site, "description") for site in sites]
     assert descriptions == EXPECTED_DESCRIPTIONS
+
+    # strength_sites must undo its changes: the file is unchanged.
+    assert (code_dir / "grade.py").read_text(encoding="utf-8") == GRADE_SOURCE
 
     # Each suite passes unmutated.
     run = kind_python.asset_runner(code_dir)
     for suite in (STRONG, WEAK):
         for entry, args, expected in suite:
-            assert run(entry, args) == expected
+            status, value = _call_outcome(run, entry, args)
+            assert status == "ok", (entry, args, value)
+            assert value == expected, (entry, args, value, expected)
 
     strong_killed = []
-    weak_survivors = []
     weak_killed = []
     for i, site in enumerate(sites):
-        copy = tmp_path / ("m" + str(i)) / "grade"
-        copy.parent.mkdir(parents=True)
-        shutil.copytree(code_dir, copy)
-        kind_python.apply_site(copy, site)
-        mutant_run = kind_python.asset_runner(copy)
-        desc = field(site, "description")
-        if killed_by(mutant_run, STRONG):
-            strong_killed.append(desc)
-        if killed_by(mutant_run, WEAK):
-            weak_killed.append(desc)
-        else:
-            weak_survivors.append(desc)
+        mutant_dir = tmp_path / ("m" + str(i)) / "grade"
+        mutant_dir.parent.mkdir(parents=True)
+        shutil.copytree(code_dir, mutant_dir)
+        kind_python.apply_site(mutant_dir, site)
 
-    total_sites = len(sites)
-    assert total_sites == 6
+        mutant_run = kind_python.asset_runner(mutant_dir)
+        description = field(site, "description")
+        if _kills(mutant_run, STRONG):
+            strong_killed.append(description)
+        if _kills(mutant_run, WEAK):
+            weak_killed.append(description)
+
+    total = len(sites)
+    assert total == 6
 
     assert len(strong_killed) == 6
-    assert len(strong_killed) / total_sites >= BAR
+    assert len(strong_killed) / total >= BAR
 
     assert len(weak_killed) == 4
-    assert len(weak_killed) / total_sites < BAR
-    assert round(100 * len(weak_killed) / total_sites, 1) == 66.7
-    assert weak_survivors == [
+    assert len(weak_killed) / total < BAR
+    assert round(100 * len(weak_killed) / total, 1) == 66.7
+
+    survivors = [d for d in descriptions if d not in weak_killed]
+    assert survivors == [
         "grade.py:10: a == b and a > 0 -> a == b or a > 0",
         "grade.py:16: s + x -> s - x",
     ]

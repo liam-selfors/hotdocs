@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:a2c37c152473fbfedb908978e38a3b9928e69a3cc6e031498a8ba4e68881ee05
-"""AC-GQE-002: edges row count per edge_type over the fixture corpus.
+# hotdocs-criterion: sha256:eeccee6baeec5df3e23f6491c23ffbfacbeee1456cb49b631bf78beddd616b0a
+"""AC-GQE-002: edges row count per edge_type on the fixture corpus.
 
 Given the fixture corpus of specs/architecture/graph-query-engine-fixture.md
 written under a temporary repo_root, when load_views runs and edges is
@@ -42,8 +42,12 @@ FIXTURE = {
         "\n"
         "# Bar\n"
     ),
-    "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
-    "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
+    "specs/components/foo/requirements/R-FOO-001.md": (
+        "# R-FOO-001\n\nfoo MUST work.\n"
+    ),
+    "specs/components/foo/requirements/R-FOO-002.md": (
+        "# R-FOO-002\n\nfoo MUST stop.\n"
+    ),
     "specs/components/foo/acceptance/AC-FOO-001.md": (
         "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
     ),
@@ -57,6 +61,7 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
+        "\n"
         "# X\n"
         "\n"
         "### CS-X-001\n"
@@ -72,6 +77,7 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
+        "\n"
         "# V\n"
     ),
     "specs/decisions/D1.md": (
@@ -81,6 +87,7 @@ FIXTURE = {
         "status: ratified\n"
         "owners: [team]\n"
         "---\n"
+        "\n"
         "# D1\n"
     ),
     "specs/decisions/D2.md": (
@@ -92,6 +99,7 @@ FIXTURE = {
         "supersedes: D1\n"
         "builds_on: [D1]\n"
         "---\n"
+        "\n"
         "# D2\n"
     ),
     "specs/product/README.md": "# Readme\n\nNotes.\n",
@@ -104,20 +112,17 @@ def write_fixture(repo_root: Path) -> None:
     for rel, text in FIXTURE.items():
         path = repo_root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(text.encode("utf-8"))
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
 
 
 def test_ac_gqe_002_edges_row_count_per_edge_type(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    repo_root = tmp_path
     write_fixture(repo_root)
 
     con = duckdb.connect()
     try:
-        con.execute("INSTALL yaml FROM community")
-        con.execute("LOAD yaml")
         graph_query_engine.load_views(con, repo_root)
-
         rows = con.execute(
             "SELECT edge_type, count(*) FROM edges GROUP BY edge_type"
         ).fetchall()

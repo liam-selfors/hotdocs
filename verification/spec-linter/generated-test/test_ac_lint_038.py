@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:c1450be0bc85a7f58564db45716c1a09594d364866af71fbbe50e08165f82df4
-from pathlib import Path
-
+# hotdocs-criterion: sha256:54f0bc4a99a38a74359a293a734ebaf43a7e9aa94109c9d590fe4d091329e87c
 import spec_linter
 
 
@@ -133,26 +131,30 @@ def arch_doc(doc_id, depends_on):
     return (
         '---\n'
         'id: ' + doc_id + '\n'
-        'title: ' + doc_id + ' title\n'
+        'title: Architecture ' + doc_id + '\n'
         'status: draft\n'
         'owners: [team-a]\n'
         'depends_on: [' + ', '.join(depends_on) + ']\n'
         '---\n'
         '\n'
-        '# ' + doc_id + '\n'
+        '# Architecture ' + doc_id + '\n'
         '\n'
-        '## Purpose\n'
-        '\n'
-        'An architecture document.\n'
+        'Some architecture text.\n'
     )
 
 
-def lint_004_findings(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-004"]
+def norm_file(f):
+    return str(f).replace("\\", "/")
 
 
-def test_cycle_among_architecture_docs_names_only_cycle_members(tmp_path):
+def lint004_findings(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-004"
+    ]
+
+
+def test_cycle_among_architecture_docs_named_once(tmp_path):
     repo_root = tmp_path
     write_corpus(repo_root, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', ['arch-b']),
@@ -162,20 +164,21 @@ def test_cycle_among_architecture_docs_names_only_cycle_members(tmp_path):
 
     report = spec_linter.lint(None, repo_root)
 
-    found = [
-        f for f in lint_004_findings(report)
+    arch_fails = [
+        f for f in lint004_findings(report)
         if field(f, "severity") == "fail"
-        and (str(field(f, "file")).startswith("specs/architecture/")
-             or "arch-" in field(f, "message"))
+        and "specs/architecture/" in norm_file(field(f, "file"))
     ]
-    assert len(found) == 1, [field(f, "message") for f in found]
-    message = field(found[0], "message")
+    assert len(arch_fails) == 1, [
+        (field(f, "file"), field(f, "message")) for f in lint004_findings(report)
+    ]
+    message = field(arch_fails[0], "message")
     assert "arch-a" in message
     assert "arch-b" in message
     assert "arch-c" not in message
 
 
-def test_acyclic_architecture_docs_give_no_cycle_finding(tmp_path):
+def test_no_cycle_among_architecture_docs_no_finding(tmp_path):
     repo_root = tmp_path
     write_corpus(repo_root, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', []),
@@ -184,4 +187,7 @@ def test_acyclic_architecture_docs_give_no_cycle_finding(tmp_path):
 
     report = spec_linter.lint(None, repo_root)
 
-    assert lint_004_findings(report) == []
+    found = lint004_findings(report)
+    assert found == [], [
+        (field(f, "file"), field(f, "message")) for f in found
+    ]

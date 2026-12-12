@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5e1533bbfe0e43f77a02a5d5a04e246dada08c6ca40a3bc4e8a8112edd7b5650
+# hotdocs-criterion: sha256:83460a1735d3bb250837bc23158397fb47d57226660d5c80de0a356031a84497
 import json
 from pathlib import Path
 
@@ -11,81 +11,82 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _mock_backend(prompt, model, **params):
-    if prompt == "first-call-times-out":
-        raise TimeoutError("timed out")
+def _record_files(calls_dir):
+    if not calls_dir.is_dir():
+        return []
+    return sorted(p for p in calls_dir.rglob("*") if p.is_file())
+
+
+def _timeout_backend(prompt, model, **params):
     return {
-        "text": "hello back",
+        "text": None,
         "model": model,
-        "backend": "mock",
+        "backend": "mock-timeout",
+        "model_call_error": {"category": "timeout", "message": "backend timed out"},
+    }
+
+
+def _ok_backend(prompt, model, **params):
+    return {
+        "text": "hello",
+        "model": model,
+        "backend": "mock-ok",
         "model_call_error": None,
     }
 
 
-@pytest.fixture
-def workdir(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    work = tmp_path / "work"
-    work.mkdir()
-    monkeypatch.chdir(work)
-    return work
-
-
-def _record_files(workdir):
+def test_ac_endpoint_006_call_log_records_failure_and_success(tmp_path, monkeypatch):
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
     calls_dir = workdir / ".hotdocs" / "calls"
-    assert calls_dir.is_dir(), "expected .hotdocs/calls/ to exist after complete()"
-    return sorted(p for p in calls_dir.iterdir() if p.is_file())
 
-
-def test_ac_endpoint_006_two_calls_two_records_queryable(workdir):
-    model = "anthropic:claude-sonnet-5"
-
-    failed = llm_endpoint.complete("first-call-times-out", model, backend=_mock_backend)
-    succeeded = llm_endpoint.complete("second-call-succeeds", model, backend=_mock_backend)
-
-    # Sanity on the returned responses themselves.
+    failed = llm_endpoint.complete(
+        "prompt one", "anthropic:claude-sonnet-5", backend=_timeout_backend
+    )
+    # Record must exist before complete() returned.
+    assert len(_record_files(calls_dir)) == 1
     failed_error = field(failed, "model_call_error")
     assert failed_error is not None
     assert field(failed_error, "category") == "timeout"
-    assert field(failed, "text") is None
-    assert field(succeeded, "model_call_error") is None
-    assert field(succeeded, "text") == "hello back"
 
-    files = _record_files(workdir)
-    assert len(files) == 2, "expected exactly two call records, got: " + repr(
-        [p.name for p in files]
+    ok = llm_endpoint.complete(
+        "prompt two", "openai:gpt-6-astra", backend=_ok_backend
     )
+    assert field(ok, "model_call_error") is None
+    assert field(ok, "text") == "hello"
 
-    # Plain JSON view of the records.
-    records = [json.loads(p.read_text()) for p in files]
-    for rec in records:
-        assert isinstance(rec, dict)
-        assert rec.get("timestamp")
-        assert rec.get("model") == model
-        assert rec.get("backend")
+    files = _record_files(calls_dir)
+    assert len(files) == 2
 
-    with_error = [r for r in records if r.get("model_call_error") is not None]
-    without_error = [r for r in records if r.get("model_call_error") is None]
-    assert len(with_error) == 1
-    assert len(without_error) == 1
-    assert with_error[0]["model_call_error"]["category"] == "timeout"
-    assert "model_call_error" not in without_error[0] or without_error[0]["model_call_error"] is None
-    assert without_error[0].get("text_present") is True
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in files]
+    timeout_records = [
+        r for r in records
+        if isinstance(r.get("model_call_error"), dict)
+        and r["model_call_error"].get("category") == "timeout"
+    ]
+    ok_records = [r for r in records if r.get("model_call_error") is None]
+    assert len(timeout_records) == 1
+    assert len(ok_records) == 1
 
-    # Queryable via DuckDB's read_json, with no bespoke parsing.
+    for r in records:
+        assert r.get("timestamp")
+        assert "model" in r
+        assert "backend" in r
+
+    assert timeout_records[0]["model"] == "anthropic:claude-sonnet-5"
+    assert ok_records[0]["model"] == "openai:gpt-6-astra"
+    assert ok_records[0].get("text_present") is True
+    # Transport-level log: never the response text itself.
+    assert "hello" not in json.dumps(ok_records[0])
+
     duckdb = pytest.importorskip("duckdb")
-    glob = str(workdir / ".hotdocs" / "calls" / "*")
+    glob = str(calls_dir / "**" / "*").replace("'", "''")
     con = duckdb.connect()
-    total = con.execute(
-        "SELECT count(*) FROM read_json(?, union_by_name = true)", [glob]
-    ).fetchone()[0]
-    assert total == 2
-
-    rows = con.execute(
-        "SELECT model, model_call_error.category AS category "
-        "FROM read_json(?, union_by_name = true)",
-        [glob],
-    ).fetchall()
-    categories = sorted([r[1] for r in rows], key=lambda c: (c is not None, c))
-    assert categories == [None, "timeout"]
-    assert all(r[0] == model for r in rows)
+    row = con.execute(
+        "SELECT count(*), "
+        "count(*) FILTER (WHERE model_call_error IS NULL), "
+        "count(*) FILTER (WHERE model_call_error.category = 'timeout') "
+        "FROM read_json('" + glob + "', union_by_name = true)"
+    ).fetchone()
+    assert row == (2, 1, 1)

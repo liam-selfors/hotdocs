@@ -1,14 +1,4 @@
-# hotdocs-criterion: sha256:9023931ca70f1d3066763a1fbe9b29674116e489c656fcf6d1ab1d080bc0e6fa
-"""AC-SCENARIO-015: the `testing` field of the criterion bundle built for a
-capability's generated-test scenario, and its role in test reuse.
-
-The bundle carrying `testing` is the one `test-author`'s `author_test`
-receives, from the `test_author` callable that `run_capability_gates` builds
-itself (R-SCENARIO-007) and hands to `run_capability_scenarios`. So the
-"author backend" here is a fake `test-author` module planted under the
-temporary repo_root. It logs every bundle it receives to a file the test
-controls.
-"""
+# hotdocs-criterion: sha256:413903e489e4e964dbbee2a2b5f21e70f74d40e64a88da66edc4e23ea914c523
 import hashlib
 import json
 import sys
@@ -21,7 +11,7 @@ EXPECTED_TESTING = (
     "\n## Test driver: alpha\n\nUse the alpha fixture."
     "\n## Test driver: zeta\n\nUse zeta."
 )
-TEST_REL_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
+COMMITTED_REL = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
 TEST_BODY = "def test_x():\n    assert True\n"
 
 
@@ -36,150 +26,149 @@ def _write(path, text):
 
 
 def _fake_test_author_source(log_path):
-    lines = [
-        "import json",
-        "from pathlib import Path",
-        "",
-        "LOG_PATH = " + repr(str(log_path)),
-        "TEST_REL_PATH = " + repr(TEST_REL_PATH),
-        "TEST_BODY = " + repr(TEST_BODY),
-        "",
-        "",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):",
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:",
-        "        fh.write(json.dumps(dict(bundle), default=str) + '\\n')",
-        "    if repo_root is not None:",
-        "        target = Path(repo_root) / TEST_REL_PATH",
-        "        target.parent.mkdir(parents=True, exist_ok=True)",
-        "        target.write_text(TEST_BODY, encoding='utf-8')",
-        "    return {",
-        "        'component_id': bundle['component_id'] if 'component_id' in bundle else None,",
-        "        'criterion_id': bundle['criterion_id'],",
-        "        'model': model,",
-        "        'seed': seed,",
-        "        'prompt_version': 'v1',",
-        "        'cache_hit': False,",
-        "        'file': {'path': TEST_REL_PATH, 'content': TEST_BODY},",
-        "        'model_call_error': None,",
-        "        'repair_attempts': 0,",
-        "        'probe_findings': [],",
-        "    }",
-        "",
-    ]
-    return "\n".join(lines)
+    return (
+        "import json\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(dict(bundle), default=str) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': bundle['component_id'],\n"
+        "        'criterion_id': bundle['criterion_id'],\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': 'v1',\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': " + repr(COMMITTED_REL) + ", 'content': " + repr(TEST_BODY) + "},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n"
+    )
 
 
 def _fake_llm_endpoint_source():
-    lines = [
-        "def complete(prompt, model, *, backend=None, **params):",
-        "    return {'text': 'pass', 'model': model, 'backend': 'fake',",
-        "            'model_call_error': None}",
-        "",
-    ]
-    return "\n".join(lines)
+    return (
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {'text': 'ok', 'model': model, 'backend': 'fake', 'model_call_error': None}\n"
+    )
 
 
 def _fake_run_environment_source():
-    lines = [
-        "import os",
-        "import shutil",
-        "import sys",
-        "import tempfile",
-        "",
-        "",
-        "class _Env:",
-        "    def __init__(self):",
-        "        self.ok = True",
-        "        self.failure_message = None",
-        "        self.interpreter = sys.executable",
-        "        self.assets = []",
-        "        self.drivers = []",
-        "        d = tempfile.mkdtemp()",
-        "        with open(os.path.join(d, 'hotdocs_run_plugins.py'), 'w') as fh:",
-        "            fh.write('')",
-        "        self.plugin_dir = d",
-        "",
-        "    def pytest_args(self):",
-        "        return ['-p', 'hotdocs_run_plugins']",
-        "",
-        "    def driver_fixtures(self):",
-        "        return []",
-        "",
-        "    def env_for(self, code_dir):",
-        "        return {'HOTDOCS_ASSETS': '[]', 'HOTDOCS_DRIVERS': '[]'}",
-        "",
-        "    def close(self):",
-        "        if self.plugin_dir:",
-        "            shutil.rmtree(self.plugin_dir, ignore_errors=True)",
-        "        self.plugin_dir = None",
-        "",
-        "    def to_dict(self):",
-        "        return {'ok': self.ok, 'failure_message': self.failure_message,",
-        "                'interpreter': self.interpreter, 'assets': self.assets,",
-        "                'drivers': self.drivers, 'plugin_dir': self.plugin_dir}",
-        "",
-        "",
-        "def prepare(component_id, repo_root):",
-        "    return _Env()",
-        "",
-        "",
-        "def prepare_capability(capability_id, repo_root):",
-        "    return _Env()",
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def _kind_python_source():
     return (
+        "import json\n"
+        "import shutil\n"
+        "import sys\n"
+        "import tempfile\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "class RunEnvironment:\n"
+        "    def __init__(self, plugin_dir):\n"
+        "        self.ok = True\n"
+        "        self.failure_message = None\n"
+        "        self.interpreter = sys.executable\n"
+        "        self.assets = []\n"
+        "        self.drivers = []\n"
+        "        self.plugin_dir = plugin_dir\n"
+        "\n"
+        "    def pytest_args(self):\n"
+        "        return ['-p', 'hotdocs_run_plugins']\n"
+        "\n"
+        "    def driver_fixtures(self):\n"
+        "        return []\n"
+        "\n"
+        "    def env_for(self, code_dir):\n"
+        "        return {'HOTDOCS_ASSETS': '[]', 'HOTDOCS_DRIVERS': '[]'}\n"
+        "\n"
+        "    def close(self):\n"
+        "        if self.plugin_dir:\n"
+        "            shutil.rmtree(self.plugin_dir, ignore_errors=True)\n"
+        "            self.plugin_dir = None\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'failure_message': self.failure_message,\n"
+        "                'interpreter': self.interpreter, 'assets': self.assets,\n"
+        "                'drivers': self.drivers, 'plugin_dir': self.plugin_dir}\n"
+        "\n"
+        "\n"
+        "def _make():\n"
+        "    d = tempfile.mkdtemp()\n"
+        "    Path(d, 'hotdocs_run_plugins.py').write_text('', encoding='utf-8')\n"
+        "    return RunEnvironment(d)\n"
+        "\n"
+        "\n"
+        "def prepare(component_id, repo_root):\n"
+        "    return _make()\n"
+        "\n"
+        "\n"
+        "def prepare_capability(capability_id, repo_root):\n"
+        "    return _make()\n"
+    )
+
+
+def _driver_source(name, text):
+    return (
+        "FIXTURE = " + repr(name + "_driver") + "\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {'test_author': " + repr(text) + "}\n"
+        "\n"
+        "\n"
+        "class _Session:\n"
+        "    def close(self):\n"
+        "        pass\n"
+        "\n"
+        "\n"
+        "def open_session(repo_root, tmp_path):\n"
+        "    return _Session()\n"
+    )
+
+
+def _build_repo(repo_root, log_path, drivers_line, plant_drivers=True):
+    repo_root = Path(repo_root)
+    repo_root.mkdir(parents=True, exist_ok=True)
+
+    _write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
         "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n"
+        "            \"interpreter\": sys.executable}\n",
     )
-
-
-def _driver_source(guidance_text):
-    return (
-        "def guidance():\n"
-        "    return {\"test_author\": " + repr(guidance_text) + "}\n"
-    )
-
-
-def build_repo(root, drivers_line, plant_drivers=True):
-    root = Path(root)
-    root.mkdir(parents=True, exist_ok=True)
-    log_path = root / "author_calls.log"
-
-    _write(root / "gen" / "kind-python" / "kind_python.py", _kind_python_source())
-    _write(root / "gen" / "test-author" / "test_author.py", _fake_test_author_source(log_path))
-    _write(root / "gen" / "llm-endpoint" / "llm_endpoint.py", _fake_llm_endpoint_source())
-    _write(root / "gen" / "run-environment" / "run_environment.py", _fake_run_environment_source())
+    _write(repo_root / "gen" / "test-author" / "test_author.py", _fake_test_author_source(log_path))
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", _fake_llm_endpoint_source())
+    _write(repo_root / "gen" / "run-environment" / "run_environment.py", _fake_run_environment_source())
 
     if plant_drivers:
-        _write(root / "gen" / "driver-alpha" / "driver_alpha.py",
-               _driver_source("  Use the alpha fixture.  "))
-        _write(root / "gen" / "driver-zeta" / "driver_zeta.py",
-               _driver_source("Use zeta."))
+        _write(
+            repo_root / "gen" / "driver-alpha" / "driver_alpha.py",
+            _driver_source("alpha", "  Use the alpha fixture.  "),
+        )
+        _write(
+            repo_root / "gen" / "driver-zeta" / "driver_zeta.py",
+            _driver_source("zeta", "Use zeta."),
+        )
 
-    _write(root / "specs" / "glossary.md",
-           "# Glossary\n\n- **Widget** \u2014 a thing the system makes.\n")
+    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** - a thing.\n")
 
     _write(
-        root / "specs" / "product" / "x.md",
+        repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
         "title: X capability\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "drivers: " + drivers_line + "\n"
         "---\n"
         "\n"
         "# X capability\n"
-        "\n"
-        "The system makes widgets.\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -187,59 +176,57 @@ def build_repo(root, drivers_line, plant_drivers=True):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a widget count of 1\n"
-        "When nothing happens\n"
-        "Then the widget count is 1\n"
+        "Given a thing\n"
+        "When it runs\n"
+        "Then it works\n"
         "```\n",
     )
 
     _write(
-        root / "specs" / "components" / "x" / "component.md",
+        repo_root / "specs" / "components" / "x" / "component.md",
         "---\n"
         "id: comp-x\n"
-        "title: X component\n"
+        "title: X\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
+        "depends_on: []\n"
         "realizes: [P-X]\n"
         "sealed: false\n"
         "---\n"
         "\n"
-        "# X component\n"
-        "\n"
-        "Makes widgets.\n",
+        "# X\n",
     )
     _write(
-        root / "specs" / "components" / "x" / "interface" / "library.md",
-        "# Library\n\n```\nwidget_count() -> int\n```\n",
+        repo_root / "specs" / "components" / "x" / "interface" / "library.md",
+        "# Library\n\n```\nrun() -> int\n```\n",
     )
-    _write(root / "gen" / "x" / "x.py", "def widget_count():\n    return 1\n")
-    return root, log_path
+    _write(repo_root / "gen" / "x" / "x.py", "def run():\n    return 1\n")
+    return repo_root
 
 
-def read_calls(log_path):
+def _run(repo_root):
+    return capability_scenario_verifier.run_capability_gates(
+        "P-X", Path(repo_root), "fake-model", 0, None
+    )
+
+
+def _read_log(log_path):
     log_path = Path(log_path)
     if not log_path.is_file():
         return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()
-            if line.strip()]
+    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def run_gates(repo_root):
-    return capability_scenario_verifier.run_capability_gates(
-        "P-X", repo_root, model="fake-model", seed=0, llm_backend=None
-    )
+def _recorded_bundle(tmp_path):
+    log = tmp_path / "log_first.jsonl"
+    repo = _build_repo(tmp_path / "repo_first", log, "[zeta, alpha]")
+    _run(repo)
+    calls = _read_log(log)
+    assert len(calls) == 1, calls
+    return calls[0]
 
 
-def scenario_entry(result):
-    report = field(result, "capability_scenario_report")
-    cap = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
-    scenarios = field(cap, "scenarios")
-    matches = [s for s in scenarios if field(s, "id") == "CS-X-001"]
-    assert len(matches) == 1, scenarios
-    return matches[0]
-
-
-def header_for(bundle, testing):
+def _hash_header(bundle, testing):
     payload = {
         "criterion_text": bundle["criterion_text"],
         "requirement_text": bundle["requirement_text"],
@@ -247,53 +234,43 @@ def header_for(bundle, testing):
         "glossary": bundle["glossary"],
         "testing": testing,
     }
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    return "# hotdocs-criterion: sha256:" + digest
+    data = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
-def probe_bundle(tmp_path):
-    root, log_path = build_repo(tmp_path / "probe", "[zeta, alpha]")
-    run_gates(root)
-    calls = read_calls(log_path)
-    assert len(calls) == 1, calls
-    return calls[0]
+def test_bundle_testing_joins_sorted_stripped_driver_guidance(tmp_path):
+    bundle = _recorded_bundle(tmp_path)
+    assert bundle["testing"] == EXPECTED_TESTING
 
 
-def test_testing_joins_sorted_driver_guidance(tmp_path):
-    root, log_path = build_repo(tmp_path / "repo", "[zeta, alpha]")
-    run_gates(root)
-    calls = read_calls(log_path)
-    assert len(calls) == 1, calls
-    assert calls[0]["testing"] == EXPECTED_TESTING
+def test_current_committed_test_is_reused(tmp_path):
+    bundle = _recorded_bundle(tmp_path)
+    log = tmp_path / "log_reuse.jsonl"
+    repo = _build_repo(tmp_path / "repo_reuse", log, "[zeta, alpha]")
+    _write(repo / COMMITTED_REL, _hash_header(bundle, EXPECTED_TESTING) + "\n" + TEST_BODY)
+    _run(repo)
+    assert _read_log(log) == []
 
 
-def test_current_committed_test_is_reused_without_calling_author(tmp_path):
-    bundle = probe_bundle(tmp_path)
-
-    root, log_path = build_repo(tmp_path / "reuse", "[zeta, alpha]")
-    _write(root / TEST_REL_PATH, header_for(bundle, EXPECTED_TESTING) + "\n" + TEST_BODY)
-
-    run_gates(root)
-    assert read_calls(log_path) == []
-
-
-def test_committed_test_hashing_empty_testing_is_not_current(tmp_path):
-    bundle = probe_bundle(tmp_path)
-
-    root, log_path = build_repo(tmp_path / "stale", "[zeta, alpha]")
-    _write(root / TEST_REL_PATH, header_for(bundle, "") + "\n" + TEST_BODY)
-
-    run_gates(root)
-    assert len(read_calls(log_path)) == 1
+def test_header_hashing_empty_testing_is_stale(tmp_path):
+    bundle = _recorded_bundle(tmp_path)
+    log = tmp_path / "log_stale.jsonl"
+    repo = _build_repo(tmp_path / "repo_stale", log, "[zeta, alpha]")
+    _write(repo / COMMITTED_REL, _hash_header(bundle, "") + "\n" + TEST_BODY)
+    _run(repo)
+    assert len(_read_log(log)) == 1
 
 
-def test_unknown_driver_fails_scenario_without_calling_author(tmp_path):
-    root, log_path = build_repo(tmp_path / "nosuch", "[nosuch]", plant_drivers=False)
-    assert not (root / "gen" / "driver-nosuch").exists()
-
-    result = run_gates(root)
-    entry = scenario_entry(result)
-    assert field(entry, "result") == "fail"
-    assert field(entry, "reason") == "unknown test driver: nosuch"
-    assert read_calls(log_path) == []
+def test_unknown_driver_fails_scenario_without_authoring(tmp_path):
+    log = tmp_path / "log_unknown.jsonl"
+    repo = _build_repo(tmp_path / "repo_unknown", log, "[nosuch]", plant_drivers=False)
+    result = _run(repo)
+    report = field(result, "capability_scenario_report")
+    cap = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
+    scenarios = field(cap, "scenarios")
+    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
+    assert len(matching) == 1, scenarios
+    scenario = matching[0]
+    assert field(scenario, "result") == "fail"
+    assert field(scenario, "reason") == "unknown test driver: nosuch"
+    assert _read_log(log) == []

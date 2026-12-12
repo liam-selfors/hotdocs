@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e20c41ac237bd686ebaf92c8b9c50b9f6f412ec1edebb90801cd06dea75031f6
+# hotdocs-criterion: sha256:d782332e3bb759ab4289c89ea10e966640a0064372aee021ab2d5f90fe28068a
 import json
 from pathlib import Path
 
@@ -46,7 +46,7 @@ def _build_fixture(repo_root):
     )
 
 
-def test_ac_graph_009_license_scan_read_verbatim_from_manifest(tmp_path):
+def test_ac_graph_009_license_scan_read_from_manifest_verbatim(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_fixture(repo_root)
@@ -58,16 +58,22 @@ def test_ac_graph_009_license_scan_read_verbatim_from_manifest(tmp_path):
     nodes = field(graph, "nodes")
     assert "comp-a" in nodes
     node = nodes["comp-a"]
+
     provenance = field(node, "provenance")
     assert provenance is not None
-    license_scan = provenance["license_scan"] if isinstance(provenance, dict) else getattr(provenance, "license_scan")
-    assert license_scan == {"blocked": True, "findings": ["GPL-3.0 in x.c"]}
-    assert type(license_scan["blocked"]) is bool
-    assert list(license_scan.keys()) == ["blocked", "findings"] or set(license_scan.keys()) == {"blocked", "findings"}
 
-    # The serialized form carries the same exact value.
-    as_dict = graph.to_dict()
-    assert as_dict["nodes"]["comp-a"]["provenance"]["license_scan"] == {
+    license_scan = provenance["license_scan"]
+    assert license_scan == {"blocked": True, "findings": ["GPL-3.0 in x.c"]}
+    assert license_scan["blocked"] is True
+    assert isinstance(license_scan["findings"], list)
+    assert set(license_scan.keys()) == {"blocked", "findings"}
+
+    # The same value survives into the serialized document unchanged.
+    doc = json.loads(graph.to_json_bytes().decode("utf-8"))
+    assert doc["nodes"]["comp-a"]["provenance"]["license_scan"] == {
         "blocked": True,
         "findings": ["GPL-3.0 in x.c"],
     }
+
+    # build_corpus_graph writes nothing.
+    assert not (repo_root / "verification" / "corpus-graph.json").exists()

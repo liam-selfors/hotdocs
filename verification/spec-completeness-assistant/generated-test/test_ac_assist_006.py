@@ -1,9 +1,22 @@
 # hotdocs-criterion: sha256:d76dd3e1f81b01a0b707bd5846307b8d3453d72df086c357e2b4b7af46823001
+"""AC-ASSIST-006: assist never gates anything.
+
+Given a fixture component whose depends_on does not include
+comp-spec-completeness-assistant, with stand-ins for all four dependencies
+(lint returning no findings, a blast radius of that component, and a check
+whose to_dict() is {}), assist(["comp-<slug>"], repo_root) with no model
+returns a CompletenessReport normally rather than raising, and the report's
+public members are exactly its eight fields and to_dict().
+"""
+
 import dataclasses
 from pathlib import Path
 
 import spec_completeness_assistant
 
+
+SLUG = "widget"
+COMPONENT_ID = "comp-" + SLUG
 
 EIGHT_FIELDS = [
     "lint_findings",
@@ -27,155 +40,114 @@ def _write(path, text):
 
 
 def _build_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir = repo_root / "specs" / "components" / SLUG
     _write(
         comp_dir / "component.md",
         "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: [comp-bar]\n"
+        "owners: [test-team]\n"
+        "depends_on: []\n"
         "sealed: true\n"
-        "source_path: legacy/foo/\n"
+        "source_path: legacy/widget/\n"
         "---\n"
         "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
+        "# Widget\n"
         "\n"
         "A fixture component.\n",
     )
-    bar_dir = repo_root / "specs" / "components" / "bar"
     _write(
-        bar_dir / "component.md",
-        "---\n"
-        "id: comp-bar\n"
-        "title: Bar\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/bar/\n"
-        "---\n"
+        comp_dir / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n"
         "\n"
-        "# Bar\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Another fixture component.\n",
+        "**R-WIDGET-001** \u2014 The widget MUST return its input unchanged.\n",
     )
     _write(
-        comp_dir / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
+        comp_dir / "acceptance" / "AC-WIDGET-001.md",
+        "# AC-WIDGET-001\n"
         "\n"
-        "**R-FOO-001** — `foo()` MUST return 1.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
-        "\n"
-        "Covers: R-FOO-001\n"
+        "Covers: R-WIDGET-001\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given nothing\n"
-        "When foo() runs\n"
-        "Then it returns 1\n"
+        "Given an input x\n"
+        "When the widget runs on x\n"
+        "Then it returns x\n"
         "```\n",
-    )
-    _write(
-        bar_dir / "requirements" / "R-BAR-001.md",
-        "# R-BAR-001\n"
-        "\n"
-        "**R-BAR-001** — `bar()` MUST return 2.\n",
-    )
-    _write(
-        bar_dir / "acceptance" / "AC-BAR-001.md",
-        "# AC-BAR-001\n"
-        "\n"
-        "Covers: R-BAR-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given nothing\n"
-        "When bar() runs\n"
-        "Then it returns 2\n"
-        "```\n",
-    )
-
-
-def _log_prefix(log_path):
-    return (
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "\n"
-        "def _log(line):\n"
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
-        "\n"
     )
 
 
 def _write_stand_ins(repo_root, log_path):
-    gen = repo_root / "gen"
+    log = repr(str(log_path))
+
     _write(
-        gen / "spec-linter" / "spec_linter.py",
-        _log_prefix(log_path)
-        + "def lint(paths, repo_root, strict=False, judge=None):\n"
+        repo_root / "gen" / "spec-linter" / "spec_linter.py",
+        "def _log(line):\n"
+        "    with open(" + log + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "\n"
+        "def lint(paths, repo_root, strict=False, judge=None):\n"
         "    _log('lint')\n"
         "    return {\n"
         "        'findings': [],\n"
         "        'summary': {'hard_failures': 0, 'warnings': 0, 'skipped': 0},\n"
         "    }\n",
     )
+
     _write(
-        gen / "impact-analyzer" / "impact_analyzer.py",
-        _log_prefix(log_path)
-        + "def compute_blast_radius(changed_ids, repo_root):\n"
+        repo_root / "gen" / "impact-analyzer" / "impact_analyzer.py",
+        "def _log(line):\n"
+        "    with open(" + log + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "\n"
+        "def compute_blast_radius(changed_ids, repo_root):\n"
         "    _log('compute_blast_radius')\n"
         "    return {\n"
         "        'impacted': [\n"
-        "            {'component_id': " + repr("comp-foo") + ", 'reason': 'direct', 'via': None},\n"
+        "            {'component_id': " + repr(COMPONENT_ID) + ", 'reason': 'direct', 'via': None},\n"
         "        ],\n"
         "        'precondition_error': None,\n"
         "    }\n",
     )
+
     _write(
-        gen / "spec-reviewer" / "spec_reviewer.py",
-        _log_prefix(log_path)
-        + "class _Report:\n"
-        "    def __init__(self, targets):\n"
-        "        self.targets = list(targets)\n"
-        "        self.criteria_checked = []\n"
-        "        self.findings = []\n"
-        "        self.gaps = []\n"
-        "        self.writable = {}\n"
-        "        self.lint_findings = []\n"
-        "        self.proposals = []\n"
-        "        self.degraded = True\n"
+        repo_root / "gen" / "spec-reviewer" / "spec_reviewer.py",
+        "def _log(line):\n"
+        "    with open(" + log + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
         "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
         "\n"
+        "class _Report:\n"
         "    def to_dict(self):\n"
         "        return {}\n"
         "\n"
         "\n"
-        "def check(targets, repo_root, model=None, *, llm_backend=None, write_proposals=False):\n"
-        "    _log('check ' + ','.join(targets))\n"
-        "    return _Report(targets)\n"
+        "def check(targets, repo_root, model=None, *, llm_backend=None,\n"
+        "          write_proposals=False):\n"
+        "    _log('check')\n"
+        "    return _Report()\n"
         "\n"
         "\n"
         "def glossary_judge(model, llm_backend=None):\n"
         "    _log('glossary_judge')\n"
+        "\n"
         "    def judge(term, local_text, glossary_text):\n"
         "        return None\n"
+        "\n"
         "    return judge\n",
     )
+
     _write(
-        gen / "llm-endpoint" / "llm_endpoint.py",
-        _log_prefix(log_path)
-        + "def complete(prompt, model, backend=None, **params):\n"
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def _log(line):\n"
+        "    with open(" + log + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "\n"
+        "def complete(prompt, model, backend=None, **params):\n"
         "    _log('complete')\n"
         "    return {\n"
         "        'text': None,\n"
@@ -186,35 +158,39 @@ def _write_stand_ins(repo_root, log_path):
     )
 
 
-def test_ac_assist_006_report_returned_normally_and_has_no_gating_members(tmp_path):
+def test_ac_assist_006_report_returned_and_only_descriptive(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_path = tmp_path / "calls.log"
+
     _build_fixture(repo_root)
     _write_stand_ins(repo_root, log_path)
 
-    # The fixture component does not list comp-spec-completeness-assistant.
-    component_text = (repo_root / "specs" / "components" / "foo" / "component.md").read_text(
-        encoding="utf-8"
-    )
+    # The fixture component does not list this component in depends_on.
+    component_text = (
+        repo_root / "specs" / "components" / SLUG / "component.md"
+    ).read_text(encoding="utf-8")
     assert "comp-spec-completeness-assistant" not in component_text
 
-    report = spec_completeness_assistant.assist(["comp-foo"], repo_root)
+    # Returns normally rather than raising.
+    report = spec_completeness_assistant.assist([COMPONENT_ID], repo_root)
 
-    # Returned normally (no exception) as a CompletenessReport.
     assert report is not None
     assert type(report).__name__ == "CompletenessReport"
+
+    # It is a dataclass whose fields are exactly the eight, in order.
     assert dataclasses.is_dataclass(report)
+    assert [f.name for f in dataclasses.fields(report)] == EIGHT_FIELDS
 
-    names = [f.name for f in dataclasses.fields(report)]
-    assert names == EIGHT_FIELDS
+    # Public members are exactly the eight fields and to_dict().
+    public_members = {name for name in dir(report) if not name.startswith("_")}
+    assert public_members == set(EIGHT_FIELDS) | {"to_dict"}
 
-    public = {n for n in dir(report) if not n.startswith("_")}
-    assert public == set(EIGHT_FIELDS) | {"to_dict"}
-
-    as_dict = report.to_dict()
-    assert isinstance(as_dict, dict)
-    assert set(as_dict.keys()) == set(EIGHT_FIELDS)
-
+    # Every field is readable, and to_dict() is callable and holds every field.
     for name in EIGHT_FIELDS:
         field(report, name)
+    assert callable(getattr(report, "to_dict"))
+    as_dict = report.to_dict()
+    assert isinstance(as_dict, dict)
+    for name in EIGHT_FIELDS:
+        assert name in as_dict

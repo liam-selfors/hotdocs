@@ -1,5 +1,10 @@
-# hotdocs-criterion: sha256:d31b6934f47d092e4b3fa12fa64888ffc47a06b30b96620c353f1497875f27d3
-import spec_linter  # noqa: F401
+# hotdocs-criterion: sha256:f58545cd21182127c84f5e223fa076f9b4db5e7ffcd33003bd1805c417149e7c
+"""AC-LINT-048: dangling_covers reports each covers edge whose target is no
+requirement or capability node, with its source's owner when the source is an
+acceptance or capability_scenario node, distinct and ordered by
+(source_id, target_id)."""
+
+import spec_linter  # noqa: F401  (module under test; the query runs via asset_runner)
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
@@ -18,6 +23,7 @@ def edges(*rows):
 
 def test_ac_lint_048_dangling_covers(asset_runner):
     run = asset_runner("sql/rules.sql")
+
     node_table = nodes(
         ("AC-A-001", None, None, "acceptance", "comp-a"),
         ("AC-A-002", None, None, "acceptance", "comp-a"),

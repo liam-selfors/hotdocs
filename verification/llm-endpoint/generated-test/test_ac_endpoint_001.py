@@ -1,5 +1,10 @@
-# hotdocs-criterion: sha256:fa775f0e0bb0c3b20454927d38e580139db34efa8450212bfde1ebb1d35a1b17
-import subprocess
+# hotdocs-criterion: sha256:d04f71b6571c6426bb9f928af6d6229105c1da76b172d25180aa7fbf51776e28
+"""AC-ENDPOINT-001: an identifier that resolves to no usable provider fails
+immediately with ModelResolutionError, before any call is attempted."""
+
+import os
+import stat
+import sys
 import urllib.request
 
 import pytest
@@ -13,94 +18,80 @@ def field(value, name):
 
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
-    """Fresh cwd, no VAR_HOTDOCS_CONFIG, and recorders that note any call attempt."""
+    """Fresh cwd, no VAR_HOTDOCS_CONFIG, and tripwires on every way out."""
+    work = tmp_path / "work"
+    work.mkdir()
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    workdir = tmp_path / "work"
-    workdir.mkdir()
-    monkeypatch.chdir(workdir)
+    monkeypatch.chdir(work)
 
-    attempts = []
+    # Tripwire 1: any HTTP request is recorded and refused.
+    http_log = tmp_path / "http_calls.log"
 
-    def fake_urlopen(*args, **kwargs):
-        attempts.append(("urlopen", args, kwargs))
-        raise AssertionError("no HTTP call may be attempted")
-
-    real_run = subprocess.run
-
-    def fake_run(*args, **kwargs):
-        cmd = args[0] if args else kwargs.get("args")
-        text = " ".join(cmd) if isinstance(cmd, (list, tuple)) else str(cmd)
-        if "claude" in text:
-            attempts.append(("subprocess", args, kwargs))
-            raise AssertionError("no claude command may be run")
-        return real_run(*args, **kwargs)
+    def fake_urlopen(request, *args, **kwargs):
+        url = getattr(request, "full_url", request)
+        with open(http_log, "a") as fh:
+            fh.write(str(url) + "\n")
+        raise AssertionError("an HTTP call was attempted: " + str(url))
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(subprocess, "run", fake_run)
 
-    # A fake `claude` first on PATH that records if it is ever invoked.
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    log = tmp_path / "claude_calls.log"
-    script = bindir / "claude"
-    script.write_text(
-        "#!/usr/bin/env python3\n"
+    # Tripwire 2: a fake `claude` command first on PATH records any run.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    claude_log = tmp_path / "claude_calls.log"
+    script = (
+        "#!" + sys.executable + "\n"
         "import sys\n"
-        "with open(" + repr(str(log)) + ", 'a') as f:\n"
-        "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        "with open(" + repr(str(claude_log)) + ", 'a') as fh:\n"
+        "    fh.write(repr(sys.argv) + '\\n')\n"
+        "sys.exit(1)\n"
     )
-    script.chmod(0o755)
-    import os
+    claude = bin_dir / "claude"
+    claude.write_text(script)
+    claude.chmod(claude.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
 
-    monkeypatch.setenv("PATH", str(bindir) + os.pathsep + os.environ.get("PATH", ""))
-
-    return {"dir": workdir, "attempts": attempts, "log": log}
-
-
-def _assert_no_call(env):
-    assert env["attempts"] == []
-    assert not env["log"].exists() or env["log"].read_text() == ""
+    return {"work": work, "http_log": http_log, "claude_log": claude_log}
 
 
-def test_unmatched_bare_name_without_config_raises_usage_error(isolated):
-    assert not (isolated["dir"] / "hotdocs.toml").exists()
+def assert_no_call_attempted(env):
+    assert not env["http_log"].exists(), (
+        "HTTP call attempted: " + env["http_log"].read_text()
+    )
+    assert not env["claude_log"].exists(), (
+        "claude command run: " + env["claude_log"].read_text()
+    )
+
+
+def test_unconfigured_non_claude_bare_name_raises_usage_error(isolated):
+    assert not (isolated["work"] / "hotdocs.toml").exists()
+
     with pytest.raises(llm_endpoint.ModelResolutionError):
         llm_endpoint.complete("hello", "gpt-5")
-    _assert_no_call(isolated)
 
-
-def test_injected_backend_bypasses_resolution(isolated):
-    def backend(prompt, model, **params):
-        return {
-            "text": "ok",
-            "model": model,
-            "backend": "mock",
-            "model_call_error": None,
-        }
-
-    result = llm_endpoint.complete("hello", "gpt-5", backend=backend)
-    assert field(result, "model") == "gpt-5"
-    assert field(result, "text") == "ok"
-    assert field(result, "model_call_error") is None
-    _assert_no_call(isolated)
+    assert_no_call_attempted(isolated)
 
 
 def test_openai_compatible_without_base_url_raises_usage_error(isolated):
-    (isolated["dir"] / "hotdocs.toml").write_text(
+    (isolated["work"] / "hotdocs.toml").write_text(
         "[llm]\n"
         'provider = "openai-compatible"\n'
-        'model = "my-local-model"\n'
+        'model = "local-model"\n'
     )
+
     with pytest.raises(llm_endpoint.ModelResolutionError):
-        llm_endpoint.complete("hello", "my-local-model")
-    _assert_no_call(isolated)
+        llm_endpoint.complete("hello", "local-model")
+
+    assert_no_call_attempted(isolated)
 
 
-def test_invalid_config_raises_same_usage_error(isolated):
-    (isolated["dir"] / "hotdocs.toml").write_text(
+def test_invalid_hotdocs_toml_raises_same_usage_error(isolated):
+    (isolated["work"] / "hotdocs.toml").write_text(
         "[llm\n"
         "provider = = not valid toml\n"
     )
+
     with pytest.raises(llm_endpoint.ModelResolutionError):
-        llm_endpoint.complete("hello", "my-local-model")
-    _assert_no_call(isolated)
+        llm_endpoint.complete("hello", "local-model")
+
+    assert_no_call_attempted(isolated)

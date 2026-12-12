@@ -1,7 +1,8 @@
-# hotdocs-criterion: sha256:a6dd92243d3165600492d5cb93ce4962e719433bf5b700e76592a27387b26eec
-"""AC-LINT-047: uncovered_requirements lists each requirement no covers edge targets."""
+# hotdocs-criterion: sha256:a757895db2e1fbac91edac2a7acdaa6e84e4715531e677d3a0842efc17e591e6
+"""AC-LINT-047: uncovered_requirements returns each requirement no covers edge targets."""
 
-import spec_linter  # noqa: F401  (module under test; the query is its sql/rules.sql asset)
+import spec_linter  # noqa: F401  (module under test; the query runs via asset_runner)
+
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
@@ -17,9 +18,8 @@ def edges(*rows):
             "rows": [dict(zip(EDGE_COLUMNS, r)) for r in rows]}
 
 
-def test_uncovered_requirements_returns_exactly_the_uncovered_rows(asset_runner):
+def test_ac_lint_047_uncovered_requirements(asset_runner):
     run = asset_runner("sql/rules.sql")
-
     node_table = nodes(
         ("R-A-001", None, None, "requirement", "comp-a"),
         ("R-A-002", None, None, "requirement", "comp-a"),
@@ -33,8 +33,7 @@ def test_uncovered_requirements_returns_exactly_the_uncovered_rows(asset_runner)
         ("comp-a", "R-A-002", "depends_on"),
     )
 
-    result = run("uncovered_requirements",
-                 [{}, {"nodes": node_table, "edges": edge_table}])
+    result = run("uncovered_requirements", [{}, {"nodes": node_table, "edges": edge_table}])
 
     assert result == [
         {"id": "R-A-002", "owner_component_id": "comp-a"},

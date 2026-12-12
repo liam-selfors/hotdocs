@@ -53,8 +53,8 @@ checkout, so `git pull` updates the tool for every project that uses this
 environment. Keep it active in each project, or put its `bin/` on `PATH`.
 
 Dependencies are pinned exactly in `requirements.txt`, which both installs
-use and `hotdocs init` checks. `hotdocs lint` and the graph views load
-DuckDB's `yaml` extension on first use, which needs network access once.
+use and `hotdocs init` checks. `hotdocs lint` and the graph views need
+no DuckDB extension and work offline.
 
 ## 2. Create a project
 
@@ -78,7 +78,10 @@ file's hash in a ratified decision (`allowlist_sha256` in its frontmatter):
 the scanner honors a non-empty list only while its hash matches.
 
 Run `init` again any time; it never overwrites. `hotdocs init --reconfigure`
-changes only the provider.
+changes only the provider. `hotdocs init --check` changes nothing: it
+reports anything missing and makes one tiny call to the configured
+model, so run it before a long `generate`, and again on a new machine or
+inside a sandbox.
 
 Running `hotdocs` from inside a Claude Code session (an agent driving it)
 with `claude-cli`: Claude Code sets `ANTHROPIC_API_KEY` for the commands
@@ -261,22 +264,40 @@ filling them in.
 
 **The Python environment.** By default a project's code runs in the
 environment `hotdocs` runs in. To give it its own, commit
-`environments/python/requirements.lock` (it must pin `pytest`): `hotdocs`
-builds `.hotdocs/env/python/` from it on first use, so the code cannot
-import a package the project never declared. To require a Python version,
-put a prefix such as `3.14` in `environments/python/python-version`.
-Provenance records the Python version and a fingerprint of the installed
-packages, so a component generated under one environment misses under
-another, with the reason `environment differs`. `hotdocs generate` then
-re-verifies the committed code first and regenerates only if that fails.
+`environments/python/requirements.lock`: `hotdocs` builds
+`.hotdocs/env/python/` from it on first use, so the code cannot import a
+package the project never declared. The lock must pin `pytest` and pin
+exactly (`name==version`) every package the project's code can reach,
+or `provision` names the ones it does not; `pip freeze` of a working
+environment is such a lock. To require a Python version, put a prefix
+such as `3.14` in `environments/python/python-version`.
+
+Provenance records the Python version, at the pin's precision when there
+is a pin, and the name and version of each package the code can reach:
+pytest and its plugins, what the code under `gen/` imports, and their
+dependencies. Installer tooling, `hotdocs` itself and unrelated packages
+do not count, so a manifest written on one machine is a hit on another
+with the same reachable packages. A component checked under a different
+environment misses with the reason `environment differs`, and
+`hotdocs verify` names what changed (`python: pygments 2.19.2 ->
+2.20.0`). `hotdocs generate` then re-verifies the committed code first
+and regenerates only if that fails. A lock and a `3.14`-style pin are
+how a team keeps every machine on the same key.
 
 ## 6. Reading a failure
+
+To re-run a component's committed tests the way verification does,
+with its `gen/<slug>/` importable and its asset fixtures (such as
+`asset_runner`) provided, use `hotdocs verify-component comp-<slug>`.
+Plain `pytest verification/<slug>/` has neither.
 
 `hotdocs generate` lists each attempt and, if none passed, ends with
 `blocked` and a reason:
 
 - `model_call_error` — no usable code was produced. A network, auth,
   rate-limit or timeout error is not retried: run it again later.
+  With `claude-cli`, the message quotes what `claude` itself said, such
+  as `Not logged in`; `hotdocs init --check` reproduces it in seconds.
   `truncated_response` means the reply was cut off: raise the provider's
   output limit (below). For `empty_response` the message shows the start
   of what the model replied, which often names a detail the spec left

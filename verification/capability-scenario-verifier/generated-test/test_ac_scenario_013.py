@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:bd1608eb9258955c86d72304ae9595c96cb9d8beb12216b18918ccb1212601da
+# hotdocs-criterion: sha256:bb115f828368cdac74b5c402c267100ed7b103db86f76676a7afc2a93b596922
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -12,70 +13,32 @@ TEST_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
 
 
 def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+    if isinstance(value, dict):
+        return value[name]
+    try:
+        return value[name]
+    except (TypeError, KeyError, IndexError):
+        return getattr(value, name)
 
 
-def write(path, text):
-    path = Path(path)
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
-    return path
 
 
-def build_repo(repo_root, provision_ok):
-    repo_root.mkdir(parents=True, exist_ok=True)
-
-    # A realizing, unsealed component with code under gen/<slug>/.
-    write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "realizes: [P-X]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# Foo\n",
-    )
-    write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
-
-    # The capability with one generated-test scenario.
-    write(
-        repo_root / "specs" / "product" / "x.md",
-        "---\n"
-        "id: P-X\n"
-        "title: Capability X\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "---\n"
-        "\n"
-        "# Capability X\n"
-        "\n"
-        "### CS-X-001\n"
-        "\n"
-        "Covers: P-X\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a wrapped interpreter\n"
-        "When the scenario test runs\n"
-        "Then it sees HOTDOCS_WRAPPED set to 1\n"
-        "```\n",
-    )
-
-    # The planted wrapper interpreter.
-    pywrap = write(
-        repo_root / "pywrap",
+def _plant_wrapper(repo_root):
+    pywrap = repo_root / "pywrap"
+    pywrap.write_text(
         "#!/bin/sh\n"
-        + "HOTDOCS_WRAPPED=1 exec '" + sys.executable + "' \"$@\"\n",
+        + "HOTDOCS_WRAPPED=1 exec '" + sys.executable + "' \"$@\"\n"
     )
     os.chmod(pywrap, 0o755)
+    assert pywrap.stat().st_mode & stat.S_IXUSR
 
-    # The planted python adapter.
-    if provision_ok:
-        adapter = (
+
+def _plant_python_adapter(repo_root, ok):
+    if ok:
+        source = (
             "import sys\n"
             "from pathlib import Path\n"
             "\n"
@@ -85,7 +48,7 @@ def build_repo(repo_root, provision_ok):
             "            \"interpreter\": str(Path(repo_root) / \"pywrap\")}\n"
         )
     else:
-        adapter = (
+        source = (
             "import sys\n"
             "from pathlib import Path\n"
             "\n"
@@ -94,10 +57,17 @@ def build_repo(repo_root, provision_ok):
             "    return {\"ok\": False, \"reason\": \"python environment: no lock\", \"versions\": {},\n"
             "            \"lockfile_sha256\": None, \"interpreter\": None}\n"
         )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", adapter)
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", source)
 
-    # Small fake dependency modules, matching their documented shapes.
-    write(
+
+def _plant_fakes(repo_root):
+    _write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n",
+    )
+    _write(
         repo_root / "gen" / "test-author" / "test_author.py",
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
         "    return {\n"
@@ -114,16 +84,56 @@ def build_repo(repo_root, provision_ok):
         "        \"probe_findings\": [],\n"
         "    }\n",
     )
-    write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n",
+
+
+def _plant_corpus(repo_root):
+    _write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# Foo\n",
     )
-    return repo_root
+    _write(repo_root / "gen" / "foo" / "foo.py", "def value():\n    return 1\n")
+    _write(
+        repo_root / "specs" / "product" / "x.md",
+        "---\n"
+        "id: P-X\n"
+        "title: X\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# X\n"
+        "\n"
+        "### CS-X-001\n"
+        "\n"
+        "Covers: P-X\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given the foo component\n"
+        "When the wrapped interpreter runs the test\n"
+        "Then the test sees the wrapper\n"
+        "```\n",
+    )
 
 
-def make_test_author(content):
+def _build_repo(repo_root, ok):
+    repo_root.mkdir(parents=True, exist_ok=True)
+    _plant_wrapper(repo_root)
+    _plant_python_adapter(repo_root, ok)
+    _plant_fakes(repo_root)
+    _plant_corpus(repo_root)
+
+
+def _make_author(content):
     def test_author(bundle):
         return {
             "model_call_error": None,
@@ -132,43 +142,47 @@ def make_test_author(content):
     return test_author
 
 
-def scenario_result(report):
-    entry = report[CAPABILITY_ID] if isinstance(report, dict) else getattr(report, CAPABILITY_ID)
+def _scenario_result(report):
+    entry = field(report, CAPABILITY_ID)
     scenarios = field(entry, "scenarios")
     matches = [s for s in scenarios if field(s, "id") == SCENARIO_ID]
     assert len(matches) == 1, scenarios
     return field(matches[0], "result")
 
 
-def test_wrapped_interpreter_runs_generated_test_and_passes(tmp_path):
-    repo_root = build_repo(tmp_path / "repo_ok", provision_ok=True)
-    content = (
+def test_wrapped_interpreter_runs_test_and_failed_provision_runs_nothing(tmp_path, monkeypatch):
+    monkeypatch.delenv("HOTDOCS_WRAPPED", raising=False)
+
+    # Case 1: the planted wrapper interpreter runs the generated test.
+    repo_ok = tmp_path / "ok"
+    _build_repo(repo_ok, ok=True)
+    content_ok = (
         "import os\n"
         "\n"
         "\n"
-        "def test_wrapped():\n"
+        "def test_x():\n"
         "    assert os.environ.get(\"HOTDOCS_WRAPPED\") == \"1\"\n"
     )
-    report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, judge=None, test_author=make_test_author(content)
+    report_ok = capability_scenario_verifier.run_capability_scenarios(
+        ["comp-foo"], repo_ok, judge=None, test_author=_make_author(content_ok)
     )
-    assert scenario_result(report) == "pass"
+    assert _scenario_result(report_ok) == "pass"
 
-
-def test_failed_provision_runs_no_test_and_fails(tmp_path):
-    repo_root = build_repo(tmp_path / "repo_bad", provision_ok=False)
-    ran = repo_root / "ran.txt"
-    content = (
+    # Case 2: the python adapter's provision reports ok False.
+    repo_bad = tmp_path / "bad"
+    _build_repo(repo_bad, ok=False)
+    ran = repo_bad / "ran.txt"
+    content_bad = (
         "import os\n"
         "\n"
         "\n"
-        "def test_wrapped():\n"
-        "    with open(" + repr(str(ran)) + ", \"w\") as fh:\n"
-        "        fh.write(\"ran\\n\")\n"
+        "def test_x():\n"
+        "    with open(" + repr(str(ran)) + ", \"w\") as handle:\n"
+        "        handle.write(\"ran\")\n"
         "    assert os.environ.get(\"HOTDOCS_WRAPPED\") == \"1\"\n"
     )
-    report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, judge=None, test_author=make_test_author(content)
+    report_bad = capability_scenario_verifier.run_capability_scenarios(
+        ["comp-foo"], repo_bad, judge=None, test_author=_make_author(content_bad)
     )
-    assert scenario_result(report) == "fail"
+    assert _scenario_result(report_bad) == "fail"
     assert not ran.exists()
