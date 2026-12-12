@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:b1d7bea6f9dc43f7f36fcd5626b3eda9ed1f2471af3fe2708adbf6d22dd02826",
+  "spec_bundle_hash": "sha256:883a4872b87ddc75239e882d70bb067933951e3449c0022088b197f11443a3ac",
   "spec_bundle_parts": {
-    "spec": "sha256:2584cf773d3438740ff85ecaba3129bb8cb4e4f8763dc2875e820ae1aa3d2885",
-    "dependency_code": "sha256:3475cf24cc6e33542c0cf9d984193f984380a277b32e92e2b4419fc16dc8c35b"
+    "spec": "sha256:2d04f5273eca5f3530cec0549d6c83a124dcfaee0a13bd19f055c773cb97b4d2",
+    "dependency_code": "sha256:0a3bc36634e703638b6d4afef3910d8d0ff23008a1778f493ddba498ef0f7748"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-11-28T12:48:28Z",
+  "generated_at": "2026-12-10T18:11:35Z",
   "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
@@ -66,13 +66,19 @@
         "id": "AC-MUT-006",
         "covers": "R-MUT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 2,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
+      },
+      {
+        "id": "AC-MUT-007",
+        "covers": "R-MUT-006",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-MUT-008",
+        "covers": "R-MUT-007",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -80,20 +86,55 @@
       "R-MUT-002": "pass",
       "R-MUT-003": "pass",
       "R-MUT-004": "pass",
-      "R-MUT-005": "pass"
+      "R-MUT-005": "pass",
+      "R-MUT-006": "pass",
+      "R-MUT-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8148148148148148,
+    "mutation_score": 0.8169014084507042,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 71,
+    "mutation_killed": 58,
+    "mutation_survivors": [
+      "mutation_scorer.py:85: True -> False",
+      "mutation_scorer.py:278: code is None -> code is not None",
+      "mutation_scorer.py:352: 10 * elapsed -> 10 / elapsed",
+      "mutation_scorer.py:289: True -> False",
+      "mutation_scorer.py:201: True -> False",
+      "mutation_scorer.py:237: not entry.name.isdigit() or entry.stat().st_uid != os.getuid() -> not entry.name.isdigit() and entry.stat().st_uid != os.getuid()",
+      "mutation_scorer.py:243: var.startswith(b'HOTDOCS_RUNS=') and token in var[13:].decode(errors='replace').split(':') -> var.startswith(b'HOTDOCS_RUNS=') or token in var[13:].decode(errors='replace').split(':')",
+      "mutation_scorer.py:237: entry.stat().st_uid != os.getuid() -> entry.stat().st_uid == os.getuid()",
+      "mutation_scorer.py:243: token in var[13:].decode(errors='replace').split(':') -> token not in var[13:].decode(errors='replace').split(':')",
+      "mutation_scorer.py:372: True -> False",
+      "mutation_scorer.py:239: entry / 'environ' -> entry * 'environ'",
+      "mutation_scorer.py:151: idx + 1 -> idx - 1",
+      "mutation_scorer.py:179: idx + 1 -> idx - 1"
+    ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
-        "definition_sha256": "sha256:53cb9d111b695cf184eb6fdc9c34e8cee514bab938f634dc993257e0163eb8b1",
-        "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+        "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
           "python": "3.14.10",
-          "packages": "sha256:fe2bf6523d4c9a1d7aad652c8447381630e076eb89d6267771e208c003c2d83b"
+          "packages": {
+            "certifi": "2026.11.20",
+            "charset-normalizer": "3.5.3",
+            "detect-secrets": "1.5.0",
+            "duckdb": "2.0.0",
+            "idna": "3.21",
+            "iniconfig": "2.3.1",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "pyflakes": "4.1.0",
+            "pygments": "2.21.0",
+            "pytest": "9.2.0",
+            "pyyaml": "6.0.3",
+            "requests": "2.34.2",
+            "urllib3": "2.8.0"
+          }
         },
         "lockfile_sha256": null
       }
@@ -116,21 +157,14 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
-        "line": 15
-      }
-    ],
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 19
+        "line": 10
       },
       {
         "rule_id": "AWS Access Key",
@@ -218,6 +252,31 @@
         "line": 7
       },
       {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
+        "line": 12
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 12
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 24
+      },
+      {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
         "line": 10359
@@ -239,92 +298,93 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
-        "line": 13
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
-        "line": 14
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
+        "line": 25
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 27
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
-        "line": 11
+        "line": 28
       },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 11
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 132
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
-        "line": 96
-      },
-      {
-        "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_009.py",
-        "line": 154
-      },
-      {
-        "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 16
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 17
-      },
-      {
-        "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
         "line": 15
       },
       {
         "rule_id": "AWS Access Key",
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
+        "line": 13
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 18
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "line": 19
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
         "line": 16
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "line": 16
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
+        "line": 21
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
+        "line": 21
+      }
+    ],
+    "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
+        "line": 13
       }
     ],
     "unused_allowlist_entries": [
+      {
+        "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_001.py",
         "type": "Hex High Entropy String"
       },
       {
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -332,8 +392,12 @@
         "type": "Hex High Entropy String"
       },
       {
-        "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
-        "type": "AWS Access Key"
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "type": "Hex High Entropy String"
       },
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_008.py",
@@ -341,6 +405,10 @@
       },
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_008.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_009.py",
         "type": "AWS Access Key"
       },
       {
@@ -352,6 +420,18 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_015.py",
         "type": "AWS Access Key"
       },
@@ -366,6 +446,22 @@
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_016.py",
         "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
       }
     ],
     "notified": false,
@@ -376,11 +472,26 @@
     {
       "kind": "python",
       "path": ".",
-      "definition_sha256": "sha256:53cb9d111b695cf184eb6fdc9c34e8cee514bab938f634dc993257e0163eb8b1",
-      "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+      "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
         "python": "3.14.10",
-        "packages": "sha256:fe2bf6523d4c9a1d7aad652c8447381630e076eb89d6267771e208c003c2d83b"
+        "packages": {
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "detect-secrets": "1.5.0",
+          "duckdb": "2.0.0",
+          "idna": "3.21",
+          "iniconfig": "2.3.1",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "pyflakes": "4.1.0",
+          "pygments": "2.21.0",
+          "pytest": "9.2.0",
+          "pyyaml": "6.0.3",
+          "requests": "2.34.2",
+          "urllib3": "2.8.0"
+        }
       },
       "lockfile_sha256": null
     }

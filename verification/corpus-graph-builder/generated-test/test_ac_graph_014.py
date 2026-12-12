@@ -1,9 +1,14 @@
-# hotdocs-criterion: sha256:d9901d1ed7053fb481c1231228ac151e74748544456edb2b205d875841ffd7a1
+# hotdocs-criterion: sha256:aa26360aded4d2e2059e1542b33fa90aadadf04b69007f5e982144ec48ef232c
+"""AC-GRAPH-014: schemas/graph.schema.json validates exactly the CorpusGraph shape.
+
+Covers: R-GRAPH-011
+"""
+
 import copy
 
 import pytest
 
-import corpus_graph_builder  # noqa: F401  (module under test, imported as required)
+import corpus_graph_builder  # noqa: F401  (module under test)
 
 
 G = {
@@ -26,7 +31,7 @@ def g_with(key, value):
 CASES = [
     ("G", copy.deepcopy(G), []),
     (
-        "G with valid edges",
+        "G with three valid edges",
         g_with(
             "edges",
             [
@@ -44,7 +49,7 @@ CASES = [
         ["/: missing nodes", "/: missing edges", "/: missing aggregates"],
     ),
     (
-        "all None",
+        "all top-level values None",
         {"nodes": None, "edges": None, "aggregates": None},
         [
             "/nodes: expected object",
@@ -52,10 +57,10 @@ CASES = [
             "/aggregates: expected object",
         ],
     ),
-    ("G with extra", g_with("extra", 1), ["/: unexpected extra"]),
-    ("edge None", g_with("edges", [None]), ["/edges/0: expected object"]),
+    ("G with extra key", g_with("extra", 1), ["/: unexpected extra"]),
+    ("edge is None", g_with("edges", [None]), ["/edges/0: expected object"]),
     (
-        "edge empty",
+        "edge is empty object",
         g_with("edges", [{}]),
         [
             "/edges/0: missing from",
@@ -78,7 +83,7 @@ CASES = [
         ['/edges/0/kind: not allowed: "owns"'],
     ),
     (
-        "edge extra key",
+        "edge with extra key",
         g_with("edges", [{"from": "a", "to": "b", "kind": "realizes", "note": 1}]),
         ["/edges/0: unexpected note"],
     ),
@@ -87,10 +92,10 @@ CASES = [
 
 @pytest.mark.parametrize(
     "instance,expected",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
+    [(case[1], case[2]) for case in CASES],
+    ids=[case[0] for case in CASES],
 )
-def test_ac_graph_014_graph_schema_validation(asset_runner, instance, expected):
+def test_graph_schema_validates_exactly(asset_runner, instance, expected):
     run = asset_runner("schemas/graph.schema.json")
     result = run("validate", [instance])
     assert list(result) == expected

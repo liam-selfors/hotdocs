@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ac9f85bc693366e4e5d453ce87720275e99635b6b922d63e3eb3e7efe5c8b549
+# hotdocs-criterion: sha256:12d68e4eb65612c487e291b6825a333d64050e34635ac121587ff3c082cff63d
 import hashlib
 import json
 from pathlib import Path
@@ -6,11 +6,19 @@ from pathlib import Path
 import verifier_orchestrator
 
 
-SLUG = "widget"
 COMPONENT_ID = "comp-widget"
+SLUG = "widget"
 CRITERION_ID = "AC-WIDGET-001"
 REQUIREMENT_ID = "R-WIDGET-001"
-TEST_FILENAME = "test_ac_widget_001.py"
+CAPABILITY_ID = "P-WIDGET"
+
+BUNDLE_TEXT = {
+    "criterion_text": "Given a widget\nWhen it is checked\nThen it writes a marker",
+    "requirement_text": "R-WIDGET-001: the widget writes a marker when checked.",
+    "interface": "# Library\n\nNothing callable is declared here.",
+    "glossary": "# Glossary\n\nNo terms.",
+    "testing": "",
+}
 
 
 def field(value, name):
@@ -22,56 +30,9 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def criterion_text():
-    return (
-        "# " + CRITERION_ID + "\n"
-        "\n"
-        "Covers: " + REQUIREMENT_ID + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a widget module exists\n"
-        "When its generated test runs\n"
-        "Then a marker file is written\n"
-        "```\n"
-    )
-
-
-def requirement_text():
-    return (
-        "# " + REQUIREMENT_ID + "\n"
-        "\n"
-        "**" + REQUIREMENT_ID + "** - The widget component MUST exist so its\n"
-        "generated test can run against it.\n"
-    )
-
-
-def interface_text():
-    return (
-        "# Library\n"
-        "\n"
-        "The importable module is `widget`; it declares no functions.\n"
-    )
-
-
-def build_bundle():
-    return {
-        "component_id": COMPONENT_ID,
-        "criterion_id": CRITERION_ID,
-        "covers": REQUIREMENT_ID,
-        "criterion_text": criterion_text(),
-        "requirement_text": requirement_text(),
-        "interface": interface_text(),
-        "glossary": "# Glossary\n\n- **Widget** - a fixture thing.\n",
-        "dependency_interfaces": {},
-        "testing": "",
-    }
-
-
-def header_for(bundle):
-    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
+def header_line():
     payload = json.dumps(
-        {k: bundle[k] for k in keys},
+        {k: BUNDLE_TEXT[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -80,72 +41,24 @@ def header_for(bundle):
     return "# hotdocs-criterion: sha256:" + digest
 
 
-def build_fixture(repo_root):
-    bundle = build_bundle()
-
-    write(
-        repo_root / "specs" / "components" / SLUG / "component.md",
-        "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Widget\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
-        "---\n"
-        "# Widget\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component for verification.\n",
-    )
-    write(
-        repo_root / "specs" / "components" / SLUG / "requirements" / (REQUIREMENT_ID + ".md"),
-        requirement_text(),
-    )
-    write(
-        repo_root / "specs" / "components" / SLUG / "acceptance" / (CRITERION_ID + ".md"),
-        criterion_text(),
-    )
-    write(
-        repo_root / "specs" / "components" / SLUG / "interface" / "library.md",
-        interface_text(),
-    )
-    write(
-        repo_root / "specs" / "components" / SLUG / "constraints.md",
-        "# Constraints\n\nNone.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "widget.md",
-        "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget capability\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "---\n"
-        "# Widget capability\n"
-        "\n"
-        "A fixture capability.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", bundle["glossary"])
-
-    # Code under test: an empty module, since the test imports nothing from it.
-    write(repo_root / "gen" / SLUG / (SLUG + ".py"), "")
-
-    # spec-bundle-assembler stand-in.
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "BUNDLE = " + repr(bundle) + "\n"
+def assembler_source():
+    return (
+        "BUNDLE = " + repr(BUNDLE_TEXT) + "\n"
         "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return dict(BUNDLE)\n",
+        "    bundle = dict(BUNDLE)\n"
+        "    bundle['component_id'] = component_id\n"
+        "    bundle['criterion_id'] = criterion_id\n"
+        "    bundle['covers'] = " + repr(REQUIREMENT_ID) + "\n"
+        "    bundle['dependency_interfaces'] = {}\n"
+        "    return bundle\n"
     )
 
-    # test-probe stand-in: always ok, no findings.
-    write(
-        repo_root / "gen" / "test-probe" / "test_probe.py",
-        "class _ProbeReport:\n"
+
+def probe_source():
+    return (
+        "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
@@ -155,20 +68,88 @@ def build_fixture(repo_root):
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _ProbeReport()\n",
+        "    return ProbeReport()\n"
     )
 
-    # Current cached generated test, with the correct header, which writes a marker.
-    marker = (repo_root / "marker.txt").resolve()
-    write(
-        repo_root / "verification" / SLUG / "generated-test" / TEST_FILENAME,
-        header_for(bundle) + "\n"
+
+def cached_test_source(marker_path):
+    return (
+        header_line() + "\n"
         "from pathlib import Path\n"
         "\n"
         "\n"
         "def test_writes_marker():\n"
-        "    Path(" + repr(str(marker)) + ").write_text('ran', encoding='utf-8')\n"
-        "    assert True\n",
+        "    Path(" + repr(str(marker_path)) + ").write_text('ran\\n', encoding='utf-8')\n"
+        "    assert True\n"
+    )
+
+
+def build_fixture(repo_root):
+    comp_dir = repo_root / "specs" / "components" / SLUG
+    write(
+        comp_dir / "component.md",
+        "---\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Widget\n"
+        "status: draft\n"
+        "owners: [team-widget]\n"
+        "depends_on: []\n"
+        "realizes: [" + CAPABILITY_ID + "]\n"
+        "---\n"
+        "\n"
+        "# Widget\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture widget.\n",
+    )
+    write(
+        comp_dir / "requirements" / (REQUIREMENT_ID + ".md"),
+        "# " + REQUIREMENT_ID + "\n"
+        "\n"
+        "**" + REQUIREMENT_ID + "** — The widget MUST write a marker when checked.\n",
+    )
+    write(
+        comp_dir / "acceptance" / (CRITERION_ID + ".md"),
+        "# " + CRITERION_ID + "\n"
+        "\n"
+        "Covers: " + REQUIREMENT_ID + "\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given a widget\n"
+        "When it is checked\n"
+        "Then it writes a marker\n"
+        "```\n",
+    )
+    write(
+        comp_dir / "interface" / "library.md",
+        "# Library\n\nNothing callable is declared here.\n",
+    )
+    write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
+    write(
+        repo_root / "specs" / "product" / (CAPABILITY_ID + ".md"),
+        "---\n"
+        "id: " + CAPABILITY_ID + "\n"
+        "title: Widget capability\n"
+        "status: draft\n"
+        "owners: [team-widget]\n"
+        "---\n"
+        "\n"
+        "# Widget capability\n"
+        "\n"
+        "The widget writes markers.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNo terms.\n")
+
+    write(repo_root / "gen" / SLUG / "widget.py", "")
+    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+
+    marker = repo_root / "marker.txt"
+    write(
+        repo_root / "verification" / SLUG / "generated-test" / "test_ac_widget_001.py",
+        cached_test_source(marker),
     )
     return marker
 
@@ -186,4 +167,5 @@ def test_cached_generated_test_runs_and_passes(tmp_path):
     matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
     assert len(matching) == 1, criteria
     entry = matching[0]
+    assert field(entry, "kind") == "generated-test"
     assert field(entry, "result") == "pass", entry

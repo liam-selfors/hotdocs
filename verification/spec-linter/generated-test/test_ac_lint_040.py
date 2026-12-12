@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8c626b52d5f37147216d2b35922bd22d651843b3fc0a523d64e8f2d3110389b8
+# hotdocs-criterion: sha256:ed94a3de9551e168b0eadefe074dcc3cf3fd8bc6332bbfa8bef004bcdd7cdaba
 from pathlib import Path
 
 import spec_linter
@@ -136,9 +136,9 @@ WEB_COMPONENT = (
     'status: draft\n'
     'owners: [team-a]\n'
     'depends_on: []\n'
-    'assets: [nosuchkind-x9:a.js, demo:b.js]\n'
     'sealed: true\n'
     'source_path: legacy/web/\n'
+    'assets: [nosuchkind-x9:a.js, demo:b.js]\n'
     '---\n'
     '\n'
     '# Web\n'
@@ -149,7 +149,7 @@ WEB_COMPONENT = (
     '\n'
     '## Scope\n'
     '\n'
-    '**In scope:** serving a page. **Out of scope:** everything else.\n'
+    '**In scope:** serving. **Out of scope:** everything else.\n'
     '\n'
     '## Definitions\n'
     '\n'
@@ -184,9 +184,32 @@ WEB_COMPONENT = (
     '- Initial draft.\n'
 )
 
-# "## Surface" absent; "## Strength check" followed directly by
-# "## Test author guidance".
-DEMO_KIND = (
+WEB_REQUIREMENT = (
+    '# R-WEB-001\n'
+    '\n'
+    '**R-WEB-001** — The page MUST load.\n'
+)
+
+WEB_ACCEPTANCE = (
+    '# AC-WEB-001\n'
+    '\n'
+    'Covers: R-WEB-001\n'
+    'Kind: generated-test\n'
+    '\n'
+    '```gherkin\n'
+    'Given nothing\n'
+    'When the page is requested\n'
+    'Then it loads\n'
+    '```\n'
+)
+
+WEB_CONSTRAINTS = (
+    '# Web — Non-Functional Constraints\n'
+    '\n'
+    '- **Fast.** Loads quickly.\n'
+)
+
+DEMO_DEFINITION = (
     '---\n'
     'id: arch-asset-kind-demo\n'
     'title: Asset Kind demo\n'
@@ -199,52 +222,52 @@ DEMO_KIND = (
     '\n'
     '## Layout\n'
     '\n'
-    'One demo file.\n'
+    'One file.\n'
     '\n'
     '## Environment\n'
     '\n'
-    'No programs.\n'
+    'Nothing needed.\n'
     '\n'
     '## Running criteria\n'
     '\n'
-    'The runner takes an entry point and a list of values.\n'
+    'The runner takes a name and arguments.\n'
     '\n'
     '## Strength check\n'
     '## Test author guidance\n'
     '\n'
-    'Call asset_runner.\n'
+    'Use the asset runner.\n'
     '\n'
     '## Generator guidance\n'
     '\n'
-    'Write a demo file.\n'
+    'Write plain code.\n'
 )
 
 
-def test_ac_lint_040_asset_kind_definition_findings(tmp_path):
-    repo_root = Path(tmp_path)
+def test_ac_lint_040(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     write_corpus(repo_root, {
         'specs/components/web/component.md': WEB_COMPONENT,
-        'specs/architecture/asset-kind-demo.md': DEMO_KIND,
+        'specs/components/web/requirements/R-WEB-001.md': WEB_REQUIREMENT,
+        'specs/components/web/acceptance/AC-WEB-001.md': WEB_ACCEPTANCE,
+        'specs/components/web/constraints.md': WEB_CONSTRAINTS,
+        'specs/architecture/asset-kind-demo.md': DEMO_DEFINITION,
     })
 
     report = spec_linter.lint(None, repo_root)
 
-    findings = [
-        f for f in field(report, "findings")
+    findings = field(report, "findings")
+    got = [
+        field(f, "message")
+        for f in findings
         if field(f, "rule_id") == "R-LINT-034"
         and field(f, "severity") == "fail"
         and field(f, "file") == "specs/components/web/component.md"
     ]
-    messages = [field(f, "message") for f in findings]
 
-    assert messages == [
+    assert got == [
         "asset kind 'nosuchkind-x9' has no definition; run hotdocs kind new nosuchkind-x9",
         "asset kind 'demo' definition lacks section 'Surface'",
         "asset kind 'demo' definition has empty section 'Strength check'",
         "asset kind 'demo' is defined in this repository; depends_on must list comp-kind-demo",
     ]
-
-    assets_line = WEB_COMPONENT.splitlines().index(
-        'assets: [nosuchkind-x9:a.js, demo:b.js]') + 1
-    for f in findings:
-        assert field(f, "line") == assets_line

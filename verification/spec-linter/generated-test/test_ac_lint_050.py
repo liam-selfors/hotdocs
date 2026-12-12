@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:8da964a6b351e8fdb1e5522d7fd1d384eb4950a53767f67b729fe9fdd9288fe3
+# hotdocs-criterion: sha256:fedcb2b804ad87b7a3c2d7531777ce6ae9b9a72d0b3ad13d8abd3e4a9cbb26c8
 import pytest
 
-import spec_linter  # noqa: F401  (module under test, per the test spec)
+import spec_linter
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
@@ -30,17 +30,19 @@ QUERY_NAMES = [
 
 
 @pytest.mark.parametrize("name", QUERY_NAMES)
-def test_named_query_on_empty_graph_returns_empty_list(asset_runner, name):
+def test_each_named_query_returns_empty_on_empty_tables(asset_runner, name):
     run = asset_runner("sql/rules.sql")
     result = run(name, [{}, {"nodes": nodes(), "edges": edges()}])
     assert result == []
 
 
-def test_all_named_queries_on_empty_graph_return_empty_list(asset_runner):
+def test_all_seven_queries_return_empty_on_empty_tables(asset_runner):
     run = asset_runner("sql/rules.sql")
-    for name in QUERY_NAMES:
-        result = run(name, [{}, {"nodes": nodes(), "edges": edges()}])
-        assert result == [], name
+    results = {
+        name: run(name, [{}, {"nodes": nodes(), "edges": edges()}])
+        for name in QUERY_NAMES
+    }
+    assert results == {name: [] for name in QUERY_NAMES}
 
 
 def test_unknown_query_name_raises(asset_runner):

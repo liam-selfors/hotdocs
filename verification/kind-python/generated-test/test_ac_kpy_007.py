@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:13a20462744c7135fc9e323a56e0312038335d4d0fac31cffcd87f2808c3e1be
+# hotdocs-criterion: sha256:5decc1be3265dd706c6973f5e9095218fe03e9ccf95f3b96bfc93263f8857c06
 import hashlib
 
 import kind_python
@@ -25,7 +25,6 @@ def test_lock_without_pytest_pin_fails_before_anything_is_created(tmp_path, monk
 
     result = kind_python.provision(tmp_path)
 
-    assert isinstance(result, dict)
     assert result == {
         "ok": False,
         "reason": "python environment: requirements.lock does not pin pytest",
@@ -38,8 +37,9 @@ def test_lock_without_pytest_pin_fails_before_anything_is_created(tmp_path, monk
 
 def test_hotdocs_regular_file_makes_lock_directory_creation_fail(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    (tmp_path / ".hotdocs").write_text("", encoding="utf-8")
-    _write_lock(tmp_path, "--no-index\npytest==99.0.0\n")
+    (tmp_path / ".hotdocs").write_bytes(b"")
+    lock = _write_lock(tmp_path, "--no-index\npytest==99.0.0\n")
+    expected_sha = "sha256:" + hashlib.sha256(lock.read_bytes()).hexdigest()
 
     result = kind_python.provision(tmp_path)
 
@@ -47,6 +47,6 @@ def test_hotdocs_regular_file_makes_lock_directory_creation_fail(tmp_path, monke
     assert field(result, "versions") == {}
     assert field(result, "interpreter") is None
     reason = field(result, "reason")
-    assert isinstance(reason, str)
     assert reason.startswith("python environment: [Errno 20] Not a directory: "), reason
+    assert field(result, "lockfile_sha256") == expected_sha
     assert (tmp_path / ".hotdocs").is_file()

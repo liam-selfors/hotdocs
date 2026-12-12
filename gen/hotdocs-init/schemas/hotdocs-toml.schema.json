@@ -2,11 +2,11 @@
   "type": "object",
   "properties": {
     "llm": {
-      "description": "The language-model provider configuration.",
+      "description": "The model provider the project uses.",
       "type": "object",
       "properties": {
         "provider": {
-          "description": "The provider that serves model calls.",
+          "description": "The provider that serves the model.",
           "type": "string",
           "enum": [
             "claude-cli",
@@ -23,17 +23,17 @@
           "pattern": "\\S"
         },
         "base_url": {
-          "description": "The provider's base URL, empty or starting with http:// or https://.",
+          "description": "The provider's base URL, empty or http(s).",
           "type": "string",
           "pattern": "^($|https?://)"
         },
         "api_key_env": {
-          "description": "The name of the environment variable holding the API key, or empty for none.",
+          "description": "The name of the environment variable holding the API key, or empty.",
           "type": "string",
           "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
         },
         "timeout_seconds": {
-          "description": "The timeout of one model call, in seconds.",
+          "description": "The per-call timeout in seconds.",
           "type": "integer",
           "minimum": 300
         },
@@ -53,16 +53,16 @@
       "additionalProperties": false
     },
     "generate": {
-      "description": "The generation settings.",
+      "description": "How components are generated.",
       "type": "object",
       "properties": {
         "max_attempts": {
-          "description": "The most attempts one generation makes.",
+          "description": "The most attempts generate makes for one component.",
           "type": "integer",
           "minimum": 1
         },
         "mode": {
-          "description": "Whether generation is single-shot or agentic.",
+          "description": "Single-shot or agentic generation.",
           "type": "string",
           "enum": [
             "single",

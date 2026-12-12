@@ -1,4 +1,12 @@
-"""Review Packet Builder: assembles the human-readable review summary for a merge."""
+"""Review Packet Builder: assembles the human-readable summary a reviewer
+reads before merging -- spec diff, changed requirements, regenerated
+components, verification results, compliance flags, provenance-hit status,
+capability scenarios, exemption changes, screenshots and residual risk --
+never the generated code itself.
+
+Every verification/scan/capability field is read from provenance-tracker's
+own ``check_readiness`` (R-PACKET-011, D90).
+"""
 
 from __future__ import annotations
 
@@ -18,14 +26,41 @@ USAGE = (
     "[--repo-root=<dir>] [--format=markdown|json]"
 )
 
+SCREENSHOT_NOTE = (
+    "Screenshots are local files under .hotdocs/ (not committed); "
+    "attach them to the PR to show them there."
+)
+
+_R_ID = re.compile(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+")
 _COMPONENT_MD = re.compile(r"specs/components/([^/]+)/component\.md")
 _OVERRIDES = re.compile(r"gen/([^/]+)/\.overrides\.json")
-_R_ID = re.compile(r"R-[A-Za-z0-9-]+")
 
 
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Dependency loading (R-PACKET-013)
+# ---------------------------------------------------------------------------
+
+def _tool_root() -> Path:
+    here = Path(__file__).resolve()
+    return next(p.parent for p in here.parents if p.name == "gen")
+
+
+def _load_provenance_tracker(repo_root: Path):
+    directory = Path(repo_root) / "gen" / "provenance-tracker"
+    if not directory.is_dir():
+        directory = _tool_root() / "gen" / "provenance-tracker"
+    spec = importlib.util.spec_from_file_location(
+        "provenance_tracker", directory / "provenance_tracker.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["provenance_tracker"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# ---------------------------------------------------------------------------
 # Value helpers
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 
 def _get(obj, key):
     if isinstance(obj, dict):
@@ -39,305 +74,305 @@ def _to_json(value):
     if isinstance(value, (list, tuple)):
         return [_to_json(v) for v in value]
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: _to_json(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        return {
+            f.name: _to_json(getattr(value, f.name))
+            for f in dataclasses.fields(value)
+        }
     if hasattr(value, "__dict__"):
         return {str(k): _to_json(v) for k, v in vars(value).items()}
     return value
 
 
-# --------------------------------------------------------------------------
-# Dependency loading
-# --------------------------------------------------------------------------
-
-def _tool_root():
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "gen":
-            return parent.parent
-    return None
+def _slug(component_id: str) -> str:
+    return component_id.removeprefix("comp-")
 
 
-def _load_tracker(repo_root: Path):
-    rel = Path("gen") / "provenance-tracker"
-    directory = repo_root / rel
-    if not directory.is_dir():
-        directory = _tool_root() / rel
-    path = directory / "provenance_tracker.py"
-    name = "provenance_tracker"
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+# ---------------------------------------------------------------------------
+# Git (R-PACKET-001, R-PACKET-007, R-PACKET-009)
+# ---------------------------------------------------------------------------
 
-
-# --------------------------------------------------------------------------
-# Git helpers (every failure is treated as an empty result)
-# --------------------------------------------------------------------------
-
-def _git(repo_root: Path, *args):
-    env = dict(os.environ)
-    env["GIT_CEILING_DIRECTORIES"] = str(Path(repo_root).resolve().parent)
+def _git(repo_root: Path, *args: str):
+    """Run git in repo_root; None on any failure (R-PACKET-009)."""
+    root = Path(repo_root).resolve()
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(root.parent))
     try:
         proc = subprocess.run(
-            ["git", "-C", str(repo_root), *args],
+            ["git", "-C", str(root), *args],
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             env=env,
+            check=False,
         )
     except OSError:
         return None
     if proc.returncode != 0:
         return None
-    return proc.stdout
+    return proc.stdout.decode("utf-8", errors="replace")
 
 
 def _default_branch(repo_root: Path):
-    candidates = []
-    ref = _git(repo_root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+    ref = _git(repo_root, "symbolic-ref", "--quiet", "--short",
+               "refs/remotes/origin/HEAD")
     if ref and ref.strip():
-        candidates.append(ref.strip())
-    candidates += ["main", "master"]
-    for candidate in candidates:
-        if _git(repo_root, "rev-parse", "--verify", "--quiet", candidate + "^{commit}") is not None:
-            return candidate
+        return ref.strip()
+    for name in ("main", "master"):
+        if _git(repo_root, "rev-parse", "--verify", "--quiet",
+                name + "^{commit}") is not None:
+            return name
     return None
 
 
-def _diff_base(repo_root: Path):
-    """Return (base, head) or (None, None) when HEAD cannot be resolved."""
-    head_out = _git(repo_root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    if head_out is None:
-        return None, None
-    head = head_out.strip()
-    base = None
-    branch = _default_branch(repo_root)
-    if branch is not None:
-        out = _git(repo_root, "merge-base", "HEAD", branch)
-        if out is not None:
-            base = out.strip()
-    if base is None or base == head:
-        base = EMPTY_TREE
-    return base, head
+def _diff_base(repo_root: Path) -> str:
+    head = (_git(repo_root, "rev-parse", "--verify", "HEAD") or "").strip()
+    default = _default_branch(repo_root)
+    if default is None:
+        return EMPTY_TREE
+    merge_base = (_git(repo_root, "merge-base", "HEAD", default) or "").strip()
+    if merge_base and merge_base != head:
+        return merge_base
+    return EMPTY_TREE
 
 
-def _sealed_at(repo_root: Path, rev: str, path: str) -> bool:
-    text = _git(repo_root, "show", f"{rev}:{path}")
-    if text is None:
+def _spec_diff(repo_root: Path, base: str) -> str:
+    return _git(repo_root, "diff", "--no-color", "--no-ext-diff",
+                "--no-renames", base, "HEAD", "--", "specs/") or ""
+
+
+def _is_sealed(text) -> bool:
+    if not text:
         return False
-    match = re.match(r"---\s*\n(.*?)\n---", text, re.S)
-    if not match:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
         return False
-    for line in match.group(1).splitlines():
-        if line.startswith("sealed:"):
-            return line.partition(":")[2].strip().lower() == "true"
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        key, _, value = line.partition(":")
+        if key == "sealed":
+            value = value.split("#", 1)[0].strip().strip("'\"").lower()
+            return value == "true"
     return False
 
 
-def _exemption_changes(repo_root: Path, base, head):
+def _exemption_changes(repo_root: Path, base: str) -> dict:
+    listing = _git(repo_root, "diff", "--name-only", "-z", "--no-renames",
+                   base, "HEAD") or ""
+    paths = sorted({p for p in listing.split("\0") if p})
     sealed = set()
     overrides = set()
-    if base is None:
-        return {"sealed": [], "pinned_overrides": []}
-    out = _git(repo_root, "diff", "--name-status", "--no-renames", base, head)
-    for line in (out or "").splitlines():
-        status, _, path = line.partition("\t")
-        if status == "D":
+    for path in paths:
+        match = _COMPONENT_MD.fullmatch(path)
+        if match:
+            if not _is_sealed(_git(repo_root, "show", f"HEAD:{path}")):
+                continue
+            log = _git(repo_root, "log", "--follow", "--format=%H",
+                       "HEAD", "--", path) or ""
+            commits = log.split()
+            first_sealed = bool(commits) and _is_sealed(
+                _git(repo_root, "show", f"{commits[-1]}:{path}")
+            )
+            if not first_sealed:
+                sealed.add("comp-" + match.group(1))
             continue
-        m = _COMPONENT_MD.fullmatch(path)
-        if m:
-            log = _git(repo_root, "log", "--follow", "--format=%H", "HEAD", "--", path)
-            commits = [c for c in (log or "").splitlines() if c.strip()]
-            if commits and _sealed_at(repo_root, head, path) and not _sealed_at(
-                repo_root, commits[-1].strip(), path
-            ):
-                sealed.add("comp-" + m.group(1))
-            continue
-        m = _OVERRIDES.fullmatch(path)
-        if m and status == "A":
-            overrides.add("comp-" + m.group(1))
+        match = _OVERRIDES.fullmatch(path)
+        if match:
+            at_head = _git(repo_root, "cat-file", "-e", f"HEAD:{path}") is not None
+            at_base = _git(repo_root, "cat-file", "-e", f"{base}:{path}") is not None
+            if at_head and not at_base:
+                overrides.add("comp-" + match.group(1))
     return {"sealed": sorted(sealed), "pinned_overrides": sorted(overrides)}
 
 
-# --------------------------------------------------------------------------
-# Packet assembly
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Screenshots (R-PACKET-014)
+# ---------------------------------------------------------------------------
 
-def _screenshots(repo_root: Path, component_ids):
+def _screenshots(repo_root: Path, component_ids: list) -> dict:
+    root = Path(repo_root)
     result = {}
-    for cid in component_ids:
-        slug = cid[len("comp-"):] if cid.startswith("comp-") else cid
-        directory = repo_root / ".hotdocs" / "screenshots" / slug
-        result[cid] = sorted(
-            p.relative_to(repo_root).as_posix() for p in directory.rglob("*.png")
+    for component_id in component_ids:
+        directory = root / ".hotdocs" / "screenshots" / _slug(component_id)
+        result[component_id] = sorted(
+            p.relative_to(root).as_posix() for p in directory.rglob("*.png")
         )
     return result
 
 
-def _residual_risk(verification_results):
-    risks = []
-    for cid, report in verification_results.items():
-        if report is None:
-            continue
-        score = _get(report, "mutation_score")
-        if _get(report, "overall") == "pass" and score is not None and score < 1.0:
-            risks.append({
-                "component_id": cid,
-                "message": f"mutation_score {score} < 1.0 despite overall=pass",
-            })
-    return risks
+# ---------------------------------------------------------------------------
+# Library
+# ---------------------------------------------------------------------------
 
-
-def build_review_packet(changed_ids, repo_root):
+def build_review_packet(changed_ids: list, repo_root: Path) -> dict:
     repo_root = Path(repo_root)
-    tracker = _load_tracker(repo_root)
-    report = tracker.check_readiness(repo_root, changed_ids=list(changed_ids))
+    tracker = _load_provenance_tracker(repo_root)
+    report = tracker.check_readiness(repo_root, list(changed_ids))
 
     components = _get(report, "components") or {}
     capabilities = _get(report, "capabilities") or {}
-    regenerated = sorted(components.keys())
+    regenerated = list(components)
 
     verification_results = {}
     license_flags = []
-    provenance_hit_status = {}
-    for cid in regenerated:
-        entry = components[cid]
-        verification_results[cid] = _to_json(_get(entry, "verification_report"))
+    hit_status = {}
+    residual_risk = []
+    for component_id in regenerated:
+        entry = components[component_id]
+        verification = _get(entry, "verification_report")
+        verification_results[component_id] = _to_json(verification)
+
         license_scan = _get(entry, "license_scan")
-        if license_scan is not None and _get(license_scan, "blocked") is True:
-            license_flags.append({"component_id": cid, "result": _to_json(license_scan)})
-        provenance_hit_status[cid] = bool(_get(entry, "hit"))
+        if _get(license_scan, "blocked") is True:
+            license_flags.append(
+                {"component_id": component_id, "result": _to_json(license_scan)}
+            )
+
+        hit_status[component_id] = _get(entry, "hit") is True
+
+        score = _get(verification, "mutation_score")
+        if (score is not None and score < 1.0
+                and _get(verification, "overall") == "pass"):
+            residual_risk.append({
+                "component_id": component_id,
+                "message": f"mutation_score {score} < 1.0 despite overall=pass",
+            })
 
     secret_flags = []
-    repo_scan = _get(report, "secret_scan")
-    if repo_scan is not None and _get(repo_scan, "flagged") is True:
-        secret_flags.append({"component_id": None, "result": _to_json(repo_scan)})
+    secret_scan = _get(report, "secret_scan")
+    if _get(secret_scan, "flagged") is True:
+        secret_flags.append({"component_id": None, "result": _to_json(secret_scan)})
 
     capability_scenarios = {
-        pid: _to_json(_get(capabilities[pid], "capability_scenario_report"))
-        for pid in sorted(capabilities.keys())
+        capability_id: _to_json(_get(capabilities[capability_id],
+                                     "capability_scenario_report"))
+        for capability_id in capabilities
     }
 
-    base, head = _diff_base(repo_root)
-    spec_diff = ""
-    if base is not None:
-        spec_diff = _git(
-            repo_root, "diff", "--no-color", "--no-ext-diff", base, head, "--", "specs/"
-        ) or ""
+    base = _diff_base(repo_root)
 
     return {
-        "spec_diff": spec_diff,
-        "changed_requirements": [i for i in changed_ids if _R_ID.fullmatch(i)],
+        "spec_diff": _spec_diff(repo_root, base),
+        "changed_requirements": sorted(
+            {i for i in changed_ids if _R_ID.fullmatch(i)}
+        ),
         "regenerated_components": regenerated,
         "verification_results": verification_results,
-        "compliance_flags": {"license_scan": license_flags, "secret_scan": secret_flags},
-        "provenance_hit_status": provenance_hit_status,
+        "compliance_flags": {
+            "license_scan": license_flags,
+            "secret_scan": secret_flags,
+        },
+        "provenance_hit_status": hit_status,
         "capability_scenarios": capability_scenarios,
-        "exemption_changes": _exemption_changes(repo_root, base, head),
+        "exemption_changes": _exemption_changes(repo_root, base),
         "screenshots": _screenshots(repo_root, regenerated),
-        "residual_risk": _residual_risk(verification_results),
+        "residual_risk": residual_risk,
     }
 
 
-# --------------------------------------------------------------------------
-# Markdown rendering
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Markdown rendering (R-PACKET-012)
+# ---------------------------------------------------------------------------
 
-def _dumps(value):
+def _dump(value) -> str:
     return json.dumps(value, sort_keys=True)
 
 
-def render_markdown(packet) -> str:
-    lines = ["# Review Packet", ""]
+def _fence(text: str) -> str:
+    runs = [len(r) for r in re.findall(r"`+", text)]
+    return "`" * max([3] + [n + 1 for n in runs])
 
-    lines += ["## Spec Diff", ""]
-    if packet["spec_diff"]:
-        lines += ["```diff", packet["spec_diff"].rstrip("\n"), "```"]
+
+def render_markdown(packet: dict) -> str:
+    out = ["# Review Packet", ""]
+
+    out += ["## Spec Diff", ""]
+    diff = packet["spec_diff"].rstrip("\n")
+    if diff:
+        fence = _fence(diff)
+        out += [fence + "diff", diff, fence]
     else:
-        lines.append("_No spec changes._")
-    lines.append("")
+        out.append("_No spec changes._")
+    out.append("")
 
-    lines += ["## Changed Requirements", ""]
-    lines += [f"- {rid}" for rid in packet["changed_requirements"]] or ["_None._"]
-    lines.append("")
+    out += ["## Changed Requirements", ""]
+    out += [f"- {r}" for r in packet["changed_requirements"]] or ["_None._"]
+    out.append("")
 
-    lines += ["## Regenerated Components", ""]
-    lines += [f"- {cid}" for cid in packet["regenerated_components"]] or ["_None._"]
-    lines.append("")
+    out += ["## Regenerated Components", ""]
+    out += [f"- {c}" for c in packet["regenerated_components"]] or ["_None._"]
+    out.append("")
 
-    lines += ["## Verification Results", ""]
-    lines += [
-        f"- {cid}: {_dumps(report)}" for cid, report in packet["verification_results"].items()
+    out += ["## Verification Results", ""]
+    out += [
+        f"- {cid}: {_dump(result)}"
+        for cid, result in packet["verification_results"].items()
     ] or ["_None._"]
-    lines.append("")
+    out.append("")
 
-    lines += ["## Screenshots", ""]
-    shot_lines = []
+    out += ["## Screenshots", ""]
+    shots = []
     for cid, paths in packet["screenshots"].items():
-        slug = cid[len("comp-"):] if cid.startswith("comp-") else cid
-        prefix = f".hotdocs/screenshots/{slug}/"
-        for path in paths:
-            shot_lines.append(f"- {cid}: ![{path[len(prefix):]}]({path})")
-    lines += shot_lines or ["_No screenshots._"]
-    lines.append(
-        "Screenshots are local files under .hotdocs/ (not committed); "
-        "attach them to the PR to show them there."
-    )
-    lines.append("")
+        prefix = f".hotdocs/screenshots/{_slug(cid)}/"
+        shots += [f"- {cid}: ![{p[len(prefix):]}]({p})" for p in paths]
+    out += shots or ["_No screenshots._"]
+    out += [SCREENSHOT_NOTE, ""]
 
-    lines += ["## License and Secret Scan", "", "### License Scan", ""]
-    lines += [
-        f"- {e['component_id']}: {_dumps(e['result'])}"
+    out += ["## Compliance Flags", ""]
+    out += ["### License Scan", ""]
+    out += [
+        f"- {e['component_id']}: {_dump(e['result'])}"
         for e in packet["compliance_flags"]["license_scan"]
-    ] or ["_Clean — nothing blocked._"]
-    lines += ["", "### Secret Scan", ""]
-    lines += [
-        f"- repository: {_dumps(e['result'])}"
+    ] or ["_Clean._"]
+    out.append("")
+    out += ["### Secret Scan", ""]
+    out += [
+        f"- repository: {_dump(e['result'])}"
         for e in packet["compliance_flags"]["secret_scan"]
-    ] or ["_Clean — nothing flagged._"]
-    lines.append("")
+    ] or ["_Clean._"]
+    out.append("")
 
-    lines += ["## Provenance Hit Status", ""]
-    lines += [
+    out += ["## Provenance Hit Status", ""]
+    out += [
         f"- {cid}: hit={'true' if hit else 'false'}"
         for cid, hit in packet["provenance_hit_status"].items()
     ] or ["_None._"]
-    lines.append("")
+    out.append("")
 
-    lines += ["## Capability Scenarios", ""]
-    lines += [
-        f"- {pid}: {_dumps(rep)}" for pid, rep in packet["capability_scenarios"].items()
+    out += ["## Capability Scenarios", ""]
+    out += [
+        f"- {pid}: {_dump(report)}"
+        for pid, report in packet["capability_scenarios"].items()
     ] or ["_None._"]
-    lines.append("")
+    out.append("")
 
     exemptions = packet["exemption_changes"]
-    lines += ["## Exemption Changes", ""]
-    lines.append("**Sealed:** " + (", ".join(exemptions["sealed"]) or "none"))
-    lines.append("**Pinned Overrides:** " + (", ".join(exemptions["pinned_overrides"]) or "none"))
-    lines.append("")
+    out += ["## Exemption Changes", ""]
+    out.append("**Sealed:** " + (", ".join(exemptions["sealed"]) or "_none_"))
+    out.append("")
+    out.append("**Pinned Overrides:** "
+               + (", ".join(exemptions["pinned_overrides"]) or "_none_"))
+    out.append("")
 
-    lines += ["## Residual Risk", ""]
-    lines += [
-        f"- {r['component_id']}: {r['message']}" for r in packet["residual_risk"]
+    out += ["## Residual Risk", ""]
+    out += [
+        f"- {r['component_id']}: {r['message']}"
+        for r in packet["residual_risk"]
     ] or ["_None._"]
 
-    return "\n".join(lines) + "\n"
+    return "\n".join(out) + "\n"
 
 
-# --------------------------------------------------------------------------
-# CLI
-# --------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# CLI (R-PACKET-012)
+# ---------------------------------------------------------------------------
 
 class _UsageError(Exception):
     pass
 
 
-def _parse(argv):
+def _parse(argv: list) -> tuple:
     if argv[:2] != ["review-packet", "build"]:
-        raise _UsageError("expected subcommand 'review-packet build'")
+        raise _UsageError("no subcommand")
     changed = []
-    repo_root = None
+    repo_root = "."
     fmt = "markdown"
     tokens = argv[2:]
     i = 0
@@ -345,10 +380,10 @@ def _parse(argv):
         token = tokens[i]
         name, eq, value = token.partition("=")
         if name not in ("--changed", "--repo-root", "--format"):
-            raise _UsageError(f"unknown argument: {token}")
+            raise _UsageError(f"unknown argument {token}")
         if not eq:
             if i + 1 >= len(tokens):
-                raise _UsageError(f"{name} requires a value")
+                raise _UsageError(f"{name} needs a value")
             i += 1
             value = tokens[i]
         if name == "--changed":
@@ -361,11 +396,11 @@ def _parse(argv):
     if not changed:
         raise _UsageError("--changed is required")
     if fmt not in ("markdown", "json"):
-        raise _UsageError(f"invalid --format: {fmt}")
-    return changed, repo_root, fmt
+        raise _UsageError(f"invalid --format {fmt}")
+    return changed, Path(repo_root), fmt
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
     try:
@@ -374,9 +409,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"usage error: {exc}", file=sys.stderr)
         print(USAGE, file=sys.stderr)
         return 2
-    root = Path(repo_root) if repo_root is not None else Path.cwd()
     try:
-        packet = build_review_packet(changed, root)
+        packet = build_review_packet(changed, repo_root)
     except Exception as exc:  # a required upstream result was missing
         print(str(exc), file=sys.stderr)
         return 1
@@ -385,3 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(render_markdown(packet))
     return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

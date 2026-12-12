@@ -1,130 +1,66 @@
-# hotdocs-criterion: sha256:989c18c7722ebe45d3c6d797c3e3990f63d60106b62d4e3763c0bedadd2843a4
+# hotdocs-criterion: sha256:3012bba6f9c05b72e25ddd9422384a4d5a0fae001f0f6d1dcc2da05304fac3ac
 import json
-import os
 import sys
 from pathlib import Path
 
 import capability_scenario_verifier
 
 
-GHERKIN = "Given a thing exists\nWhen it is used\nThen it works"
+GHERKIN = "Given a thing\nWhen it runs\nThen it passes"
+
+
+class _Sentinel:
+    hotdocs_sentinel = "sentinel-backend-ac-scenario-010"
+
+    def __call__(self, prompt, model, **params):
+        return {
+            "text": "",
+            "model": model,
+            "backend": "sentinel",
+            "model_call_error": None,
+        }
 
 
 def _write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    return path
 
 
-def _plant_python_adapter(repo_root):
-    _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        "import sys\n"
-        "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n",
-    )
-
-
-def _write_component(repo_root, slug, iface_text):
-    _write(
-        repo_root / "specs" / "components" / slug / "component.md",
+def _component_md(slug):
+    return (
         "---\n"
-        "id: comp-" + slug + "\n"
-        "title: " + slug.capitalize() + "\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: [P-X]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# " + slug.capitalize() + "\n",
-    )
-    _write(
-        repo_root / "specs" / "components" / slug / "interface" / "library.md",
-        iface_text,
-    )
-    _write(
-        repo_root / "gen" / slug / (slug.replace("-", "_") + ".py"),
-        "def ping():\n    return " + repr(slug) + "\n",
+        + "id: comp-" + slug + "\n"
+        + "title: " + slug.capitalize() + "\n"
+        + "status: draft\n"
+        + "owners: [team]\n"
+        + "realizes: [P-X]\n"
+        + "sealed: false\n"
+        + "---\n"
+        + "\n"
+        + "# " + slug.capitalize() + "\n"
     )
 
 
-def _write_fake_test_author(repo_root, log_path):
-    source = (
-        "import json\n"
-        "\n"
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    record = {\n"
-        "        \"bundle\": bundle,\n"
-        "        \"model\": model,\n"
-        "        \"seed\": seed,\n"
-        "        \"repo_root\": None if repo_root is None else str(repo_root),\n"
-        "        \"llm_backend_id\": id(llm_backend),\n"
-        "        \"llm_backend_is_none\": llm_backend is None,\n"
-        "    }\n"
-        "    with open(LOG_PATH, \"a\", encoding=\"utf-8\") as fh:\n"
-        "        fh.write(json.dumps(record, default=str) + \"\\n\")\n"
-        "    return {\n"
-        "        \"component_id\": bundle.get(\"component_id\") if isinstance(bundle, dict) else None,\n"
-        "        \"criterion_id\": bundle.get(\"criterion_id\") if isinstance(bundle, dict) else None,\n"
-        "        \"model\": model,\n"
-        "        \"seed\": seed,\n"
-        "        \"prompt_version\": \"v1\",\n"
-        "        \"cache_hit\": False,\n"
-        "        \"model_call_error\": None,\n"
-        "        \"file\": {\n"
-        "            \"path\": \"verification/capabilities/P-X/generated-test/test_cs_x_001.py\",\n"
-        "            \"content\": \"def test_x():\\n    assert True\\n\",\n"
-        "        },\n"
-        "        \"repair_attempts\": 0,\n"
-        "        \"probe_findings\": [],\n"
-        "    }\n"
-    )
-    _write(repo_root / "gen" / "test-author" / "test_author.py", source)
+def _build_fixture(repo_root, log_path):
+    # Components
+    for slug, iface in (("foo", "FOO_IFACE"), ("bar", "BAR_IFACE")):
+        _write(repo_root / "specs" / "components" / slug / "component.md", _component_md(slug))
+        _write(repo_root / "specs" / "components" / slug / "interface" / "library.md", iface)
+        _write(repo_root / "gen" / slug / (slug + ".py"), "VALUE = 1\n")
 
-
-def _write_fake_llm_endpoint(repo_root):
-    _write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n",
-    )
-
-
-def _sentinel_backend(prompt, model, **params):
-    return {"text": "", "model": model, "backend": "sentinel", "model_call_error": None}
-
-
-def test_ac_scenario_010_author_test_receives_capability_bundle(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "author_calls.log"
-
-    _plant_python_adapter(repo_root)
-    _write_component(repo_root, "foo", "FOO_IFACE")
-    _write_component(repo_root, "bar", "BAR_IFACE")
+    # Glossary
     _write(repo_root / "specs" / "glossary.md", "GLOSS")
 
-    capability_text = (
+    # Capability
+    cap_text = (
         "---\n"
         "id: P-X\n"
         "title: Capability X\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "---\n"
         "\n"
-        "# P-X\n"
-        "\n"
-        "Capability X does a thing.\n"
+        "# Capability X\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -135,13 +71,78 @@ def test_ac_scenario_010_author_test_receives_capability_bundle(tmp_path):
         + GHERKIN + "\n"
         "```\n"
     )
-    _write(repo_root / "specs" / "product" / "x.md", capability_text)
+    _write(repo_root / "specs" / "product" / "x.md", cap_text)
 
-    _write_fake_test_author(repo_root, log_path)
-    _write_fake_llm_endpoint(repo_root)
+    # Planted python adapter
+    _write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+        "            \"interpreter\": sys.executable}\n",
+    )
 
-    sentinel = _sentinel_backend
+    # Fake test-author
+    rel = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
+    content = "def test_x():\n    assert True\n"
+    fake_author = (
+        "import json\n"
+        "from pathlib import Path\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "REL = " + repr(rel) + "\n"
+        "CONTENT = " + repr(content) + "\n"
+        "\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    rec = {\n"
+        "        \"bundle\": dict(bundle),\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"repo_root\": str(repo_root),\n"
+        "        \"backend_id\": id(llm_backend),\n"
+        "        \"backend_marker\": getattr(llm_backend, \"hotdocs_sentinel\", None),\n"
+        "    }\n"
+        "    with open(LOG, \"a\", encoding=\"utf-8\") as fh:\n"
+        "        fh.write(json.dumps(rec, default=str) + \"\\n\")\n"
+        "    if repo_root is not None:\n"
+        "        target = Path(repo_root) / REL\n"
+        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "        target.write_text(CONTENT, encoding=\"utf-8\")\n"
+        "    return {\n"
+        "        \"component_id\": bundle.get(\"component_id\"),\n"
+        "        \"criterion_id\": bundle.get(\"criterion_id\"),\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"prompt_version\": \"v1\",\n"
+        "        \"cache_hit\": False,\n"
+        "        \"file\": {\"path\": REL, \"content\": CONTENT},\n"
+        "        \"model_call_error\": None,\n"
+        "        \"repair_attempts\": 0,\n"
+        "        \"probe_findings\": [],\n"
+        "    }\n"
+    )
+    _write(repo_root / "gen" / "test-author" / "test_author.py", fake_author)
 
+    # Fake llm-endpoint
+    fake_llm = (
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {\"text\": \"\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
+    )
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", fake_llm)
+
+    return cap_text
+
+
+def test_ac_scenario_010_author_test_bundle(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "author_calls.log"
+    cap_text = _build_fixture(repo_root, log_path)
+
+    sentinel = _Sentinel()
     capability_scenario_verifier.run_capability_gates(
         "P-X", repo_root, "m", seed=3, llm_backend=sentinel
     )
@@ -149,29 +150,30 @@ def test_ac_scenario_010_author_test_receives_capability_bundle(tmp_path):
     assert log_path.is_file(), "fake author_test was never called"
     lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     assert len(lines) == 1, "author_test called " + str(len(lines)) + " times"
-    record = json.loads(lines[0])
+    rec = json.loads(lines[0])
 
-    assert record["model"] == "m"
-    assert record["seed"] == 3
-    assert record["repo_root"] is not None
-    assert Path(record["repo_root"]).resolve() == repo_root.resolve()
-    assert record["llm_backend_is_none"] is False
-    assert record["llm_backend_id"] == id(sentinel)
+    assert rec["model"] == "m"
+    assert rec["seed"] == 3
+    assert Path(rec["repo_root"]).resolve() == repo_root.resolve()
+    assert rec["backend_id"] == id(sentinel)
+    assert rec["backend_marker"] == _Sentinel.hotdocs_sentinel
 
-    bundle = record["bundle"]
+    bundle = rec["bundle"]
     assert bundle["component_id"] == "capabilities/P-X"
     assert bundle["criterion_id"] == "CS-X-001"
     assert bundle["covers"] == "P-X"
-    assert bundle["criterion_text"].strip() == GHERKIN
-    assert capability_text.strip() in bundle["requirement_text"]
+    assert bundle["criterion_text"].strip() == GHERKIN.strip()
+    assert cap_text.strip() in bundle["requirement_text"]
     assert bundle["glossary"] == "GLOSS"
     assert bundle["dependency_interfaces"] == {}
     assert bundle["module_names"] == ["bar", "foo"]
 
     interface = bundle["interface"]
     positions = []
-    for needle in ("## comp-bar", "BAR_IFACE", "## comp-foo", "FOO_IFACE"):
-        idx = interface.find(needle, positions[-1] + 1 if positions else 0)
-        assert idx != -1, repr(needle) + " not found in order in interface: " + repr(interface)
+    start = 0
+    for token in ("## comp-bar", "BAR_IFACE", "## comp-foo", "FOO_IFACE"):
+        idx = interface.find(token, start)
+        assert idx != -1, "missing or out of order: " + repr(token) + " in " + repr(interface)
         positions.append(idx)
+        start = idx + len(token)
     assert positions == sorted(positions)

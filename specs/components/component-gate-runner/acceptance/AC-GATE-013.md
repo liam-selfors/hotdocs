@@ -19,8 +19,8 @@ Then in each case verify was called once, run_attempts and assemble
   and reverified is true
 
 Given check_provenance returns hit false and reason "gate_versions
-  differ", and separately reason "spec_bundle_hash differs"
+  differ"
 When run_component_gates is called
-Then in each case verify was never called, run_attempts was called
-  once and reverified is false
+Then verify was never called, run_attempts was called once and
+  reverified is false
 ```

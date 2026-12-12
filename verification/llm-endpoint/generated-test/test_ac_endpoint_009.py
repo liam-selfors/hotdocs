@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:1933250a290d4c1e6e959315277aa6a0fb40fcf60114f13f63af0a2f089c9e9c
+# hotdocs-criterion: sha256:31f2a61fe7e93ce771db93684e297ca90f796c3edfb744ade6a208c68cc0d717
 import email.message
 import io
-import json
 import socket
 import urllib.error
 import urllib.request
@@ -15,24 +14,33 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-KEY_ENVS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+HTTP_PROVIDERS = ["anthropic", "openai", "openai-compatible", "gemini", "ollama"]
 
-HTTP_PROVIDERS = {
-    "anthropic": ("anthropic:claude-sonnet-5", "ANTHROPIC_API_KEY"),
-    "openai": ("openai:gpt-6-astra", "OPENAI_API_KEY"),
-    "openai-compatible": ("compat-model", None),
-    "gemini": ("gemini:gemini-4-argon", "GEMINI_API_KEY"),
-    "ollama": ("ollama:llama3.2", None),
+KEY_ENVS = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+}
+
+MODELS = {
+    "anthropic": "claude-sonnet-5",
+    "openai": "gpt-6-astra",
+    "openai-compatible": "test-model",
+    "gemini": "gemini-4-argon",
+    "ollama": "llama3.2",
 }
 
 
-def _http_error(code, body=b"{}"):
-    return urllib.error.HTTPError(
-        "http://example.invalid/", code, "error", email.message.Message(), io.BytesIO(body)
-    )
+def _headers():
+    return email.message.Message()
 
 
-class _UnreadableReply:
+def _http_error(request, code, body=b'{"error": {"message": "failure"}}'):
+    url = getattr(request, "full_url", None) or str(request)
+    return urllib.error.HTTPError(url, code, "error", _headers(), io.BytesIO(body))
+
+
+class _GarbageResponse:
     def __enter__(self):
         return self
 
@@ -40,152 +48,136 @@ class _UnreadableReply:
         return False
 
     def read(self, *args, **kwargs):
-        return b"\xff\xfe this is not json {{{"
+        return b"\xff\xfe<<< this is not a readable reply >>>\x00"
 
     def close(self):
         pass
 
 
-def _fail_401():
-    raise _http_error(401)
+def _make_outcome(kind):
+    def outcome(request):
+        if kind == "401":
+            raise _http_error(request, 401)
+        if kind == "403":
+            raise _http_error(request, 403)
+        if kind == "429":
+            raise _http_error(request, 429)
+        if kind == "408":
+            raise _http_error(request, 408)
+        if kind == "504":
+            raise _http_error(request, 504)
+        if kind == "500":
+            raise _http_error(request, 500)
+        if kind == "socket_timeout":
+            raise socket.timeout("timed out")
+        if kind == "refused":
+            raise urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
+        if kind == "unreadable":
+            return _GarbageResponse()
+        raise AssertionError("unknown outcome " + kind)
+
+    return outcome
 
 
-def _fail_403():
-    raise _http_error(403)
-
-
-def _fail_429():
-    raise _http_error(429)
-
-
-def _fail_408():
-    raise _http_error(408)
-
-
-def _fail_504():
-    raise _http_error(504)
-
-
-def _fail_500():
-    raise _http_error(500)
-
-
-def _fail_socket_timeout():
-    raise socket.timeout("timed out")
-
-
-def _fail_refused():
-    raise urllib.error.URLError(ConnectionRefusedError(61, "Connection refused"))
-
-
-def _unreadable():
-    return _UnreadableReply()
-
-
-CASES = [
-    ("401", _fail_401, "auth"),
-    ("403", _fail_403, "auth"),
-    ("429", _fail_429, "rate_limit"),
-    ("408", _fail_408, "timeout"),
-    ("504", _fail_504, "timeout"),
-    ("500", _fail_500, "network"),
-    ("socket_timeout", _fail_socket_timeout, "timeout"),
-    ("refused", _fail_refused, "network"),
-    ("unreadable_body", _unreadable, "network"),
+SCENARIOS = [
+    ("401", "auth"),
+    ("403", "auth"),
+    ("429", "rate_limit"),
+    ("408", "timeout"),
+    ("504", "timeout"),
+    ("500", "network"),
+    ("socket_timeout", "timeout"),
+    ("refused", "network"),
+    ("unreadable", "network"),
 ]
 
 
-def _setup(monkeypatch, tmp_path, provider, with_keys=True):
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    monkeypatch.chdir(tmp_path)
-    for name in KEY_ENVS:
-        if with_keys:
-            monkeypatch.setenv(name, "test-key-value-123")
-        else:
-            monkeypatch.delenv(name, raising=False)
-    if provider == "openai-compatible":
-        llm_endpoint.save_config(
-            tmp_path / "hotdocs.toml",
-            "openai-compatible",
-            "compat-model",
-            base_url="http://localhost:9/v1",
-        )
-
-
-def _install_recorder(monkeypatch, behavior):
+def _install_recorder(monkeypatch, outcome):
     calls = []
 
     def recorder(request, *args, **kwargs):
-        calls.append(request)
-        return behavior()
+        calls.append((request, args, kwargs))
+        if len(calls) > 1:
+            raise AssertionError("urlopen called more than once")
+        return outcome(request)
 
     monkeypatch.setattr(urllib.request, "urlopen", recorder)
     return calls
 
 
-def _assert_error(result, category):
-    err = field(result, "model_call_error")
-    assert err is not None
-    assert field(err, "category") == category
-    assert field(result, "text") is None
+def _setup_provider(monkeypatch, tmp_path, provider, with_key=True):
+    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    for env in KEY_ENVS.values():
+        monkeypatch.delenv(env, raising=False)
+    if with_key and provider in KEY_ENVS:
+        monkeypatch.setenv(KEY_ENVS[provider], "test-key-not-real-0000")
+    monkeypatch.chdir(tmp_path)
+    base_url = None
+    if provider == "openai-compatible":
+        base_url = "http://127.0.0.1:9/v1"
+    llm_endpoint.save_config(
+        tmp_path / "hotdocs.toml",
+        provider,
+        MODELS[provider],
+        base_url=base_url,
+    )
+    # A bare model name uses the provider hotdocs.toml configures.
+    return MODELS[provider]
 
 
-@pytest.mark.parametrize("provider", sorted(HTTP_PROVIDERS))
-@pytest.mark.parametrize("label,behavior,category", CASES, ids=[c[0] for c in CASES])
-def test_http_failure_classification(monkeypatch, tmp_path, provider, label, behavior, category):
-    _setup(monkeypatch, tmp_path, provider)
-    calls = _install_recorder(monkeypatch, behavior)
-    model, _ = HTTP_PROVIDERS[provider]
+def _assert_failure(response, category):
+    error = field(response, "model_call_error")
+    assert error is not None
+    assert field(response, "text") is None
+    assert field(error, "category") == category
 
-    result = llm_endpoint.complete("Say hello.", model)
 
-    _assert_error(result, category)
+@pytest.mark.parametrize("provider", HTTP_PROVIDERS)
+@pytest.mark.parametrize("kind,category", SCENARIOS)
+def test_http_failure_is_classified_once_without_raising(
+    monkeypatch, tmp_path, provider, kind, category
+):
+    model = _setup_provider(monkeypatch, tmp_path, provider, with_key=True)
+    calls = _install_recorder(monkeypatch, _make_outcome(kind))
+
+    response = llm_endpoint.complete("Say hello.", model)
+
+    _assert_failure(response, category)
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize(
-    "provider", sorted(p for p, (_, key) in HTTP_PROVIDERS.items() if key is not None)
-)
-def test_missing_key_reports_auth_without_call(monkeypatch, tmp_path, provider):
-    _setup(monkeypatch, tmp_path, provider, with_keys=False)
+@pytest.mark.parametrize("provider", sorted(KEY_ENVS))
+def test_missing_key_reports_auth_without_a_call(monkeypatch, tmp_path, provider):
+    model = _setup_provider(monkeypatch, tmp_path, provider, with_key=False)
 
-    def behavior():
-        raise AssertionError("urlopen must not be called")
+    def outcome(request):
+        raise AssertionError("no call expected without a key")
 
-    calls = _install_recorder(monkeypatch, behavior)
-    model, _ = HTTP_PROVIDERS[provider]
+    calls = _install_recorder(monkeypatch, outcome)
 
-    result = llm_endpoint.complete("Say hello.", model)
+    response = llm_endpoint.complete("Say hello.", model)
 
-    _assert_error(result, "auth")
-    assert calls == []
+    _assert_failure(response, "auth")
+    assert len(calls) == 0
 
 
 def test_gemini_400_invalid_api_key_is_auth(monkeypatch, tmp_path):
-    _setup(monkeypatch, tmp_path, "gemini")
-    body = json.dumps(
-        {
-            "error": {
-                "code": 400,
-                "message": "API key not valid. Please pass a valid API key.",
-                "status": "INVALID_ARGUMENT",
-                "details": [
-                    {
-                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
-                        "reason": "API_KEY_INVALID",
-                        "domain": "googleapis.com",
-                    }
-                ],
-            }
-        }
-    ).encode("utf-8")
+    model = _setup_provider(monkeypatch, tmp_path, "gemini", with_key=True)
+    body = (
+        b'{"error": {"code": 400, '
+        b'"message": "API key not valid. Please pass a valid API key.", '
+        b'"status": "INVALID_ARGUMENT", '
+        b'"details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", '
+        b'"reason": "API_KEY_INVALID", '
+        b'"description": "The API key is not valid."}]}}'
+    )
 
-    def behavior():
-        raise _http_error(400, body)
+    def outcome(request):
+        raise _http_error(request, 400, body)
 
-    calls = _install_recorder(monkeypatch, behavior)
+    calls = _install_recorder(monkeypatch, outcome)
 
-    result = llm_endpoint.complete("Say hello.", "gemini:gemini-4-argon")
+    response = llm_endpoint.complete("Say hello.", model)
 
-    _assert_error(result, "auth")
+    _assert_failure(response, "auth")
     assert len(calls) == 1

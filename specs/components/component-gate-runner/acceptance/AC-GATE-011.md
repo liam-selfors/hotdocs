@@ -43,6 +43,12 @@ Then reverified is true, run_attempts was never called, and
   write_provenance's inputs have spec_bundle_parts {"spec": "s",
   "dependency_code": "d"}
 
+Given the first scenario, but check_provenance returns reason
+  "spec_bundle_hash differs"
+When run_component_gates is called
+Then verify was called once, run_attempts was never called, and
+  reverified is true
+
 Given check_provenance returns reason "assets differ"
 When run_component_gates is called
 Then verify was never called, run_attempts was called once and

@@ -1,136 +1,92 @@
-# hotdocs-criterion: sha256:add13d21412e4f507ab01fa2e923cff1abad1ad43e89748f838baa9c742b996f
-"""AC-SECRET-010: high-entropy quoted strings are reported as low-tier
-Base64/Hex findings; the same token unquoted is not detected (known gap)."""
+# hotdocs-criterion: sha256:2a38ea67d3701875905add30a28cf7e6a6cef287aaed648ab863c0c7ceef2380
+"""AC-SECRET-010: high-entropy findings are low-tier; an unquoted token is a known gap.
+
+Covers: R-SECRET-001
+"""
 
 import urllib.request
-from pathlib import Path
 
 import pytest
 
 import secret_scanner
 
 
+# The planted values are assembled from short pieces so that this test file,
+# which the repository's own full scan also covers, holds no long
+# random-looking literal of its own.
+TOKEN = "".join(
+    ["aB3dE", "5gH7j", "K9mN1", "pQ3sT", "5vW7y", "Z9bD1", "fH3jL", "5nP7r"]
+)
+SHA = "".join(
+    ["9f86d", "08188", "4c7d6", "59a2f", "eaa0c", "55ad0", "15a3b", "f4f1b"]
+)
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FAKE_CACHE_MANAGER_LINES = [
-    "import dataclasses",
-    "import datetime",
-    "",
-    "",
-    "@dataclasses.dataclass",
-    "class CacheKey:",
-    "    spec_bundle_hash: str",
-    "    gate_inputs_hash: str",
-    "    gate_version: str",
-    "    model_pin: str",
-    "",
-    "",
-    "@dataclasses.dataclass",
-    "class CachedResult:",
-    "    gate_type: str",
-    "    payload: dict",
-    "    stored_at: str",
-    "",
-    "",
-    "class Miss:",
-    "    def __eq__(self, other):",
-    "        return isinstance(other, Miss)",
-    "",
-    "    def __hash__(self):",
-    "        return 0",
-    "",
-    "",
-    "class SchemaValidationError(ValueError):",
-    "    pass",
-    "",
-    "",
-    "def get(cache_key, *, repo_root=None):",
-    "    return Miss()",
-    "",
-    "",
-    "def put(cache_key, result, *, repo_root=None):",
-    "    return None",
-    "",
-    "",
-    "def now_iso():",
-    "    now = datetime.datetime.now(datetime.timezone.utc)",
-    "    return now.strftime(" + repr("%Y-%m-%dT%H:%M:%SZ") + ")",
-    "",
-    "",
-    "def stats(*, repo_root=None):",
-    "    return {" + repr("entry_count") + ": 0}",
-    "",
-]
+def _no_network(*args, **kwargs):
+    raise AssertionError("no network call is expected in this test")
 
 
-def _make_repo(root: Path, e_py_text: str) -> Path:
-    cm_dir = root / "gen" / "cache-manager"
-    cm_dir.mkdir(parents=True)
-    (cm_dir / "cache_manager.py").write_text(
-        "\n".join(FAKE_CACHE_MANAGER_LINES), encoding="utf-8"
-    )
-    foo = root / "gen" / "foo"
-    foo.mkdir(parents=True)
-    (foo / "e.py").write_text(e_py_text, encoding="utf-8")
-    return root
-
-
-@pytest.fixture(autouse=True)
-def _isolate(monkeypatch):
+@pytest.fixture
+def isolated_env(monkeypatch):
+    # No compliance webhook, no remote cache store: the scan stays local.
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-
-    def _no_network(*args, **kwargs):
-        raise AssertionError("no webhook call expected")
-
     monkeypatch.setattr(urllib.request, "urlopen", _no_network)
 
 
-def _matches(result):
-    out = []
-    for m in field(result, "matches"):
-        out.append(
-            {
-                "file": field(m, "file"),
-                "line": field(m, "line"),
-                "rule_id": field(m, "rule_id"),
-                "risk_tier": field(m, "risk_tier"),
-            }
+def _write(repo_root, rel, text):
+    path = repo_root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+def test_quoted_high_entropy_strings_are_low_tier_matches(tmp_path, isolated_env):
+    assert len(TOKEN) == 40 and len(SHA) == 40
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    content = 'token = "' + TOKEN + '"\n' + 'sha = "' + SHA + '"\n'
+    _write(repo_root, "gen/foo/e.py", content)
+
+    result = secret_scanner.scan(repo_root)
+
+    matches = list(field(result, "matches"))
+    assert len(matches) == 2, matches
+
+    simplified = [
+        (
+            field(m, "file"),
+            field(m, "line"),
+            field(m, "rule_id"),
+            field(m, "risk_tier"),
         )
-    return out
-
-
-def test_quoted_high_entropy_strings_are_low_tier_matches(tmp_path):
-    text = (
-        'token = "aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bD1fH3jL5nP7r"\n'
-        'sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b"\n'
-    )
-    repo = _make_repo(tmp_path / "repo", text)
-
-    result = secret_scanner.scan(repo)
-
-    assert _matches(result) == [
-        {
-            "file": "gen/foo/e.py",
-            "line": 1,
-            "rule_id": "Base64 High Entropy String",
-            "risk_tier": "low",
-        },
-        {
-            "file": "gen/foo/e.py",
-            "line": 2,
-            "rule_id": "Hex High Entropy String",
-            "risk_tier": "low",
-        },
+        for m in matches
+    ]
+    assert simplified == [
+        ("gen/foo/e.py", 1, "Base64 High Entropy String", "low"),
+        ("gen/foo/e.py", 2, "Hex High Entropy String", "low"),
     ]
 
+    # A match never carries the secret itself.
+    for m in matches:
+        values = m.values() if isinstance(m, dict) else vars(m).values()
+        for v in values:
+            assert TOKEN not in str(v)
+            assert SHA not in str(v)
 
-def test_unquoted_token_is_not_detected(tmp_path):
-    text = "token = aB3dE5gH7jK9mN1pQ3sT5vW7yZ9bD1fH3jL5nP7r\n"
-    repo = _make_repo(tmp_path / "repo", text)
+    assert field(result, "flagged") is True
 
-    result = secret_scanner.scan(repo)
 
-    assert _matches(result) == []
+def test_unquoted_token_is_not_matched(tmp_path, isolated_env):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _write(repo_root, "gen/foo/e.py", "token = " + TOKEN + "\n")
+
+    result = secret_scanner.scan(repo_root)
+
+    assert list(field(result, "matches")) == []
+    assert field(result, "flagged") is False

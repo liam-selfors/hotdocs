@@ -24,6 +24,14 @@
   `SealedCheckResult` verbatim, and a miss is reported as
   `<id>: sealed provenance <reason> — run hotdocs generate <id>`.
 
+  When `current_provenance_key` raises for a component (its bundle
+  cannot be built, such as a lint failure in its own spec, `D425`), that
+  component is not ready, its `components` entry is `{"hit": false,
+  "reason": "spec bundle unavailable: <the exception's message>"}`, its
+  `not_ready_reasons` entry is `<id>: spec bundle unavailable: <the
+  exception's message>`, and every other component is checked as usual;
+  the exception is never raised to the caller.
+
   **MUST NOT call `component-gate-runner` for any component, on a hit or
   a miss** (`D93`).
 

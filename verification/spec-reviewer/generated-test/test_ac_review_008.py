@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b62104a15d247f74990f9bbe9ec7c723791abbd271439843dc708ecc49a3375b
+# hotdocs-criterion: sha256:edfb6932f8a598c610b7e4606a494001eec6f240ef83c25157246a1b5a0d3630
 import importlib.util
 import sys
 from pathlib import Path
@@ -22,7 +22,11 @@ def load_spec_linter():
     gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    return load_module(path, "spec_linter")
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    return spec_linter
 
 
 def assert_lint_clean(repo_root):
@@ -35,12 +39,13 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_corpus(repo_root, assets_line=None):
+def build_corpus(repo_root, assets_line=None, asset_files=()):
+    repo_root.mkdir(parents=True, exist_ok=True)
     write(
         repo_root / "specs" / "glossary.md",
         "# Glossary\n"
         "\n"
-        "- **Foo** — a test term.\n",
+        "- **Foo** \u2014 a test term.\n",
     )
     comp = repo_root / "specs" / "components" / "foo"
     frontmatter = (
@@ -70,7 +75,7 @@ def build_corpus(repo_root, assets_line=None):
         comp / "requirements" / "R-FOO-001.md",
         "# R-FOO-001\n"
         "\n"
-        "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n",
+        "**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n",
     )
     write(
         comp / "acceptance" / "AC-FOO-001.md",
@@ -99,65 +104,68 @@ def build_corpus(repo_root, assets_line=None):
         "\n"
         "None.\n",
     )
-    return comp
+    for name in asset_files:
+        write(
+            comp / "interface" / "assets" / (name + ".md"),
+            "# Asset " + name + "\n",
+        )
+    return repo_root
 
 
-ASSETS_OK = "assets: [javascript:static/app.js, javascript:static/b.js]"
-ASSETS_BROKEN = "assets: [javascript:static/app.js, broken]"
+ASSETS_LINE = "assets: [javascript:static/app.js, javascript:static/b.js]"
+BROKEN_ASSETS_LINE = "assets: [javascript:static/app.js, broken]"
 EXPECTED_MESSAGE = (
     "`static/app.js` has no interface file "
     "specs/components/foo/interface/assets/app.js.md"
 )
 
 
-def build_first_corpus(repo_root, assets_line=ASSETS_OK):
-    comp = build_corpus(repo_root, assets_line)
-    write(comp / "interface" / "assets" / "b.js.md", "# Asset b.js\n")
-    return comp
-
-
-def test_missing_asset_interface_reported(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_first_corpus(repo_root)
+def test_missing_asset_interface_reported_for_criterion_target(tmp_path):
+    repo_root = build_corpus(tmp_path / "repo", ASSETS_LINE, ("b.js",))
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(["AC-FOO-001"], repo_root)
-    findings = field(report, "findings")
-    assert len(findings) == 1
-    f = findings[0]
-    assert field(f, "criterion_id") == "comp-foo"
-    assert field(f, "kind") == "asset_interface_missing"
-    assert field(f, "token") == "static/app.js"
-    assert field(f, "message") == EXPECTED_MESSAGE
+    findings = list(field(report, "findings"))
+
+    assert len(findings) == 1, findings
+    finding = findings[0]
+    assert field(finding, "criterion_id") == "comp-foo"
+    assert field(finding, "kind") == "asset_interface_missing"
+    assert field(finding, "token") == "static/app.js"
+    assert field(finding, "message") == EXPECTED_MESSAGE
 
 
-def test_all_asset_interfaces_present_no_findings(tmp_path):
-    repo_root = tmp_path / "repo"
-    comp = build_first_corpus(repo_root)
-    write(comp / "interface" / "assets" / "app.js.md", "# Asset app.js\n")
-
-    report = spec_reviewer.check(["comp-foo"], repo_root)
-    assert list(field(report, "findings")) == []
-
-
-def test_asset_finding_present_on_lint_failure_return(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_first_corpus(repo_root, ASSETS_BROKEN)
-
-    report = spec_reviewer.check(["comp-foo"], repo_root)
-    lint_findings = field(report, "lint_findings")
-    assert any(field(lf, "severity") == "fail" for lf in lint_findings)
-    assert list(field(report, "criteria_checked")) == []
-    findings = field(report, "findings")
-    assert len(findings) == 1
-    assert field(findings[0], "kind") == "asset_interface_missing"
-    assert field(findings[0], "token") == "static/app.js"
-
-
-def test_no_assets_line_no_findings(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_corpus(repo_root, None)
+def test_no_finding_when_every_asset_has_interface_file(tmp_path):
+    repo_root = build_corpus(tmp_path / "repo", ASSETS_LINE, ("b.js", "app.js"))
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(["comp-foo"], repo_root)
-    assert list(field(report, "findings")) == []
+    findings = list(field(report, "findings"))
+
+    assert findings == []
+
+
+def test_asset_finding_present_on_early_lint_failure_return(tmp_path):
+    repo_root = build_corpus(tmp_path / "repo", BROKEN_ASSETS_LINE, ("b.js",))
+
+    report = spec_reviewer.check(["comp-foo"], repo_root)
+
+    lint_findings = list(field(report, "lint_findings"))
+    assert any(field(f, "severity") == "fail" for f in lint_findings), lint_findings
+    assert list(field(report, "criteria_checked")) == []
+
+    findings = list(field(report, "findings"))
+    assert len(findings) == 1, findings
+    finding = findings[0]
+    assert field(finding, "kind") == "asset_interface_missing"
+    assert field(finding, "token") == "static/app.js"
+
+
+def test_no_assets_line_gives_no_findings(tmp_path):
+    repo_root = build_corpus(tmp_path / "repo")
+    assert_lint_clean(repo_root)
+
+    report = spec_reviewer.check(["comp-foo"], repo_root)
+    findings = list(field(report, "findings"))
+
+    assert findings == []

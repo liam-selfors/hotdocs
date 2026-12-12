@@ -1,6 +1,9 @@
-# hotdocs-criterion: sha256:d251642ab105bea1a783082b9f3534a5002afa2208c85ec25743368225aede40
+# hotdocs-criterion: sha256:1bd0f0911ee81d0f6f3e3d497b7e95801f6a2768f7d3c77b50f2490631e4092b
+"""AC-COMPILE-009: recompiling unchanged acceptance/ + interface/ content
+against the same --out directory changes no output file's mtime or content.
+"""
+
 import os
-import time
 from pathlib import Path
 
 import criterion_compiler
@@ -10,117 +13,142 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
+SLUG = "widget"
+COMPONENT_ID = "comp-" + SLUG
+
+
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "foo"
-    write(
+def _build_corpus(repo_root):
+    comp = repo_root / "specs" / "components" / SLUG
+
+    _write(
         comp / "component.md",
         "---\n"
-        + "id: comp-foo\n"
-        + "title: Foo\n"
-        + "status: draft\n"
-        + "owners: [team-a]\n"
-        + "depends_on: []\n"
-        + "sealed: true\n"
-        + "source_path: legacy/foo/\n"
-        + "---\n"
-        + "\n"
-        + "# Foo\n"
-        + "\n"
-        + "A small fixture component.\n",
+        "id: " + COMPONENT_ID + "\n"
+        "title: Widget\n"
+        "status: draft\n"
+        "owners: [test-team]\n"
+        "depends_on: []\n"
+        "sealed: true\n"
+        "source_path: legacy/widget/\n"
+        "---\n"
+        "\n"
+        "# Widget\n"
+        "\n"
+        "A fixture component that echoes text.\n",
     )
-    write(
+
+    _write(
         comp / "constraints.md",
         "# Constraints\n\nNone.\n",
     )
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
-        + "\n"
-        + "**R-FOO-001** — `greet` MUST return a greeting.\n",
+
+    _write(
+        comp / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n"
+        "\n"
+        "**R-WIDGET-001** \u2014 `widget_echo` MUST return the text it is given.\n",
     )
-    write(
-        comp / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n"
-        + "\n"
-        + "**R-FOO-002** — A fixture value MUST be preserved.\n",
+    _write(
+        comp / "requirements" / "R-WIDGET-002.md",
+        "# R-WIDGET-002\n"
+        "\n"
+        "**R-WIDGET-002** \u2014 `widget_count` MUST return the number of items given.\n",
     )
-    write(
+
+    _write(
         comp / "interface" / "library.md",
         "# Library\n"
-        + "\n"
-        + "```\n"
-        + "greet(name: str, punctuation: str = \"!\") -> str\n"
-        + "```\n"
-        + "\n"
-        + "`greet` returns a greeting.\n",
+        "\n"
+        "```\n"
+        "widget_echo(text: str) -> Echo\n"
+        "widget_count(items: list) -> Echo\n"
+        "```\n",
     )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
-        + "\n"
-        + "Covers: R-FOO-001\n"
-        + "Kind: compiled\n"
-        + "\n"
-        + "```gherkin\n"
-        + "Given a payload is \"world\"\n"
-        + "When greet is invoked with {\"name\": payload}\n"
-        + "Then length equals 12\n"
-        + "```\n",
+    _write(
+        comp / "interface" / "data" / "Echo.md",
+        "# `Echo`\n"
+        "\n"
+        "```json\n"
+        '{"value": "hello", "count": 1}\n'
+        "```\n",
     )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        "# AC-FOO-002\n"
-        + "\n"
-        + "Covers: R-FOO-002\n"
-        + "Kind: compiled\n"
-        + "\n"
-        + "```gherkin\n"
-        + "Given a count is 3\n"
-        + "Then count equals 3\n"
-        + "```\n",
+
+    _write(
+        comp / "acceptance" / "AC-WIDGET-001.md",
+        "# AC-WIDGET-001\n"
+        "\n"
+        "Covers: R-WIDGET-001\n"
+        "Kind: compiled\n"
+        "\n"
+        "```gherkin\n"
+        'Given a payload is "hello"\n'
+        'When widget_echo is invoked with {"text": payload}\n'
+        'Then value equals "hello"\n'
+        "```\n",
+    )
+    _write(
+        comp / "acceptance" / "AC-WIDGET-002.md",
+        "# AC-WIDGET-002\n"
+        "\n"
+        "Covers: R-WIDGET-002\n"
+        "Kind: compiled\n"
+        "\n"
+        "```gherkin\n"
+        "Given a first is 1\n"
+        'When widget_count is invoked with {"items": [first, 2, 3]}\n'
+        "Then count equals 3\n"
+        "```\n",
     )
 
 
-def snapshot(out_dir):
-    result = {}
+def _snapshot(out_dir):
+    snap = {}
     for p in sorted(out_dir.rglob("*")):
         if p.is_file():
-            st = os.stat(p)
-            result[str(p.relative_to(out_dir))] = (st.st_mtime_ns, p.read_bytes())
-    return result
+            st = p.stat()
+            snap[str(p.relative_to(out_dir))] = (st.st_mtime_ns, p.read_bytes())
+    return snap
 
 
-def test_recompile_unchanged_content_does_not_touch_outputs(tmp_path):
+def test_ac_compile_009_recompile_unchanged_content_changes_no_output(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root)
+    _build_corpus(repo_root)
     out_dir = tmp_path / "out"
 
-    report1 = criterion_compiler.compile("comp-foo", repo_root, "pytest", out_dir)
-    outputs1 = field(report1, "outputs")
-    compiled1 = [o for o in outputs1 if field(o, "status") == "compiled"]
-    assert compiled1, "fixture should compile at least one criterion: " + repr(outputs1)
+    first = criterion_compiler.compile(COMPONENT_ID, repo_root, target="pytest", out_dir=out_dir)
+    outputs = field(first, "outputs")
+    compiled = [o for o in outputs if field(o, "status") == "compiled"]
+    assert compiled, "fixture must compile at least one criterion; got " + repr(outputs)
 
-    before = snapshot(out_dir)
-    assert before, "first compile should write output files"
+    files = [p for p in out_dir.rglob("*") if p.is_file()]
+    assert files, "first compile wrote no output files"
 
-    # Ensure any rewrite would be observable even on coarse-mtime filesystems.
-    time.sleep(1.5)
+    # Push every output file's mtime well into the past, so any rewrite by the
+    # second run is detectable regardless of filesystem timestamp granularity.
+    old_ns = 1_000_000_000 * 1_000_000_000
+    for p in files:
+        os.utime(p, ns=(old_ns, old_ns))
 
-    report2 = criterion_compiler.compile("comp-foo", repo_root, "pytest", out_dir)
-    outputs2 = field(report2, "outputs")
-    compiled2 = [o for o in outputs2 if field(o, "status") == "compiled"]
-    assert len(compiled2) == len(compiled1)
+    before = _snapshot(out_dir)
+    assert before
 
-    after = snapshot(out_dir)
+    criterion_compiler.compile(COMPONENT_ID, repo_root, target="pytest", out_dir=out_dir)
 
-    for name, (mtime_ns, content) in before.items():
-        assert name in after, "output file disappeared on recompile: " + repr(name)
-        new_mtime_ns, new_content = after[name]
-        assert new_content == content, "content changed for " + repr(name)
-        assert new_mtime_ns == mtime_ns, "mtime changed for " + repr(name)
+    after = _snapshot(out_dir)
+
+    for rel, (mtime_ns, content) in before.items():
+        assert rel in after, "output file " + repr(rel) + " disappeared on recompile"
+        new_mtime_ns, new_content = after[rel]
+        assert new_content == content, "content of " + repr(rel) + " changed on recompile"
+        assert new_mtime_ns == mtime_ns, "mtime of " + repr(rel) + " changed on recompile"
+
+    assert set(after) == set(before), (
+        "recompile changed the set of output files: "
+        + repr(sorted(set(after) ^ set(before)))
+    )

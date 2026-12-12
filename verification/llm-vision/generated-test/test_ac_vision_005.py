@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:519f799951f81234554d09cea71d6e149102bca473a844e290ae6fe750becbd3
+# hotdocs-criterion: sha256:09d535ceed26acdc5d51157f1ce7c07fd7b84cc0526a31f341ea247501d921fc
 import base64
 import json
 import struct
@@ -35,34 +35,38 @@ class _Reply:
         return self._data
 
 
-def test_ac_vision_005(tmp_path, monkeypatch):
-    workdir = tmp_path / "cwd"
+def test_ac_vision_005_openai_request_and_reply(tmp_path, monkeypatch):
+    workdir = tmp_path / "work"
     workdir.mkdir()
     monkeypatch.chdir(workdir)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     monkeypatch.setenv("OPENAI_API_KEY", "k")
 
-    image = png(tmp_path / "a.png")
-    expected_b64 = base64.b64encode(image.read_bytes()).decode("ascii")
+    image_dir = tmp_path / "images"
+    image_dir.mkdir()
+    a_png = png(image_dir / "a.png")
+    expected_b64 = base64.b64encode(a_png.read_bytes()).decode("ascii")
 
     calls = []
 
-    def fake_urlopen(request, timeout=None, *args, **kwargs):
+    def fake_urlopen(request, *args, **kwargs):
         headers = {k.lower(): v for k, v in request.header_items()}
         data = request.data
         if isinstance(data, (bytes, bytearray)):
-            data = data.decode("utf-8")
+            body = json.loads(bytes(data).decode("utf-8"))
+        else:
+            body = json.loads(data)
         calls.append({
             "url": request.full_url,
             "method": request.get_method(),
             "headers": headers,
-            "body": json.loads(data) if data is not None else None,
+            "body": body,
         })
         return _Reply({"choices": [{"message": {"content": "ok"}}]})
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
 
-    result = llm_vision.complete_with_images("judge", [image], "openai:gpt-x")
+    result = llm_vision.complete_with_images("judge", [a_png], "openai:gpt-x")
 
     assert len(calls) == 1
     call = calls[0]

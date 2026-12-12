@@ -1,26 +1,25 @@
-# hotdocs-criterion: sha256:f9af2c178d6a14156ccd929d21358604fd13d1f46fb4be11d61a05cdcf47a273
+# hotdocs-criterion: sha256:62bca8effcb4f0b321bb86262e62ecbe4b1c5c97a6ddf1e701874545f2fbf893
 import pytest
 
 import kind_python
 
 
-SOURCE = (
-    "def boom(m):\n    raise ValueError('bad: ' + m)\n\n\n"
-    "def unjson():\n    return {1, 2}\n\n\n"
-    "NOTFN = 3\n"
-)
-
-
-def _make_runner(tmp_path):
+def _make_calc(tmp_path):
     code_dir = tmp_path / "calc"
     code_dir.mkdir(parents=True, exist_ok=True)
-    (code_dir / "calc.py").write_text(SOURCE, encoding="utf-8")
-    return kind_python.asset_runner(code_dir)
+    text = (
+        "def boom(m):\n    raise ValueError('bad: ' + m)\n\n\n"
+        "def unjson():\n    return {1, 2}\n\n\n"
+        "NOTFN = 3\n"
+    )
+    (code_dir / "calc.py").write_text(text, encoding="utf-8")
+    return code_dir
 
 
 def test_ac_kpy_005_failing_entries_raise_asset_error(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    run = _make_runner(tmp_path)
+    code_dir = _make_calc(tmp_path)
+    run = kind_python.asset_runner(code_dir)
 
     with pytest.raises(kind_python.AssetError) as excinfo:
         run("boom", ["x"])

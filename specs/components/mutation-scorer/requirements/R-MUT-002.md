@@ -6,5 +6,6 @@
   with its adapter's `apply_site` and the copy restored after it. A
   mutant is killed when its run exits nonzero or times out; the score
   is killed over mutants, one score for the component, never an average
-  (`D124`). The sites were calibrated against the bar, so a
+  (`D124`). Each mutant not killed has its site's `description` listed
+  in `survivors`, in site order (`D427`). The sites were calibrated against the bar, so a
   regeneration MUST NOT change them.

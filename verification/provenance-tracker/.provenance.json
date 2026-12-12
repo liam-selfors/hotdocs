@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:4f45578f9381bc1e33f17310a8c689808c3b00750f00c38f0010c08a928551e9",
+  "spec_bundle_hash": "sha256:561111ae49fcdd701e8c3aca814fb6136b9676cdfb78fb15ef3063499bec1a54",
   "spec_bundle_parts": {
-    "spec": "sha256:712a0d199a55837097e31ac0edab0d680d3e20388caf0a007f24c2e36c46817e",
-    "dependency_code": "sha256:d02a269433447b1888ad38ecf96450ed68c65fc6e04f4734b7ea39736ebbea60"
+    "spec": "sha256:a99ea9069a26570c4553dce31dad5c8512f07085fa2a893b33587913597ccd7e",
+    "dependency_code": "sha256:abc68081865b02f3300af40d3ab40ed9f0391e0d7d75b5bf5e51a67492c0d5e6"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -21,13 +21,13 @@
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
     "generated_test": "generated_test@3.0.0",
-    "verifier": "verifier-orchestrator@4.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
     "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-    "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+    "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-02T21:23:02Z",
+  "generated_at": "2026-12-10T19:11:55Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -54,7 +54,13 @@
         "id": "AC-TRACK-009",
         "covers": "R-TRACK-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRACK-010",
@@ -78,13 +84,25 @@
         "id": "AC-TRACK-013",
         "covers": "R-TRACK-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRACK-014",
         "covers": "R-TRACK-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-TRACK-015",
@@ -97,6 +115,24 @@
         "covers": "R-TRACK-016",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-017",
+        "covers": "R-TRACK-017",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-018",
+        "covers": "R-TRACK-009",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 1,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -107,20 +143,50 @@
       "R-TRACK-010": "pass",
       "R-TRACK-011": "pass",
       "R-TRACK-012": "pass",
-      "R-TRACK-016": "pass"
+      "R-TRACK-016": "pass",
+      "R-TRACK-017": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.84375,
+    "mutation_score": 0.8695652173913043,
     "mutation_error": null,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 69,
+    "mutation_killed": 60,
+    "mutation_survivors": [
+      "provenance_tracker.py:86: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "provenance_tracker.py:90: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
+      "provenance_tracker.py:86: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "provenance_tracker.py:90: base / module_name -> base * module_name",
+      "provenance_tracker.py:134: True -> False",
+      "provenance_tracker.py:142: True -> False",
+      "provenance_tracker.py:72: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+      "provenance_tracker.py:79: p.name == 'gen' -> p.name != 'gen'",
+      "provenance_tracker.py:54: True -> False"
+    ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
-        "definition_sha256": "sha256:53cb9d111b695cf184eb6fdc9c34e8cee514bab938f634dc993257e0163eb8b1",
-        "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+        "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
         "versions": {
           "python": "3.14.10",
-          "packages": "sha256:fe2bf6523d4c9a1d7aad652c8447381630e076eb89d6267771e208c003c2d83b"
+          "packages": {
+            "certifi": "2026.11.20",
+            "charset-normalizer": "3.5.3",
+            "detect-secrets": "1.5.0",
+            "duckdb": "2.0.0",
+            "idna": "3.21",
+            "iniconfig": "2.3.1",
+            "packaging": "26.4",
+            "pluggy": "1.7.0",
+            "pyflakes": "4.1.0",
+            "pygments": "2.21.0",
+            "pytest": "9.2.0",
+            "pyyaml": "6.0.3",
+            "requests": "2.34.2",
+            "urllib3": "2.8.0"
+          }
         },
         "lockfile_sha256": null
       }
@@ -143,22 +209,9 @@
   },
   "secret_scan": {
     "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11
-      }
-    ],
+    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "AWS Access Key",
@@ -244,8 +297,34 @@
         "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-018.md",
         "line": 7
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
+        "line": 11
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
+        "line": 12
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 12
+      },
+      {
+        "rule_id": "AWS Access Key",
+        "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
+        "line": 24
       }
     ],
+    "digests": [],
     "unused_allowlist_entries": [
       {
         "file": "gen/review-packet-builder/review_packet_builder.py",
@@ -328,6 +407,14 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_008.py",
         "type": "AWS Access Key"
       },
@@ -348,8 +435,20 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_013.py",
+        "type": "AWS Access Key"
+      },
+      {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
         "type": "AWS Access Key"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
+        "type": "Hex High Entropy String"
       },
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
@@ -381,6 +480,18 @@
       },
       {
         "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_017.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
         "type": "Hex High Entropy String"
       }
     ],
@@ -392,11 +503,26 @@
     {
       "kind": "python",
       "path": ".",
-      "definition_sha256": "sha256:53cb9d111b695cf184eb6fdc9c34e8cee514bab938f634dc993257e0163eb8b1",
-      "adapter_sha256": "sha256:8362b78ab748ac18bc698e12021205d61ddea2a28505ad934a6ba26d8c3a3b73",
+      "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
+      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
       "versions": {
         "python": "3.14.10",
-        "packages": "sha256:fe2bf6523d4c9a1d7aad652c8447381630e076eb89d6267771e208c003c2d83b"
+        "packages": {
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "detect-secrets": "1.5.0",
+          "duckdb": "2.0.0",
+          "idna": "3.21",
+          "iniconfig": "2.3.1",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "pyflakes": "4.1.0",
+          "pygments": "2.21.0",
+          "pytest": "9.2.0",
+          "pyyaml": "6.0.3",
+          "requests": "2.34.2",
+          "urllib3": "2.8.0"
+        }
       },
       "lockfile_sha256": null
     }

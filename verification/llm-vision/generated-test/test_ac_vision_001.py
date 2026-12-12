@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:87023288c8cc761b9a546765bcdd017082c420e58ecb426ec699067c5175bc5e
+# hotdocs-criterion: sha256:1209272ae28b5d8f18c744f5c7f3ed67ef97a224366195206936579ecc34d78a
 import struct
 import zlib
 from pathlib import Path
@@ -20,9 +20,9 @@ def field(value, name):
 
 
 def test_ac_vision_001(tmp_path, monkeypatch):
-    run_dir = tmp_path / "run"
-    run_dir.mkdir()
-    monkeypatch.chdir(run_dir)
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
 
     a = png(tmp_path / "a.png")
@@ -31,13 +31,14 @@ def test_ac_vision_001(tmp_path, monkeypatch):
     big = tmp_path / "big.png"
     big.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 5000000)
     gone = tmp_path / "gone.png"
+    assert not gone.exists()
 
     log = tmp_path / "backend_calls.log"
 
     def backend(prompt, images, model):
         with open(log, "a") as fh:
-            fh.write(repr((prompt, [str(p) for p in images], model)) + "\n")
-        return "pass"
+            fh.write("call\n")
+        return "should not be returned"
 
     cases = [
         ([], "no images"),
@@ -50,11 +51,11 @@ def test_ac_vision_001(tmp_path, monkeypatch):
     messages = []
     for images, expected in cases:
         result = llm_vision.complete_with_images("p", images, "anthropic:m", backend=backend)
-        assert field(result, "text") is None
-        assert field(result, "backend") is None
         error = field(result, "model_call_error")
-        assert error is not None
-        assert field(error, "category") == "invalid_request"
+        assert error is not None, (images, result)
+        assert field(error, "category") == "invalid_request", result
+        assert field(result, "text") is None, result
+        assert field(result, "backend") is None, result
         messages.append(field(error, "message"))
 
     assert messages == [expected for _, expected in cases]

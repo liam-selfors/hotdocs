@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1da84eea775f51a5932d8616ca9c17800bd259b11adeb7b1c241c29843a68cd4
+# hotdocs-criterion: sha256:0d79a9968fbd4b746eb3d8b503223e34d3f53ea148c9da2d40d41e4e77b9fc95
 import json
 
 import spec_linter
@@ -129,25 +129,18 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT = 'specs/components/foo/component.md'
+COMPONENT_PATH = 'specs/components/foo/component.md'
 
 
-def _broken_component():
-    original = CLEAN_CORPUS[COMPONENT]
+def _dangling_guarantee_changes():
+    original = CLEAN_CORPUS[COMPONENT_PATH]
     assert 'sealed: false\n' in original
-    return original.replace(
+    changed = original.replace(
         'sealed: false\n',
-        'sealed: false\n' + 'depends_on_guarantees: [G-DOES-NOT-EXIST]\n',
+        'depends_on_guarantees: [G-DOES-NOT-EXIST]\n' + 'sealed: false\n',
         1,
     )
-
-
-def _r018_fails(findings):
-    return [
-        f for f in findings
-        if field(f, "rule_id") == "R-LINT-018"
-        and field(f, "severity") == "fail"
-    ]
+    return {COMPONENT_PATH: changed}
 
 
 def test_clean_corpus_has_no_r_lint_018_finding(tmp_path):
@@ -155,28 +148,33 @@ def test_clean_corpus_has_no_r_lint_018_finding(tmp_path):
     report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
     assert not [f for f in findings if field(f, "rule_id") == "R-LINT-018"]
+    assert field(report, "hard_failures") == 0
 
 
-def test_library_reports_fail_for_unresolved_guarantee(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: _broken_component()})
+def test_dangling_depends_on_guarantees_is_fail_r_lint_018(tmp_path):
+    write_corpus(tmp_path, _dangling_guarantee_changes())
     report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
-    matching = _r018_fails(findings)
-    assert matching, (
-        "expected a fail-severity R-LINT-018 finding, got: " + repr(findings)
-    )
+    matching = [
+        f for f in findings
+        if field(f, "rule_id") == "R-LINT-018" and field(f, "severity") == "fail"
+    ]
+    assert matching, [
+        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+        for f in findings
+    ]
     assert field(report, "hard_failures") >= 1
 
 
-def test_cli_reports_fail_for_unresolved_guarantee(tmp_path, capsys):
-    write_corpus(tmp_path, {COMPONENT: _broken_component()})
+def test_dangling_depends_on_guarantees_cli_json_exit_1(tmp_path, capsys):
+    write_corpus(tmp_path, _dangling_guarantee_changes())
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
-    report = json.loads(out)
-    matching = _r018_fails(report["findings"])
-    assert matching, (
-        "expected a fail-severity R-LINT-018 finding, got: "
-        + repr(report["findings"])
-    )
-    assert report["summary"]["hard_failures"] >= 1
+    doc = json.loads(out)
+    matching = [
+        f for f in doc["findings"]
+        if f["rule_id"] == "R-LINT-018" and f["severity"] == "fail"
+    ]
+    assert matching
+    assert doc["summary"]["hard_failures"] >= 1

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b71932fa7235388d62273b84dee12f8dd10b4e0a8169bb4a07b21371c29cf325
+# hotdocs-criterion: sha256:5b94a9319df211eb81a0f2a5395716a9c5a62427fd721b3d417b95ca5619f8f5
 import kind_python
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CALC = (
+CALC_PY = (
     '"""Calculator: a < b and True are prose here."""\n' "\n" "\n"
     "def check(a, b, xs):\n"
     "    flags = [a == b, a != b, a < b, a >= b, a > b, a <= b]\n"
@@ -16,11 +16,11 @@ CALC = (
     "    return (a and b) or inner(a + b - 1) // 3 % 2, True, False\n"
 )
 
-PKG_INIT = "def sign(n):\n    return -1 if n < 0 else 1\n"
+PKG_INIT_PY = "def sign(n):\n    return -1 if n < 0 else 1\n"
 
-JUNK = "x = 1 == 2\n"
+JUNK_PY = "x = 1 == 2\n"
 
-EXPECTED = [
+EXPECTED_DESCRIPTIONS = [
     "calc.py:5: a == b -> a != b",
     "calc.py:5: a != b -> a == b",
     "calc.py:5: a < b -> a >= b",
@@ -52,16 +52,18 @@ def _write(path, text):
 
 def test_ac_kpy_009_strength_sites_parity(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
+
     d = tmp_path / "calc"
-    _write(d / "calc.py", CALC)
-    _write(d / "pkg" / "__init__.py", PKG_INIT)
-    _write(d / "__pycache__" / "junk.py", JUNK)
+    _write(d / "calc.py", CALC_PY)
+    _write(d / "pkg" / "__init__.py", PKG_INIT_PY)
+    _write(d / "__pycache__" / "junk.py", JUNK_PY)
 
     sites = kind_python.strength_sites(d)
-    sites = list(sites)
+
+    assert isinstance(sites, list)
 
     descriptions = [field(s, "description") for s in sites]
-    assert descriptions == EXPECTED
+    assert descriptions == EXPECTED_DESCRIPTIONS
 
     files = [field(s, "file") for s in sites]
     assert files == ["calc.py"] * 20 + ["pkg/__init__.py"]

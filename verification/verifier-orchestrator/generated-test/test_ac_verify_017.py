@@ -1,10 +1,11 @@
-# hotdocs-criterion: sha256:e06af4b56a178235b24c4b59d14fa7734dd366f0fc4f301dbf4e9507a0b20ce0
+# hotdocs-criterion: sha256:65194e1ece67b9db2efd1aa7f7ba13ab2125988dc30385895f3389aaeaef7f94
 import verifier_orchestrator
 
 
-def test_gate_version_is_readable_without_verify():
-    # Read GATE_VERSION directly from the imported module, never calling verify.
-    assert hasattr(verifier_orchestrator, "GATE_VERSION")
+def test_gate_version_is_readable_without_calling_verify():
+    # Given the verifier-orchestrator module is imported
+    # When GATE_VERSION is read, without calling verify
     value = verifier_orchestrator.GATE_VERSION
+    # Then it equals "verifier-orchestrator@5.0.0"
     assert isinstance(value, str)
-    assert value == "verifier-orchestrator@4.0.0"
+    assert value == "verifier-orchestrator@5.0.0"

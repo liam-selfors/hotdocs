@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:163eb89a5b7b97e452f6d373f49188808574517a437c4fdd8f5b1a66f69c7bc5
-"""AC-LINT-001: a component.md with no `owners` field yields a fail-severity
-finding for rule R-LINT-001."""
-
+# hotdocs-criterion: sha256:55c85678e6f9f345e50a8762e33687bbf79175e3d7eaf02460905da5cfecfbb7
 import json
 
 import spec_linter
@@ -128,64 +125,59 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
+COMPONENT_REL = 'specs/components/foo/component.md'
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_REL = 'specs/components/foo/component.md'
-
-
 def _component_without_owners():
     original = CLEAN_CORPUS[COMPONENT_REL]
-    lines = original.split('\n')
-    kept = [ln for ln in lines if not ln.startswith('owners:')]
-    assert len(kept) == len(lines) - 1
-    return '\n'.join(kept)
+    assert 'owners: [team-a]\n' in original
+    return original.replace('owners: [team-a]\n', '', 1)
 
 
-def _lint_001_fails(report):
+def _lint_001_fails(findings):
     return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-001"
-        and field(f, "severity") == "fail"
+        f for f in findings
+        if str(field(f, "rule_id")) == "R-LINT-001"
+        and str(field(f, "severity")) == "fail"
     ]
 
 
 def test_clean_corpus_has_no_r_lint_001_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert _lint_001_fails(report) == []
+    findings = list(field(report, "findings"))
+    assert [f for f in findings if str(field(f, "rule_id")) == "R-LINT-001"] == []
 
 
 def test_missing_owners_gives_fail_finding_for_r_lint_001(tmp_path):
     write_corpus(tmp_path, {COMPONENT_REL: _component_without_owners()})
 
     report = spec_linter.lint(None, tmp_path)
+    findings = list(field(report, "findings"))
 
-    matches = _lint_001_fails(report)
-    assert matches, "expected a fail-severity R-LINT-001 finding, got: " + repr(
-        [(field(f, "rule_id"), field(f, "severity"), field(f, "file"))
-         for f in field(report, "findings")]
-    )
-    files = [str(field(f, "file")).replace("\\", "/") for f in matches]
+    hits = _lint_001_fails(findings)
+    assert hits, "expected a fail-severity R-LINT-001 finding, got: %r" % (findings,)
+    files = [str(field(f, "file")).replace("\\", "/") for f in hits]
     assert any(f.endswith(COMPONENT_REL) for f in files), files
     assert field(report, "hard_failures") >= 1
 
 
-def test_missing_owners_via_cli_json_reports_r_lint_001_and_exits_1(tmp_path, capsys):
+def test_missing_owners_cli_json_report_and_exit_code(tmp_path, capsys):
     write_corpus(tmp_path, {COMPONENT_REL: _component_without_owners()})
 
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-
     out = capsys.readouterr().out
+
     assert code == 1
-    doc = json.loads(out)
-    matches = [
-        f for f in doc["findings"]
+    data = json.loads(out)
+    hits = [
+        f for f in data["findings"]
         if f["rule_id"] == "R-LINT-001" and f["severity"] == "fail"
     ]
-    assert matches
-    assert any(
-        str(f["file"]).replace("\\", "/").endswith(COMPONENT_REL) for f in matches
-    )
-    assert doc["summary"]["hard_failures"] >= 1
+    assert hits, data
+    assert any(h["file"].replace("\\", "/").endswith(COMPONENT_REL) for h in hits)
+    assert data["summary"]["hard_failures"] >= 1
