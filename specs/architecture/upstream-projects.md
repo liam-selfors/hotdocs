@@ -19,7 +19,7 @@ environment (`D415`).
 ```toml
 [[upstream]]
 name = "dmt"
-distribution = "dmt-modeling"
+distribution = "biform-dmt"
 ```
 
 - `name` matches `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, contains no `--`, is
