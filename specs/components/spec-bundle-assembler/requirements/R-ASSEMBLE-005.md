@@ -1,7 +1,8 @@
 # R-ASSEMBLE-005
 
-**R-ASSEMBLE-005** — Assembly MUST fail (refuse to produce a bundle,
-  raising `PreconditionFailure`, not returning a partial one) if
+**R-ASSEMBLE-005** — Assembly, by `assemble` and by
+  `assemble_criterion` alike (`D438`), MUST fail (refuse to produce a
+  bundle, raising `PreconditionFailure`, not returning a partial one) if
   `spec-linter` reports a hard-fail finding in what the target's bundle
   is built from (`D425`): a finding whose `file` is under the target's
   or one of its transitive dependencies' `specs/components/<slug>/`, is
