@@ -7,6 +7,20 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a4 (unreleased)
 
+### Added
+- `hotdocs verify --rerun-on-env-drift`, for CI: a component whose
+  environment differs from the one recorded is run again in place and
+  nothing is written (D437, #76).
+
+### Changed
+- A component's acceptance criteria are part of its spec hash, so a
+  criterion edit makes it stale and `generate` re-verifies it with
+  freshly authored tests. Every manifest misses once after upgrading;
+  `hotdocs generate <component>` re-verifies the committed code with no
+  model call (D436, #74).
+- `generate --reauthor` re-verifies a component whose provenance is
+  current, instead of reporting a hit (D436, #74).
+
 ## 0.1.0a3 (2026-12-20)
 
 ### Added
