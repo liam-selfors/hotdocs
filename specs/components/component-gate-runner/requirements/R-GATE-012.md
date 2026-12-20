@@ -1,14 +1,19 @@
 # R-GATE-012
 
 **R-GATE-012** — `run_component_gates` MUST take `reauthor`, a list of
-  criterion ids or `None` (`D370`). On a non-sealed component whose
-  provenance check is not a short-circuiting hit
-  (`interface/data/ComponentPipelineResult.md`), for any `reason`, before
-  any other call after it, it deletes
+  criterion ids or `None` (`D370`). On a non-sealed component, when
+  `reauthor` is a non-empty list, a short-circuiting hit
+  (`interface/data/ComponentPipelineResult.md`) MUST NOT short-circuit
+  (`D436`): the run goes on exactly as if `check_provenance` had missed
+  with the reason `"environment differs"`, so the committed code is
+  re-verified (`R-GATE-011`). Whenever the run goes past the provenance
+  check, on a miss for any `reason` or on such a hit, before any other
+  call after it, it deletes
   `<repo_root>/verification/<slug>/generated-test/test_<id>.py` (`<id>`
   lowercased, `-` as `_`) for each id whose file exists, so the
-  verification that follows (`R-GATE-011`'s too) authors them afresh. On a short-circuiting hit, or for a sealed component,
-  nothing is deleted.
+  verification that follows (`R-GATE-011`'s too) authors them afresh.
+  On a short-circuiting hit with `reauthor` `None` or `[]`, or for a
+  sealed component, nothing is deleted.
 
   `main` MUST take `--reauthor` as `specs/architecture/generate-cli.md`
   says, passing its ids as that list, `None` when not given, and check it

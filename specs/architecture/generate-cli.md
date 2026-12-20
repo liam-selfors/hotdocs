@@ -31,7 +31,8 @@ next argument.
 - `--retry-feedback` — comma-separated `R-id`s, passed to
   `run_component_gates` as a list; omitted means `None`.
 - `--reauthor` — comma-separated criterion ids whose tests are authored
-  afresh (`R-GATE-012`); omitted means `None`.
+  afresh (`R-GATE-012`); omitted means `None`. A component whose
+  provenance hits is then re-verified, not reported as a hit (`D436`).
 - `--max-attempts` — integer, at least `1`, default `3` (`R-GATE-010`).
 - `--mode` — `single` (default) or `agentic` (`R-GATE-010`).
 - `--allow-unisolated-exec` — takes no value; lets agentic mode run the

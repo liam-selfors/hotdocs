@@ -5,7 +5,8 @@
   `current_provenance_key` and pass it to `check_provenance`
   (`D29`/`D163`) — never computing a hash or gate-version map itself.
   A hit whose `verification_report.overall` is `"pass"` and whose
-  `license_scan.blocked` is not `true` MUST short-circuit: the result
+  `license_scan.blocked` is not `true` MUST short-circuit, unless
+  `reauthor` names a criterion (`R-GATE-012`): the result
   copies the hit's three reports, and nothing else in
   `interface/library.md`'s list is called — no generation,
   verification, scan, or write. Any other result, including a hit
