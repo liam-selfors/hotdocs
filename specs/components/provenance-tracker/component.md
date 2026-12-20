@@ -3,7 +3,7 @@ id: comp-provenance-tracker
 title: Provenance Tracker
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-provenance-checker, comp-impact-analyzer, comp-capability-scenario-verifier, comp-secret-scanner]
+depends_on: [comp-provenance-checker, comp-impact-analyzer, comp-capability-scenario-verifier, comp-secret-scanner, comp-verifier-orchestrator, comp-license-scanner]
 realizes: [P-MERGE-VISIBILITY]
 model_pin: claude-opus-5-5
 sealed: false
@@ -64,4 +64,4 @@ None.
 
 ## Change log
 
-`D25`, `D292`, `D368`, `D371`, `D412`.
+`D25`, `D292`, `D368`, `D371`, `D412`, `D437`.
