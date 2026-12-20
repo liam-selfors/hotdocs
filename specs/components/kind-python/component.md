@@ -68,4 +68,4 @@ See `constraints.md`.
 
 ## Change log
 
-`D344`; `D410` (the reachable package record, the pin's precision), `D411` (exact pins in a lock).
+`D344`; `D410` (the reachable package record, the pin's precision), `D411` (exact pins in a lock); `D415` (upstream distributions).

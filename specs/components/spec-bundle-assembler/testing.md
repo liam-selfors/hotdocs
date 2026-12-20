@@ -83,6 +83,20 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 ```
 
+**The upstream fixture** (`R-ASSEMBLE-019`). `up = tmp_path / "up"` is
+an upstream's tool root: `write_fixture(up, component_files("foo"))`
+plus `up / "gen" / "foo" / "foo.py"` holding
+`'def foo(x):\n    """Double x."""\n    return 2 * x\n'`. The project is
+`repo_root = tmp_path / "proj"`:
+`write_fixture(repo_root, component_files("app", depends_on='["up:comp-foo"]'))`,
+and the stand-in `repo_root / "gen" / "upstream-linker" / "upstream_linker.py"`,
+which defines `class UpstreamError(Exception)`, `check(repo_root)`
+returning `[]` (the linter calls it) and `resolve(repo_root)` returning
+`{"up": {"distribution": "upfoo", "version": "1.2", "root": Path(<up>)}}`,
+`<up>` written into the stand-in's source as `repr(str(up))`. A test
+changes what `resolve` does by rewriting the stand-in; the assembler
+loads it afresh on each call.
+
 Deleting the `Kind:` line from an acceptance file is a hard lint
 failure, the way to build a corpus `assemble` refuses. A sealed
 component's real code goes under its `source_path`

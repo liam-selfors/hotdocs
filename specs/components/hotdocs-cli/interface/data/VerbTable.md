@@ -37,6 +37,7 @@ packages' submodules.
 | `component new` | `gen/spec-scaffolder` | `spec_scaffolder` | 0 | no | lay out a new component |
 | `kind new` | `gen/spec-scaffolder` | `spec_scaffolder` | 0 | no | scaffold a new asset kind |
 | `capability new` | `gen/spec-scaffolder` | `spec_scaffolder` | 0 | no | lay out a new capability |
+| `upstream sync` | `gen/upstream-linker` | `upstream_linker` | 0 | no | write upstream shims and build the environment |
 | `init` | `gen/hotdocs-init` | `hotdocs_init` | 1 | no | set up a new project |
 
 `init` is special (`R-CLI-005`). `cache-manager`'s `main` is run

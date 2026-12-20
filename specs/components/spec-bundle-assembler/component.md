@@ -3,7 +3,7 @@ id: comp-spec-bundle-assembler
 title: Spec Bundle Assembler
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-graph-query-engine, comp-spec-linter]
+depends_on: [comp-graph-query-engine, comp-spec-linter, comp-upstream-linker]
 realizes: [P-ZERO-EDIT]
 model_pin: claude-opus-5-5
 sealed: false
@@ -61,4 +61,4 @@ None.
 ## Change log
 
 `D37`, `D60`, `D69`, `D100`, `D101`, `D109`, `D114`, `D118`, `D177`,
-`D207`, `D343`, `D379`, `D436`.
+`D207`, `D343`, `D379`, `D415`, `D436`.

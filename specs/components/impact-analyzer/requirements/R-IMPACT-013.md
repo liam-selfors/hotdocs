@@ -1,0 +1,14 @@
+# R-IMPACT-013
+
+**R-IMPACT-013** — Upstream components (`D415`). A `depends_on` entry
+  containing `:` is a qualified id, `<name>:comp-<slug>`, naming a
+  component of another hotdocs project. It is an external leaf: it is
+  no component of the corpus, never appears in `impacted`, and no file
+  is read for it. A changed id that contains `:` MUST add no entry of
+  its own and MUST include every component whose `depends_on` lists
+  exactly that id, with reason `transitive-interface` and `via` that
+  qualified id, since any change in the installed upstream component
+  reaches its dependents' bundles. A component also named in the
+  changed ids stays `direct`. In `interface/data/BlastRadiusReport.md`'s
+  order, a changed qualified id is taken with the changed components,
+  in id order. A qualified id no component lists includes nothing.

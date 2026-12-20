@@ -216,6 +216,37 @@ criterion's test author reads at 12,000, and each file at 500.
 testable criteria, shared rules in `specs/architecture/`, decision
 records, and when to split a component.
 
+### Building on another hotdocs project
+
+A component can depend on another hotdocs project's component when that
+project is installed as a Python package in your project's environment
+(D415, `specs/architecture/upstream-projects.md`). Declare the upstream
+in `hotdocs.toml`:
+
+```toml
+[[upstream]]
+name = "dmt"
+distribution = "biform-dmt"
+```
+
+then name its components with a qualified id, `depends_on: [dmt:comp-model-schema]`,
+and run
+
+```
+hotdocs upstream sync
+```
+
+which writes a shim for each qualified id at
+`gen/<name>--<slug>/<name_>__<slug_>.py` (your code imports
+`dmt__model_schema`) and builds the python environment if it has a lock.
+Commit the shims. `hotdocs lint` fails with `run hotdocs upstream sync`
+when a shim is missing or out of date. A change to the upstream's
+interface or code makes your dependent components stale, as a change to
+your own would. With a lock, the lock pins the upstream to an exact
+version (`==`) or a full git commit (`@ git+…@<40 hex>`). The upstream's
+package must declare a `hotdocs.projects` entry point and ship its
+`specs/` next to `gen/`.
+
 ## 5. Other languages and files: asset kinds
 
 A component's Python code is its implicit `python` asset. Anything else it
