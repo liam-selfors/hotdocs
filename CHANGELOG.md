@@ -40,8 +40,8 @@ checkout never reports the same version as a published release (#78).
 - Lint, spec check and test-author crash fixes (D389).
 - A build from `main` no longer reports the published 0.1.0a2's version
   (#78).
-- Releases are built and published by CI from the tag, so the published
-  wheel is the tagged commit's build.
+- Releases are built, tagged and published by CI when a release version
+  lands on `main`, so the published wheel is the tagged commit's build.
 
 ## 0.1.0a2 (2026-11-27)
 
