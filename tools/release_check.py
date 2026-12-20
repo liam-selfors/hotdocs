@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """release_check.py — prove a built hotdocs wheel works before it is published.
 
-HAND-AUTHORED REPO TOOL (D358), in `verify_push.py`'s spirit: no CI, run by
-hand before every upload. It
+HAND-AUTHORED REPO TOOL (D358), in `verify_push.py`'s spirit: run by hand
+before every upload, and by CI with `--no-model` on every pull request. It
 
 1. builds the sdist and wheel with `tools/build_dist.py` into a temporary
    directory, using an interpreter that has `build` and `twine`;
@@ -15,10 +15,11 @@ hand before every upload. It
    command: `hotdocs init --example`, `lint`, `spec check`, `generate
    comp-slugify` (single mode, and agentic mode with `--agentic`), and
    `verify` after each generation; plus `python -m hotdocs` with no
-   arguments.
+   arguments. With `--no-model` it stops after `spec check`: no
+   provider test, no generation, no model call.
 
     python tools/release_check.py --python=<interpreter with build and twine>
-        [--provider=claude-cli] [--agentic] [--keep]
+        [--provider=claude-cli] [--agentic] [--no-model] [--keep]
 
 Exits 0 only when every step passes. `--keep` leaves the work directory
 (the wheel, the environment and the project) for inspection; its path is
@@ -61,6 +62,8 @@ def main(argv=None) -> int:
     parser.add_argument("--python", required=True, help="an interpreter with `build` and `twine` installed")
     parser.add_argument("--provider", default="claude-cli")
     parser.add_argument("--agentic", action="store_true")
+    parser.add_argument("--no-model", action="store_true",
+                        help="skip the provider test, generation and verify (CI)")
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args(argv)
 
@@ -97,15 +100,19 @@ def main(argv=None) -> int:
         subprocess.run(["git", "init", "-q", "-b", "main"], cwd=project, check=True)
         subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "init"], cwd=project, check=True)
         results.append(_run("python -m hotdocs lists the verbs", [str(py), "-m", "hotdocs"], project, expect_out="lint"))
-        results.append(_run("hotdocs init --example", [str(hd), "init", "--example", f"--provider={args.provider}",
-                                                       "--auth", "login", "--yes"], project))
+        init = [str(hd), "init", "--example", f"--provider={args.provider}", "--auth", "login", "--yes"]
+        if args.no_model:
+            init.append("--no-test")
+        results.append(_run("hotdocs init --example", init, project))
         subprocess.run([*git, "add", "-A"], cwd=project, check=True)
         subprocess.run([*git, "commit", "-q", "-m", "init --example"], cwd=project, check=True)
         results.append(_run("hotdocs lint", [str(hd), "lint"], project))
         results.append(_run("hotdocs spec check", [str(hd), "spec", "check", "comp-slugify", "--no-model"], project))
-        results.append(_run("hotdocs generate (single)", [str(hd), "generate", "comp-slugify", "--mode=single"], project))
-        results.append(_run("hotdocs verify", [str(hd), "verify"], project, expect_out="ready"))
-        if args.agentic:
+        if not args.no_model:
+            results.append(_run("hotdocs generate (single)", [str(hd), "generate", "comp-slugify", "--mode=single"],
+                                project))
+            results.append(_run("hotdocs verify", [str(hd), "verify"], project, expect_out="ready"))
+        if args.agentic and not args.no_model:
             subprocess.run([*git, "add", "-A"], cwd=project, check=True)
             subprocess.run([*git, "commit", "-q", "-m", "single"], cwd=project, check=True)
             for part in ("gen/slugify", "verification/slugify"):

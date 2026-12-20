@@ -1,0 +1,62 @@
+# Hand-authored CI (hotdocs `tools/`-style repo config, not generated).
+# Runs on every pull request and push to main:
+# - `hotdocs lint` over the tool's own corpus (fails on a hard failure);
+# - tools/release_check.py --no-model: builds the sdist and wheel, installs
+#   the wheel read-only in a fresh environment, and runs `init --example`,
+#   `lint` and `spec check` in a new project, with no model call.
+# `hotdocs verify` is not a gate here: provenance pins the generating
+# interpreter's exact version, so a hosted runner reports every component
+# not ready (#76).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: hotdocs lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+      - name: Lint the corpus
+        run: hotdocs lint
+
+  package:
+    name: Build and check the wheel (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build twine
+      - name: Release check without a model
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@example.invalid
+          python tools/release_check.py --python="$(command -v python)" --no-model
