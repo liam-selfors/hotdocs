@@ -9,7 +9,7 @@ backend-path = ["tools"]
 
 [project]
 name = "hotdocs"
-version = "0.1.0a2"
+version = "0.1.0a3"
 description = "Spec-driven agentic development: specs in, verified code out."
 license = {text = "Apache-2.0"}
 # llm-endpoint reads hotdocs.toml with the standard library's tomllib (3.11+).
