@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to hotdocs are listed here. hotdocs follows
+[PEP 440](https://peps.python.org/pep-0440/) versions. Between releases,
+`main` carries the next version with a `.devN` suffix, so a build from a
+checkout never reports the same version as a published release (#78).
+
+## 0.1.0a3 (2026-12-20)
+
+### Added
+- `sql`, `data-schema` and `container-policy` asset kinds, and agentic
+  mode in a container (D404-D409).
+- Portable Python provenance: reachable packages recorded by name, exact
+  pins in locks, and `environment differs` names what drifted
+  (D410-D412).
+- Design for building on another hotdocs project installed as a package
+  (D415, #46). Not implemented yet.
+- CI on every pull request: `hotdocs lint` and a no-model release check
+  of the built wheel (`tools/release_check.py --no-model`).
+
+### Changed
+- Spec budget, verifier split, browser drivers and visual style
+  (D373-D388).
+- Re-verify instead of regenerate when only the hash formula, gate
+  versions, or a kind or driver adapter changed (D394, D395).
+- Screenshot judgments; a browser test's author receives the fixture's
+  API; a test that misuses its driver's API is blamed on the test
+  (D396-D401).
+- Capability scenarios get their drivers' guidance, and a skipped run
+  is not a pass (D402, D403).
+- The graph views read frontmatter with PyYAML instead of DuckDB's yaml
+  extension (D414).
+- Spec check, generate outcomes, shared code, secret scan and lint
+  scope, mutation and retry fixes (D416-D435).
+
+### Fixed
+- Every standard build of a checkout packs the tool root, so
+  `pip install .` and `pip install git+…` give a working `hotdocs`
+  (D413, #47).
+- Lint, spec check and test-author crash fixes (D389).
+- A build from `main` no longer reports the published 0.1.0a2's version
+  (#78).
+- Releases are built, tagged and published by CI when a release version
+  lands on `main`, so the published wheel is the tagged commit's build.
+
+## 0.1.0a2 (2026-11-27)
+
+Published on PyPI and in the Homebrew tap.
+
+## 0.1.0a1 (2026-11-23)
+
+First alpha on PyPI.
