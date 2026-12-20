@@ -15,8 +15,9 @@ before every upload, and by CI with `--no-model` on every pull request. It
    command: `hotdocs init --example`, `lint`, `spec check`, `generate
    comp-slugify` (single mode, and agentic mode with `--agentic`), and
    `verify` after each generation; plus `python -m hotdocs` with no
-   arguments. With `--no-model` it stops after `spec check`: no
-   provider test, no generation, no model call.
+   arguments. With `--no-model` it configures the `anthropic` provider
+   without testing it and stops after `spec check`: no provider binary or
+   key is needed, and no model is called.
 
     python tools/release_check.py --python=<interpreter with build and twine>
         [--provider=claude-cli] [--agentic] [--no-model] [--keep]
@@ -102,7 +103,10 @@ def main(argv=None) -> int:
         results.append(_run("python -m hotdocs lists the verbs", [str(py), "-m", "hotdocs"], project, expect_out="lint"))
         init = [str(hd), "init", "--example", f"--provider={args.provider}", "--auth", "login", "--yes"]
         if args.no_model:
-            init.append("--no-test")
+            # No provider binary or key is needed: anthropic is configured by
+            # the name of its key variable alone, and --no-test skips the call.
+            init = [str(hd), "init", "--example", "--provider=anthropic",
+                    "--api-key-env=ANTHROPIC_API_KEY", "--no-test", "--yes"]
         results.append(_run("hotdocs init --example", init, project))
         subprocess.run([*git, "add", "-A"], cwd=project, check=True)
         subprocess.run([*git, "commit", "-q", "-m", "init --example"], cwd=project, check=True)
