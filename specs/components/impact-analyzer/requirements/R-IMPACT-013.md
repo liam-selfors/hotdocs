@@ -2,7 +2,9 @@
 
 **R-IMPACT-013** — Upstream components (`D415`). A `depends_on` entry
   containing `:` is a qualified id, `<name>:comp-<slug>`, naming a
-  component of another hotdocs project. It is an external leaf: it is
+  component of another hotdocs project. A list item in frontmatter may
+  be written in single or double quotes, which are no part of the id:
+  `["up:comp-foo"]` lists `up:comp-foo`. It is an external leaf: it is
   no component of the corpus, never appears in `impacted`, and no file
   is read for it. A changed id that contains `:` MUST add no entry of
   its own and MUST include every component whose `depends_on` lists
