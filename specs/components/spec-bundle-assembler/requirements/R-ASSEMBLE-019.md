@@ -2,7 +2,9 @@
 
 **R-ASSEMBLE-019** — Upstream dependencies (`D415`). A `depends_on`
   entry containing `:` is a qualified id `<name>:comp-<slug>`, a
-  component of another hotdocs project. It is no component of the
+  component of another hotdocs project. A list item in frontmatter may
+  be written in single or double quotes, which are no part of the id:
+  `["up:comp-foo"]` lists `up:comp-foo`. It is no component of the
   project's corpus: `R-ASSEMBLE-005`'s dependency closure skips it, and
   nothing of the project is read for it. `assemble` and
   `assemble_criterion` MUST read it from the upstream's tool root `U`,
