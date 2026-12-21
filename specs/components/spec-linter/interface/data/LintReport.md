@@ -18,7 +18,7 @@
 `lint` returns a `LintReport` dataclass: `findings`, a list of
 `Finding(rule_id, severity, file, line, message, rationale=None)`
 dataclasses, and read-only `hard_failures`, `warnings` and `skipped`
-counts. Their `to_json()` gives the JSON above, with `rationale` only
-when set. `severity` is `fail`, `warn` or `skipped` (R-LINT-015 with no
+counts. Their `to_json()` returns the JSON above as a `dict`, never a
+string, with `rationale` only when set. `severity` is `fail`, `warn` or `skipped` (R-LINT-015 with no
 model). `rationale` is set only when an `llm-judge` evaluation ran
 (`specs/architecture/acceptance-criteria.md`).
