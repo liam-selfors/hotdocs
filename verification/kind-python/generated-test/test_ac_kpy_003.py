@@ -1,5 +1,9 @@
-# hotdocs-criterion: sha256:491b08052e6cf3a78026f4fff843d122a2a70860969708f96fe8806a6e66bb42
+# hotdocs-criterion: sha256:7805bfffcf68315ba97c851ced267b50443f897339a3626e00888909a2e4452d
 import kind_python
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _write(path, text):

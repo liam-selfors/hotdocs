@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:90f91568c963816af0a3a9245f87f833046b3a9fcb545605c990355ab11881a3
+# hotdocs-criterion: sha256:bf7e0397ceaf5fc1f63250341a8adc2613f16e9b59161578c13347eddddd64e8
 import kind_python
 
 
@@ -28,5 +28,10 @@ def test_ac_kpy_016_flush_keyword_constants_are_not_sites(tmp_path, monkeypatch)
         "out.py:3: True -> False",
     ]
 
-    # strength_sites undoes every change it makes while listing sites.
+    # No site comes from either flush= keyword value.
+    assert not any("flush" in desc for desc in descriptions)
+    assert not any(desc.startswith("out.py:2:") for desc in descriptions)
+    assert "out.py:3: False -> True" not in descriptions
+
+    # strength_sites undoes every change it makes: the file is unchanged.
     assert (d / "out.py").read_text(encoding="utf-8") == source

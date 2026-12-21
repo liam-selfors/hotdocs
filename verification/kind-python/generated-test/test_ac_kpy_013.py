@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6fe5c8d2b2bb1e3741f7e4f2699fe901d7ef8550db3255bac6d51a3a59cc3f2b
+# hotdocs-criterion: sha256:d38bb62d8373bfb067b341ede694c7e1fb1e5f95e9ae7a0c4866153b7c5f2c7c
 import hashlib
 import json
 import platform
@@ -25,6 +25,7 @@ for f in sorted(g.rglob('*.py')) if g.is_dir() else []:
   ms=[a.name for a in x.names] if isinstance(x,ast.Import) else [x.module] if isinstance(x,ast.ImportFrom) and not x.level and x.module else []
   for m in ms:R|={n(k) for k in M.get(m.split('.')[0],[])}
 if sys.argv[2]:R|={w(l) for l in pathlib.Path(sys.argv[2]).read_text(encoding='utf-8').splitlines() if l.strip() and l.strip()[0] not in '#-'}
+if sys.argv[3:]:R|={n(x) for x in sys.argv[3].split(',') if x}
 S={};Q=sorted(R)
 while Q:
  k=Q.pop()
@@ -32,13 +33,16 @@ while Q:
  S[k]=D[k].version
  for q in D[k].requires or []:
   if 'extra' not in q.partition(';')[2]:Q.append(n(re.match(r'[A-Za-z0-9._-]*',q.strip()).group()))
-print(json.dumps({'python':platform.python_version(),'packages':dict(sorted(S.items()))}))
-"""
+print(json.dumps({'python':platform.python_version(),'packages':dict(sorted(S.items()))}))"""
 
 
-def envinfo(python, root, lock=""):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def envinfo(python, root, lock="", upstreams=""):
     proc = subprocess.run(
-        [python, "-I", "-c", PROGRAM, str(root / "gen"), lock],
+        [python, "-I", "-c", PROGRAM, str(root / "gen"), lock, upstreams],
         capture_output=True,
         text=True,
     )
@@ -46,86 +50,70 @@ def envinfo(python, root, lock=""):
     return json.loads(lines[-1])
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _pin_file(root):
+    return root / "environments" / "python" / "python-version"
 
 
-def as_dict(value):
-    if isinstance(value, dict):
-        return dict(value)
-    return {
-        k: getattr(value, k)
-        for k in ("ok", "reason", "versions", "lockfile_sha256", "interpreter")
-    }
+def _lock_file(root):
+    return root / "environments" / "python" / "requirements.lock"
 
 
-def pv():
-    return platform.python_version()
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
-def mm():
-    return "%d.%d" % sys.version_info[:2]
-
-
-def write_pin(root, text):
-    pin = root / "environments" / "python" / "python-version"
-    pin.parent.mkdir(parents=True, exist_ok=True)
-    pin.write_text(text, encoding="utf-8")
-    return pin
-
-
-def test_pin_major_minor_matches(tmp_path, monkeypatch):
+def test_matching_minor_pin_and_exact_pin(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    write_pin(tmp_path, mm() + "\n")
+    pv = platform.python_version()
+    mm = "%d.%d" % sys.version_info[:2]
+
+    _write(_pin_file(tmp_path), mm + "\n")
+    assert not _lock_file(tmp_path).exists()
 
     result = kind_python.provision(tmp_path)
-
     assert field(result, "ok") is True
     assert field(result, "reason") == ""
     assert field(result, "interpreter") == sys.executable
     versions = field(result, "versions")
-    assert versions["python"] == mm()
-    assert versions["packages"] == envinfo(sys.executable, tmp_path)["packages"]
+    assert versions["python"] == mm
+    expected = envinfo(sys.executable, tmp_path)
+    assert versions["packages"] == expected["packages"]
+
+    _write(_pin_file(tmp_path), pv)
+    result2 = kind_python.provision(tmp_path)
+    assert field(result2, "ok") is True
+    assert field(result2, "versions")["python"] == pv
 
 
-def test_pin_full_version_matches(tmp_path, monkeypatch):
+def test_text_prefix_pin_is_not_version_prefix(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    write_pin(tmp_path, pv())
+    pv = platform.python_version()
+    _write(_pin_file(tmp_path), "3.1\n")
+    assert not _lock_file(tmp_path).exists()
 
     result = kind_python.provision(tmp_path)
-
-    assert field(result, "ok") is True
-    assert field(result, "versions")["python"] == pv()
-
-
-def test_pin_text_prefix_but_not_version_prefix_fails(tmp_path, monkeypatch):
-    monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    write_pin(tmp_path, "3.1\n")
-
-    result = kind_python.provision(tmp_path)
-
-    assert as_dict(result) == {
+    assert result == {
         "ok": False,
-        "reason": "python environment: needs Python 3.1, found " + pv(),
+        "reason": "python environment: needs Python 3.1, found " + pv,
         "versions": {},
         "lockfile_sha256": None,
         "interpreter": None,
     }
 
 
-def test_pin_mismatch_with_lock_fails_before_creating_anything(tmp_path, monkeypatch):
+def test_mismatched_pin_with_lock_creates_nothing(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    write_pin(tmp_path, "2.7")
-    lock = tmp_path / "environments" / "python" / "requirements.lock"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    lock.write_text("--no-index\npytest==8.0.0\n", encoding="utf-8")
+    pv = platform.python_version()
+    _write(_pin_file(tmp_path), "2.7")
+    lock = _lock_file(tmp_path)
+    _write(lock, "--no-index\npytest==8.0.0\n")
     lock_bytes = lock.read_bytes()
 
     result = kind_python.provision(tmp_path)
-
-    assert as_dict(result) == {
+    assert result == {
         "ok": False,
-        "reason": "python environment: needs Python 2.7, found " + pv(),
+        "reason": "python environment: needs Python 2.7, found " + pv,
         "versions": {},
         "interpreter": None,
         "lockfile_sha256": "sha256:" + hashlib.sha256(lock_bytes).hexdigest(),
