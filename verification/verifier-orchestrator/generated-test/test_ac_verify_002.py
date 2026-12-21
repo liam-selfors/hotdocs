@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:12d68e4eb65612c487e291b6825a333d64050e34635ac121587ff3c082cff63d
+# hotdocs-criterion: sha256:823cf47834a2134806a367ebac667fe2b6d38e9474fac0d3bab5ce7acf8faa57
 import hashlib
 import json
 from pathlib import Path
@@ -10,15 +10,7 @@ COMPONENT_ID = "comp-widget"
 SLUG = "widget"
 CRITERION_ID = "AC-WIDGET-001"
 REQUIREMENT_ID = "R-WIDGET-001"
-CAPABILITY_ID = "P-WIDGET"
-
-BUNDLE_TEXT = {
-    "criterion_text": "Given a widget\nWhen it is checked\nThen it writes a marker",
-    "requirement_text": "R-WIDGET-001: the widget writes a marker when checked.",
-    "interface": "# Library\n\nNothing callable is declared here.",
-    "glossary": "# Glossary\n\nNo terms.",
-    "testing": "",
-}
+TEST_FILENAME = "test_ac_widget_001.py"
 
 
 def field(value, name):
@@ -30,34 +22,103 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def header_line():
+def bundle_dict():
+    return {
+        "component_id": COMPONENT_ID,
+        "criterion_id": CRITERION_ID,
+        "covers": REQUIREMENT_ID,
+        "criterion_text": "Given a widget\nWhen bar is invoked with 3\nThen it returns 3",
+        "requirement_text": "R-WIDGET-001 bar returns its input unchanged.",
+        "interface": "bar(x) returns x.",
+        "glossary": "Widget glossary.",
+        "dependency_interfaces": {},
+        "testing": "",
+    }
+
+
+def header_for(bundle):
+    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
     payload = json.dumps(
-        {k: BUNDLE_TEXT[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        {k: bundle[k] for k in keys},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
+    ).encode("utf-8")
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def build_fixture(repo_root, marker, assembler_log, probe_log):
+    write(
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Widget** - a fixture thing.\n",
     )
-    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    return "# hotdocs-criterion: sha256:" + digest
+    write(
+        repo_root / "specs" / "product" / "widget.md",
+        "---\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
+        "status: draft\n"
+        "owners: [fixture-team]\n"
+        "---\n\n"
+        "# Widget capability\n\nA fixture capability.\n",
+    )
+    comp = repo_root / "specs" / "components" / SLUG
+    write(
+        comp / "component.md",
+        "---\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
+        "status: draft\n"
+        "owners: [fixture-team]\n"
+        "depends_on: []\n"
+        "realizes: [P-WIDGET]\n"
+        "---\n\n"
+        "# Widget\n\n## Purpose\n\nA fixture component.\n",
+    )
+    write(
+        comp / "requirements" / (REQUIREMENT_ID + ".md"),
+        "# R-WIDGET-001\n\n"
+        "**R-WIDGET-001** - `bar(x)` MUST return `x` unchanged.\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\n```\nbar(x)\n```\n\n`bar` returns its argument.\n",
+    )
+    write(
+        comp / "acceptance" / (CRITERION_ID + ".md"),
+        "# AC-WIDGET-001\n\n"
+        "Covers: R-WIDGET-001\n"
+        "Kind: generated-test\n\n"
+        "```gherkin\n"
+        "Given a widget\n"
+        "When bar is invoked with 3\n"
+        "Then it returns 3\n"
+        "```\n",
+    )
+    write(repo_root / "gen" / SLUG / "widget.py", "def bar(x):\n    return x\n")
 
-
-def assembler_source():
-    return (
-        "BUNDLE = " + repr(BUNDLE_TEXT) + "\n"
+    bundle = bundle_dict()
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        "from pathlib import Path\n"
         "\n"
+        "BUNDLE = " + repr(bundle) + "\n"
+        "LOG = " + repr(str(assembler_log)) + "\n"
+        "\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    bundle = dict(BUNDLE)\n"
-        "    bundle['component_id'] = component_id\n"
-        "    bundle['criterion_id'] = criterion_id\n"
-        "    bundle['covers'] = " + repr(REQUIREMENT_ID) + "\n"
-        "    bundle['dependency_interfaces'] = {}\n"
-        "    return bundle\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(str(component_id) + ' ' + str(criterion_id) + '\\n')\n"
+        "    result = dict(BUNDLE)\n"
+        "    result['dependency_interfaces'] = dict(BUNDLE['dependency_interfaces'])\n"
+        "    return result\n",
     )
-
-
-def probe_source():
-    return (
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        "LOG = " + repr(str(probe_log)) + "\n"
+        "\n"
         "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
@@ -66,106 +127,43 @@ def probe_source():
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
-        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('probe\\n')\n"
+        "    return ProbeReport()\n",
     )
 
-
-def cached_test_source(marker_path):
-    return (
-        header_line() + "\n"
+    cached = (
+        header_for(bundle) + "\n"
         "from pathlib import Path\n"
         "\n"
         "\n"
         "def test_writes_marker():\n"
-        "    Path(" + repr(str(marker_path)) + ").write_text('ran\\n', encoding='utf-8')\n"
+        "    Path(" + repr(str(marker)) + ").write_text('ran\\n', encoding='utf-8')\n"
         "    assert True\n"
     )
-
-
-def build_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / SLUG
     write(
-        comp_dir / "component.md",
-        "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Widget\n"
-        "status: draft\n"
-        "owners: [team-widget]\n"
-        "depends_on: []\n"
-        "realizes: [" + CAPABILITY_ID + "]\n"
-        "---\n"
-        "\n"
-        "# Widget\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture widget.\n",
+        repo_root / "verification" / SLUG / "generated-test" / TEST_FILENAME,
+        cached,
     )
-    write(
-        comp_dir / "requirements" / (REQUIREMENT_ID + ".md"),
-        "# " + REQUIREMENT_ID + "\n"
-        "\n"
-        "**" + REQUIREMENT_ID + "** — The widget MUST write a marker when checked.\n",
-    )
-    write(
-        comp_dir / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
-        "\n"
-        "Covers: " + REQUIREMENT_ID + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a widget\n"
-        "When it is checked\n"
-        "Then it writes a marker\n"
-        "```\n",
-    )
-    write(
-        comp_dir / "interface" / "library.md",
-        "# Library\n\nNothing callable is declared here.\n",
-    )
-    write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        repo_root / "specs" / "product" / (CAPABILITY_ID + ".md"),
-        "---\n"
-        "id: " + CAPABILITY_ID + "\n"
-        "title: Widget capability\n"
-        "status: draft\n"
-        "owners: [team-widget]\n"
-        "---\n"
-        "\n"
-        "# Widget capability\n"
-        "\n"
-        "The widget writes markers.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNo terms.\n")
-
-    write(repo_root / "gen" / SLUG / "widget.py", "")
-    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
-
-    marker = repo_root / "marker.txt"
-    write(
-        repo_root / "verification" / SLUG / "generated-test" / "test_ac_widget_001.py",
-        cached_test_source(marker),
-    )
-    return marker
 
 
 def test_cached_generated_test_runs_and_passes(tmp_path):
-    repo_root = tmp_path.resolve()
-    marker = build_fixture(repo_root)
+    repo_root = (tmp_path / "repo").resolve()
+    repo_root.mkdir()
+    marker = repo_root / "marker.txt"
+    assembler_log = tmp_path / "assembler.log"
+    probe_log = tmp_path / "probe.log"
+    build_fixture(repo_root, marker, assembler_log, probe_log)
+
     assert not marker.exists()
 
-    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root)
+    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root, test_author=None)
 
     assert marker.exists()
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
-    assert len(matching) == 1, criteria
-    entry = matching[0]
-    assert field(entry, "kind") == "generated-test"
-    assert field(entry, "result") == "pass", entry
+    matches = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(matches) == 1
+    entry = matches[0]
+    assert field(entry, "result") == "pass"

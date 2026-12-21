@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:947c9cb01a3d4af0ecfff57db052ecff2cd7a6a373fecd8f06cbfdd47f55bdf6",
+  "spec_bundle_hash": "sha256:6dfe10e85d5827d8230430b34c3044fca7578af9ec5fa6a95af71adbb3488cf5",
   "spec_bundle_parts": {
-    "spec": "sha256:f543a4ebebbc020d8fd7f18136317118250b30b18f6132117e07855d5f4eb442",
-    "dependency_code": "sha256:a5a981d425ea1348ace6c97bd6ac0e38d13dfe91ceb7f4d2ee921446828cf503"
+    "spec": "sha256:ce76c9fdb2294920280ce59d814c30722b74bef2d07fb8d7e915c0038e7dc832",
+    "dependency_code": "sha256:9f28bc9d72fe2ba9861414e736e19208ce2e77b11ad68fa494383080d6826346"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:02:08Z",
+  "generated_at": "2026-12-21T22:41:43Z",
   "verification_run_id": "verifier-orchestrator-attempt-1",
   "verification_report": {
     "component_id": "comp-verifier-orchestrator",
@@ -193,6 +202,12 @@
         "covers": "R-VERIFY-019",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-VERIFY-038",
+        "covers": "R-VERIFY-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -217,34 +232,37 @@
       "R-VERIFY-020": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8135593220338984,
+    "interface_drift_findings": [],
+    "mutation_score": 0.816793893129771,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 118,
-    "mutation_killed": 96,
+    "mutation_mutants": 131,
+    "mutation_killed": 107,
     "mutation_survivors": [
-      "verifier_orchestrator.py:292: isinstance(node, ast.Compare) and len(node.ops) == 1 -> isinstance(node, ast.Compare) or len(node.ops) == 1",
-      "verifier_orchestrator.py:319: message is None -> message is not None",
-      "verifier_orchestrator.py:243: pid not in skip and token in runs.split(':') -> pid not in skip or token in runs.split(':')",
-      "verifier_orchestrator.py:315: message is None -> message is not None",
-      "verifier_orchestrator.py:354: raw is None -> raw is not None",
-      "verifier_orchestrator.py:356: raw is None -> raw is not None",
-      "verifier_orchestrator.py:435: not code_dir.is_dir() or _drift(documented, code_dir, module_name, repo_root) -> not code_dir.is_dir() and _drift(documented, code_dir, module_name, repo_root)",
-      "verifier_orchestrator.py:243: pid not in skip -> pid in skip",
-      "verifier_orchestrator.py:243: token in runs.split(':') -> token not in runs.split(':')",
-      "verifier_orchestrator.py:313: line.startswith('>') and line[1:].strip().startswith('assert ') -> line.startswith('>') or line[1:].strip().startswith('assert ')",
-      "verifier_orchestrator.py:358: raw is True or raw == 'pass' -> raw is True and raw == 'pass'",
-      "verifier_orchestrator.py:546: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
-      "verifier_orchestrator.py:144: depth == 0 -> depth != 0",
-      "verifier_orchestrator.py:201: True -> False",
-      "verifier_orchestrator.py:230: entry.stat().st_uid != os.getuid() -> entry.stat().st_uid == os.getuid()",
-      "verifier_orchestrator.py:263: True -> False",
-      "verifier_orchestrator.py:314: 'DriverMisuse: ' in e -> 'DriverMisuse: ' not in e",
-      "verifier_orchestrator.py:128: False -> True",
-      "verifier_orchestrator.py:358: True -> False",
-      "verifier_orchestrator.py:479: authoring is not None -> authoring is None",
-      "verifier_orchestrator.py:232: entry / 'environ' -> entry * 'environ'",
-      "verifier_orchestrator.py:169: i + 1 -> i - 1"
+      "verifier_orchestrator.py:52: False -> True",
+      "verifier_orchestrator.py:500: value is True or str(value).strip().lower() == 'pass' -> value is True and str(value).strip().lower() == 'pass'",
+      "verifier_orchestrator.py:556: front.get('sealed') == 'true' and source_path -> front.get('sealed') == 'true' or source_path",
+      "verifier_orchestrator.py:95: not flat.exists() and package.exists() -> not flat.exists() or package.exists()",
+      "verifier_orchestrator.py:102: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "verifier_orchestrator.py:280: len(parts) == 2 -> len(parts) != 2",
+      "verifier_orchestrator.py:327: pid in (run_pid, os.getpid()) -> pid not in (run_pid, os.getpid())",
+      "verifier_orchestrator.py:497: value is None -> value is not None",
+      "verifier_orchestrator.py:314: entry.stat().st_uid != os.getuid() -> entry.stat().st_uid == os.getuid()",
+      "verifier_orchestrator.py:320: item.startswith(b'HOTDOCS_RUNS=') and token in item[13:].decode('utf-8', 'replace').split(':') -> item.startswith(b'HOTDOCS_RUNS=') or token in item[13:].decode('utf-8', 'replace').split(':')",
+      "verifier_orchestrator.py:500: True -> False",
+      "verifier_orchestrator.py:645: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
+      "verifier_orchestrator.py:100: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "verifier_orchestrator.py:224: pending[1] + '\\n' + line -> pending[1] + '\\n' - line",
+      "verifier_orchestrator.py:320: token in item[13:].decode('utf-8', 'replace').split(':') -> token not in item[13:].decode('utf-8', 'replace').split(':')",
+      "verifier_orchestrator.py:340: True -> False",
+      "verifier_orchestrator.py:378: True -> False",
+      "verifier_orchestrator.py:224: pending[1] + '\\n' -> pending[1] - '\\n'",
+      "verifier_orchestrator.py:274: True -> False",
+      "verifier_orchestrator.py:307: token in value.split(':') -> token not in value.split(':')",
+      "verifier_orchestrator.py:316: entry / 'environ' -> entry * 'environ'",
+      "verifier_orchestrator.py:528: c.kind == 'generated-test' -> c.kind != 'generated-test'",
+      "verifier_orchestrator.py:300: True -> False",
+      "verifier_orchestrator.py:347: start + 1 -> start - 1"
     ],
     "assets": [
       {

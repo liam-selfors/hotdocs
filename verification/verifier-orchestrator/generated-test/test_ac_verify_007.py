@@ -1,9 +1,19 @@
-# hotdocs-criterion: sha256:1a7df330d65016093e03d58b3a944bd00f783b83402da190a4596b744b4adc37
+# hotdocs-criterion: sha256:b7ce82faa523e11c3c9b667f0ce032c20a788346374974979b8d586af233b752
+"""AC-VERIFY-007: verify produces exactly one VerificationReport holding
+per-criterion results, mutation_score, interface_drift and overall."""
+
 import json
-import numbers
 from pathlib import Path
 
 import verifier_orchestrator
+
+
+SLUG = "widget"
+COMPONENT_ID = "comp-" + SLUG
+CRITERIA = {
+    "AC-WIDGET-001": ("R-WIDGET-001", "generated-test"),
+    "AC-WIDGET-002": ("R-WIDGET-002", "llm-judge"),
+}
 
 
 def field(value, name):
@@ -16,16 +26,19 @@ def write(path, text):
 
 
 def assembler_source():
+    covers = {cid: cov for cid, (cov, _kind) in CRITERIA.items()}
     return (
+        "COVERS = " + repr(covers) + "\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return {\n"
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-' + criterion_id[3:],\n"
-        "        'criterion_text': 'Given a widget\\nWhen it is checked\\nThen it exists',\n"
-        "        'requirement_text': 'The widget MUST exist.',\n"
-        "        'interface': '# Library\\n\\nwidget_value() -> int\\n',\n"
-        "        'glossary': '',\n"
+        "        'covers': COVERS.get(criterion_id, ''),\n"
+        "        'criterion_text': 'Given a widget When it runs Then it works',\n"
+        "        'requirement_text': 'The widget MUST work.',\n"
+        "        'interface': '# Library',\n"
+        "        'glossary': '# Glossary',\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': '',\n"
         "    }\n"
@@ -48,22 +61,29 @@ def probe_source():
     )
 
 
-def authored_test_source():
-    return (
-        "import widget\n"
-        "\n"
-        "\n"
-        "def test_widget_value():\n"
-        "    assert widget.widget_value() == 7\n"
+def build_fixture(root):
+    write(
+        root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Widget** — a fixture thing.\n",
     )
-
-
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "widget"
+    write(
+        root / "specs" / "product" / "P-WIDGET.md",
+        "---\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# Widget capability\n"
+        "\n"
+        "A user can use a widget.\n",
+    )
+    comp = root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-widget\n"
+        "id: " + COMPONENT_ID + "\n"
         "title: Widget\n"
         "status: draft\n"
         "owners: [team]\n"
@@ -75,160 +95,146 @@ def build_fixture(repo_root):
         "\n"
         "## Purpose\n"
         "\n"
-        "Returns a widget value.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "widget.md",
-        "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# P-WIDGET\n"
-        "\n"
-        "Users can get a widget value.\n",
-    )
-    write(
-        comp / "requirements" / "R-WIDGET-001.md",
-        "# R-WIDGET-001\n\n**R-WIDGET-001** — `widget_value()` MUST return 7.\n",
-    )
-    write(
-        comp / "requirements" / "R-WIDGET-002.md",
-        "# R-WIDGET-002\n\n**R-WIDGET-002** — The widget MUST be clearly documented.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-WIDGET-001.md",
-        "# AC-WIDGET-001\n"
-        "\n"
-        "Covers: R-WIDGET-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the widget module\n"
-        "When widget_value is called\n"
-        "Then it returns 7\n"
-        "```\n",
-    )
-    write(
-        comp / "acceptance" / "AC-WIDGET-002.md",
-        "# AC-WIDGET-002\n"
-        "\n"
-        "Covers: R-WIDGET-002\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "```gherkin\n"
-        "Given the widget spec\n"
-        "When a reviewer reads it\n"
-        "Then it is clear\n"
-        "```\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n\n```\nwidget_value() -> int\n```\n",
+        "A fixture component.\n",
     )
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        repo_root / "gen" / "widget" / "widget.py",
-        "def widget_value():\n    return 7\n",
+        comp / "interface" / "library.md",
+        "# Library\n\nThe module `widget` documents no callables.\n",
     )
+    for cid, (cov, kind) in CRITERIA.items():
+        write(
+            comp / "requirements" / (cov + ".md"),
+            "# " + cov + "\n\n**" + cov + "** — The widget MUST work.\n",
+        )
+        write(
+            comp / "acceptance" / (cid + ".md"),
+            "# " + cid + "\n"
+            "\n"
+            "Covers: " + cov + "\n"
+            "Kind: " + kind + "\n"
+            "\n"
+            "```gherkin\n"
+            "Given a widget\n"
+            "When it runs\n"
+            "Then it works\n"
+            "```\n",
+        )
+    write(root / "gen" / SLUG / "widget.py", "")
     write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         assembler_source(),
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+    write(root / "gen" / "test-probe" / "test_probe.py", probe_source())
 
 
-def test_verify_produces_exactly_one_report(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
-
-    author_log = tmp_path / "author.log"
-    judge_log = tmp_path / "judge.log"
-
-    def test_author(bundle):
-        with open(author_log, "a", encoding="utf-8") as fh:
+def make_test_author(log_path):
+    def author(bundle):
+        with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
+        cid = field(bundle, "criterion_id")
         return {
-            "component_id": "comp-widget",
-            "criterion_id": "AC-WIDGET-001",
+            "component_id": COMPONENT_ID,
+            "criterion_id": cid,
             "model": "fake-model",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
-            "file": {
-                "path": "verification/widget/generated-test/test_ac_widget_001.py",
-                "content": authored_test_source(),
-            },
             "model_call_error": None,
+            "file": {
+                "path": "verification/widget/generated-test/"
+                + "test_" + cid.lower().replace("-", "_") + ".py",
+                "content": "def test_ok():\n    assert True\n",
+            },
             "repair_attempts": 0,
             "probe_findings": [],
         }
 
+    return author
+
+
+def make_judge(log_path):
     def judge(bundle):
-        with open(judge_log, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
-        return {"result": "pass", "rationale": "clear enough"}
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("judged\n")
+        return {"result": "pass", "rationale": "fixture judge"}
+
+    return judge
+
+
+def check_report_dict(d):
+    assert isinstance(d, dict)
+    assert d["component_id"] == COMPONENT_ID
+
+    criteria = d["criteria"]
+    assert isinstance(criteria, list)
+    ids = [c["id"] for c in criteria]
+    assert sorted(ids) == sorted(CRITERIA), ids
+    assert len(ids) == len(set(ids)), "each criterion appears exactly once"
+    for c in criteria:
+        assert c["result"] in ("pass", "fail", "skipped"), c
+        cov, kind = CRITERIA[c["id"]]
+        assert c["kind"] == kind
+        assert c["covers"] == cov
+
+    assert "mutation_score" in d
+    ms = d["mutation_score"]
+    assert ms is None or (isinstance(ms, (int, float)) and 0.0 <= ms <= 1.0), ms
+
+    assert "interface_drift" in d
+    assert isinstance(d["interface_drift"], bool)
+    assert isinstance(d["interface_drift_findings"], list)
+    assert (d["interface_drift_findings"] == []) == (d["interface_drift"] is False)
+
+    assert "assets" in d
+    assert isinstance(d["assets"], list)
+
+    assert d["overall"] in ("pass", "fail")
+
+
+def test_verify_returns_one_report_with_required_fields(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_fixture(root)
+    log = tmp_path / "calls.log"
 
     report = verifier_orchestrator.verify(
-        "comp-widget", repo_root, judge=judge, test_author=test_author
+        COMPONENT_ID,
+        root,
+        judge=make_judge(log),
+        test_author=make_test_author(log),
     )
 
     # Exactly one report: a single object, not a collection of reports.
     assert report is not None
     assert not isinstance(report, (list, tuple, set))
-    assert field(report, "component_id") == "comp-widget"
+    assert hasattr(report, "to_dict")
 
-    # Per-criterion results.
-    criteria = field(report, "criteria")
-    assert isinstance(criteria, list)
-    ids = [field(c, "id") for c in criteria]
-    assert sorted(ids) == ["AC-WIDGET-001", "AC-WIDGET-002"]
-    for c in criteria:
-        assert field(c, "result") in ("pass", "fail", "skipped")
-    by_id = {field(c, "id"): c for c in criteria}
-    assert field(by_id["AC-WIDGET-001"], "kind") == "generated-test"
-    assert field(by_id["AC-WIDGET-001"], "covers") == "R-WIDGET-001"
-    assert field(by_id["AC-WIDGET-002"], "kind") == "llm-judge"
-    assert field(by_id["AC-WIDGET-002"], "covers") == "R-WIDGET-002"
+    d = report.to_dict()
+    # The JSON form is one serializable document.
+    json.loads(json.dumps(d))
+    check_report_dict(d)
 
-    # Mutation score.
-    score = field(report, "mutation_score")
-    assert score is None or (
-        isinstance(score, numbers.Real)
-        and not isinstance(score, bool)
-        and 0.0 <= score <= 1.0
+    # Attribute access agrees with the JSON form.
+    assert field(report, "overall") == d["overall"]
+    assert field(report, "mutation_score") == d["mutation_score"]
+    assert field(report, "interface_drift") == d["interface_drift"]
+    attr_ids = sorted(c["id"] for c in field(report, "criteria"))
+    assert attr_ids == sorted(CRITERIA)
+
+
+def test_cli_json_prints_exactly_one_report(tmp_path, capsys):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_fixture(root)
+
+    code = verifier_orchestrator.main(
+        [COMPONENT_ID, "--repo-root", str(root), "--format=json"]
     )
+    out = capsys.readouterr().out
+    assert code in (0, 1), code
 
-    # Interface drift.
-    assert isinstance(field(report, "interface_drift"), bool)
-
-    # Declared assets (run environment's).
-    assert isinstance(field(report, "assets"), list)
-
-    # Overall verdict.
-    assert field(report, "overall") in ("pass", "fail")
-
-    # The JSON form is one document carrying the same fields.
-    data = report.to_dict()
-    assert isinstance(data, dict)
-    round_tripped = json.loads(json.dumps(data))
-    for key in (
-        "component_id",
-        "criteria",
-        "mutation_score",
-        "interface_drift",
-        "assets",
-        "overall",
-    ):
-        assert key in round_tripped
-    assert round_tripped["component_id"] == "comp-widget"
-    assert sorted(c["id"] for c in round_tripped["criteria"]) == [
-        "AC-WIDGET-001",
-        "AC-WIDGET-002",
-    ]
-    assert round_tripped["overall"] == field(report, "overall")
-    assert round_tripped["interface_drift"] == field(report, "interface_drift")
-    assert round_tripped["mutation_score"] == score
+    # json.loads fails on trailing data, so this checks one document only.
+    d = json.loads(out)
+    check_report_dict(d)
+    assert code == (0 if d["overall"] == "pass" else 1)

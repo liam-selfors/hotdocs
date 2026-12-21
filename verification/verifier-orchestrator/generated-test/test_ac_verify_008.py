@@ -1,20 +1,23 @@
-# hotdocs-criterion: sha256:3cfddd435d16b1645cd973603a936668d85e10ade418ebd04315ddd670bf24e9
-"""AC-VERIFY-008: re-running verify on unchanged content with a consistent
-judge reproduces the same VerificationReport."""
-
+# hotdocs-criterion: sha256:3ec588d7b57f4d2da839b7fca319c39345c685a673d6aaf08e9e028de7332e5c
 import json
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-COMPONENT_ID = "comp-widget-calc"
-SLUG = "widget-calc"
-MODULE = "widget_calc"
+SLUG = "fix-thing"
+COMPONENT_ID = "comp-" + SLUG
+MODULE = "fix_thing"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def report_as_dict(report):
+    if isinstance(report, dict):
+        return report
+    return report.to_dict()
 
 
 def write(path, text):
@@ -22,26 +25,36 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def as_dict(report):
-    if hasattr(report, "to_dict"):
-        return report.to_dict()
-    return dict(report)
-
-
 def assembler_source():
+    bundles = {
+        "AC-FIX-001": {
+            "component_id": COMPONENT_ID,
+            "criterion_id": "AC-FIX-001",
+            "covers": "R-FIX-001",
+            "criterion_text": "Given a value\nWhen it is described\nThen the description is clear",
+            "requirement_text": "R-FIX-001: The description of double MUST be clear.",
+            "interface": "double(x: int) -> int",
+            "glossary": "Glossary text.",
+            "dependency_interfaces": {},
+            "testing": "",
+        },
+        "AC-FIX-002": {
+            "component_id": COMPONENT_ID,
+            "criterion_id": "AC-FIX-002",
+            "covers": "R-FIX-002",
+            "criterion_text": "Given an integer 2\nWhen double is called\nThen it returns 4",
+            "requirement_text": "R-FIX-002: double(x) MUST return x times two.",
+            "interface": "double(x: int) -> int",
+            "glossary": "Glossary text.",
+            "dependency_interfaces": {},
+            "testing": "",
+        },
+    }
     return (
+        "BUNDLES = " + repr(bundles) + "\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-' + criterion_id[3:],\n"
-        "        'criterion_text': 'criterion text for ' + criterion_id,\n"
-        "        'requirement_text': 'requirement text for ' + criterion_id,\n"
-        "        'interface': 'add_pair(a, b) returns a + b',\n"
-        "        'glossary': 'glossary',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "    }\n"
+        "    return dict(BUNDLES[criterion_id])\n"
     )
 
 
@@ -51,6 +64,7 @@ def probe_source():
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
+        "\n"
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
@@ -60,14 +74,15 @@ def probe_source():
     )
 
 
-def generated_test_source():
+def authored_test_source():
     return (
         "import " + MODULE + "\n"
         "\n"
         "\n"
-        "def test_add_pair_sums():\n"
-        "    assert " + MODULE + ".add_pair(2, 3) == 5\n"
-        "    assert " + MODULE + ".add_pair(-1, 1) == 0\n"
+        "def test_double_values():\n"
+        "    assert " + MODULE + ".double(2) == 4\n"
+        "    assert " + MODULE + ".double(-3) == -6\n"
+        "    assert " + MODULE + ".double(0) == 0\n"
     )
 
 
@@ -76,86 +91,72 @@ def build_fixture(repo_root):
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-widget-calc\n"
-        "title: Widget Calc\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Fix thing\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [team-a]\n"
         "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
+        "realizes: [P-FIX]\n"
         "---\n"
         "\n"
-        "# Widget Calc\n"
+        "# Fix thing\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Adds two numbers.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "widget.md",
-        "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "---\n"
-        "\n"
-        "# Widget\n"
-        "\n"
-        "Widgets add numbers.\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "```\n"
-        "add_pair(a, b) -> int\n"
-        "```\n",
+        "Doubles integers.\n",
     )
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        comp / "requirements" / "R-WCALC-001.md",
-        "# R-WCALC-001\n"
-        "\n"
-        "**R-WCALC-001** - `add_pair(a, b)` MUST return `a + b`.\n",
+        comp / "interface" / "library.md",
+        "# Library\n\n```\ndouble(x: int) -> int\n```\n",
     )
     write(
-        comp / "requirements" / "R-WCALC-002.md",
-        "# R-WCALC-002\n"
-        "\n"
-        "**R-WCALC-002** - The interface MUST be clearly documented.\n",
+        comp / "requirements" / "R-FIX-001.md",
+        "# R-FIX-001\n\n**R-FIX-001** — The description of `double` MUST be clear.\n",
     )
     write(
-        comp / "acceptance" / "AC-WCALC-001.md",
-        "# AC-WCALC-001\n"
-        "\n"
-        "Covers: R-WCALC-001\n"
-        "Kind: generated-test\n"
-        "\n"
+        comp / "requirements" / "R-FIX-002.md",
+        "# R-FIX-002\n\n**R-FIX-002** — `double(x)` MUST return `x` times two.\n",
+    )
+    write(
+        comp / "acceptance" / "AC-FIX-001.md",
+        "# AC-FIX-001\n\n"
+        "Covers: R-FIX-001\n"
+        "Kind: llm-judge\n\n"
         "```gherkin\n"
-        "Given two numbers 2 and 3\n"
-        "When add_pair is called with them\n"
-        "Then the result is 5\n"
+        "Given the interface of double\n"
+        "When a reader reads it\n"
+        "Then the description is clear\n"
         "```\n",
     )
     write(
-        comp / "acceptance" / "AC-WCALC-002.md",
-        "# AC-WCALC-002\n"
-        "\n"
-        "Covers: R-WCALC-002\n"
-        "Kind: llm-judge\n"
-        "\n"
+        comp / "acceptance" / "AC-FIX-002.md",
+        "# AC-FIX-002\n\n"
+        "Covers: R-FIX-002\n"
+        "Kind: generated-test\n\n"
         "```gherkin\n"
-        "Given the component's interface\n"
-        "When a reviewer reads it\n"
-        "Then it is clearly documented\n"
+        "Given an integer 2\n"
+        "When double is called with it\n"
+        "Then it returns 4\n"
         "```\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNothing.\n")
-
+    write(
+        repo_root / "specs" / "product" / "fix.md",
+        "---\n"
+        "id: P-FIX\n"
+        "title: Fix capability\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "---\n"
+        "\n"
+        "# P-FIX\n"
+        "\n"
+        "Doubling integers.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nGlossary text.\n")
     write(
         repo_root / "gen" / SLUG / (MODULE + ".py"),
-        "def add_pair(a, b):\n"
-        "    return a + b\n",
+        "def double(x):\n    return x * 2\n",
     )
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
@@ -164,34 +165,22 @@ def build_fixture(repo_root):
     write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
 
 
-def snapshot(root):
-    out = {}
-    for p in sorted(root.rglob("*")):
-        if p.is_file() and "__pycache__" not in p.parts:
-            out[str(p.relative_to(root))] = p.read_bytes()
-    return out
-
-
-def test_verify_twice_gives_identical_reports(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
-
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    judge_log = log_dir / "judge.log"
-    author_log = log_dir / "author.log"
-    content = generated_test_source()
-
+def make_judge(log_path):
     def judge(bundle):
-        with open(judge_log, "a", encoding="utf-8") as fh:
-            fh.write(str(field(bundle, "criterion_id")) + "\n")
-        return {"result": "pass", "rationale": "Consistently judged clear."}
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("judge\n")
+        return {"result": "pass", "rationale": "The description is clear."}
+
+    return judge
+
+
+def make_test_author(log_path):
+    content = authored_test_source()
 
     def test_author(bundle):
-        criterion_id = field(bundle, "criterion_id")
-        with open(author_log, "a", encoding="utf-8") as fh:
-            fh.write(str(criterion_id) + "\n")
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("author\n")
+        criterion_id = bundle["criterion_id"] if isinstance(bundle, dict) else getattr(bundle, "criterion_id")
         name = "test_" + criterion_id.lower().replace("-", "_") + ".py"
         return {
             "component_id": COMPONENT_ID,
@@ -209,49 +198,38 @@ def test_verify_twice_gives_identical_reports(tmp_path):
             "probe_findings": [],
         }
 
-    gen_before = snapshot(repo_root / "gen")
-    specs_before = snapshot(repo_root / "specs")
+    return test_author
+
+
+def test_verify_twice_gives_identical_reports(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_fixture(repo_root)
+
+    log_path = tmp_path / "calls.log"
+    judge = make_judge(log_path)
+    test_author = make_test_author(log_path)
 
     first = verifier_orchestrator.verify(
         COMPONENT_ID, repo_root, judge=judge, test_author=test_author
     )
-
-    # Content is unchanged between the two runs.
-    assert snapshot(repo_root / "gen") == gen_before
-    assert snapshot(repo_root / "specs") == specs_before
-
     second = verifier_orchestrator.verify(
         COMPONENT_ID, repo_root, judge=judge, test_author=test_author
     )
 
-    # Sanity: the fixture's criteria were actually verified, and the
-    # judge ran on both runs.
+    first_dict = report_as_dict(first)
+    second_dict = report_as_dict(second)
+
+    # The fixture's criteria were actually verified, so the comparison is not vacuous.
     ids = sorted(field(c, "id") for c in field(first, "criteria"))
-    assert ids == ["AC-WCALC-001", "AC-WCALC-002"]
-    judge_calls = judge_log.read_text(encoding="utf-8").splitlines()
-    assert judge_calls.count("AC-WCALC-002") >= 2
+    assert ids == ["AC-FIX-001", "AC-FIX-002"]
+    assert field(first, "component_id") == COMPONENT_ID
 
-    first_dict = as_dict(first)
-    second_dict = as_dict(second)
-
-    # The two reports are identical, field by field and as JSON.
-    assert first_dict == second_dict
+    # Then the two VerificationReports are identical.
     assert json.dumps(first_dict, sort_keys=True, default=str) == json.dumps(
         second_dict, sort_keys=True, default=str
     )
-    for name in (
-        "component_id",
-        "criteria",
-        "requirement_results",
-        "interface_drift",
-        "mutation_score",
-        "mutation_error",
-        "mutation_threshold",
-        "mutation_mutants",
-        "mutation_killed",
-        "mutation_survivors",
-        "assets",
-        "drivers",
-        "overall",
-    ):
-        assert field(first, name) == field(second, name), name
+    assert first_dict == second_dict
+    assert field(first, "overall") == field(second, "overall")
+    assert field(first, "criteria") == field(second, "criteria")
+    assert field(first, "requirement_results") == field(second, "requirement_results")
