@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:182e2cbdeb35d8ee2608140ef2ea5e32447387cbaee6c071063050271148bfbe",
+  "spec_bundle_hash": "sha256:1fa217b5359700b594e2f1ad6a3c9e39fc2dc5136b40a1e5bd17776ebb7526b0",
   "spec_bundle_parts": {
-    "spec": "sha256:a4e367b002541d3caa2eb1198c5c3c63751475b6a0d66576cb320ccb31db2cdf",
+    "spec": "sha256:e1431fcf8e2458fb90cb36b7075e9d2cd3253476b85283f4121310b84a16cf31",
     "dependency_code": "sha256:6aa75e7f8f669991f5442b57faf10a322bbc47aacf81b198223caf9cdbe67d50"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T19:47:42Z",
+  "generated_at": "2026-12-21T04:41:46Z",
   "verification_run_id": "corpus-loader-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-loader",
@@ -118,7 +118,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",

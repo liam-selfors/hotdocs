@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:75d67d3ecc4bccbf8cff175cf06eec7230994cb74f4f610122c99f697974e8be",
+  "spec_bundle_hash": "sha256:64b0652849ada6706b856523598a3bb6d5aba41dc4121a9dbd1814a7a313cf59",
   "spec_bundle_parts": {
-    "spec": "sha256:fe461d37b0b176f9f56d06150c8a16151e7710de24329d73e7f613baa78c8d24",
+    "spec": "sha256:584f3ae184f57290bdb329e75a180f4602f4a0fbaea6e24c80700883bd507acf",
     "dependency_code": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T21:09:27Z",
+  "generated_at": "2026-12-21T04:44:02Z",
   "verification_run_id": "size-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-size-checker",
@@ -36,13 +36,7 @@
         "id": "AC-SIZE-001",
         "covers": "R-SIZE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SIZE-002",
@@ -66,25 +60,13 @@
         "id": "AC-SIZE-005",
         "covers": "R-SIZE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SIZE-006",
         "covers": "R-SIZE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SIZE-007",
@@ -96,13 +78,7 @@
         "id": "AC-SIZE-008",
         "covers": "R-SIZE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SIZE-009",
@@ -114,13 +90,7 @@
         "id": "AC-SIZE-010",
         "covers": "R-SIZE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -178,7 +148,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:daace5c558166abeaab4098be2fbb56444c2fd0fb1ae6358fe1c9bff04474f61",
+  "spec_bundle_hash": "sha256:c76f9c8cf2f8ddd4efa986ff3673ad424e6a85f38826601e4f00b16391ad8da6",
   "spec_bundle_parts": {
-    "spec": "sha256:daace5c558166abeaab4098be2fbb56444c2fd0fb1ae6358fe1c9bff04474f61",
+    "spec": "sha256:c76f9c8cf2f8ddd4efa986ff3673ad424e6a85f38826601e4f00b16391ad8da6",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T21:27:19Z",
+  "generated_at": "2026-12-21T03:45:56Z",
   "verification_run_id": "test-probe-attempt-1",
   "verification_report": {
     "component_id": "comp-test-probe",
@@ -36,121 +36,61 @@
         "id": "AC-PROBE-001",
         "covers": "R-PROBE-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-002",
         "covers": "R-PROBE-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-003",
         "covers": "R-PROBE-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-004",
         "covers": "R-PROBE-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-005",
         "covers": "R-PROBE-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-006",
         "covers": "R-PROBE-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-007",
         "covers": "R-PROBE-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-008",
         "covers": "R-PROBE-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-009",
         "covers": "R-PROBE-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PROBE-010",
         "covers": "R-PROBE-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -165,18 +105,17 @@
       "R-PROBE-009": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8735632183908046,
+    "mutation_score": 0.8850574712643678,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 87,
-    "mutation_killed": 76,
+    "mutation_killed": 77,
     "mutation_survivors": [
       "test_probe.py:181: False -> True",
       "test_probe.py:428: not testcases or any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case)) -> not testcases and any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case))",
       "test_probe.py:212: True -> False",
       "test_probe.py:272: params_text is None or not re.match('\\\\s*->', text[end:]) -> params_text is None and (not re.match('\\\\s*->', text[end:]))",
       "test_probe.py:178: isinstance(t, ast.Name) and t.id in _IMPORT_ERRORS -> isinstance(t, ast.Name) or t.id in _IMPORT_ERRORS",
-      "test_probe.py:312: isinstance(node.func, ast.Attribute) and node.func.attr == 'setattr' -> isinstance(node.func, ast.Attribute) or node.func.attr == 'setattr'",
       "test_probe.py:321: node.value.id in resolvable -> node.value.id not in resolvable",
       "test_probe.py:435: True -> False",
       "test_probe.py:138: f['line'] or 0 -> f['line'] and 0",
@@ -225,7 +164,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

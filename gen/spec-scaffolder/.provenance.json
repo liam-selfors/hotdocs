@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:2cb73751126512d9b4e87149e85911f9e64d7941949a9c23f93efc47ba541154",
+  "spec_bundle_hash": "sha256:6cb303c93a588812d48f3ebfe51386fb56b63a60975e0afda25f2e6bc929f055",
   "spec_bundle_parts": {
-    "spec": "sha256:2cb73751126512d9b4e87149e85911f9e64d7941949a9c23f93efc47ba541154",
+    "spec": "sha256:6cb303c93a588812d48f3ebfe51386fb56b63a60975e0afda25f2e6bc929f055",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T21:09:49Z",
+  "generated_at": "2026-12-21T03:37:10Z",
   "verification_run_id": "spec-scaffolder-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-scaffolder",
@@ -36,109 +36,55 @@
         "id": "AC-SCAFFOLD-001",
         "covers": "R-SCAFFOLD-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-002",
         "covers": "R-SCAFFOLD-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-003",
         "covers": "R-SCAFFOLD-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-004",
         "covers": "R-SCAFFOLD-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-005",
         "covers": "R-SCAFFOLD-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-006",
         "covers": "R-SCAFFOLD-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-007",
         "covers": "R-SCAFFOLD-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-008",
         "covers": "R-SCAFFOLD-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCAFFOLD-009",
         "covers": "R-SCAFFOLD-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -210,7 +156,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
