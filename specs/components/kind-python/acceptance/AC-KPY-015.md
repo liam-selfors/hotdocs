@@ -21,8 +21,8 @@ And env / ".lock-sha256" holds exactly h + " " + v (the environment
 Given the lock rewritten as
   f"--no-index\n--find-links {tmp_path / 'wheels'}\n# pinned\nPyTest==0.0.1 ; python_version >= '3'\n"
 When provision(tmp_path) is called
-Then ok is True, versions == envinfo(py, tmp_path, str(<the lock's path>)),
-  and versions["packages"] == {"pytest": "0.0.1"}
+Then ok is True, interpreter == py, and versions ==
+  {"python": v, "packages": {"pytest": "0.0.1"}}
 
 Given that lock and tmp_path / "environments" / "python" /
   "python-version" holding "%d.%d\n" % sys.version_info[:2]

@@ -17,7 +17,7 @@ distributions are written there, each as one file:
 `"Metadata-Version: 2.1\nName: pytest\nVersion: 0.0.1\n"` and
 `site / "upfoo-1.2.dist-info" / "METADATA"` holding
 `"Metadata-Version: 2.1\nName: upfoo\nVersion: 1.2\n"`. `SHA` is
-`"0123456789abcdef0123456789abcdef01234567"`. `TOML` is
+`"0123456789" * 4`. `TOML` is
 `'[[upstream]]\nname = "up"\ndistribution = "UpFoo"\n'`. After writing
 each lock, the test writes `env / ".lock-sha256"` holding
 `h + " " + platform.python_version()`, `h` being `"sha256:"` plus the

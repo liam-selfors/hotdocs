@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:5757043b42b249084e08fe7d520e42969dc79afbc2a26d11f852526853ea03ca",
+  "spec_bundle_hash": "sha256:095e81cb81f69c0fdd9fe075071840d6e218efc383985de691c45c578c08cfbf",
   "spec_bundle_parts": {
-    "spec": "sha256:67df64e9c5fa1f94ebf8e37adc9dde86c44dd0a1e22bcdd1f5e52224eb3f3152",
+    "spec": "sha256:715fdfabcebe522b3fa04bf09800a60aa3a150aee007f3a4f1b9d845a10f00ff",
     "dependency_code": "sha256:0bea864a17b520178c56c6467f239e3aacedd80414f6fc71c8efc3db87aea069"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T04:01:38Z",
+  "generated_at": "2026-12-21T09:32:13Z",
   "verification_run_id": "hotdocs-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-hotdocs-cli",
@@ -73,6 +82,12 @@
         "covers": "R-CLI-007",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-CLI-008",
+        "covers": "R-CLI-001",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -85,21 +100,19 @@
       "R-CLI-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.85,
+    "mutation_score": 0.8833333333333333,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 60,
-    "mutation_killed": 51,
+    "mutation_killed": 53,
     "mutation_survivors": [
-      "hotdocs_cli.py:146: '.' in module -> '.' not in module",
-      "hotdocs_cli.py:290: code == 2 and captured.startswith('usage error:') -> code == 2 or captured.startswith('usage error:')",
-      "hotdocs_cli.py:75: parent.name == 'gen' -> parent.name != 'gen'",
-      "hotdocs_cli.py:88: isinstance(version, str) and version -> isinstance(version, str) or version",
-      "hotdocs_cli.py:140: k == prefix or k.startswith(prefix + '.') -> k == prefix and k.startswith(prefix + '.')",
-      "hotdocs_cli.py:159: path.name == '__init__.py' -> path.name != '__init__.py'",
-      "hotdocs_cli.py:101: len(words) > len(best[0]) -> len(words) <= len(best[0])",
-      "hotdocs_cli.py:116: index + 1 -> index - 1",
-      "hotdocs_cli.py:262: provider and model_name -> provider or model_name"
+      "hotdocs_cli.py:118: '.' in module -> '.' not in module",
+      "hotdocs_cli.py:179: provider and name -> provider or name",
+      "hotdocs_cli.py:228: code == 2 and text.startswith('usage error:') -> code == 2 or text.startswith('usage error:')",
+      "hotdocs_cli.py:54: parent.name == 'gen' -> parent.name != 'gen'",
+      "hotdocs_cli.py:66: isinstance(version, str) and version -> isinstance(version, str) or version",
+      "hotdocs_cli.py:112: key == name or key.startswith(name + '.') -> key == name and key.startswith(name + '.')",
+      "hotdocs_cli.py:159: i + 1 -> i - 1"
     ],
     "assets": [
       {
@@ -148,8 +161,15 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "specs/components/kind-python/acceptance/AC-KPY-018.md",
+        "line": 20
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -333,6 +353,11 @@
       }
     ],
     "digests": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/kind-python/generated-test/test_ac_kpy_018.py",
+        "line": 12
+      },
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
