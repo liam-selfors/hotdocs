@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:2f1f3e4691aed776720c843daba2e1d9b41740a25cc5c3f78aff6f4439da581f",
+  "spec_bundle_hash": "sha256:38a5c04380c5492807a5944e5b6690af628df2af1d74d764cb8fc072552e7828",
   "spec_bundle_parts": {
-    "spec": "sha256:2b65b18243becdc2e87e214d203376ad0de1bb6df23183837d3a0dd632d84b5f",
+    "spec": "sha256:a59bfff3796fc3aa015b3f19e5376e8e6163c9369a04e8319ab17faba00678b9",
     "dependency_code": "sha256:b67fd07d930b3632f622000fbaef8ad6c71ebf89e13ebd43ea05bd20325b7d09"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T18:38:40Z",
+  "generated_at": "2026-12-21T06:21:33Z",
   "verification_run_id": "agentic-generator-attempt-1",
   "verification_report": {
     "component_id": "comp-agentic-generator",
@@ -36,157 +36,79 @@
         "id": "AC-AGENT-001",
         "covers": "R-AGENT-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-002",
         "covers": "R-AGENT-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-003",
         "covers": "R-AGENT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-004",
         "covers": "R-AGENT-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-005",
         "covers": "R-AGENT-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-006",
         "covers": "R-AGENT-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-007",
         "covers": "R-AGENT-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-008",
         "covers": "R-AGENT-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-009",
         "covers": "R-AGENT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-010",
         "covers": "R-AGENT-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-011",
         "covers": "R-AGENT-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-012",
         "covers": "R-AGENT-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-013",
         "covers": "R-AGENT-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 1,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -202,11 +124,11 @@
       "R-AGENT-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.859504132231405,
+    "mutation_score": 0.8760330578512396,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 121,
-    "mutation_killed": 104,
+    "mutation_killed": 106,
     "mutation_survivors": [
       "agentic_generator.py:350: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
       "agentic_generator.py:92: version is None or version.returncode != 0 -> version is None and version.returncode != 0",
@@ -214,8 +136,6 @@
       "agentic_generator.py:103: info is None or info.returncode != 0 -> info is None and info.returncode != 0",
       "agentic_generator.py:147: line and (not line.startswith('#')) -> line or not line.startswith('#')",
       "agentic_generator.py:250: path == '' or os.path.isabs(path) -> path == '' and os.path.isabs(path)",
-      "agentic_generator.py:80: True -> False",
-      "agentic_generator.py:133: True -> False",
       "agentic_generator.py:139: True -> False",
       "agentic_generator.py:184: True -> False",
       "agentic_generator.py:213: True -> False",
@@ -278,7 +198,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -289,7 +209,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -423,11 +343,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -506,6 +421,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

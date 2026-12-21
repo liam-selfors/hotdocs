@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:1fcba852bf103493a0e14b1ede587432be624df1ccf88fd6711af6462c942e97",
+  "spec_bundle_hash": "sha256:fcd951622aec70afa30c5fd6529e96988a25bb0e89626028cf3a19cfdcc15f25",
   "spec_bundle_parts": {
-    "spec": "sha256:9401f3f73f2bcb67725735c585499633f49c354898c5d9526087f0c376131922",
-    "dependency_code": "sha256:622ceecc658fb4ceb8e8a869ca9a118eaa064dce328f446348b5afb9e3bb1914"
+    "spec": "sha256:e16e6eb94f18db5899b651d99f14f897b5721f73a951bf4a8380e45fd6d2211d",
+    "dependency_code": "sha256:8657bf1b49e2df1d895024fa899f399492516f2d474c6f67f01901092f69e035"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T18:13:57Z",
+  "generated_at": "2026-12-21T05:53:58Z",
   "verification_run_id": "generator-attempt-1",
   "verification_report": {
     "component_id": "comp-generator",
@@ -247,7 +247,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -258,7 +258,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -392,11 +392,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -475,6 +470,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

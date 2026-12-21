@@ -1,9 +1,6 @@
 # hotdocs-criterion: sha256:2683d158eeef9b252e50955b81bd990441520abcb5789c42daa92407e0f4a4bf
-import os
 import subprocess
 from pathlib import Path
-
-import pytest
 
 import review_packet_builder
 
@@ -12,138 +9,115 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _has_field(value, name):
+def has_field(value, name):
     if isinstance(value, dict):
         return name in value
     return hasattr(value, name)
 
 
-CLEAN_LICENSE = {"blocked": False, "matches": []}
-
-CLEAN_SECRET = {
-    "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": False,
-    "matches": [],
-    "allowed": [],
-    "unused_allowlist_entries": [],
-    "notified": False,
-    "notification_delivery_error": None,
-    "cache_hit": False,
-}
-
-FLAGGED_COMPONENT_SECRET = {
-    "scope": "full",
-    "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-    "flagged": True,
-    "matches": [
-        {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "legacy/foo/x.py", "line": 7}
-    ],
-    "allowed": [],
-    "unused_allowlist_entries": [],
-    "notified": False,
-    "notification_delivery_error": None,
-    "cache_hit": False,
-}
-
-FLAGGED_REPO_SECRET = {
-    "flagged": True,
-    "matches": [
-        {"file": "a/b.py", "line": 3, "rule_id": "AWS Access Key", "risk_tier": "high"}
-    ],
-}
+def _git(repo_root, *args):
+    subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "-c", "commit.gpgsign=false"] + list(args),
+        cwd=str(repo_root), check=True, capture_output=True,
+    )
 
 
-def _verification_report():
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _secret_scan(flagged, matches):
     return {
-        "component_id": "comp-foo",
+        "scope": "full",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+        "flagged": flagged,
+        "matches": matches,
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _verification_report(component_id):
+    return {
+        "component_id": component_id,
         "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
         ],
         "requirement_results": {"R-FOO-001": "pass"},
         "interface_drift": False,
         "mutation_score": None,
         "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": "pass",
     }
 
 
-def _component_result(stored_secret_scan):
+def _component_result(component_id, stored_secret_scan):
     return {
         "hit": True,
         "reason": None,
-        "verification_report": _verification_report(),
-        "license_scan": dict(CLEAN_LICENSE),
+        "verification_report": _verification_report(component_id),
+        "license_scan": {"blocked": False, "findings": []},
         "secret_scan": stored_secret_scan,
+        "environment_changes": [],
     }
 
 
-def _verify_report(component_secret_scan, repo_secret_scan):
+def _verify_report(components, secret_scan):
     return {
         "scope": "blast-radius",
-        "ready": not bool(repo_secret_scan and repo_secret_scan.get("flagged"))
-        and not bool(component_secret_scan.get("flagged")),
-        "components": {"comp-foo": _component_result(component_secret_scan)},
+        "ready": True,
+        "components": components,
         "capabilities": {},
-        "secret_scan": repo_secret_scan,
+        "secret_scan": secret_scan,
         "not_ready_reasons": [],
     }
 
 
-def _git(repo_root, *args):
-    env = dict(os.environ)
-    env["GIT_AUTHOR_NAME"] = "test"
-    env["GIT_AUTHOR_EMAIL"] = "test@example.invalid"
-    env["GIT_COMMITTER_NAME"] = "test"
-    env["GIT_COMMITTER_EMAIL"] = "test@example.invalid"
-    subprocess.run(
-        ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
-         "-c", "commit.gpgsign=false"] + list(args),
-        cwd=str(repo_root),
-        check=True,
-        capture_output=True,
-        env=env,
-    )
+def _make_repo(tmp_path, report):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _git(repo_root, "init")
+    _git(repo_root, "symbolic-ref", "HEAD", "refs/heads/main")
 
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-
-
-def _build_repo(repo_root, verify_report):
-    comp_dir = repo_root / "specs" / "components" / "foo"
     _write(
-        comp_dir / "component.md",
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team-a]\n"
+        "owners: [team-foo]\n"
         "depends_on: []\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "A fixture component.\n",
+        "---\n\n"
+        "# Foo\n\nA fixture component.\n",
     )
     _write(
-        comp_dir / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do its job.\n",
+        repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
+        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do the foo thing.\n",
     )
     _write(
-        comp_dir / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: llm-judge\n\nFoo does its job.\n\nCovers: R-FOO-001\n",
+        repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
+        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n\n"
+        "```gherkin\nGiven foo\nWhen foo runs\nThen foo happens\n```\n",
     )
-    _write(repo_root / "legacy" / "foo" / "foo.py", "VALUE = 1\n")
 
     source = (
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    return " + repr(verify_report) + "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
+        "                    llm_backend=None, *, rerun_on_env_drift=False):\n"
+        "    return " + repr(report) + "\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
@@ -151,53 +125,69 @@ def _build_repo(repo_root, verify_report):
     )
     _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
 
-    _git(repo_root, "init")
     _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-m", "init")
+    _git(repo_root, "commit", "-m", "initial")
+    return repo_root
 
 
-def _compliance_flags(tmp_path, component_secret_scan, repo_secret_scan):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _build_repo(repo_root, _verify_report(component_secret_scan, repo_secret_scan))
-    packet = review_packet_builder.build_review_packet(["R-FOO-001"], repo_root)
-    assert _has_field(packet, "compliance_flags")
-    flags = field(packet, "compliance_flags")
-    assert flags is not None
-    return flags
+def _build(repo_root):
+    packet = review_packet_builder.build_review_packet(["comp-foo", "R-FOO-001"], repo_root)
+    assert has_field(packet, "compliance_flags")
+    return field(packet, "compliance_flags")
+
+
+def _entry_pairs(entries):
+    return [(field(e, "component_id"), field(e, "result")) for e in entries]
 
 
 def test_clean_scans_give_explicit_empty_sections(tmp_path):
-    flags = _compliance_flags(tmp_path, dict(CLEAN_SECRET), dict(CLEAN_SECRET))
-    assert _has_field(flags, "license_scan")
-    assert _has_field(flags, "secret_scan")
-    license_scan = field(flags, "license_scan")
-    secret_scan = field(flags, "secret_scan")
-    assert license_scan is not None
-    assert secret_scan is not None
-    assert list(license_scan) == []
-    assert list(secret_scan) == []
+    report = _verify_report(
+        {"comp-foo": _component_result("comp-foo", _secret_scan(False, []))},
+        _secret_scan(False, []),
+    )
+    repo_root = _make_repo(tmp_path, report)
+
+    flags = _build(repo_root)
+
+    assert flags is not None
+    assert has_field(flags, "license_scan")
+    assert has_field(flags, "secret_scan")
+    assert list(field(flags, "license_scan")) == []
+    assert list(field(flags, "secret_scan")) == []
 
 
 def test_component_stored_secret_scan_is_never_read(tmp_path):
-    flags = _compliance_flags(
-        tmp_path,
-        dict(FLAGGED_COMPONENT_SECRET),
-        {"flagged": False, "matches": []},
+    stored = _secret_scan(
+        True,
+        [{"rule_id": "AWS Access Key", "risk_tier": "high", "file": "gen/foo/config.py", "line": 12}],
     )
-    secret_scan = field(flags, "secret_scan")
-    assert secret_scan is not None
-    assert list(secret_scan) == []
+    report = _verify_report(
+        {"comp-foo": _component_result("comp-foo", stored)},
+        _secret_scan(False, []),
+    )
+    repo_root = _make_repo(tmp_path, report)
+
+    flags = _build(repo_root)
+
+    assert has_field(flags, "secret_scan")
+    assert list(field(flags, "secret_scan")) == []
 
 
-def test_flagged_repository_scan_is_single_null_component_entry(tmp_path):
-    flags = _compliance_flags(tmp_path, dict(CLEAN_SECRET), dict(FLAGGED_REPO_SECRET))
-    secret_scan = list(field(flags, "secret_scan"))
-    assert len(secret_scan) == 1
-    entry = secret_scan[0]
-    if isinstance(entry, dict):
-        assert set(entry.keys()) == {"component_id", "result"}
-    assert field(entry, "component_id") is None
-    assert field(entry, "result") == FLAGGED_REPO_SECRET
-    if isinstance(entry, dict):
-        assert entry == {"component_id": None, "result": FLAGGED_REPO_SECRET}
+def test_flagged_repository_scan_is_one_entry_with_null_component(tmp_path):
+    scan = _secret_scan(
+        True,
+        [{"file": "a/b.py", "line": 3, "rule_id": "AWS Access Key", "risk_tier": "high"}],
+    )
+    report = _verify_report(
+        {"comp-foo": _component_result("comp-foo", _secret_scan(False, []))},
+        scan,
+    )
+    repo_root = _make_repo(tmp_path, report)
+
+    flags = _build(repo_root)
+
+    entries = list(field(flags, "secret_scan"))
+    assert len(entries) == 1
+    assert _entry_pairs(entries) == [(None, scan)]
+    if isinstance(entries[0], dict):
+        assert entries[0] == {"component_id": None, "result": scan}

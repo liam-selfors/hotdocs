@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:a3fe76f81997fed378fe77d64e0d404cb0f6464e53b94a5de7b9a880ca91fcaf",
+  "spec_bundle_hash": "sha256:d85e9046cb4ab27efdf030cb62903b84da6f0b769451ba3d1c397cb34d891f7e",
   "spec_bundle_parts": {
-    "spec": "sha256:e3e2177f8b4a212380962f3fcefd68f3820ce83846e03a72ef0148ae8c082574",
+    "spec": "sha256:b8ba4323a975aac90f6c17528a4384704b0b0252167f79051699d5e7bbf27511",
     "dependency_code": "sha256:0027e2c511908ce2fd1fccc773294f12868420eb01cc2d8669acdd1480198c5e"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T19:07:26Z",
+  "generated_at": "2026-12-21T07:02:59Z",
   "verification_run_id": "docs-site-renderer-attempt-1",
   "verification_report": {
     "component_id": "comp-docs-site-renderer",
@@ -126,8 +126,8 @@
         "id": "AC-DOCS-016",
         "covers": "R-DOCS-002",
         "kind": "llm-judge",
-        "result": "skipped",
-        "rationale": null
+        "result": "fail",
+        "rationale": "judge unavailable: model call error: network"
       }
     ],
     "requirement_results": {
@@ -227,7 +227,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -361,11 +361,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -444,6 +439,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

@@ -5,63 +5,56 @@ from pathlib import Path
 import provenance_tracker_ui
 
 
-OLD_ID = "2026-10-01T00:00:00Z-aaaaaa"
-NEW_ID = "2026-10-02T00:00:00Z-bbbbbb"
+FOO_ID = "comp-foo"
+OK_ID = "comp-ok"
+ATTEMPT_OLD = "2026-10-01T00:00:00Z-aaaaaa"
+ATTEMPT_NEW = "2026-10-02T00:00:00Z-bbbbbb"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _verification_report(component_id, overall, req_results, criteria):
+def _verification_report(component_id, overall, requirement_results):
+    criteria = []
+    n = 1
+    for rid, res in sorted(requirement_results.items()):
+        entry = {
+            "id": "AC-" + rid[2:-4] + "-" + str(n).zfill(3),
+            "covers": rid,
+            "kind": "compiled",
+            "result": res,
+        }
+        if res == "fail":
+            entry["failure_detail"] = {"message": "failed", "expected": 1, "actual": 0}
+            entry["failure_origin"] = "implementation"
+        criteria.append(entry)
+        n += 1
     return {
         "component_id": component_id,
         "criteria": criteria,
-        "requirement_results": req_results,
+        "requirement_results": dict(requirement_results),
         "interface_drift": False,
-        "mutation_score": 0.9,
+        "mutation_score": 0.92,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 25,
+        "mutation_killed": 23,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": overall,
     }
 
 
-def _foo_verification():
-    return _verification_report(
-        "comp-foo",
-        "fail",
-        {"R-FOO-001": "pass", "R-FOO-002": "fail"},
-        [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {
-                "id": "AC-FOO-002",
-                "covers": "R-FOO-002",
-                "kind": "compiled",
-                "result": "fail",
-                "failure_detail": {"message": "x failed", "expected": 1, "actual": 2},
-                "failure_origin": "implementation",
-            },
-        ],
-    )
-
-
-def _ok_verification():
-    return _verification_report(
-        "comp-ok",
-        "pass",
-        {"R-OK-001": "pass"},
-        [{"id": "AC-OK-001", "covers": "R-OK-001", "kind": "compiled", "result": "pass"}],
-    )
-
-
 def _secret_scan():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -70,13 +63,24 @@ def _secret_scan():
 
 
 def _license_scan():
-    return {"blocked": False, "flagged": False, "matches": []}
+    return {"blocked": False, "findings": []}
 
 
-def _generation(component_id):
+def _check_result(component_id, overall, requirement_results):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _verification_report(component_id, overall, requirement_results),
+        "license_scan": _license_scan(),
+        "secret_scan": _secret_scan(),
+        "environment_changes": [],
+    }
+
+
+def _generation_result(component_id):
     return {
         "component_id": component_id,
-        "spec_bundle_hash": "sha256:abc",
+        "spec_bundle_hash": "sha256:" + "0" * 64,
         "model": "claude-sonnet-5",
         "prompt_version": "v12",
         "cache_hit": False,
@@ -92,48 +96,24 @@ def _generation(component_id):
     }
 
 
-def _attempt(attempt_id):
+def _attempt_record(attempt_id, component_id):
     return {
         "attempt_id": attempt_id,
-        "component_id": "comp-foo",
-        "timestamp": attempt_id[: len("2026-10-01T00:00:00Z")],
-        "spec_bundle_hash": "sha256:abc",
-        "generation": _generation("comp-foo"),
-        "verification": _foo_verification(),
+        "component_id": component_id,
+        "timestamp": attempt_id.split("Z-")[0] + "Z",
+        "spec_bundle_hash": "sha256:" + "0" * 64,
+        "generation": _generation_result(component_id),
+        "verification": _verification_report(
+            component_id, "fail", {"R-FOO-001": "pass", "R-FOO-002": "fail"}
+        ),
     }
 
 
-def _verify_report():
-    return {
-        "scope": "whole-corpus",
-        "ready": False,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": _foo_verification(),
-                "license_scan": _license_scan(),
-                "secret_scan": _secret_scan(),
-            },
-            "comp-ok": {
-                "hit": True,
-                "reason": None,
-                "verification_report": _ok_verification(),
-                "license_scan": _license_scan(),
-                "secret_scan": _secret_scan(),
-            },
-        },
-        "capabilities": {},
-        "secret_scan": _secret_scan(),
-        "not_ready_reasons": ["comp-foo: verification failed"],
-    }
-
-
-def _component_node(verification):
+def _component_graph_node(component_id, report):
     return {
         "type": "component",
-        "verification": verification,
-        "provenance": {"spec_bundle_hash": "sha256:abc"},
+        "verification": report,
+        "provenance": {"component_id": component_id},
         "size_status": "ok",
         "sealed": False,
         "pinned_overrides": [],
@@ -143,60 +123,80 @@ def _component_node(verification):
 
 
 def _build_repo(repo_root, log_path):
-    # corpus graph
-    graph = {
-        "nodes": {
-            "comp-foo": _component_node(_foo_verification()),
-            "comp-ok": _component_node(_ok_verification()),
+    report = {
+        "scope": "whole-corpus",
+        "ready": False,
+        "components": {
+            FOO_ID: _check_result(FOO_ID, "fail", {"R-FOO-001": "pass", "R-FOO-002": "fail"}),
+            OK_ID: _check_result(OK_ID, "pass", {"R-OK-001": "pass"}),
         },
-        "edges": [],
-        "aggregates": {
-            "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 0.0,
-            "orphan_var_rate": 0.0,
-        },
+        "capabilities": {},
+        "secret_scan": None,
+        "not_ready_reasons": [FOO_ID + ": verification failed"],
     }
-    (repo_root / "verification").mkdir(parents=True)
-    (repo_root / "verification" / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2), encoding="utf-8"
-    )
 
-    # attempt records (newer written first; ordering must come from ids)
-    attempts_dir = repo_root / ".hotdocs" / "attempts" / "comp-foo"
-    attempts_dir.mkdir(parents=True)
-    for aid in (NEW_ID, OLD_ID):
-        (attempts_dir / (aid + ".json")).write_text(
-            json.dumps(_attempt(aid), indent=2), encoding="utf-8"
-        )
-
-    # fake provenance-tracker
     fake_dir = repo_root / "gen" / "provenance-tracker"
     fake_dir.mkdir(parents=True)
     src = (
         "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "REPORT = " + repr(_verify_report()) + "\n"
+        "from pathlib import Path\n"
         "\n"
-        "def _log(entry):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(entry) + '\\n')\n"
+        "_LOG = " + repr(str(log_path)) + "\n"
+        "_REPORT = json.loads(" + repr(json.dumps(report)) + ")\n"
+        "_FAILURES = json.loads(" + repr(json.dumps({FOO_ID: ["R-FOO-002"]})) + ")\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    _log({'fn': 'check_readiness'})\n"
-        "    return json.loads(json.dumps(REPORT))\n"
+        "def _log(line):\n"
+        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, *, rerun_on_env_drift=False):\n"
+        "    _log('check_readiness')\n"
+        "    return json.loads(json.dumps(_REPORT))\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log({'fn': 'last_requirement_failures', 'component_id': component_id})\n"
-        "    if component_id == 'comp-foo':\n"
-        "        return ['R-FOO-002']\n"
-        "    return []\n"
+        "    _log('last_requirement_failures ' + component_id)\n"
+        "    return list(_FAILURES.get(component_id, []))\n"
+        "\n"
+        "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
+        "    raise RuntimeError('not used in this test')\n"
     )
     (fake_dir / "provenance_tracker.py").write_text(src, encoding="utf-8")
+
+    graph = {
+        "nodes": {
+            FOO_ID: _component_graph_node(
+                FOO_ID, report["components"][FOO_ID]["verification_report"]
+            ),
+            OK_ID: _component_graph_node(
+                OK_ID, report["components"][OK_ID]["verification_report"]
+            ),
+        },
+        "edges": [],
+        "aggregates": {
+            "orphan_capability_rate": 0.0,
+            "orphan_component_rate": 1.0,
+            "orphan_var_rate": 0.0,
+        },
+    }
+    ver = repo_root / "verification"
+    ver.mkdir(parents=True)
+    (ver / "corpus-graph.json").write_text(
+        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    )
+
+    attempts_dir = repo_root / ".hotdocs" / "attempts" / FOO_ID
+    attempts_dir.mkdir(parents=True)
+    # Write the newer one first so ordering cannot come from write order.
+    for attempt_id in (ATTEMPT_NEW, ATTEMPT_OLD):
+        (attempts_dir / (attempt_id + ".json")).write_text(
+            json.dumps(_attempt_record(attempt_id, FOO_ID), indent=2) + "\n",
+            encoding="utf-8",
+        )
 
 
 def _node(snapshot, node_id):
     matches = [n for n in field(snapshot, "nodes") if field(n, "id") == node_id]
-    assert len(matches) == 1, matches
+    assert len(matches) == 1, "expected exactly one node " + node_id
     return matches[0]
 
 
@@ -209,39 +209,33 @@ def test_ac_ui_008_attempt_history_and_retry_feedback(tmp_path, browser):
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    # the fake ran
-    calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert any(c["fn"] == "check_readiness" for c in calls)
-    assert any(c["fn"] == "last_requirement_failures" and c["component_id"] == "comp-foo" for c in calls)
-
-    # snapshot
-    foo = _node(snapshot, "comp-foo")
+    # Snapshot: comp-foo's attempts oldest first, retry_feedback from the fake.
+    foo = _node(snapshot, FOO_ID)
     assert field(foo, "status") == "failing"
-    attempts = field(foo, "attempts")
-    assert [field(a, "attempt_id") for a in attempts] == [OLD_ID, NEW_ID]
+    attempt_ids = [field(a, "attempt_id") for a in field(foo, "attempts")]
+    assert attempt_ids == [ATTEMPT_OLD, ATTEMPT_NEW]
     assert list(field(foo, "retry_feedback")) == ["R-FOO-002"]
 
-    ok = _node(snapshot, "comp-ok")
+    ok = _node(snapshot, OK_ID)
     assert field(ok, "status") == "passing"
     assert list(field(ok, "retry_feedback")) == []
 
-    # page
-    index = out_dir / "index.html"
-    assert index.is_file()
-    page = browser.open(index)
+    calls = log_path.read_text(encoding="utf-8").splitlines()
+    assert "last_requirement_failures " + FOO_ID in calls
 
-    foo_sel = 'li.node[data-node-id="comp-foo"]'
-    ok_sel = 'li.node[data-node-id="comp-ok"]'
-    assert page.find(css=foo_sel).count() == 1
-    assert page.find(css=ok_sel).count() == 1
+    # Page: comp-foo's node element.
+    page = browser.open(out_dir / "index.html")
+    foo_el = page.find(css='li.node[data-node-id="comp-foo"]')
+    attempts_el = foo_el.find(css="[data-attempt-id]")
+    assert attempts_el.count() == 2
+    assert attempts_el.nth(0).attribute("data-attempt-id") == ATTEMPT_OLD
+    assert attempts_el.nth(1).attribute("data-attempt-id") == ATTEMPT_NEW
 
-    attempt_els = page.find(css=foo_sel + " [data-attempt-id]")
-    assert attempt_els.count() == 2
-    assert attempt_els.nth(0).attribute("data-attempt-id") == OLD_ID
-    assert attempt_els.nth(1).attribute("data-attempt-id") == NEW_ID
+    feedback_el = foo_el.find(css=".retry-feedback")
+    assert feedback_el.count() == 1
+    assert feedback_el.text() == "--retry-feedback=R-FOO-002"
 
-    feedback = page.find(css=foo_sel + " .retry-feedback")
-    assert feedback.count() == 1
-    assert feedback.text() == "--retry-feedback=R-FOO-002"
-
-    assert page.find(css=ok_sel + " .retry-feedback").count() == 0
+    # A passing component's node has no retry-feedback element.
+    ok_el = page.find(css='li.node[data-node-id="comp-ok"]')
+    assert ok_el.count() == 1
+    assert ok_el.find(css=".retry-feedback").count() == 0
