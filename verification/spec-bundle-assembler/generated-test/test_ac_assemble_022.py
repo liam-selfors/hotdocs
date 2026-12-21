@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0cc8436124695a34d4da7ca08b4389465d48fdb432b450f606fd390340de9eac
+# hotdocs-criterion: sha256:ae9f7df2378df8ff61b478fa8dc4b78dce088e93211ee366c1f41361deb163e2
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_spec_linter():
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,10 +71,7 @@ def _load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
-
-
-FOO_CODE = "def foo(x):\n    return 2 * x\n"
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
 def _build(repo_root):
@@ -84,18 +81,17 @@ def _build(repo_root):
     write_fixture(repo_root, files)
     foo_py = repo_root / "legacy" / "foo" / "foo.py"
     foo_py.parent.mkdir(parents=True, exist_ok=True)
-    foo_py.write_text(FOO_CODE, encoding="utf-8")
-    spec_linter = _load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    foo_py.write_text("def foo(x):\n    return 2 * x\n", encoding="utf-8")
+    _lint_clean(repo_root)
     return foo_py
 
 
 def _parts(bundle):
     parts = field(bundle, "spec_bundle_parts")
-    return field(parts, "spec"), field(parts, "dependency_code")
+    return parts["spec"], parts["dependency_code"]
 
 
-def test_dependency_code_change_changes_only_dependency_code(tmp_path):
+def test_dependency_code_change_changes_only_dependency_code_part(tmp_path):
     repo_root = tmp_path
     foo_py = _build(repo_root)
 
@@ -103,8 +99,9 @@ def test_dependency_code_change_changes_only_dependency_code(tmp_path):
     first_hash = field(first, "spec_bundle_hash")
     first_spec, first_dep = _parts(first)
 
-    foo_py.write_text(FOO_CODE.replace("2 * x", "x + x"), encoding="utf-8")
-    assert foo_py.read_text(encoding="utf-8") == "def foo(x):\n    return x + x\n"
+    text = foo_py.read_text(encoding="utf-8")
+    assert "2 * x" in text
+    foo_py.write_text(text.replace("2 * x", "x + x"), encoding="utf-8")
 
     second = spec_bundle_assembler.assemble("comp-baz", repo_root)
     second_hash = field(second, "spec_bundle_hash")
@@ -115,7 +112,7 @@ def test_dependency_code_change_changes_only_dependency_code(tmp_path):
     assert first_dep != second_dep
 
 
-def test_requirement_change_changes_only_spec(tmp_path):
+def test_requirement_change_changes_only_spec_part(tmp_path):
     repo_root = tmp_path
     _build(repo_root)
 
@@ -127,6 +124,7 @@ def test_requirement_change_changes_only_spec(tmp_path):
     if not text.endswith("\n"):
         text += "\n"
     req.write_text(text + "Note.\n", encoding="utf-8")
+    _lint_clean(repo_root)
 
     second = spec_bundle_assembler.assemble("comp-baz", repo_root)
     second_spec, second_dep = _parts(second)
