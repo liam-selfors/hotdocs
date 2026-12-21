@@ -17,8 +17,10 @@ When load_config() reads each
 Then each raises ValueError naming the problem, and the api_key one says
   hotdocs.toml must never hold a secret
 
-Given a file with a valid [llm] table and a separate [other] table
+Given a file with a valid [llm] table and a separate [other] table, and
+  OPENAI_API_KEY set to "planted-value" (the test holds no other key
+  value, and nothing shaped like a real one)
 When save_config() replaces the provider
 Then the new [llm] is written, [other] is untouched, and the file never
-  contains a secret
+  contains "planted-value"
 ```

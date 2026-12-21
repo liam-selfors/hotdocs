@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:d9a9a0237e6d09a66f29e7ae0d4b21a9cd4559b88a80dfacfa5ccff62f1abc77
-"""AC-ENDPOINT-015: hotdocs.toml's auth entry, unset entries, empty values,
-invalid TOML, and save_config round trip (R-ENDPOINT-007)."""
+# hotdocs-criterion: sha256:a7427ae3f1fe56f984c7acd03a4e53f839b697c229931acde3fd4e9ff9ef5b64
+"""AC-ENDPOINT-015 (covers R-ENDPOINT-007): hotdocs.toml's [llm] table,
+its auth entry, empty-string entries, invalid TOML, and save/load round trip."""
 
 import pytest
 
@@ -12,26 +12,31 @@ def field(value, name):
 
 
 @pytest.fixture(autouse=True)
-def _isolate(monkeypatch, tmp_path):
+def _isolate(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
     work = tmp_path / "cwd"
     work.mkdir()
     monkeypatch.chdir(work)
+    yield
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def _write_llm_table(path, entries):
+    lines = ["[llm]"]
+    for key, value in entries:
+        lines.append(key + " = " + _toml_str(value))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
+def _toml_str(value):
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + escaped + '"'
+
+
 def test_claude_cli_auth_login_loads_and_resolves(tmp_path):
-    path = _write(
-        tmp_path / "a" / "hotdocs.toml",
-        "[llm]\n"
-        + "provider = " + '"claude-cli"' + "\n"
-        + "model = " + '"m"' + "\n"
-        + "auth = " + '"login"' + "\n",
+    path = _write_llm_table(
+        tmp_path / "hotdocs.toml",
+        [("provider", "claude-cli"), ("model", "m"), ("auth", "login")],
     )
     config = llm_endpoint.load_config(path)
     assert config is not None
@@ -41,25 +46,19 @@ def test_claude_cli_auth_login_loads_and_resolves(tmp_path):
     assert field(resolved, "auth") == "login"
 
 
-def test_invalid_auth_value_raises(tmp_path):
-    path = _write(
-        tmp_path / "b" / "hotdocs.toml",
-        "[llm]\n"
-        + "provider = " + '"claude-cli"' + "\n"
-        + "model = " + '"m"' + "\n"
-        + "auth = " + '"token"' + "\n",
+def test_claude_cli_auth_token_is_rejected(tmp_path):
+    path = _write_llm_table(
+        tmp_path / "hotdocs.toml",
+        [("provider", "claude-cli"), ("model", "m"), ("auth", "token")],
     )
     with pytest.raises(ValueError):
         llm_endpoint.load_config(path)
 
 
-def test_auth_on_non_claude_cli_provider_raises(tmp_path):
-    path = _write(
-        tmp_path / "c" / "hotdocs.toml",
-        "[llm]\n"
-        + "provider = " + '"openai"' + "\n"
-        + "model = " + '"m"' + "\n"
-        + "auth = " + '"login"' + "\n",
+def test_auth_on_non_claude_cli_provider_is_rejected(tmp_path):
+    path = _write_llm_table(
+        tmp_path / "hotdocs.toml",
+        [("provider", "openai"), ("model", "m"), ("auth", "login")],
     )
     with pytest.raises(ValueError):
         llm_endpoint.load_config(path)
@@ -80,21 +79,23 @@ def test_resolve_provider_config_without_auth_entry():
     assert field(resolved, "auth") is None
 
 
-def test_invalid_toml_message(tmp_path):
-    path = _write(tmp_path / "d" / "hotdocs.toml", "[llm\n")
+def test_invalid_toml_raises_not_valid_toml(tmp_path):
+    path = tmp_path / "hotdocs.toml"
+    path.write_text("[llm\n", encoding="utf-8")
     with pytest.raises(ValueError) as excinfo:
         llm_endpoint.load_config(path)
     assert "not valid TOML" in str(excinfo.value)
 
 
 def test_empty_base_url_and_api_key_env_read_as_unset(tmp_path):
-    path = _write(
-        tmp_path / "e" / "hotdocs.toml",
-        "[llm]\n"
-        + "provider = " + '"openai"' + "\n"
-        + "model = " + '"m"' + "\n"
-        + "base_url = " + '""' + "\n"
-        + "api_key_env = " + '""' + "\n",
+    path = _write_llm_table(
+        tmp_path / "hotdocs.toml",
+        [
+            ("provider", "openai"),
+            ("model", "m"),
+            ("base_url", ""),
+            ("api_key_env", ""),
+        ],
     )
     config = llm_endpoint.load_config(path)
     assert config is not None
@@ -103,10 +104,9 @@ def test_empty_base_url_and_api_key_env_read_as_unset(tmp_path):
 
 
 def test_save_config_with_auth_round_trips(tmp_path):
-    path = tmp_path / "f" / "hotdocs.toml"
+    path = tmp_path / "newdir" / "hotdocs.toml"
     assert not path.exists()
     llm_endpoint.save_config(path, "claude-cli", "m", auth="login")
-
     config = llm_endpoint.load_config(path)
     assert config is not None
     assert field(config, "provider") == "claude-cli"
