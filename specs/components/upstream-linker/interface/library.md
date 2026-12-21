@@ -16,11 +16,14 @@ main(argv: list[str] | None = None) -> int
 ```
 
 - `load_upstreams`: the declared upstreams, each `{"name": str,
-  "distribution": str}`, in file order (`R-UPLINK-001`).
+  "distribution": str}`, in file order; `[]` when `hotdocs.toml` does
+  not exist or has no `upstream` key (`R-UPLINK-001`).
 - `qualified_dependencies`: each `depends_on` entry containing `:`,
-  mapped to the `component.md` files that list it (`R-UPLINK-002`).
+  mapped to the `component.md` files that list it, keys in sorted
+  order; `depends_on` is read as YAML (`R-UPLINK-002`).
 - `environment_python`: the project's python environment's interpreter
-  (`R-UPLINK-003`).
+  (`R-UPLINK-003`): with a lock, `<repo_root>/.hotdocs/env/python/bin/python`
+  unresolved. It never needs `hotdocs.toml`.
 - `resolve`: each declared upstream's name mapped to `{"distribution":
   str, "version": str, "root": Path}`, `root` its tool root, in
   declaration order (`R-UPLINK-004`). This is what

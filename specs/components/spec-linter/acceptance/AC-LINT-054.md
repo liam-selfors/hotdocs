@@ -3,7 +3,10 @@
 Covers: R-LINT-003
 Kind: generated-test
 
-The stand-in of `AC-LINT-053`, its `check` returning `[]`.
+The stand-in, used in both scenarios, is
+`<repo_root>/gen/upstream-linker/upstream_linker.py` holding exactly
+`"def check(repo_root):\n    return []\n"`; `lint` loads it in place of
+the real module.
 
 ```gherkin
 Given testing.md's clean corpus with comp-foo's frontmatter line

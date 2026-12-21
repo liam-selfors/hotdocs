@@ -41,12 +41,13 @@ When provision(tmp_path) is called
 Then reason is exactly
   "python environment: requirements.lock does not pin exactly: upfoo"
 
-Given the lock's second line being
-  "upfoo @ git+https://example.invalid/up.git@" + SHA[:39]
+Given hotdocs.toml holding TOML, and the lock holding exactly
+  "pytest==0.0.1\nupfoo @ git+https://example.invalid/up.git@" + SHA[:39] + "\n"
 When provision(tmp_path) is called
 Then reason is the same
 
-Given the lock's second line being "upfoo==1.2"
+Given hotdocs.toml holding TOML, and the lock holding exactly
+  "pytest==0.0.1\nupfoo==1.2\n"
 When provision(tmp_path) is called
 Then ok is True
 ```

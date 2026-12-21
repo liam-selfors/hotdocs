@@ -25,7 +25,9 @@ is `shutil.copytree(src, dst)`.
 
 No test may reach the network. Never call `pip` yourself, and never
 write a lock that pins `pytest` without `--no-index` as its first
-line.
+line, unless the criterion gives the lock's exact text and has the test
+write the marker that makes the environment current, so nothing is
+installed.
 
 A local lock: build an offline wheel with `zipfile` at
 `tmp_path / "wheels" / "pytest-0.0.1-py3-none-any.whl` holding exactly

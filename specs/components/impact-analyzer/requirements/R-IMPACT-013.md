@@ -11,4 +11,7 @@
   reaches its dependents' bundles. A component also named in the
   changed ids stays `direct`. In `interface/data/BlastRadiusReport.md`'s
   order, a changed qualified id is taken with the changed components,
-  in id order. A qualified id no component lists includes nothing.
+  in id order; a changed component whose interface files are unchanged
+  adds no `transitive-interface` entry (`R-IMPACT-003`), so a dependent
+  of both is `via` the qualified id. A qualified id no component lists
+  includes nothing.

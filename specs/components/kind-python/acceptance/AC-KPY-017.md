@@ -5,7 +5,8 @@ Kind: generated-test
 
 A declared upstream's distribution is a root of the closure (`D415`).
 The criterion needs PyYAML installed in the Python the tests run under,
-as `hotdocs`' own environment always has it.
+as `hotdocs`' own environment always has it, where neither `pytest` nor
+any `pytest11` plugin requires it.
 
 ```gherkin
 Given no lock, no pin, no gen/, and tmp_path / "hotdocs.toml" holding

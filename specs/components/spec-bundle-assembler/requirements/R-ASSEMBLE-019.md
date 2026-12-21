@@ -35,11 +35,14 @@
     project's code loads: the module `<name_>__<slug_>` (each `-` of
     name and slug as `_`) and the directory `gen/<name>--<slug>/`, the
     shim's. When that module cannot be imported here (any exception),
-    the card still names the module and directory and lists nothing;
+    the card still names the module and directory and lists nothing.
+    Importing it MUST write nothing under `U`: bytecode writing is off
+    (`sys.dont_write_bytecode`) while it runs and is then put back;
   - in the hash stream (`R-ASSEMBLE-007`): its `component.md` without
     every section but `## Purpose`, every `.md` file under its
     `interface/`, each type file appended, and every file under
-    `U/gen/<slug>/`, each under the path
+    `U/gen/<slug>/` that would count for a local dependency (none under a
+    `__pycache__/` directory), each under the path
     `upstream/<name>/<its path relative to U>`. The files under
     `U/gen/<slug>/` count toward `dependency_code`, the rest toward
     `spec`. Nothing under `<repo_root>/gen/<name>--<slug>/` is read or
