@@ -6,7 +6,7 @@
   ```toml
   [llm]
   provider = "openai"            # required: a name from R-ENDPOINT-003
-  model = "gpt-6-astra"          # required: the model setup chose
+  model = "gpt-6-astra"          # optional: the default model
   base_url = ""                  # optional http(s) URL; required for openai-compatible
   api_key_env = "OPENAI_API_KEY" # optional: the NAME of the variable
   timeout_seconds = 600          # optional; at least 300
@@ -24,5 +24,9 @@
   `password`...) is rejected with a message saying so. `api_key_env`
   MUST be a variable name: a value that fits the name pattern but equals
   some environment variable's value is a pasted key and is rejected.
+  A table with no `model` is valid (`D441`): `load_config` returns
+  `model` `None` and every other entry as usual, and `resolve_provider`
+  applies those entries to a bare name as it does with a default model.
+  A `model` that is given MUST be a string with a non-space character.
   `claude-cli` takes no `base_url` or `api_key_env`, and only
   `claude-cli` takes `auth`; any other `auth` value is invalid.

@@ -81,7 +81,9 @@ Run `init` again any time; it never overwrites. `hotdocs init --reconfigure`
 changes only the provider. `hotdocs init --check` changes nothing: it
 reports anything missing and makes one tiny call to the configured
 model, so run it before a long `generate`, and again on a new machine or
-inside a sandbox.
+inside a sandbox. To keep `model` out of `hotdocs.toml` and choose it on
+each run, delete the line: the rest of `[llm]` still applies to
+`--model=...`, and `init --check --model=...` tests that model.
 
 Running `hotdocs` from inside a Claude Code session (an agent driving it)
 with `claude-cli`: Claude Code sets `ANTHROPIC_API_KEY` for the commands
@@ -196,6 +198,10 @@ A capability needs at least one scenario: `hotdocs verify` never reports
 one without as ready, and says it `has no capability scenarios`. A
 scenario is checked against the generated code of every component that
 realizes the capability, so `hotdocs verify` runs it only with a model.
+When a scenario fails because its generated test is wrong, or a record
+was made with the wrong model, `hotdocs verify --model=<model>
+--rerun=<P-id>` runs the capability again and records the result,
+authoring the failed scenarios' tests afresh.
 
 Run `hotdocs lint` after every change, and `hotdocs spec check
 comp-<name>` before generating. The most useful habit: state concrete
@@ -319,8 +325,11 @@ A CI runner rarely has the generating machine's exact interpreter and
 tools, and should not write provenance. Gate CI on
 `hotdocs verify --rerun-on-env-drift`: a component whose only miss is
 `environment differs` is run again on the runner, with its committed
-tests, mutation and the license scan, and is ready when they pass.
-Nothing is recorded and no model is called.
+tests, mutation and the license scan, and is ready when they pass. A
+capability whose only miss is its environment runs its committed scenario
+tests again the same way, a model-judged scenario keeping its recorded
+verdict. Nothing is recorded and no model is called, even when
+`hotdocs.toml` names one.
 
 ## 6. Reading a failure
 

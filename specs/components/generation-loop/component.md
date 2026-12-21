@@ -15,7 +15,8 @@ sealed: false
 
 Turns a spec bundle into a verified candidate with a bounded number of
 attempts: generate, check the surface, verify, and on a failure try
-again with the failed requirement ids as the only feedback. Builds the
+again with the failed requirement ids and any interface drift as the
+only feedback. Builds the
 test-author and judge callables verification needs.
 
 ## Scope
@@ -58,4 +59,4 @@ None.
 
 ## Change log
 
-`D310`, `D343`, `D422`.
+`D310`, `D343`, `D422`, `D433`, `D445`.

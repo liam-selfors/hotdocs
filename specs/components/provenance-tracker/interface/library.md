@@ -7,7 +7,7 @@ loads it by that path.
 check_readiness(
     repo_root: Path, changed_ids: list[str] | None = None,
     model: str | None = None, seed: int = 0, llm_backend=None,
-    *, rerun_on_env_drift: bool = False,
+    *, rerun_on_env_drift: bool = False, rerun: list[str] | None = None,
 ) -> VerifyReport
 ```
 
@@ -17,8 +17,11 @@ check_readiness(
 for a component that is not sealed), `current_provenance_key`,
 `check_provenance` and `check_sealed_provenance` (`D170`). `model` is
 consulted only for a capability miss (`R-TRACK-010`).
-`rerun_on_env_drift` is `R-TRACK-018`'s; `main` passes it by keyword,
-`True` exactly when `--rerun-on-env-drift` is given.
+`rerun_on_env_drift` is `R-TRACK-018`'s and `R-TRACK-019`'s; `main`
+passes it by keyword, `True` exactly when `--rerun-on-env-drift` is
+given. For a capability `rerun` does not name, a hit is used as it
+is and `run_capability_gates` is not called. `rerun` is `R-TRACK-020`'s; `main` passes it by keyword, the list
+of `--rerun` values, only when one is given.
 
 ```
 write_attempt_record(

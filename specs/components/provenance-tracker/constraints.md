@@ -4,7 +4,7 @@
   webhook (`R-TRACK-016`), for the component half of
   `check_readiness`.** The component check reuses `provenance-checker`'s
   own deterministic logic and never calls `component-gate-runner`
-  (`D93`). A re-run (`R-TRACK-018`) calls no model either. The capability half may make model calls through
+  (`D93`). A re-run (`R-TRACK-018`, `R-TRACK-019`) calls no model either. The capability half may make model calls through
   `run_capability_gates`, on a capability miss.
 - **`AttemptRecord` is append-only, never mutated.** Once written, it
   MUST NOT be edited or deleted by this component.

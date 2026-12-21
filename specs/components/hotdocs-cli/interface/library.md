@@ -31,7 +31,8 @@ Found and loaded as any module is (`R-CLI-001`): under the repo root
 first, fresh on every call, so a test may change a fake between calls.
 It is consulted only for a `required` or `optional` row. The one name
 used is `load_config(config_path=None)` — `{provider, model, base_url,
-api_key_env, timeout_seconds}`, `None` when there is no `[llm]` table,
+api_key_env, timeout_seconds}`, its `model` `None` when the table names
+none, `None` when there is no `[llm]` table,
 `ValueError` when invalid.
 
 Implements: `specs/architecture/cli-conventions.md`, `specs/architecture/tool-version.md`

@@ -3,8 +3,9 @@
 ```
 run_capability_scenarios(blast_radius: list[str], repo_root: Path, judge=None, test_author=None) -> CapabilityScenarioReport
 check_capability_provenance(capability_id: str, repo_root: Path) -> CapabilityProvenanceCheckResult
-run_capability_gates(capability_id: str, repo_root: Path, model: str | None = None, seed: int = 0, llm_backend=None) -> CapabilityProvenanceCheckResult
-GATE_VERSION: str  # "capability_scenario_verifier@4.0.0" (R-SCENARIO-006)
+run_capability_gates(capability_id: str, repo_root: Path, model: str | None = None, seed: int = 0, llm_backend=None, *, rerun: bool = False) -> CapabilityProvenanceCheckResult
+rerun_capability_scenarios(capability_id: str, repo_root: Path) -> CapabilityScenarioReport
+GATE_VERSION: str  # "capability_scenario_verifier@5.0.0" (R-SCENARIO-006)
 class UnknownCapabilityError(ValueError)
 class ModelRequiredError(ValueError)
 ```
@@ -14,11 +15,14 @@ callables of the shape the glossary defines under
 "Injected `judge`/`test_author` callable shape" (`D65`), read
 duck-typed on the way out. `run_capability_gates`
 takes `model`, `seed`, and `llm_backend` instead and builds those
-callables itself (`R-SCENARIO-007`, `R-SCENARIO-008`); this is the one
-function `provenance-tracker`'s `hotdocs verify` calls, as
+callables itself (`R-SCENARIO-007`, `R-SCENARIO-008`).
+`provenance-tracker`'s `hotdocs verify` calls it as
 `run_capability_gates(capability_id, repo_root, model, seed,
 llm_backend)`, passing its own three values through unchanged, after
-`check_capability_provenance(capability_id, repo_root)` (`R-TRACK-010`).
+`check_capability_provenance(capability_id, repo_root)` (`R-TRACK-010`),
+or with `rerun=True` to run a capability again whatever its record says
+(`R-SCENARIO-010`), and `rerun_capability_scenarios` to run its
+committed tests in another environment, with no model (`R-SCENARIO-009`).
 A developer never invokes this component directly: it has no CLI
 (`D92`, `D174`).
 

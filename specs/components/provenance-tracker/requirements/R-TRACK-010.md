@@ -9,17 +9,22 @@
   1. call `check_capability_provenance(capability_id, repo_root)`;
   2. if its `hit` is true, that result is the capability's result and
      nothing further is called for it;
-  3. if its `hit` is false and `model` is `None`, the capability is not
-     ready, with the `not_ready_reasons` entry
-     `<capability_id>: needs a fresh run; pass --model`, and nothing
-     further is called for it (`D323`): the components are still all
-     checked and reported;
-  4. otherwise call `run_capability_gates(capability_id, repo_root,
+  3. if its `reason` is `environment differs` and `rerun_on_env_drift` is
+     true, `R-TRACK-019` decides it, whatever `model` is;
+  4. if `model` is `None`, the capability is not ready, with the
+     `not_ready_reasons` entry
+     `<capability_id>: needs a fresh run; pass --model`, or
+     `R-TRACK-019`'s when its `reason` is `environment differs`, and
+     nothing further is called for it (`D323`): the components are still
+     all checked and reported;
+  5. otherwise call `run_capability_gates(capability_id, repo_root,
      model, seed, llm_backend)`, passing this function's own three values
      through unchanged (`D174`'s signature) — never
      `run_capability_scenarios`.
 
-  A result of step 2 or 4 whose
+  A capability `rerun` names is `R-TRACK-020`'s instead.
+
+  A result of step 2 or 5 whose
   `capability_scenario_report[<capability_id>]` has an `overall` other
   than `"pass"` adds exactly one `not_ready_reasons` entry (`D368`):
   `<capability_id>: has no capability scenarios; add a CS- scenario to its file under specs/product/`

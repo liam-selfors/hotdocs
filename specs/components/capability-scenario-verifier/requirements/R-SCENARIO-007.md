@@ -42,3 +42,4 @@
   `separators=(",", ":")`. A current test is returned as
   `{"model_call_error": None, "file": {"path": <that path>, "content":
   <its text>}}`, `test-author` neither loaded nor called.
+  A test `R-SCENARIO-010` sets aside is authored, never reused.

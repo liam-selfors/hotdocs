@@ -12,4 +12,10 @@ Then the mock model's recorded input contains retry_feedback as a
   text, rationale, or expected/actual values anywhere in the prompt —
   and the resulting GenerationResult's retry_feedback field echoes
   ["R-FOO-003"]
+
+Given the same, with retry_feedback=["R-FOO-003", "interface drift: run(a) is documented, but gen/foo/foo.py defines run(a, b)"]
+When generate is called with these inputs
+Then the RETRY_FEEDBACK section's last two lines are "- R-FOO-003" and
+  "- interface drift: run(a) is documented, but gen/foo/foo.py defines run(a, b)",
+  and the GenerationResult's retry_feedback echoes both entries
 ```

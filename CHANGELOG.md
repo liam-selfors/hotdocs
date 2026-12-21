@@ -14,7 +14,15 @@ checkout never reports the same version as a published release (#78).
   impact analysis that follow the upstream's specs and code (D415, #46).
 - `hotdocs verify --rerun-on-env-drift`, for CI: a component whose
   environment differs from the one recorded is run again in place and
-  nothing is written (D437, #76).
+  nothing is written (D437, #76). A capability runs its committed scenario
+  tests again the same way (D443, #86).
+- `hotdocs verify --rerun=<P-id>` runs a capability's scenarios again and
+  records them even when its record is current, authoring the failed ones'
+  tests afresh (D444, #82).
+- `[llm]` in `hotdocs.toml` may leave out `model`, and `hotdocs init
+  --check` takes `--model` (D441, #85).
+- `generate` and `verify-component` say what drifted from the documented
+  interface, and `generate`'s next attempt is told (D445, #83).
 
 ### Changed
 - A component's acceptance criteria are part of its spec hash, so a
@@ -24,6 +32,16 @@ checkout never reports the same version as a published release (#78).
   model call (D436, #74).
 - `generate --reauthor` re-verifies a component whose provenance is
   current, instead of reporting a hit (D436, #74).
+- A capability's record holds its environment apart from its content hash,
+  and a miss has a reason. Every capability record misses once after
+  upgrading; `hotdocs verify --model=<model>` runs the scenarios again
+  (D443, #86).
+
+### Fixed
+- `--model` with no value uses the model of `hotdocs.toml` instead of
+  taking the next option as the model id, and a capability record made
+  with such an id is run again (D442, D444, #80, #82).
+- The schema of `hotdocs.toml` accepts `[[upstream]]` (D415).
 
 ## 0.1.0a3 (2026-12-20)
 

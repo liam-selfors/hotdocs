@@ -11,7 +11,7 @@ Then it returns the first file's table, then the named file's, and None
   with neither; a named file that is missing raises ValueError
 
 Given [llm] tables holding an unknown entry, an api_key entry, a
-  provider outside the list, no model, a timeout_seconds of 120, or a
+  provider outside the list, no provider, a model "  ", a timeout_seconds of 120, or a
   claude-cli entry with a base_url
 When load_config() reads each
 Then each raises ValueError naming the problem, and the api_key one says
