@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f3056e6dd18bc3226e0cd13d9357d8cd18a915a8b429734ef7b00a165aa9a8eb
+# hotdocs-criterion: sha256:1e2f1f71219326fea657c4915aa731df0a850c82b9473fd2342ccbc05cf86dce
 import json
 import os
 import sys
@@ -10,31 +10,25 @@ import capability_scenario_verifier
 
 
 CAP_ID = "P-ZERO-EDIT"
-RECORD_REL = Path("verification") / "capabilities" / CAP_ID / ".provenance.json"
+SCENARIO_ID = "CS-ZERO-EDIT-001"
+TEST_REL_PATH = "verification/capabilities/P-ZERO-EDIT/generated-test/test_cs_zero_edit_001.py"
+TEST_CONTENT = "def test_x():\n    assert True\n"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def as_plain(result):
-    return {
-        "hit": field(result, "hit"),
-        "capability_scenario_report": field(result, "capability_scenario_report"),
-    }
-
-
 def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def build_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
+def build_repo(repo_root, log_path):
+    repo_root = Path(repo_root)
 
-    # Planted python adapter.
+    # Planted python adapter (test spec).
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -45,29 +39,7 @@ def build_repo(tmp_path):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # A component realizing the capability.
-    write(
-        repo_root / "specs" / "components" / "zero-edit" / "component.md",
-        "---\n"
-        "id: comp-zero-edit\n"
-        "title: Zero Edit\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: [P-ZERO-EDIT]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# Zero Edit\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    write(
-        repo_root / "gen" / "zero-edit" / "zero_edit.py",
-        "def value():\n    return 1\n",
-    )
-
-    # The capability.
+    # A capability with one generated-test scenario.
     write(
         repo_root / "specs" / "product" / "zero-edit.md",
         "---\n"
@@ -85,151 +57,207 @@ def build_repo(tmp_path):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a clean repository\n"
-        "When nothing changes\n"
-        "Then nothing is regenerated\n"
+        "Given a repository\n"
+        "When nothing is edited\n"
+        "Then nothing changes\n"
         "```\n",
     )
 
-    # Fake test-author, logging every call.
+    # A realizing, unsealed component with its code under gen/.
     write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
-        "        fh.write('author_test ' + str(bundle['criterion_id']) + '\\n')\n"
-        "    return {\n"
-        "        'component_id': 'P-ZERO-EDIT',\n"
-        "        'criterion_id': bundle['criterion_id'],\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {\n"
-        "            'path': " + repr("verification/capabilities/P-ZERO-EDIT/generated-test/test_cs_zero_edit_001.py") + ",\n"
-        "            'content': " + repr("def test_x():\n    assert True\n") + ",\n"
-        "        },\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
-        "    }\n",
+        repo_root / "specs" / "components" / "foo" / "component.md",
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "realizes: [P-ZERO-EDIT]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# Foo\n",
     )
+    write(repo_root / "gen" / "foo" / "foo.py", "def foo():\n    return 1\n")
+
+    # Fake test-author, logging every call.
+    author_lines = [
+        "import os",
+        "",
+        "LOG = " + repr(str(log_path)),
+        "PATH = " + repr(TEST_REL_PATH),
+        "CONTENT = " + repr(TEST_CONTENT),
+        "",
+        "",
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):",
+        "    with open(LOG, 'a') as fh:",
+        "        fh.write('author_test\\n')",
+        "    if isinstance(bundle, dict):",
+        "        crit = bundle.get('criterion_id')",
+        "        comp = bundle.get('component_id')",
+        "    else:",
+        "        crit = getattr(bundle, 'criterion_id', None)",
+        "        comp = getattr(bundle, 'component_id', None)",
+        "    if repo_root is not None:",
+        "        target = os.path.join(str(repo_root), PATH)",
+        "        os.makedirs(os.path.dirname(target), exist_ok=True)",
+        "        with open(target, 'w') as fh:",
+        "            fh.write(CONTENT)",
+        "    return {",
+        "        'component_id': comp,",
+        "        'criterion_id': crit,",
+        "        'model': model,",
+        "        'seed': seed,",
+        "        'prompt_version': 'v1',",
+        "        'cache_hit': False,",
+        "        'file': {'path': PATH, 'content': CONTENT},",
+        "        'model_call_error': None,",
+        "        'repair_attempts': 0,",
+        "        'probe_findings': [],",
+        "    }",
+        "",
+    ]
+    write(repo_root / "gen" / "test-author" / "test_author.py", "\n".join(author_lines))
 
     # Fake llm-endpoint, logging every call.
-    write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
-        "        fh.write('complete\\n')\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'fake',\n"
-        "            'model_call_error': None}\n",
-    )
+    endpoint_lines = [
+        "LOG = " + repr(str(log_path)),
+        "",
+        "",
+        "def complete(prompt, model, *, backend=None, **params):",
+        "    with open(LOG, 'a') as fh:",
+        "        fh.write('complete\\n')",
+        "    return {",
+        "        'text': 'PASS',",
+        "        'model': model,",
+        "        'backend': 'fake',",
+        "        'model_call_error': None,",
+        "    }",
+        "",
+    ]
+    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", "\n".join(endpoint_lines))
 
-    return repo_root, log_path
+
+def record_path(repo_root):
+    return Path(repo_root) / "verification" / "capabilities" / CAP_ID / ".provenance.json"
 
 
-def seed_record(tmp_path):
-    """Produce a record keyed by the current gate_version and content_hash,
-    then make its report a passing one."""
-    repo_root, log_path = build_repo(tmp_path)
-    capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
-    record_path = repo_root / RECORD_REL
-    assert record_path.is_file(), "a fresh run must write the committed record"
-    record = json.loads(record_path.read_text())
-    assert record["gate_version"] == capability_scenario_verifier.GATE_VERSION
-    assert record.get("content_hash")
-    record["capability_scenario_report"] = {
-        CAP_ID: {
-            "overall": "pass",
-            "scenarios": [
-                {"id": "CS-ZERO-EDIT-001", "kind": "generated-test", "result": "pass"}
-            ],
-        }
+def snapshot(root):
+    snap = {}
+    for p in Path(root).rglob("*"):
+        if p.is_file() or p.is_symlink():
+            st = p.lstat()
+            try:
+                data = p.read_bytes()
+            except OSError:
+                data = None
+            snap[str(p.relative_to(root))] = (data, st.st_mtime_ns, st.st_size)
+    return snap
+
+
+def read_log(log_path):
+    if not Path(log_path).exists():
+        return []
+    return [l for l in Path(log_path).read_text().splitlines() if l.strip()]
+
+
+PASSING_REPORT = {
+    CAP_ID: {
+        "overall": "pass",
+        "scenarios": [{"id": SCENARIO_ID, "kind": "generated-test", "result": "pass"}],
     }
-    record_path.write_text(json.dumps(record, indent=2))
+}
+
+
+@pytest.fixture
+def setup(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "calls.log"
+    build_repo(repo_root, log_path)
+
+    # A current record: run once with the fakes and model "m".
+    capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    rp = record_path(repo_root)
+    assert rp.is_file()
+    record = json.loads(rp.read_text())
+    assert record["gate_version"] == capability_scenario_verifier.GATE_VERSION
+
+    # Vary only the report: a passing one.
+    record["capability_scenario_report"] = PASSING_REPORT
+    rp.write_text(json.dumps(record, indent=2))
+
+    # Forget the calls made while building the record.
     if log_path.exists():
         log_path.unlink()
     return repo_root, log_path, record
 
 
-def snapshot(root):
-    state = {}
-    for dirpath, dirnames, filenames in os.walk(root):
-        for name in dirnames:
-            p = Path(dirpath) / name
-            state[str(p.relative_to(root)) + "/"] = None
-        for name in filenames:
-            p = Path(dirpath) / name
-            st = p.stat()
-            state[str(p.relative_to(root))] = (p.read_bytes(), st.st_mtime_ns)
-    return state
+def result_fields(result):
+    return {
+        "hit": field(result, "hit"),
+        "reason": field(result, "reason"),
+        "capability_scenario_report": field(result, "capability_scenario_report"),
+        "environment_changes": list(field(result, "environment_changes")),
+    }
 
 
-def calls(log_path):
-    if not log_path.exists():
-        return []
-    return [line for line in log_path.read_text().splitlines() if line.strip()]
-
-
-def test_current_record_is_hit_and_gates_reuse_it(tmp_path, monkeypatch):
-    repo_root, log_path, record = seed_record(tmp_path)
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-
-    before = snapshot(repo_root)
+def test_hit_check_and_gates_reuse_record(setup):
+    repo_root, log_path, record = setup
 
     check = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
     assert field(check, "hit") is True
     assert field(check, "capability_scenario_report") == record["capability_scenario_report"]
+    assert field(check, "capability_scenario_report") == PASSING_REPORT
 
-    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
-    assert as_plain(result) == as_plain(check)
+    before = snapshot(repo_root)
 
-    result_none = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, None)
-    assert as_plain(result_none) == as_plain(check)
+    gated = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    assert result_fields(gated) == result_fields(check)
 
-    result_default = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root)
-    assert as_plain(result_default) == as_plain(check)
+    gated_none = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, None)
+    assert result_fields(gated_none) == result_fields(check)
 
-    assert calls(log_path) == []
+    assert read_log(log_path) == []
+
     after = snapshot(repo_root)
-    assert after == before
+    assert sorted(after.keys()) == sorted(before.keys())
+    for key in before:
+        assert after[key] == before[key], key
 
 
-def test_missing_invalid_or_stale_record_is_miss(tmp_path):
-    repo_root, log_path, record = seed_record(tmp_path)
-    record_path = repo_root / RECORD_REL
-
-    # A record that is not valid JSON.
-    record_path.write_text("{ this is not json")
-    r = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
-    assert field(r, "hit") is False
-    assert field(r, "capability_scenario_report") is None
-
-    # A record with a different gate_version.
-    stale = dict(record)
-    stale["gate_version"] = "capability_scenario_verifier@0.0.1"
-    record_path.write_text(json.dumps(stale, indent=2))
-    r = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
-    assert field(r, "hit") is False
-    assert field(r, "capability_scenario_report") is None
-
-    # No record at all.
-    record_path.unlink()
-    r = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
-    assert field(r, "hit") is False
-    assert field(r, "capability_scenario_report") is None
+def test_missing_record_is_a_miss(setup):
+    repo_root, _, _ = setup
+    record_path(repo_root).unlink()
+    res = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
+    assert field(res, "hit") is False
+    assert field(res, "capability_scenario_report") is None
 
 
-def test_no_record_in_fresh_repo_is_miss(tmp_path):
-    repo_root, log_path = build_repo(tmp_path)
-    r = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
-    assert field(r, "hit") is False
-    assert field(r, "capability_scenario_report") is None
+def test_invalid_json_record_is_a_miss(setup):
+    repo_root, _, _ = setup
+    record_path(repo_root).write_text("{this is not json")
+    res = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
+    assert field(res, "hit") is False
+    assert field(res, "capability_scenario_report") is None
+
+
+def test_different_gate_version_is_a_miss(setup):
+    repo_root, _, record = setup
+    record = dict(record)
+    record["gate_version"] = "capability_scenario_verifier@0.0.1"
+    record_path(repo_root).write_text(json.dumps(record, indent=2))
+    res = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
+    assert field(res, "hit") is False
+    assert field(res, "capability_scenario_report") is None
 
 
 def test_unknown_capability_raises(tmp_path):
-    repo_root, log_path = build_repo(tmp_path)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "calls.log"
+    build_repo(repo_root, log_path)
+
     with pytest.raises(capability_scenario_verifier.UnknownCapabilityError):
-        capability_scenario_verifier.check_capability_provenance("P-NO-SUCH", repo_root)
+        capability_scenario_verifier.check_capability_provenance("P-NOPE", repo_root)
     with pytest.raises(capability_scenario_verifier.UnknownCapabilityError):
-        capability_scenario_verifier.run_capability_gates("P-NO-SUCH", repo_root, "m")
-    assert calls(log_path) == []
+        capability_scenario_verifier.run_capability_gates("P-NOPE", repo_root, "m")

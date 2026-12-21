@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:5844680f04c7854ac5b27ce5239583bf95f1545d289af8f373c893d28d8c118a",
+  "spec_bundle_hash": "sha256:8de29cf2c3bcc791028415e175f85390f59d91cb81aa14e22cbbc7d0fa63a7f0",
   "spec_bundle_parts": {
-    "spec": "sha256:dd32dc1aa81fc540df1b8c3ca771329b246c5ae4082cb9d0779ed5d6385d5811",
-    "dependency_code": "sha256:e69470e3ff9d62d111c9f75b0645284e44bd12a5c6b37a8fe686da4818aaea8d"
+    "spec": "sha256:5f0f897ee71c610005ccf9cfc31d8df16255e54af43e5cdfb297e018dc40ef1f",
+    "dependency_code": "sha256:369d0520f7698f2a5122d7fcaf17c9b8eb397aec4151b302045b51ede9eb7d60"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:58:22Z",
+  "generated_at": "2026-12-21T19:47:36Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -145,6 +154,30 @@
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-020",
+        "covers": "R-SCENARIO-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-021",
+        "covers": "R-SCENARIO-009",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-022",
+        "covers": "R-SCENARIO-009",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SCENARIO-023",
+        "covers": "R-SCENARIO-010",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -155,39 +188,37 @@
       "R-SCENARIO-005": "pass",
       "R-SCENARIO-006": "pass",
       "R-SCENARIO-007": "pass",
-      "R-SCENARIO-008": "pass"
+      "R-SCENARIO-008": "pass",
+      "R-SCENARIO-009": "pass",
+      "R-SCENARIO-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8235294117647058,
+    "mutation_score": 0.8837209302325582,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 136,
-    "mutation_killed": 112,
+    "mutation_mutants": 172,
+    "mutation_killed": 152,
     "mutation_survivors": [
-      "capability_scenario_verifier.py:68: directory / module_name -> directory * module_name",
-      "capability_scenario_verifier.py:205: sys.platform == 'darwin' -> sys.platform != 'darwin'",
-      "capability_scenario_verifier.py:29: False -> True",
-      "capability_scenario_verifier.py:69: package / '__init__.py' -> package * '__init__.py'",
-      "capability_scenario_verifier.py:232: pid not in skip and token in runs.split(':') -> pid not in skip or token in runs.split(':')",
-      "capability_scenario_verifier.py:590: _get(env, 'drivers') or [] -> _get(env, 'drivers') and []",
-      "capability_scenario_verifier.py:219: entry.stat().st_uid != uid -> entry.stat().st_uid == uid",
-      "capability_scenario_verifier.py:232: pid not in skip -> pid in skip",
-      "capability_scenario_verifier.py:232: token in runs.split(':') -> token not in runs.split(':')",
-      "capability_scenario_verifier.py:259: False -> True",
-      "capability_scenario_verifier.py:470: False -> True",
-      "capability_scenario_verifier.py:591: _get(driver, 'versions') or {} -> _get(driver, 'versions') and {}",
-      "capability_scenario_verifier.py:607: lock.read_bytes() + b'\\x00' -> lock.read_bytes() - b'\\x00'",
-      "capability_scenario_verifier.py:609: True -> False",
-      "capability_scenario_verifier.py:188: True -> False",
-      "capability_scenario_verifier.py:188: True -> False",
-      "capability_scenario_verifier.py:243: True -> False",
-      "capability_scenario_verifier.py:246: False -> True",
-      "capability_scenario_verifier.py:246: False -> True",
-      "capability_scenario_verifier.py:254: False -> True",
-      "capability_scenario_verifier.py:254: True -> False",
-      "capability_scenario_verifier.py:208: True -> False",
-      "capability_scenario_verifier.py:221: entry / 'environ' -> entry * 'environ'",
-      "capability_scenario_verifier.py:683: True -> False"
+      "capability_scenario_verifier.py:253: descendants + [pid] -> descendants - [pid]",
+      "capability_scenario_verifier.py:584: _get(env, 'drivers') or [] -> _get(env, 'drivers') and []",
+      "capability_scenario_verifier.py:290: pid not in spared -> pid in spared",
+      "capability_scenario_verifier.py:585: _get(driver, 'versions') or {} -> _get(driver, 'versions') and {}",
+      "capability_scenario_verifier.py:64: target / '__init__.py' -> target * '__init__.py'",
+      "capability_scenario_verifier.py:79: directory / name -> directory * name",
+      "capability_scenario_verifier.py:176: current is not None and stripped[3:].strip() == 'gherkin' -> current is not None or stripped[3:].strip() == 'gherkin'",
+      "capability_scenario_verifier.py:277: entry.stat().st_uid != uid -> entry.stat().st_uid == uid",
+      "capability_scenario_verifier.py:283: var.startswith(b'HOTDOCS_RUNS=') and token.encode() in var[len(b'HOTDOCS_RUNS='):].split(b':') -> var.startswith(b'HOTDOCS_RUNS=') or token.encode() in var[len(b'HOTDOCS_RUNS='):].split(b':')",
+      "capability_scenario_verifier.py:303: True -> False",
+      "capability_scenario_verifier.py:333: True -> False",
+      "capability_scenario_verifier.py:242: True -> False",
+      "capability_scenario_verifier.py:242: True -> False",
+      "capability_scenario_verifier.py:269: token in match.group(1).split(':') -> token not in match.group(1).split(':')",
+      "capability_scenario_verifier.py:283: token.encode() in var[len(b'HOTDOCS_RUNS='):].split(b':') -> token.encode() not in var[len(b'HOTDOCS_RUNS='):].split(b':')",
+      "capability_scenario_verifier.py:264: True -> False",
+      "capability_scenario_verifier.py:279: entry / 'environ' -> entry * 'environ'",
+      "capability_scenario_verifier.py:702: True -> False",
+      "capability_scenario_verifier.py:732: True -> False",
+      "capability_scenario_verifier.py:687: True -> False"
     ],
     "assets": [
       {

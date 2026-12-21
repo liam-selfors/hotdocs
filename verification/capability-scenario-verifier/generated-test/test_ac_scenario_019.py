@@ -1,14 +1,13 @@
-# hotdocs-criterion: sha256:ddf6ec427982d3b2b96afe515a5c2b53755dd56e9a0f4d3ac66d06a247458574
+# hotdocs-criterion: sha256:e8a0e63587847880db888a0e7a0da342ff37641b18761f36ea4325161e6d13ae
 import json
-import sys
 from pathlib import Path
 
 import capability_scenario_verifier
 
 
-CAP = "P-X"
-SCENARIO = "CS-X-001"
-MODEL = "anthropic:claude-sonnet-5"
+CAP_ID = "P-X"
+SCENARIO_ID = "CS-X-001"
+TEST_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
 
 
 def field(value, name):
@@ -23,34 +22,84 @@ def has_field(value, name):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def build_corpus(repo_root, kind, provision_ok=True):
+OK_ADAPTER = (
+    "import sys\n"
+    "\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+    "            \"interpreter\": sys.executable}\n"
+)
+
+
+def failing_adapter(reason):
+    return (
+        "def provision(repo_root):\n"
+        "    return {\"ok\": False, \"reason\": " + repr(reason) + ", \"versions\": {},\n"
+        "            \"lockfile_sha256\": None, \"interpreter\": None}\n"
+    )
+
+
+def fake_test_author_source(file_value, error_value):
+    return (
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    return {\n"
+        "        \"component_id\": \"comp-foo\",\n"
+        "        \"criterion_id\": bundle[\"criterion_id\"],\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"prompt_version\": \"v1\",\n"
+        "        \"cache_hit\": False,\n"
+        "        \"file\": " + repr(file_value) + ",\n"
+        "        \"model_call_error\": " + repr(error_value) + ",\n"
+        "        \"repair_attempts\": 0,\n"
+        "        \"probe_findings\": [],\n"
+        "    }\n"
+    )
+
+
+def fake_llm_endpoint_source(text_value, error_value):
+    return (
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    return {\n"
+        "        \"text\": " + repr(text_value) + ",\n"
+        "        \"model\": model,\n"
+        "        \"backend\": \"fake\",\n"
+        "        \"model_call_error\": " + repr(error_value) + ",\n"
+        "    }\n"
+    )
+
+
+def build_repo(repo_root, kind, adapter_source=OK_ADAPTER):
     write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team-a]\n"
         "realizes: [P-X]\n"
         "sealed: false\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
+        "\n"
+        "A component.\n",
     )
-    write(repo_root / "gen" / "foo" / "foo.py", "def value():\n    return 1\n")
+    write(repo_root / "gen" / "foo" / "foo.py", "def foo():\n    return 1\n")
     write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
         "title: X\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team-a]\n"
         "---\n"
         "\n"
-        "# X\n"
+        "# P-X\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -58,193 +107,128 @@ def build_corpus(repo_root, kind, provision_ok=True):
         "Kind: " + kind + "\n"
         "\n"
         "```gherkin\n"
-        "Given a foo component\n"
-        "When its value is read\n"
-        "Then the value is one\n"
+        "Given a thing\n"
+        "When it runs\n"
+        "Then it works\n"
         "```\n",
     )
-    if provision_ok:
-        adapter = (
-            "import sys\n"
-            "\n"
-            "\n"
-            "def provision(repo_root):\n"
-            "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-            "            \"interpreter\": sys.executable}\n"
-        )
-    else:
-        adapter = (
-            "def provision(repo_root):\n"
-            "    return {\"ok\": False, \"reason\": \"no interpreter\", \"versions\": {},\n"
-            "            \"lockfile_sha256\": None, \"interpreter\": None}\n"
-        )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", adapter)
+    write(repo_root / "gen" / "kind-python" / "kind_python.py", adapter_source)
 
 
-def plant_test_author(repo_root, mode, log_path):
-    src = (
-        "MODE = " + repr(mode) + "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    cid = bundle[\"criterion_id\"]\n"
-        "    with open(LOG, \"a\") as fh:\n"
-        "        fh.write(\"author_test \" + cid + \"\\n\")\n"
-        "    result = {\n"
-        "        \"component_id\": bundle.get(\"component_id\", \"\"),\n"
-        "        \"criterion_id\": cid,\n"
-        "        \"model\": model,\n"
-        "        \"seed\": seed,\n"
-        "        \"prompt_version\": \"v1\",\n"
-        "        \"cache_hit\": False,\n"
-        "        \"file\": None,\n"
-        "        \"model_call_error\": None,\n"
-        "        \"repair_attempts\": 0,\n"
-        "        \"probe_findings\": [],\n"
-        "    }\n"
-        "    if MODE == \"auth\":\n"
-        "        result[\"model_call_error\"] = {\"category\": \"auth\", \"message\": \"401 from backend\"}\n"
-        "        return result\n"
-        "    if MODE == \"fail\":\n"
-        "        content = \"def test_x():\\n    assert 1 == 2\\n\"\n"
-        "    else:\n"
-        "        content = \"def test_x():\\n    assert True\\n\"\n"
-        "    result[\"file\"] = {\n"
-        "        \"path\": \"verification/capabilities/P-X/generated-test/test_\"\n"
-        "        + cid.lower().replace(\"-\", \"_\") + \".py\",\n"
-        "        \"content\": content,\n"
-        "    }\n"
-        "    return result\n"
+def plant_test_author(repo_root, file_value, error_value):
+    write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        fake_test_author_source(file_value, error_value),
     )
-    write(repo_root / "gen" / "test-author" / "test_author.py", src)
 
 
-def plant_llm_endpoint(repo_root, log_path):
-    src = (
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(LOG, \"a\") as fh:\n"
-        "        fh.write(\"complete\\n\")\n"
-        "    if backend is not None:\n"
-        "        return backend(prompt, model, **params)\n"
-        "    return {\"text\": '{\"result\": \"pass\", \"rationale\": \"ok\"}', \"model\": model,\n"
-        "            \"backend\": \"fake\", \"model_call_error\": None}\n"
+def plant_llm_endpoint(repo_root, text_value, error_value):
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        fake_llm_endpoint_source(text_value, error_value),
     )
-    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", src)
 
 
-def setup(tmp_path, kind, author_mode="pass", provision_ok=True):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    build_corpus(repo_root, kind, provision_ok=provision_ok)
-    plant_test_author(repo_root, author_mode, log_path)
-    plant_llm_endpoint(repo_root, log_path)
-    return repo_root, log_path
-
-
-def only_entry(report):
-    cap = field(report, CAP)
+def the_entry(result):
+    report = field(result, "capability_scenario_report")
+    cap = field(report, CAP_ID)
     scenarios = field(cap, "scenarios")
     assert len(scenarios) == 1
-    return scenarios[0]
+    entry = scenarios[0]
+    assert field(entry, "id") == SCENARIO_ID
+    return entry
 
 
-def entry_of(result):
-    return only_entry(field(result, "capability_scenario_report"))
+def read_record(repo_root):
+    path = repo_root / "verification" / "capabilities" / CAP_ID / ".provenance.json"
+    assert path.is_file()
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_generated_test_auth_error_is_environment_fail_and_not_reused(tmp_path):
-    repo_root, log_path = setup(tmp_path, "generated-test", author_mode="auth")
+def test_test_author_model_call_error_is_environment_failure(tmp_path):
+    repo_root = tmp_path / "repo"
+    build_repo(repo_root, "generated-test")
+    plant_test_author(repo_root, None, {"category": "auth", "message": "401 from backend"})
 
-    result = capability_scenario_verifier.run_capability_gates(CAP, repo_root, MODEL, 0, None)
-
-    assert log_path.is_file()
-    assert "author_test " + SCENARIO in log_path.read_text()
-
-    entry = entry_of(result)
-    assert field(entry, "id") == SCENARIO
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    entry = the_entry(result)
     assert field(entry, "result") == "fail"
     assert has_field(entry, "environment")
     assert field(entry, "environment") is True
 
-    record_path = repo_root / "verification" / "capabilities" / CAP / ".provenance.json"
-    assert record_path.is_file()
-    record = json.loads(record_path.read_text())
-    rec_entry = only_entry(record["capability_scenario_report"])
-    assert rec_entry["id"] == SCENARIO
+    record = read_record(repo_root)
+    rec_entry = record["capability_scenario_report"][CAP_ID]["scenarios"][0]
+    assert rec_entry["id"] == SCENARIO_ID
     assert rec_entry["result"] == "fail"
     assert rec_entry.get("environment") is True
-    if has_field(entry, "reason"):
-        assert rec_entry.get("reason") == field(entry, "reason")
+    assert rec_entry.get("reason") == field(entry, "reason")
 
-    check = capability_scenario_verifier.check_capability_provenance(CAP, repo_root)
+    check = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
     assert field(check, "hit") is False
 
 
-def test_generated_test_environment_not_ok_is_environment_fail(tmp_path):
-    repo_root, _ = setup(tmp_path, "generated-test", author_mode="pass", provision_ok=False)
+def test_environment_not_ok_is_environment_failure(tmp_path):
+    repo_root = tmp_path / "repo"
+    build_repo(repo_root, "generated-test", failing_adapter("no interpreter"))
+    plant_test_author(
+        repo_root,
+        {"path": TEST_PATH, "content": "def test_x():\n    assert True\n"},
+        None,
+    )
 
-    result = capability_scenario_verifier.run_capability_gates(CAP, repo_root, MODEL, 0, None)
-
-    entry = entry_of(result)
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    entry = the_entry(result)
     assert field(entry, "result") == "fail"
-    assert "no interpreter" in field(entry, "reason")
+    assert field(entry, "reason") == "no interpreter"
     assert has_field(entry, "environment")
     assert field(entry, "environment") is True
 
 
-def test_llm_judge_timeout_is_environment_fail_and_not_reused(tmp_path):
-    repo_root, log_path = setup(tmp_path, "llm-judge")
+def test_judge_model_call_error_is_environment_failure(tmp_path):
+    repo_root = tmp_path / "repo"
+    build_repo(repo_root, "llm-judge")
+    plant_llm_endpoint(repo_root, None, {"category": "timeout", "message": "slow"})
 
-    def backend(prompt, model, **params):
-        return {"text": None, "model": model, "backend": "mock",
-                "model_call_error": {"category": "timeout", "message": "slow"}}
-
-    result = capability_scenario_verifier.run_capability_gates(CAP, repo_root, MODEL, 0, backend)
-
-    assert "complete" in log_path.read_text()
-    entry = entry_of(result)
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    entry = the_entry(result)
     assert field(entry, "result") == "fail"
     assert has_field(entry, "environment")
     assert field(entry, "environment") is True
 
-    check = capability_scenario_verifier.check_capability_provenance(CAP, repo_root)
+    check = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
     assert field(check, "hit") is False
 
 
-def test_llm_judge_unparseable_reply_is_plain_fail(tmp_path):
-    repo_root, _ = setup(tmp_path, "llm-judge")
+def test_judge_unparseable_reply_is_not_environment_failure(tmp_path):
+    repo_root = tmp_path / "repo"
+    build_repo(repo_root, "llm-judge")
+    plant_llm_endpoint(repo_root, "not json", None)
 
-    def backend(prompt, model, **params):
-        return {"text": "not json", "model": model, "backend": "mock",
-                "model_call_error": None}
-
-    result = capability_scenario_verifier.run_capability_gates(CAP, repo_root, MODEL, 0, backend)
-
-    entry = entry_of(result)
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    entry = the_entry(result)
     assert field(entry, "result") == "fail"
     if isinstance(entry, dict):
         assert "environment" not in entry
     else:
-        assert getattr(entry, "environment", None) in (None, False)
-        assert not getattr(entry, "environment", None)
+        assert getattr(entry, "environment", None) is None
 
 
-def test_generated_test_assertion_failure_is_plain_fail_and_reused(tmp_path):
-    repo_root, _ = setup(tmp_path, "generated-test", author_mode="fail")
+def test_assertion_failure_is_not_environment_failure_and_is_reusable(tmp_path):
+    repo_root = tmp_path / "repo"
+    build_repo(repo_root, "generated-test")
+    plant_test_author(
+        repo_root,
+        {"path": TEST_PATH, "content": "def test_x():\n    assert False\n"},
+        None,
+    )
 
-    result = capability_scenario_verifier.run_capability_gates(CAP, repo_root, MODEL, 0, None)
-
-    entry = entry_of(result)
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+    entry = the_entry(result)
     assert field(entry, "result") == "fail"
     if isinstance(entry, dict):
         assert "environment" not in entry
     else:
-        assert not getattr(entry, "environment", None)
+        assert getattr(entry, "environment", None) is None
 
-    check = capability_scenario_verifier.check_capability_provenance(CAP, repo_root)
+    check = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
     assert field(check, "hit") is True
