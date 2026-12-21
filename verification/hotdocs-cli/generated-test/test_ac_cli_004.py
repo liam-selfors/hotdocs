@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:53fb059d9e9bb8ada8b907283b99682a3a06a3c97c7b99866fb29c9afe2fa333
-"""AC-CLI-004: help, version, unknown verbs and missing components (R-CLI-004)."""
-
+# hotdocs-criterion: sha256:788324690a7ebf9e06951c562d023e7827351ade74c988be3d85cb9f059abb73
 import os
+from pathlib import Path
 
 import pytest
 
@@ -43,106 +42,122 @@ VERBS = [
 PYPROJECT = '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n'
 
 
-def _make_tool_root(path, pyproject_text=None):
-    path.mkdir(parents=True, exist_ok=True)
-    if pyproject_text is not None:
-        (path / "pyproject.toml").write_text(pyproject_text, encoding="utf-8")
-    return path
+class Collector:
+    def __init__(self):
+        self.parts = []
 
-
-def _make_project(path):
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def _call(capsys, argv, tool_root, project):
-    capsys.readouterr()
-    captured = []
-
-    def output_fn(*args, **kwargs):
+    def __call__(self, *args, **kwargs):
         sep = kwargs.get("sep", " ")
         end = kwargs.get("end", "\n")
-        captured.append(sep.join(str(a) for a in args) + (end if end is not None else "\n"))
+        self.parts.append(sep.join(str(a) for a in args) + (end if end is not None else "\n"))
 
-    def input_fn(*args, **kwargs):
-        return ""
+    def text(self):
+        return "".join(self.parts)
 
+
+def _invoke(capsys, argv, tool_root, project):
+    out = Collector()
+    capsys.readouterr()
     code = hotdocs_cli.run(
         argv,
-        tool_root=str(tool_root),
-        input_fn=input_fn,
-        output_fn=output_fn,
+        tool_root=tool_root,
+        output_fn=out,
         env=dict(os.environ),
         cwd=str(project),
     )
-    std = capsys.readouterr()
-    out = "".join(captured) + std.out
-    return code, out, std.err
+    captured = capsys.readouterr()
+    stdout_text = out.text() + captured.out
+    return code, stdout_text, captured.err
 
 
-def _assert_verb_list(text):
-    lines = text.splitlines()
-    for words, summary in VERBS:
-        assert any(words in line and summary in line for line in lines), (
-            "verb " + repr(words) + " with summary " + repr(summary)
-            + " not listed in:\n" + text
-        )
+def _make_dirs(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    tool_root = tmp_path / "toolroot"
+    tool_root.mkdir()
+    return project, tool_root
+
+
+def _line_with(text, verb, summary):
+    for line in text.splitlines():
+        if verb in line and summary in line:
+            return True
+    return False
 
 
 @pytest.mark.parametrize("argv", [[], ["--help"], ["-h"], ["help"]])
 def test_help_prints_version_and_every_verb(tmp_path, capsys, argv):
-    project = _make_project(tmp_path / "project")
-    tool_root = _make_tool_root(tmp_path / "tool", PYPROJECT)
-    code, out, err = _call(capsys, argv, tool_root, project)
-    assert code == 0, (out, err)
-    assert "hotdocs 9.8.7a1" in out, out
-    _assert_verb_list(out)
+    project, tool_root = _make_dirs(tmp_path)
+    (tool_root / "pyproject.toml").write_text(PYPROJECT)
+
+    code, out, err = _invoke(capsys, argv, str(tool_root), project)
+
+    assert code == 0
+    assert "hotdocs 9.8.7a1" in out
+    for verb, summary in VERBS:
+        assert _line_with(out, verb, summary), (verb, summary, out)
 
 
 def test_version_prints_tool_version(tmp_path, capsys):
-    project = _make_project(tmp_path / "project")
-    tool_root = _make_tool_root(tmp_path / "tool", PYPROJECT)
-    code, out, err = _call(capsys, ["--version"], tool_root, project)
-    assert code == 0, (out, err)
-    assert "hotdocs 9.8.7a1" in out, out
+    project, tool_root = _make_dirs(tmp_path)
+    (tool_root / "pyproject.toml").write_text(PYPROJECT)
+
+    code, out, err = _invoke(capsys, ["--version"], str(tool_root), project)
+
+    assert code == 0
+    assert "hotdocs 9.8.7a1" in out
 
 
-@pytest.mark.parametrize(
-    "pyproject_text",
-    [None, "not toml [", "[tool.x]\n"],
-    ids=["absent", "invalid-toml", "no-project-table"],
-)
-def test_version_unknown_when_unreadable(tmp_path, capsys, pyproject_text):
-    project = _make_project(tmp_path / "project")
-    tool_root = _make_tool_root(tmp_path / "tool", pyproject_text)
-    code, out, err = _call(capsys, ["--version"], tool_root, project)
-    assert code == 0, (out, err)
-    assert "hotdocs unknown" in out, out
+@pytest.mark.parametrize("content", [None, "not toml [", "[tool.x]\nname = \"x\"\n"])
+def test_version_unknown_when_unreadable(tmp_path, capsys, content):
+    project, tool_root = _make_dirs(tmp_path)
+    if content is not None:
+        (tool_root / "pyproject.toml").write_text(content)
+
+    code, out, err = _invoke(capsys, ["--version"], str(tool_root), project)
+
+    assert code == 0
+    assert "hotdocs unknown" in out
 
 
-def test_unknown_verb(tmp_path, capsys):
-    project = _make_project(tmp_path / "project")
-    tool_root = _make_tool_root(tmp_path / "tool", PYPROJECT)
-    code, out, err = _call(capsys, ["frobnicate"], tool_root, project)
-    assert code == 2, (out, err)
-    assert "unknown verb: frobnicate" in err, err
-    _assert_verb_list(err)
+def test_unknown_verb_returns_2_with_verb_list(tmp_path, capsys):
+    project, tool_root = _make_dirs(tmp_path)
+    (tool_root / "pyproject.toml").write_text(PYPROJECT)
+
+    code, out, err = _invoke(capsys, ["frobnicate"], str(tool_root), project)
+
+    assert code == 2
+    assert "unknown verb: frobnicate" in err
+    for verb, summary in VERBS:
+        assert _line_with(err, verb, summary), (verb, summary, err)
 
 
-def test_lint_missing_under_both_roots(tmp_path, capsys):
-    project = _make_project(tmp_path / "project")
-    tool_root = _make_tool_root(tmp_path / "tool")
-    code, out, err = _call(capsys, ["lint"], tool_root, project)
-    assert code == 2, (out, err)
-    combined = (out + err).replace(os.sep, "/")
-    assert "gen/spec-linter/spec_linter.py" in combined, combined
+def test_lint_missing_component_names_tool_root_path(tmp_path, capsys):
+    project, tool_root = _make_dirs(tmp_path)
+
+    code, out, err = _invoke(capsys, ["lint"], str(tool_root), project)
+
+    assert code == 2
+    combined = (out + err).replace("\\", "/")
+    assert "gen/spec-linter/spec_linter.py" in combined
 
 
-def test_lint_module_without_main(tmp_path, capsys):
-    project = _make_project(tmp_path / "project")
-    fake_dir = project / "gen" / "spec-linter"
-    fake_dir.mkdir(parents=True)
-    (fake_dir / "spec_linter.py").write_text("X = " + repr(1) + "\n", encoding="utf-8")
-    tool_root = _make_tool_root(tmp_path / "tool")
-    code, out, err = _call(capsys, ["lint"], tool_root, project)
-    assert code == 2, (out, err)
+def test_lint_component_without_main_returns_2(tmp_path, capsys):
+    project, tool_root = _make_dirs(tmp_path)
+    comp_dir = project / "gen" / "spec-linter"
+    comp_dir.mkdir(parents=True)
+    log_path = project / "calls.log"
+    source = (
+        "import json\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "def not_main(argv):\n"
+        "    with open(LOG, 'a') as fh:\n"
+        "        fh.write(json.dumps(argv) + '\\n')\n"
+        "    return 7\n"
+    )
+    (comp_dir / "spec_linter.py").write_text(source)
+
+    code, out, err = _invoke(capsys, ["lint"], str(tool_root), project)
+
+    assert code == 2
+    assert not Path(log_path).exists()
