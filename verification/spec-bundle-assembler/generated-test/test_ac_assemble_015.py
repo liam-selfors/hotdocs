@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d11c5440ca96da2e41046393307dac7d4cd3b38042c3e7fc0287e961ccac9b78
+# hotdocs-criterion: sha256:7c44f7b5828c80be924edd261dd43b5065b654d78fa9ed2a1630289b3ea1e968
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+def assert_lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,87 +74,98 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def bar_library(type_name):
-    return (
-        "# Library\n"
-        "\n"
-        "```\n"
-        "make_thing() -> " + type_name + "\n"
-        "```\n"
-        "\n"
-        "Returns one `" + type_name + "`.\n"
-    )
-
-
-def widget_doc(marker):
-    return "# `Widget`\n\n" + marker + " a widget has a `size` field.\n"
-
-
 def heading_lines(text):
     return [line.strip() for line in text.splitlines() if line.lstrip().startswith("#")]
 
 
-def build(repo_root, type_name, owners_of_widget):
+def build_and_assemble(repo_root, bar_library, extra_files):
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar]"))
-    bar = component_files("bar", purpose="Bar makes things.")
-    bar["specs/components/bar/interface/library.md"] = bar_library(type_name)
+    bar = component_files("bar")
+    bar["specs/components/bar/interface/library.md"] = bar_library
     files.update(bar)
-    for slug, marker in owners_of_widget:
-        comp = component_files(slug, purpose=slug.capitalize() + " owns a type.")
-        comp["specs/components/" + slug + "/interface/data/Widget.md"] = widget_doc(marker)
-        files.update(comp)
+    files.update(extra_files)
     write_fixture(repo_root, files)
-    lint_clean(repo_root)
+    assert_lint_clean(repo_root)
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     deps = field(bundle, "dependency_interfaces")
     assert "comp-bar" in deps
     return deps["comp-bar"]
 
 
-def test_resolves_unowned_type_from_other_component(tmp_path):
-    marker = "WIDGETMARKERBAZ"
-    dep = build(tmp_path, "Widget", [("baz", marker)])
-
-    # comp-bar's own interface content is present.
-    assert "make_thing() -> Widget" in dep
-    assert "Returns one `Widget`." in dep
-
-    # Widget's own documented content is appended.
-    assert marker + " a widget has a `size` field." in dep
-
-    # Clearly labeled as owned by comp-baz, under a heading naming the type.
-    marker_pos = dep.index(marker)
-    before = dep[:marker_pos]
-    labeled = [
-        line for line in before.splitlines()
-        if line.lstrip().startswith("#") and "Widget" in line and "comp-baz" in line
-    ]
-    assert labeled, dep
-    # Bar's own content comes before the appended type section.
-    assert dep.index("make_thing() -> Widget") < marker_pos
+BAR_SIGNATURE_WIDGET = "bar(w: Widget) -> int"
+WIDGET_BODY = "Widget marker sentence: a widget carries a size integer."
 
 
-def test_unresolved_type_is_skipped(tmp_path):
-    dep = build(tmp_path, "Gadget", [])
-    own = bar_library("Gadget")
+def test_type_owned_elsewhere_is_appended_with_owner_label(tmp_path):
+    bar_library = "# Library\n\n```\n" + BAR_SIGNATURE_WIDGET + "\n```\n"
+    extra = {}
+    extra.update(component_files("baz"))
+    extra["specs/components/baz/interface/data/Widget.md"] = "# `Widget`\n\n" + WIDGET_BODY + "\n"
 
-    assert own.strip() in dep
-    assert heading_lines(dep) == heading_lines(own)
-    assert dep.count("Gadget") == own.count("Gadget")
-    assert "owned by" not in dep
+    entry = build_and_assemble(tmp_path, bar_library, extra)
+
+    # comp-bar's own interface content is present
+    assert BAR_SIGNATURE_WIDGET in entry
+    # Widget's own documented content is present
+    assert WIDGET_BODY in entry
+    own_pos = entry.index(BAR_SIGNATURE_WIDGET)
+    widget_pos = entry.index(WIDGET_BODY)
+    assert own_pos < widget_pos
+
+    # Clearly labeled as owned by comp-baz: a heading naming Widget and comp-baz,
+    # after bar's own content and before Widget's content.
+    lines = entry.splitlines()
+    label_found = False
+    offset = 0
+    for line in lines:
+        start = offset
+        offset += len(line) + 1
+        stripped = line.strip()
+        if stripped.startswith("#") and "Widget" in stripped and "comp-baz" in stripped:
+            if own_pos < start < widget_pos:
+                label_found = True
+                break
+    assert label_found, entry
+
+    # Never presented as owned by comp-bar
+    for h in heading_lines(entry):
+        if "Widget" in h and "comp-bar" in h:
+            assert "comp-baz" in h, h
 
 
-def test_ambiguous_type_is_skipped(tmp_path):
-    marker_baz = "WIDGETMARKERBAZ"
-    marker_qux = "WIDGETMARKERQUX"
-    dep = build(tmp_path, "Widget", [("baz", marker_baz), ("qux", marker_qux)])
-    own = bar_library("Widget")
+def test_unresolved_name_gets_no_section(tmp_path):
+    signature = "bar(g: Gadget) -> int"
+    bar_library = "# Library\n\n```\n" + signature + "\n```\n"
 
-    assert own.strip() in dep
-    assert marker_baz not in dep
-    assert marker_qux not in dep
-    assert "comp-baz" not in dep
-    assert "comp-qux" not in dep
-    assert heading_lines(dep) == heading_lines(own)
-    assert dep.count("Widget") == own.count("Widget")
+    entry = build_and_assemble(tmp_path, bar_library, {})
+
+    assert signature in entry
+    assert entry.count("Gadget") == 1
+    own_headings = heading_lines(bar_library)
+    for h in heading_lines(entry):
+        assert h in own_headings, entry
+
+
+def test_ambiguous_name_gets_no_section(tmp_path):
+    signature = "bar(z: Gizmo) -> int"
+    bar_library = "# Library\n\n```\n" + signature + "\n```\n"
+    baz_body = "Gizmo from baz marker sentence."
+    qux_body = "Gizmo from qux marker sentence."
+    extra = {}
+    extra.update(component_files("baz"))
+    extra.update(component_files("qux"))
+    extra["specs/components/baz/interface/data/Gizmo.md"] = "# `Gizmo`\n\n" + baz_body + "\n"
+    extra["specs/components/qux/interface/data/Gizmo.md"] = "# `Gizmo`\n\n" + qux_body + "\n"
+
+    entry = build_and_assemble(tmp_path, bar_library, extra)
+
+    assert signature in entry
+    assert baz_body not in entry
+    assert qux_body not in entry
+    assert entry.count("Gizmo") == 1
+    assert "comp-baz" not in entry
+    assert "comp-qux" not in entry
+    own_headings = heading_lines(bar_library)
+    for h in heading_lines(entry):
+        assert h in own_headings, entry
