@@ -1,6 +1,5 @@
 # hotdocs-criterion: sha256:d5fc73b84e87276180c8cb4741979f33e30cad2da9f739cc75a7f43e1fb1f215
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -8,58 +7,63 @@ from pathlib import Path
 import review_packet_builder
 
 
-SPEC_ADDED_LINE = "The foo widget MUST also emit zq-unique-added-spec-line-4471."
-LICENSE_PACKAGE = "gpl-widget-pkg-8812"
-LICENSE_FILE = "gen/foo/vendor_widget.py"
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _git(repo, *args):
-    env = dict(os.environ)
-    env.update({
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.invalid",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.invalid",
-    })
-    return subprocess.run(
-        ["git", "-c", "commit.gpgsign=false"] + list(args),
-        cwd=str(repo), env=env, check=True,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    ).stdout
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+def git(repo, *args):
+    subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+         "-c", "commit.gpgsign=false", *args],
+        cwd=str(repo), check=True, capture_output=True,
+    )
 
 
-def _write(path, text):
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def _component_md(cid, title, extra_lines):
+ADDED_SPEC_LINE = "Added in this PR: the foo MUST also zork quietly."
+OVERRIDE_MARKER = "OVERRIDE-MARKER-QQ7"
+LICENSE_PACKAGE = "evilpkg-zz9"
+
+
+def component_md(cid, title, extra_lines):
     return (
         "---\n"
         "id: " + cid + "\n"
         "title: " + title + "\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team-a]\n"
         "depends_on: []\n"
         + "".join(line + "\n" for line in extra_lines)
         + "---\n\n# " + title + "\n\nA fixture component.\n"
     )
 
 
-def _verification_report(component_id, mutation_score):
+def verification_report(dirty):
+    if dirty:
+        score, killed, survivors = 0.92, 23, ["foo.py:12: a < b -> a >= b"]
+    else:
+        score, killed, survivors = 1.0, 25, []
     return {
-        "component_id": component_id,
+        "component_id": "comp-foo",
         "criteria": [
             {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
         ],
         "requirement_results": {"R-FOO-001": "pass"},
         "interface_drift": False,
-        "mutation_score": mutation_score,
+        "mutation_score": score,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 25,
+        "mutation_killed": killed,
+        "mutation_survivors": survivors,
         "assets": [{"kind": "python", "path": ".", "definition_sha256": None,
                     "adapter_sha256": "sha256:" + "a" * 64,
                     "versions": {"python": "3.12.4"}, "lockfile_sha256": None}],
@@ -68,13 +72,43 @@ def _verification_report(component_id, mutation_score):
     }
 
 
-def _clean_secret_scan():
+def license_result(dirty):
+    if dirty:
+        return {
+            "gate_version": "license_scanner@1.0.0",
+            "blocked": True,
+            "flagged": True,
+            "matches": [
+                {"package": LICENSE_PACKAGE, "license": "AGPL-3.0",
+                 "file": "gen/foo/vendored_" + LICENSE_PACKAGE + ".py",
+                 "similarity": 0.97},
+            ],
+            "notified": False,
+            "notification_delivery_error": None,
+            "cache_hit": False,
+        }
     return {
-        "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "license_scanner@1.0.0",
+        "blocked": False,
         "flagged": False,
         "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def secret_result(flagged):
+    return {
+        "scope": "full",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+        "flagged": flagged,
+        "matches": (
+            [{"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3}]
+            if flagged else []
+        ),
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -82,246 +116,230 @@ def _clean_secret_scan():
     }
 
 
-def _flagged_secret_scan():
-    scan = _clean_secret_scan()
-    scan["flagged"] = True
-    scan["matches"] = [
-        {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3},
-    ]
-    return scan
-
-
-def _clean_license_scan():
-    return {
-        "gate_version": "license_scanner@1.0.0",
-        "blocked": False,
-        "findings": [],
-        "cache_hit": False,
-    }
-
-
-def _flagged_license_scan():
-    return {
-        "gate_version": "license_scanner@1.0.0",
-        "blocked": True,
-        "findings": [
-            {"package": LICENSE_PACKAGE, "license": "GPL-3.0-only",
-             "file": LICENSE_FILE, "blocked": True},
-        ],
-        "cache_hit": False,
-    }
-
-
-def _build_repo(repo, report, log_path):
-    repo.mkdir(parents=True, exist_ok=True)
-    _git(repo, "init", "-q")
-    _git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
-
-    # Base state.
-    _write(repo / "specs" / "components" / "foo" / "component.md",
-           _component_md("comp-foo", "Foo", ["realizes: [P-FOO-CAP]"]))
-    _write(repo / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
-           "# R-FOO-001\n\n**R-FOO-001** — The foo widget MUST work.\n")
-    _write(repo / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
-           "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n")
-    _write(repo / "specs" / "components" / "bar" / "component.md",
-           _component_md("comp-bar", "Bar", ["sealed: false"]))
-    _write(repo / "specs" / "components" / "baz" / "component.md",
-           _component_md("comp-baz", "Baz", ["sealed: true", "source_path: legacy/baz/"]))
-    _write(repo / "specs" / "product" / "P-FOO-CAP.md",
-           "---\nid: P-FOO-CAP\ntitle: Foo Capability\nstatus: draft\n"
-           "owners: [pipeline-team]\nrealized_by: [comp-foo]\n---\n\n# P-FOO-CAP\n\nA capability.\n")
-    _write(repo / "gen" / "foo" / "foo.py", "X = 1\n")
-    _write(repo / "gen" / "baz" / "baz.py", "Y = 2\n")
-
-    tracker_src = (
-        "import json\n"
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "REPORT = " + repr(report) + "\n"
-        "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    with open(LOG_PATH, 'a') as fh:\n"
-        "        fh.write('check_readiness ' + json.dumps(list(changed_ids or [])) + '\\n')\n"
-        "    return REPORT\n"
-        "\n"
-        "def last_requirement_failures(component_id, repo_root):\n"
-        "    with open(LOG_PATH, 'a') as fh:\n"
-        "        fh.write('last_requirement_failures ' + str(component_id) + '\\n')\n"
-        "    return []\n"
-    )
-    _write(repo / "gen" / "provenance-tracker" / "provenance_tracker.py", tracker_src)
-
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "base")
-    base = _git(repo, "rev-parse", "HEAD").strip()
-    _git(repo, "update-ref", "refs/remotes/origin/main", base)
-
-    # The PR: a spec line added, a real sealed transition, a real override addition.
-    _git(repo, "checkout", "-q", "-b", "feature")
-    req = repo / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md"
-    req.write_text(req.read_text() + SPEC_ADDED_LINE + "\n")
-    _write(repo / "specs" / "components" / "bar" / "component.md",
-           _component_md("comp-bar", "Bar", ["sealed: true", "source_path: legacy/bar/"]))
-    _write(repo / "gen" / "baz" / ".overrides.json",
-           json.dumps({"files": ["baz.py"]}, indent=2, sort_keys=True) + "\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "pr change")
-
-
-_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-
-
-def _sections(md):
-    out = []
-    current = None
-    in_fence = False
-    for line in md.splitlines():
-        if line.lstrip().startswith("```") or line.lstrip().startswith("~~~"):
-            in_fence = not in_fence
-            if current is not None:
-                current[1].append(line)
-            continue
-        m = None if in_fence else _HEADING.match(line)
-        if m:
-            current = (m.group(2).strip(), [])
-            out.append(current)
-        elif current is not None:
-            current[1].append(line)
-    return [(title, "\n".join(body)) for title, body in out]
-
-
-def _section(md, *keywords):
-    secs = _sections(md)
-    for title, body in secs:
-        if title.lower() == " ".join(keywords).lower():
-            return body
-    for title, body in secs:
-        low = title.lower()
-        if all(k.lower() in low for k in keywords):
-            return body
-    raise AssertionError("no section heading matching " + repr(keywords) + " in:\n" + md)
-
-
-def _run(repo, capsys):
-    rc = review_packet_builder.main(
-        ["review-packet", "build", "--changed=R-FOO-001", "--repo-root=" + str(repo)]
-    )
-    captured = capsys.readouterr()
-    return rc, captured.out, captured.err
-
-
-def test_markdown_renders_real_detail_in_every_section(tmp_path, capsys):
-    repo = tmp_path / "repo"
-    log_path = tmp_path / "tracker.log"
+def build_report(dirty):
     report = {
         "scope": "blast-radius",
-        "ready": False,
+        "ready": not dirty,
         "components": {
             "comp-foo": {
                 "hit": True,
                 "reason": None,
-                "verification_report": _verification_report("comp-foo", 0.92),
-                "license_scan": _flagged_license_scan(),
-                "secret_scan": _clean_secret_scan(),
-            },
-        },
-        "capabilities": {
-            "P-FOO-CAP": {
-                "hit": True,
-                "capability_scenario_report": {"P-FOO-CAP": {"overall": "pass", "scenarios": []}},
-            },
-        },
-        "secret_scan": _flagged_secret_scan(),
-        "not_ready_reasons": ["secret scan flagged: a/b.py:3"],
-    }
-    _build_repo(repo, report, log_path)
-
-    rc, out, err = _run(repo, capsys)
-    assert rc == 0, "stdout:\n" + out + "\nstderr:\n" + err
-    assert log_path.is_file() and "check_readiness" in log_path.read_text()
-
-    license_body = _section(out, "license scan")
-    assert LICENSE_PACKAGE in license_body or LICENSE_FILE in license_body, license_body
-
-    secret_body = _section(out, "secret scan")
-    assert "a/b.py" in secret_body, secret_body
-
-    residual_body = _section(out, "residual")
-    assert "comp-foo" in residual_body, residual_body
-    assert "0.92" in residual_body, residual_body
-
-    cap_body = _section(out, "capability scenarios")
-    cap_lines = [l for l in cap_body.splitlines() if l.strip().startswith("- ")]
-    assert any("P-FOO-CAP" in l for l in cap_lines), cap_body
-
-    exemption_body = _section(out, "exemption changes")
-    assert "**Sealed:**" in exemption_body, exemption_body
-    assert "**Pinned Overrides:**" in exemption_body, exemption_body
-    s_idx = exemption_body.index("**Sealed:**")
-    p_idx = exemption_body.index("**Pinned Overrides:**")
-    if s_idx < p_idx:
-        sealed_part = exemption_body[s_idx:p_idx]
-        pinned_part = exemption_body[p_idx:]
-    else:
-        pinned_part = exemption_body[p_idx:s_idx]
-        sealed_part = exemption_body[s_idx:]
-    assert "comp-bar" in sealed_part, exemption_body
-    assert "comp-baz" in pinned_part, exemption_body
-
-    diff_body = _section(out, "spec diff")
-    assert SPEC_ADDED_LINE in diff_body, diff_body
-
-    changed_body = _section(out, "changed requirements")
-    assert "R-FOO-001" in changed_body, changed_body
-
-    regen_body = _section(out, "regenerated")
-    assert "comp-foo" in regen_body, regen_body
-
-    hit_body = _section(out, "provenance hit status")
-    assert re.search(r"^\s*-\s*comp-foo:\s*hit=true\s*$", hit_body, re.MULTILINE), hit_body
-
-    verif_body = _section(out, "verification results")
-    assert any(l.strip().startswith("- comp-foo:") for l in verif_body.splitlines()), verif_body
-
-
-def test_markdown_renders_clean_placeholders_when_nothing_flagged(tmp_path, capsys):
-    repo = tmp_path / "repo"
-    log_path = tmp_path / "tracker.log"
-    report = {
-        "scope": "blast-radius",
-        "ready": True,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": _verification_report("comp-foo", 1.0),
-                "license_scan": _clean_license_scan(),
-                "secret_scan": _clean_secret_scan(),
+                "verification_report": verification_report(dirty),
+                "license_scan": license_result(dirty),
+                "secret_scan": secret_result(False),
+                "environment_changes": [],
             },
         },
         "capabilities": {},
-        "secret_scan": _clean_secret_scan(),
-        "not_ready_reasons": [],
+        "secret_scan": secret_result(dirty),
+        "not_ready_reasons": (["repository secret scan flagged"] if dirty else []),
     }
-    _build_repo(repo, report, log_path)
+    if dirty:
+        report["capabilities"] = {
+            "P-FOO-CAP": {
+                "hit": True,
+                "capability_scenario_report": {
+                    "P-FOO-CAP": {"overall": "pass", "scenarios": []},
+                },
+            },
+        }
+    return report
 
-    rc, out, err = _run(repo, capsys)
-    assert rc == 0, "stdout:\n" + out + "\nstderr:\n" + err
 
-    license_body = _section(out, "license scan")
-    assert license_body.strip() != "", "License Scan section has no placeholder:\n" + out
-    assert LICENSE_PACKAGE not in license_body
+def fake_tracker_source(log_path, report):
+    return (
+        "import copy\n\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "REPORT = " + repr(report) + "\n\n\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
+        "                    llm_backend=None, *, rerun_on_env_drift=False):\n"
+        "    with open(LOG_PATH, 'a') as fh:\n"
+        "        fh.write('check_readiness\\n')\n"
+        "    return copy.deepcopy(REPORT)\n\n\n"
+        "def last_requirement_failures(component_id, repo_root):\n"
+        "    return []\n"
+    )
 
-    secret_body = _section(out, "secret scan")
-    assert secret_body.strip() != "", "Secret Scan section has no placeholder:\n" + out
-    assert "a/b.py" not in secret_body
 
-    cap_body = _section(out, "capability scenarios")
-    assert cap_body.strip() != "", "Capability Scenarios section has no placeholder:\n" + out
-    assert "P-FOO-CAP" not in cap_body
+def build_repo(tmp_path, dirty):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    log = tmp_path / "tracker.log"
 
-    verif_body = _section(out, "verification results")
-    lines = [l.strip() for l in verif_body.splitlines()]
-    entry = [l for l in lines if l.startswith("- comp-foo:")]
-    assert entry, verif_body
-    assert len(entry[0]) > len("- comp-foo:") + 1, verif_body
+    git(repo, "init")
+    git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
+
+    write(repo / "gen" / "provenance-tracker" / "provenance_tracker.py",
+          fake_tracker_source(log, build_report(dirty)))
+
+    foo = repo / "specs" / "components" / "foo"
+    write(foo / "component.md",
+          component_md("comp-foo", "Foo", ["sealed: false", "realizes: [P-FOO-CAP]"]))
+    write(foo / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n**R-FOO-001** — The foo MUST frob.\n")
+    write(foo / "acceptance" / "AC-FOO-001.md",
+          "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n\nThe foo frobs.\n")
+
+    legacy = repo / "specs" / "components" / "legacy"
+    write(legacy / "component.md",
+          component_md("comp-legacy", "Legacy", ["sealed: false"]))
+
+    pinned = repo / "specs" / "components" / "pinned"
+    write(pinned / "component.md",
+          component_md("comp-pinned", "Pinned", ["sealed: false"]))
+    write(repo / "gen" / "pinned" / "pinned.py", "VALUE = 1\n")
+
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "base")
+    git(repo, "checkout", "-b", "feature")
+
+    # This PR's changes.
+    write(foo / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n**R-FOO-001** — The foo MUST frob.\n" + ADDED_SPEC_LINE + "\n")
+    if dirty:
+        write(legacy / "component.md",
+              component_md("comp-legacy", "Legacy",
+                            ["sealed: true", "source_path: legacy/legacy/"]))
+        write(repo / "gen" / "pinned" / ".overrides.json",
+              json.dumps({"files": ["pinned.py"], "reason": OVERRIDE_MARKER},
+                         indent=2, sort_keys=True) + "\n")
+
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "pr change")
+    return repo, log
+
+
+def headings(lines):
+    out = []
+    in_fence = False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```") or line.lstrip().startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
+        if m:
+            out.append((i, len(m.group(1)), m.group(2)))
+    return out
+
+
+def section(md, pattern):
+    lines = md.splitlines()
+    heads = headings(lines)
+    for idx, (i, level, title) in enumerate(heads):
+        if re.search(pattern, title, re.IGNORECASE):
+            end = len(lines)
+            for (j, level2, _) in heads[idx + 1:]:
+                if level2 <= level:
+                    end = j
+                    break
+            return "\n".join(lines[i + 1:end])
+    raise AssertionError(
+        "no section heading matching " + repr(pattern) + " in markdown:\n" + md
+    )
+
+
+def run(capsys, argv):
+    capsys.readouterr()
+    rc = review_packet_builder.main(argv)
+    out = capsys.readouterr().out
+    return rc, out
+
+
+# ---------------------------------------------------------------------------
+# tests
+# ---------------------------------------------------------------------------
+
+def test_markdown_renders_real_detail_for_every_section(tmp_path, capsys):
+    repo, log = build_repo(tmp_path, dirty=True)
+
+    rc, md = run(capsys, ["review-packet", "build", "--changed=R-FOO-001",
+                          "--repo-root=" + str(repo)])
+    assert rc == 0, md
+    assert log.is_file() and log.read_text().strip(), "fake provenance-tracker never ran"
+
+    # License flag: its own detail, not just "blocked".
+    lic = section(md, r"license")
+    assert LICENSE_PACKAGE in lic, lic
+
+    # Secret flag: its own detail, not just "flagged".
+    sec = section(md, r"secret")
+    assert "a/b.py" in sec, sec
+
+    # Residual risk: the packet's own message, rendered.
+    rc_json, js = run(capsys, ["review-packet", "build", "--changed=R-FOO-001",
+                               "--repo-root=" + str(repo), "--format=json"])
+    assert rc_json == 0, js
+    packet = json.loads(js)
+    risks = field(packet, "residual_risk")
+    assert len(risks) >= 1, risks
+    risk_sec = section(md, r"residual")
+    for risk in risks:
+        msg = field(risk, "message")
+        assert isinstance(msg, str) and msg.strip()
+        assert msg in risk_sec or json.dumps(msg) in risk_sec, (msg, risk_sec)
+
+    # Capability scenario id.
+    cap = section(md, r"capabilit")
+    assert "P-FOO-CAP" in cap, cap
+
+    # Exemption changes: sealed and pinned-override component ids under their labels.
+    ex = section(md, r"exemption")
+    si = ex.find("**Sealed:**")
+    pi = ex.find("**Pinned Overrides:**")
+    assert si >= 0 and pi >= 0, ex
+    if si < pi:
+        sealed_seg, pinned_seg = ex[si:pi], ex[pi:]
+    else:
+        pinned_seg, sealed_seg = ex[pi:si], ex[si:]
+    assert "comp-legacy" in sealed_seg, ex
+    assert "comp-pinned" in pinned_seg, ex
+
+    # Spec diff: the line this PR added under specs/, and nothing outside specs/.
+    diff = section(md, r"spec\s+diff")
+    assert ADDED_SPEC_LINE in diff, diff
+    assert OVERRIDE_MARKER not in diff, diff
+    assert ".overrides.json" not in diff, diff
+    assert "provenance_tracker.py" not in diff, diff
+
+    # Changed requirements.
+    changed = section(md, r"\bchanged\b")
+    assert "R-FOO-001" in changed, changed
+
+    # Regenerated component id.
+    regen = section(md, r"regenerat")
+    assert "comp-foo" in regen, regen
+
+    # Verification results for it.
+    ver = section(md, r"verification\s+result")
+    assert "comp-foo" in ver, ver
+
+    # Provenance hit status.
+    hit = section(md, r"provenance\s+hit")
+    assert re.search(r"-\s*comp-foo:\s*hit=true", hit), hit
+
+
+def test_markdown_renders_clean_placeholders_when_nothing_flagged(tmp_path, capsys):
+    repo, log = build_repo(tmp_path, dirty=False)
+
+    rc, md = run(capsys, ["review-packet", "build", "--changed=R-FOO-001",
+                          "--repo-root=" + str(repo)])
+    assert rc == 0, md
+    assert log.is_file() and log.read_text().strip(), "fake provenance-tracker never ran"
+
+    lic = section(md, r"license")
+    assert lic.strip(), "License Scan section has no placeholder:\n" + md
+    assert "comp-foo" not in lic, lic
+
+    sec = section(md, r"secret")
+    assert sec.strip(), "Secret Scan section has no placeholder:\n" + md
+    assert "comp-foo" not in sec, sec
+    assert "a/b.py" not in sec, sec
+
+    cap = section(md, r"capabilit")
+    assert cap.strip(), "Capability Scenarios section has no placeholder:\n" + md
+    assert "P-" not in cap, cap
+
+    ver = section(md, r"verification\s+result")
+    assert "comp-foo" in ver, ver

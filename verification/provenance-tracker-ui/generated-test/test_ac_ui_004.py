@@ -10,16 +10,20 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _verification_report(component_id):
+def _verification_report(component_id, requirement_id, criterion_id):
     return {
         "component_id": component_id,
         "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+            {"id": criterion_id, "covers": requirement_id, "kind": "compiled", "result": "pass"}
         ],
-        "requirement_results": {"R-FOO-001": "pass"},
+        "requirement_results": {requirement_id: "pass"},
         "interface_drift": False,
-        "mutation_score": None,
+        "mutation_score": 0.92,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 25,
+        "mutation_killed": 23,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": "pass",
@@ -29,15 +33,20 @@ def _verification_report(component_id):
 def _secret_scan():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
         "cache_hit": False,
     }
+
+
+def _license_scan():
+    return {"blocked": False, "flagged": False, "matches": [], "cache_hit": False}
 
 
 def _verify_report():
@@ -48,9 +57,10 @@ def _verify_report():
             "comp-foo": {
                 "hit": True,
                 "reason": None,
-                "verification_report": _verification_report("comp-foo"),
-                "license_scan": {"blocked": False},
+                "verification_report": _verification_report("comp-foo", "R-FOO-001", "AC-FOO-001"),
+                "license_scan": _license_scan(),
                 "secret_scan": _secret_scan(),
+                "environment_changes": [],
             },
             "comp-bar": {
                 "hit": False,
@@ -58,6 +68,7 @@ def _verify_report():
                 "verification_report": None,
                 "license_scan": None,
                 "secret_scan": None,
+                "environment_changes": [],
             },
         },
         "capabilities": {
@@ -70,60 +81,33 @@ def _verify_report():
         },
         "secret_scan": _secret_scan(),
         "not_ready_reasons": [
-            "comp-bar: no provenance for current spec state — run hotdocs generate comp-bar"
+            "comp-bar: no provenance for current spec state (no manifest) — run hotdocs generate comp-bar"
         ],
     }
 
 
-def _write_fake_tracker(repo_root, log_path):
-    fake_dir = repo_root / "gen" / "provenance-tracker"
-    fake_dir.mkdir(parents=True)
-    source = (
-        "import json\n"
-        "\n"
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "REPORT = " + repr(_verify_report()) + "\n"
-        "\n"
-        "def _log(line):\n"
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
-        "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    _log('check_readiness')\n"
-        "    return json.loads(json.dumps(REPORT))\n"
-        "\n"
-        "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log('last_requirement_failures ' + str(component_id))\n"
-        "    return []\n"
-    )
-    (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
+def _component_node(slug):
+    return {
+        "type": "component",
+        "verification": None,
+        "provenance": None,
+        "size_status": "ok",
+        "sealed": False,
+        "pinned_overrides": [],
+        "owners": ["pipeline-team"],
+        "documents": {
+            "component.md": "---\nid: comp-" + slug + "\ntitle: " + slug + "\nstatus: draft\nowners: [pipeline-team]\n---\n"
+        },
+    }
 
 
-def _write_corpus_graph(repo_root):
-    graph = {
+def _corpus_graph():
+    return {
         "nodes": {
             "P-ZERO-EDIT": {"type": "capability"},
             "VAR-FOO-URL": {"type": "var"},
-            "comp-bar": {
-                "type": "component",
-                "verification": None,
-                "provenance": None,
-                "size_status": "ok",
-                "sealed": False,
-                "pinned_overrides": [],
-                "owners": ["pipeline-team"],
-                "documents": {},
-            },
-            "comp-foo": {
-                "type": "component",
-                "verification": None,
-                "provenance": None,
-                "size_status": "ok",
-                "sealed": False,
-                "pinned_overrides": [],
-                "owners": ["pipeline-team"],
-                "documents": {},
-            },
+            "comp-bar": _component_node("bar"),
+            "comp-foo": _component_node("foo"),
         },
         "edges": [
             {"from": "comp-foo", "to": "P-ZERO-EDIT", "kind": "realizes"},
@@ -136,64 +120,97 @@ def _write_corpus_graph(repo_root):
             "orphan_var_rate": 0.0,
         },
     }
-    vdir = repo_root / "verification"
-    vdir.mkdir(parents=True)
-    (vdir / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+
+
+def _write_fake_tracker(repo_root, log_path):
+    fake_dir = repo_root / "gen" / "provenance-tracker"
+    fake_dir.mkdir(parents=True, exist_ok=True)
+    source = (
+        "import json\n"
+        "\n"
+        "_LOG = " + repr(str(log_path)) + "\n"
+        "_REPORT = " + repr(json.dumps(_verify_report())) + "\n"
+        "\n"
+        "\n"
+        "def _log(line):\n"
+        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, *, rerun_on_env_drift=False):\n"
+        "    _log('check_readiness')\n"
+        "    report = json.loads(_REPORT)\n"
+        "    report['scope'] = 'whole-corpus' if changed_ids is None else 'blast-radius'\n"
+        "    return report\n"
+        "\n"
+        "\n"
+        "def last_requirement_failures(component_id, repo_root):\n"
+        "    _log('last_requirement_failures ' + str(component_id))\n"
+        "    return []\n"
     )
+    (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
 
-def _snapshot(roots):
+def _state(roots):
+    """Map every file and directory under the roots (excluding __pycache__) to its state."""
     state = {}
-    for label, root in roots.items():
+    for root in roots:
+        root = Path(root)
+        if not root.exists():
+            continue
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+            dp = Path(dirpath)
+            state[str(dp)] = ("dir",)
             for name in filenames:
-                p = Path(dirpath) / name
-                rel = p.relative_to(root).as_posix()
+                p = dp / name
                 st = p.stat()
-                state[(label, rel)] = (p.read_bytes(), st.st_mtime_ns)
+                state[str(p)] = ("file", p.read_bytes(), st.st_mtime_ns, st.st_size)
     return state
 
 
-def test_ac_ui_004_edges_and_only_write(tmp_path):
+def test_ac_ui_004_edges_and_only_index_written(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     out_dir = tmp_path / "out"
+    log_path = tmp_path / "calls.log"
+    repo_root.mkdir()
     out_dir.mkdir()
-    log_path = tmp_path / "fake-calls.log"
 
     _write_fake_tracker(repo_root, log_path)
-    _write_corpus_graph(repo_root)
+    (repo_root / "verification").mkdir()
+    (repo_root / "verification" / "corpus-graph.json").write_text(
+        json.dumps(_corpus_graph(), sort_keys=True, indent=2, ensure_ascii=True) + "\n",
+        encoding="utf-8",
+    )
 
-    roots = {"repo": repo_root, "out": out_dir}
-    before = _snapshot(roots)
+    before = _state([repo_root, out_dir])
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    after = _snapshot(roots)
+    after = _state([repo_root, out_dir])
 
-    # The fake provenance-tracker was the one used.
+    # The fake ran: check_readiness called exactly once.
     log_lines = log_path.read_text(encoding="utf-8").splitlines()
     assert log_lines.count("check_readiness") == 1
 
-    # Edges: exactly depends_on and realizes, never the uses_var edge.
-    edges = [
-        (field(e, "from"), field(e, "to"), field(e, "kind"))
-        for e in field(snapshot, "edges")
-    ]
-    assert sorted(edges) == sorted([
-        ("comp-foo", "comp-bar", "depends_on"),
+    # Snapshot edges: exactly depends_on and realizes, never the uses_var edge.
+    edges = field(snapshot, "edges")
+    got = sorted(
+        (field(e, "from"), field(e, "to"), field(e, "kind")) for e in edges
+    )
+    assert len(edges) == 2
+    assert got == [
         ("comp-foo", "P-ZERO-EDIT", "realizes"),
-    ])
-    assert all(kind != "uses_var" for _, _, kind in edges)
-    assert all(to != "VAR-FOO-URL" for _, to, _ in edges)
+        ("comp-foo", "comp-bar", "depends_on"),
+    ]
+    assert all(field(e, "kind") != "uses_var" for e in edges)
+    assert all(field(e, "to") != "VAR-FOO-URL" for e in edges)
 
-    # The only file created or changed is out_dir/index.html.
-    changed = {
-        key for key in after
-        if key not in before or before[key] != after[key]
-    }
-    assert changed == {("out", "index.html")}
-    assert set(before) <= set(after)
+    # Only out_dir/index.html was created or changed, ignoring __pycache__.
+    index_path = str(out_dir / "index.html")
+    changed = set()
+    for path in set(before) | set(after):
+        if before.get(path) != after.get(path):
+            changed.add(path)
+    assert changed == {index_path}
     assert (out_dir / "index.html").is_file()

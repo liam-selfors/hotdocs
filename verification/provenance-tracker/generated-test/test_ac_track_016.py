@@ -1,8 +1,12 @@
-# hotdocs-criterion: sha256:c9066e8d1d902912b3502f0adb516c54c54211678c9c4b72d29253e30ef60452
+# hotdocs-criterion: sha256:1bae8dd64f6d87a4bcfc0f0f0e2a40ccfd7a186f6b09b70c74ab2f0b37a68d32
 """AC-TRACK-016: check_readiness judges secrets by one fresh repository scan
-(secret-scanner's scan(repo_root)), never by a component's stored secret_scan."""
+(secret-scanner's scan(repo_root)), never by a component's stored secret_scan.
+"""
 
+import copy
 from pathlib import Path
+
+import pytest
 
 import provenance_tracker
 
@@ -11,14 +15,94 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CLEAN = {"flagged": False, "matches": []}
-FLAGGED = {
+STORED_SECRET_SCAN = {
+    "scope": "full",
+    "gate_version": "secret_scanner@0.0.0",
+    "flagged": True,
+    "matches": [],
+    "allowed": [],
+    "digests": [],
+    "unused_allowlist_entries": [],
+    "notified": False,
+    "notification_delivery_error": None,
+    "cache_hit": False,
+}
+
+VERIFICATION_REPORT = {
+    "component_id": "comp-plain",
+    "criteria": [
+        {"id": "AC-PLAIN-001", "covers": "R-PLAIN-001", "kind": "compiled", "result": "pass"},
+    ],
+    "requirement_results": {"R-PLAIN-001": "pass"},
+    "interface_drift": False,
+    "mutation_score": 0.9,
+    "mutation_error": None,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 10,
+    "mutation_killed": 9,
+    "mutation_survivors": ["plain.py:1: a < b -> a >= b"],
+    "assets": [
+        {
+            "kind": "python",
+            "path": ".",
+            "definition_sha256": None,
+            "adapter_sha256": "sha256:" + "0" * 64,
+            "versions": {"python": "3.12.4"},
+            "lockfile_sha256": None,
+        }
+    ],
+    "drivers": [],
+    "overall": "pass",
+}
+
+LICENSE_SCAN = {
+    "component_id": "comp-plain",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": False,
+    "reason": "no-reference-corpus",
+    "similarity_score": None,
+    "block_threshold": None,
+    "blocked": False,
+    "matches": [],
+    "notified": False,
+    "notification_delivery_error": None,
+    "cache_hit": False,
+}
+
+GATE_VERSIONS = {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@1.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+    "secret_scanner": "secret_scanner@0.0.0",
+    "generator": "generator@3.0.0+v11",
+}
+
+PROVENANCE_KEY = {
+    "spec_bundle_hash": "sha256:" + "a" * 64,
+    "spec_bundle_parts": {"spec": "sha256:" + "b" * 64, "dependency_code": "sha256:" + "c" * 64},
+    "gate_versions": GATE_VERSIONS,
+    "assets": [
+        {
+            "kind": "python",
+            "path": ".",
+            "definition_sha256": "sha256:" + "d" * 64,
+            "adapter_sha256": "sha256:" + "e" * 64,
+            "versions": {"python": "3.12.4", "packages": "sha256:" + "f" * 64},
+            "lockfile_sha256": None,
+        }
+    ],
+    "drivers": [],
+}
+
+FLAGGED_RESULT = {
     "flagged": True,
     "matches": [
         {"file": "a/b.py", "line": 3, "rule_id": "AWS Access Key", "risk_tier": "high"}
     ],
 }
-STORED_SECRET_SCAN = {"flagged": True, "matches": []}
+
+CLEAN_RESULT = {"flagged": False, "matches": []}
 
 
 def _write(path, text):
@@ -26,175 +110,99 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _build_corpus(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "plain"
-    _write(
-        comp_dir / "component.md",
-        "---\n"
-        "id: comp-plain\n"
-        "title: Plain Component\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Plain Component\n"
-        "\n"
-        "A plain, unsealed fixture component.\n",
-    )
-    _write(
-        comp_dir / "requirements" / "R-PLAIN-001.md",
-        "# R-PLAIN-001\n\n**R-PLAIN-001** - The component MUST exist.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / "AC-PLAIN-001.md",
-        "# AC-PLAIN-001\n\nCovers: R-PLAIN-001\nKind: compiled\n\n"
-        "```gherkin\nGiven nothing\nWhen nothing happens\nThen nothing changes\n```\n",
-    )
-    _write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
-
-
-def _write_provenance_checker(repo_root):
-    verification_report = {
-        "component_id": "comp-plain",
-        "criteria": [
-            {"id": "AC-PLAIN-001", "covers": "R-PLAIN-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-PLAIN-001": "pass"},
-        "interface_drift": False,
-        "mutation_score": 1.0,
-        "mutation_error": None,
-        "assets": [],
-        "drivers": [],
-        "overall": "pass",
-    }
-    hit_result = {
-        "hit": True,
-        "reason": None,
-        "verification_report": verification_report,
-        "license_scan": {"blocked": False},
-        "secret_scan": STORED_SECRET_SCAN,
-        "environment_changes": [],
-    }
-    gate_versions = {
-        "compiler": "criterion-compiler@1.0.0",
-        "generated_test": "generated_test@1.0.0",
-        "verifier": "verifier-orchestrator@2.0.0",
-        "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-        "secret_scanner": "secret_scanner@0.0.0",
-        "generator": "generator@3.0.0+v11",
-    }
-    source = (
+def _provenance_checker_source(call_log):
+    return (
         "import copy\n"
         "\n"
-        "HIT_RESULT = " + repr(hit_result) + "\n"
-        "GATE_VERSIONS = " + repr(gate_versions) + "\n"
+        "CALL_LOG = " + repr(str(call_log)) + "\n"
+        "STORED_SECRET_SCAN = " + repr(STORED_SECRET_SCAN) + "\n"
+        "VERIFICATION_REPORT = " + repr(VERIFICATION_REPORT) + "\n"
+        "LICENSE_SCAN = " + repr(LICENSE_SCAN) + "\n"
+        "PROVENANCE_KEY = " + repr(PROVENANCE_KEY) + "\n"
         "\n"
         "\n"
-        "class ProvenanceKey:\n"
-        "    def __init__(self):\n"
-        "        self.spec_bundle_hash = 'sha256:' + '0' * 64\n"
-        "        self.spec_bundle_parts = {'spec': 'sha256:' + '1' * 64, 'dependency_code': 'sha256:' + '2' * 64}\n"
-        "        self.gate_versions = dict(GATE_VERSIONS)\n"
-        "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "                        'adapter_sha256': 'sha256:' + '3' * 64,\n"
-        "                        'versions': {'python': '3.12.4'}, 'lockfile_sha256': None}]\n"
-        "        self.drivers = []\n"
+        "class _Record(dict):\n"
+        "    def __getattr__(self, name):\n"
+        "        try:\n"
+        "            return self[name]\n"
+        "        except KeyError:\n"
+        "            raise AttributeError(name)\n"
+        "\n"
+        "\n"
+        "def _log(line):\n"
+        "    with open(CALL_LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(line + '\\n')\n"
         "\n"
         "\n"
         "def current_sealed_key(component_id, repo_root):\n"
+        "    _log('current_sealed_key ' + str(component_id))\n"
         "    return None\n"
         "\n"
         "\n"
         "def current_provenance_key(component_id, repo_root):\n"
-        "    return ProvenanceKey()\n"
+        "    _log('current_provenance_key ' + str(component_id))\n"
+        "    return _Record(copy.deepcopy(PROVENANCE_KEY))\n"
         "\n"
         "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    return copy.deepcopy(HIT_RESULT)\n"
+        "    _log('check_provenance ' + str(component_id))\n"
+        "    return {\n"
+        "        'hit': True,\n"
+        "        'reason': None,\n"
+        "        'verification_report': copy.deepcopy(VERIFICATION_REPORT),\n"
+        "        'license_scan': copy.deepcopy(LICENSE_SCAN),\n"
+        "        'secret_scan': copy.deepcopy(STORED_SECRET_SCAN),\n"
+        "        'environment_changes': [],\n"
+        "    }\n"
         "\n"
         "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
-        "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed',\n"
-        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
-        "            'owners': None, 'source_hash': None, 'written_at': None}\n"
-    )
-    _write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", source)
-
-
-def _write_capability_verifier(repo_root):
-    source = (
-        "GATE_VERSION = 'capability_scenario_verifier@4.0.0'\n"
-        "\n"
-        "\n"
-        "class UnknownCapabilityError(ValueError):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "class ModelRequiredError(ValueError):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def check_capability_provenance(capability_id, repo_root):\n"
-        "    return {'hit': True, 'capability_scenario_report': {capability_id: {'overall': 'pass', 'scenarios': []}}}\n"
-        "\n"
-        "\n"
-        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None):\n"
-        "    return check_capability_provenance(capability_id, repo_root)\n"
-        "\n"
-        "\n"
-        "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):\n"
-        "    return {}\n"
-    )
-    _write(
-        repo_root / "gen" / "capability-scenario-verifier" / "capability_scenario_verifier.py",
-        source,
+        "    _log('check_sealed_provenance ' + str(component_id))\n"
+        "    return {\n"
+        "        'hit': False,\n"
+        "        'sealed': False,\n"
+        "        'reason': 'not_sealed',\n"
+        "        'verification_report': None,\n"
+        "        'license_scan': None,\n"
+        "        'secret_scan': None,\n"
+        "        'owners': None,\n"
+        "        'source_hash': None,\n"
+        "        'written_at': None,\n"
+        "    }\n"
     )
 
 
-def _write_secret_scanner(repo_root, log_path, mode):
-    source = (
-        "LOG = " + repr(str(log_path)) + "\n"
+def _secret_scanner_source(scan_log, mode):
+    return (
+        "SCAN_LOG = " + repr(str(scan_log)) + "\n"
         "MODE = " + repr(mode) + "\n"
-        "CLEAN = " + repr(CLEAN) + "\n"
-        "FLAGGED = " + repr(FLAGGED) + "\n"
+        "FLAGGED_RESULT = " + repr(FLAGGED_RESULT) + "\n"
+        "CLEAN_RESULT = " + repr(CLEAN_RESULT) + "\n"
         "\n"
         "\n"
         "def scan(repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(str(repo_root) + '\\n')\n"
+        "    with open(SCAN_LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(str(repo_root) + '\\n')\n"
         "    if MODE == 'raise':\n"
         "        raise RuntimeError('boom')\n"
         "    if MODE == 'flagged':\n"
-        "        return {'flagged': FLAGGED['flagged'], 'matches': [dict(m) for m in FLAGGED['matches']]}\n"
-        "    return {'flagged': CLEAN['flagged'], 'matches': []}\n"
-        "\n"
-        "\n"
-        "def scan_files(paths, repo_root=None):\n"
+        "        return {'flagged': FLAGGED_RESULT['flagged'], 'matches': [dict(m) for m in FLAGGED_RESULT['matches']]}\n"
         "    return {'flagged': False, 'matches': []}\n"
         "\n"
         "\n"
         "def gate_version(repo_root):\n"
         "    return 'secret_scanner@0.0.0'\n"
-        "\n"
-        "\n"
-        "def propose(repo_root):\n"
-        "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
     )
-    _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", source)
 
 
-def _write_impact_analyzer_precondition_error(repo_root):
-    source = (
-        "import dataclasses\n"
-        "\n"
-        "\n"
-        "@dataclasses.dataclass\n"
+def _impact_analyzer_source():
+    return (
         "class ImpactedComponent:\n"
-        "    component_id: str\n"
-        "    reason: str\n"
-        "    via: object = None\n"
-        "    guarantee_ids: object = None\n"
+        "    def __init__(self, component_id, reason, via, guarantee_ids=None):\n"
+        "        self.component_id = component_id\n"
+        "        self.reason = reason\n"
+        "        self.via = via\n"
+        "        self.guarantee_ids = guarantee_ids\n"
         "\n"
         "    def __getitem__(self, key):\n"
         "        return getattr(self, key)\n"
@@ -206,13 +214,21 @@ def _write_impact_analyzer_precondition_error(repo_root):
         "        return d\n"
         "\n"
         "\n"
-        "@dataclasses.dataclass\n"
         "class BlastRadiusReport:\n"
-        "    impacted: list\n"
-        "    precondition_error: object = None\n"
+        "    def __init__(self, impacted, precondition_error):\n"
+        "        self.impacted = impacted\n"
+        "        self.precondition_error = precondition_error\n"
         "\n"
         "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
+        "        if key in ('impacted', 'precondition_error'):\n"
+        "            return getattr(self, key)\n"
+        "        raise KeyError(key)\n"
+        "\n"
+        "    def get(self, key, default=None):\n"
+        "        try:\n"
+        "            return self[key]\n"
+        "        except KeyError:\n"
+        "            return default\n"
         "\n"
         "    def to_dict(self):\n"
         "        return {'impacted': [i.to_dict() for i in self.impacted],\n"
@@ -220,43 +236,109 @@ def _write_impact_analyzer_precondition_error(repo_root):
         "\n"
         "\n"
         "def compute_blast_radius(changed_ids, repo_root):\n"
-        "    return BlastRadiusReport(impacted=[], precondition_error='spec-linter reported hard failures')\n"
+        "    return BlastRadiusReport([], 'spec-linter reported 1 hard failure')\n"
     )
-    _write(repo_root / "gen" / "impact-analyzer" / "impact_analyzer.py", source)
 
 
-def _setup(tmp_path, mode):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "scan.log"
-    _build_corpus(repo_root)
-    _write_provenance_checker(repo_root)
-    _write_capability_verifier(repo_root)
-    _write_secret_scanner(repo_root, log_path, mode)
-    return repo_root, log_path
+def _build_corpus(repo_root):
+    comp = repo_root / "specs" / "components" / "plain"
+    _write(
+        comp / "component.md",
+        "---\n"
+        "id: comp-plain\n"
+        "title: Plain\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Plain\n"
+        "\n"
+        "A plain, unsealed fixture component.\n",
+    )
+    _write(
+        comp / "requirements" / "R-PLAIN-001.md",
+        "# R-PLAIN-001\n"
+        "\n"
+        "**R-PLAIN-001** — The component MUST do something plain.\n",
+    )
+    _write(
+        comp / "acceptance" / "AC-PLAIN-001.md",
+        "# AC-PLAIN-001\n"
+        "\n"
+        "Covers: R-PLAIN-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given nothing\n"
+        "When something plain happens\n"
+        "Then it is plain\n"
+        "```\n",
+    )
 
 
-def _log_lines(log_path):
-    if not log_path.exists():
+@pytest.fixture
+def make_repo(tmp_path):
+    def _make(scan_mode="clean", with_impact_analyzer=False):
+        repo_root = tmp_path / "repo"
+        repo_root.mkdir()
+        scan_log = tmp_path / "scan.log"
+        call_log = tmp_path / "checker.log"
+        _build_corpus(repo_root)
+        _write(
+            repo_root / "gen" / "provenance-checker" / "provenance_checker.py",
+            _provenance_checker_source(call_log),
+        )
+        _write(
+            repo_root / "gen" / "secret-scanner" / "secret_scanner.py",
+            _secret_scanner_source(scan_log, scan_mode),
+        )
+        if with_impact_analyzer:
+            _write(
+                repo_root / "gen" / "impact-analyzer" / "impact_analyzer.py",
+                _impact_analyzer_source(),
+            )
+        return repo_root, scan_log
+
+    return _make
+
+
+def _scan_calls(scan_log):
+    if not scan_log.exists():
         return []
-    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line != ""]
+    return [line for line in scan_log.read_text(encoding="utf-8").splitlines() if line != ""]
 
 
-def test_clean_fresh_scan_is_reported_and_stored_scan_ignored(tmp_path):
-    repo_root, log_path = _setup(tmp_path, "clean")
+def _as_plain(value):
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, dict):
+        return {k: _as_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_as_plain(v) for v in value]
+    to_dict = getattr(value, "to_dict", None)
+    if callable(to_dict):
+        return _as_plain(to_dict())
+    return value
+
+
+def test_clean_fresh_scan_is_ready_and_stored_scan_is_ignored(make_repo):
+    repo_root, scan_log = make_repo("clean")
 
     report = provenance_tracker.check_readiness(repo_root)
 
     assert field(report, "ready") is True
     assert list(field(report, "not_ready_reasons")) == []
-    assert _log_lines(log_path) == [str(repo_root)]
-    assert field(report, "secret_scan") == {"flagged": False, "matches": []}
+    assert _scan_calls(scan_log) == [str(repo_root)]
+    assert _as_plain(field(report, "secret_scan")) == {"flagged": False, "matches": []}
+
     components = field(report, "components")
-    assert field(components["comp-plain"], "secret_scan") == {"flagged": True, "matches": []}
+    plain = components["comp-plain"]
+    assert _as_plain(field(plain, "secret_scan")) == STORED_SECRET_SCAN
 
 
-def test_flagged_fresh_scan_makes_report_not_ready(tmp_path):
-    repo_root, log_path = _setup(tmp_path, "flagged")
+def test_flagged_fresh_scan_makes_report_not_ready(make_repo):
+    repo_root, scan_log = make_repo("flagged")
 
     report = provenance_tracker.check_readiness(repo_root)
 
@@ -264,11 +346,11 @@ def test_flagged_fresh_scan_makes_report_not_ready(tmp_path):
     assert list(field(report, "not_ready_reasons")) == [
         "secret_scan flagged: a/b.py:3 AWS Access Key"
     ]
-    assert _log_lines(log_path) == [str(repo_root)]
+    assert _scan_calls(scan_log) == [str(repo_root)]
 
 
-def test_failed_scan_is_reported_unavailable_without_raising(tmp_path):
-    repo_root, log_path = _setup(tmp_path, "raise")
+def test_failing_scan_is_reported_unavailable_and_not_raised(make_repo):
+    repo_root, scan_log = make_repo("raise")
 
     report = provenance_tracker.check_readiness(repo_root)
 
@@ -279,11 +361,10 @@ def test_failed_scan_is_reported_unavailable_without_raising(tmp_path):
     ]
 
 
-def test_precondition_error_never_calls_scan(tmp_path):
-    repo_root, log_path = _setup(tmp_path, "clean")
-    _write_impact_analyzer_precondition_error(repo_root)
+def test_precondition_error_never_calls_the_scanner(make_repo):
+    repo_root, scan_log = make_repo("clean", with_impact_analyzer=True)
 
-    report = provenance_tracker.check_readiness(repo_root, changed_ids=["comp-plain"])
+    report = provenance_tracker.check_readiness(repo_root, ["comp-plain"])
 
-    assert _log_lines(log_path) == []
+    assert _scan_calls(scan_log) == []
     assert field(report, "secret_scan") is None

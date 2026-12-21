@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:c2a596a90bb4fd1fe97fb00307a78d5007237049ab7356c9db3df421a8072350",
+  "spec_bundle_hash": "sha256:71372374475c4c4baa70961611af25f6ea19a1efe01812e55c821ad3f5822c9d",
   "spec_bundle_parts": {
-    "spec": "sha256:941eacb13d295716d3530f8e02fb85a2e39742571ed88276fc3d92ca892725a3",
+    "spec": "sha256:3c39a71d5d35f4ba5efd4b0348eae952b7d082c21027d4cf57f114b76ccedb96",
     "dependency_code": "sha256:b1cc7a9f4f1fa199146e29400bb88998a2026bfde70838e5983268147d7ae01b"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T18:03:03Z",
+  "generated_at": "2026-12-21T02:28:58Z",
   "verification_run_id": "spec-bundle-assembler-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -187,6 +196,18 @@
         "covers": "R-ASSEMBLE-018",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-027",
+        "covers": "R-ASSEMBLE-007",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-028",
+        "covers": "R-ASSEMBLE-013",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -210,23 +231,22 @@
       "R-ASSEMBLE-018": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8791208791208791,
+    "mutation_score": 0.9056603773584906,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 91,
-    "mutation_killed": 80,
+    "mutation_mutants": 106,
+    "mutation_killed": 96,
     "mutation_survivors": [
-      "spec_bundle_assembler.py:310: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
-      "spec_bundle_assembler.py:558: opts['--format'] == 'json' -> opts['--format'] != 'json'",
-      "spec_bundle_assembler.py:187: path.name == '__init__.py' -> path.name != '__init__.py'",
-      "spec_bundle_assembler.py:264: len(blocking) > 1 -> len(blocking) <= 1",
-      "spec_bundle_assembler.py:330: attr.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) -> attr.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj)))",
-      "spec_bundle_assembler.py:282: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
-      "spec_bundle_assembler.py:283: _get(comp, 'interface_guarantees') or {} -> _get(comp, 'interface_guarantees') and {}",
-      "spec_bundle_assembler.py:530: i >= len(args) -> i < len(args)",
-      "spec_bundle_assembler.py:265: len(blocking) - 1 -> len(blocking) + 1",
-      "spec_bundle_assembler.py:333: name + '.' -> name - '.'",
-      "spec_bundle_assembler.py:559: False -> True"
+      "spec_bundle_assembler.py:274: _get(component, 'interface_data') or {} -> _get(component, 'interface_data') and {}",
+      "spec_bundle_assembler.py:565: options['--format'] == 'json' -> options['--format'] != 'json'",
+      "spec_bundle_assembler.py:241: len(blocking) > 1 -> len(blocking) <= 1",
+      "spec_bundle_assembler.py:249: _get(component, key) or {} -> _get(component, key) and {}",
+      "spec_bundle_assembler.py:305: attr.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) -> attr.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj)))",
+      "spec_bundle_assembler.py:541: token.startswith('-') or positional -> token.startswith('-') and positional",
+      "spec_bundle_assembler.py:546: i >= len(args) -> i < len(args)",
+      "spec_bundle_assembler.py:242: len(blocking) - 1 -> len(blocking) + 1",
+      "spec_bundle_assembler.py:308: module.__name__ + '.' -> module.__name__ - '.'",
+      "spec_bundle_assembler.py:566: False -> True"
     ],
     "assets": [
       {
@@ -270,7 +290,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -281,7 +301,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -415,11 +435,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -498,6 +513,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

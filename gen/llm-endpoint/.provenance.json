@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:6b40cf4a57997b6e47f177a1a9aa1fa0e348e0a13f95de894f6df92ee84ca02b",
+  "spec_bundle_hash": "sha256:a08f333f9e176507566cd366c9147593cd5df67c3c1f4764f3198bd852fa42c1",
   "spec_bundle_parts": {
-    "spec": "sha256:6b40cf4a57997b6e47f177a1a9aa1fa0e348e0a13f95de894f6df92ee84ca02b",
+    "spec": "sha256:a08f333f9e176507566cd366c9147593cd5df67c3c1f4764f3198bd852fa42c1",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T17:00:51Z",
+  "generated_at": "2026-12-21T03:34:01Z",
   "verification_run_id": "llm-endpoint-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-endpoint",
@@ -203,7 +203,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -214,7 +214,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -348,11 +348,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -431,6 +426,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

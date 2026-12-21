@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:96e68dffef6cba449504b402e039937661b73a21e21f814b2e1e58bfb11d6777
+# hotdocs-criterion: sha256:d2d8f6dff83e01dd95e2edec64f6f0ded9a040fd1cad248722a4579eca57677a
 import hashlib
 import importlib.util
 import sys
@@ -64,7 +64,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+FOO_CODE = "def foo(x): return 2 * x\n"
+
+
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -75,57 +78,114 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def build_fixture(repo_root):
+def _build(repo_root):
     files = {}
     files.update(component_files("foo"))
     files.update(component_files("bar", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
     code = repo_root / "legacy" / "foo" / "foo.py"
     code.parent.mkdir(parents=True, exist_ok=True)
-    code.write_text("def foo(x): return 2 * x\n", encoding="utf-8")
+    code.write_bytes(FOO_CODE.encode("utf-8"))
+    _lint_clean(repo_root)
 
 
-def expected_hash(repo_root):
-    # Every path the comp-bar cold bundle reads in this fixture. No section
-    # of either component.md is cut: bar's has no Rationale / Open questions /
-    # Change log, and foo's has only Purpose. No Implements, assets, types or
-    # vars are present.
-    paths = [
-        "specs/components/bar/component.md",
-        "specs/components/bar/constraints.md",
-        "specs/components/bar/requirements/R-BAR-001.md",
-        "specs/components/bar/interface/library.md",
-        "specs/components/foo/component.md",
-        "specs/components/foo/interface/library.md",
-        "legacy/foo/foo.py",
-        "specs/glossary.md",
-    ]
-    stream = b"cold" + b"\0"
-    for rel in sorted(set(paths)):
-        stream += rel.encode("utf-8") + b"\0"
-        stream += (repo_root / rel).read_bytes() + b"\0"
+def _cut(raw, drop):
+    """Remove each '## ' section whose name drop(name) is true."""
+    lines = raw.decode("utf-8").splitlines(keepends=True)
+    out = []
+    skipping = False
+    for line in lines:
+        if line.startswith("## "):
+            skipping = drop(line[3:].strip())
+        if not skipping:
+            out.append(line)
+    return "".join(out).encode("utf-8")
+
+
+def _md_under(repo_root, rel_dir):
+    root = repo_root / rel_dir
+    if not root.is_dir():
+        return []
+    return [p.relative_to(repo_root).as_posix() for p in root.rglob("*.md") if p.is_file()]
+
+
+def _code_under(repo_root, rel_dir):
+    root = repo_root / rel_dir
+    if not root.is_dir():
+        return []
+    result = []
+    for p in root.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(root)
+        if p.name.startswith("."):
+            continue
+        if "__pycache__" in rel.parts:
+            continue
+        result.append(p.relative_to(repo_root).as_posix())
+    return result
+
+
+def _expected_hash(repo_root, mode="cold"):
+    contents = {}
+
+    bar_cm = "specs/components/bar/component.md"
+    p = repo_root / bar_cm
+    if p.is_file():
+        contents[bar_cm] = _cut(
+            p.read_bytes(),
+            lambda name: name in ("Rationale", "Open questions", "Change log"),
+        )
+    for rel in ["specs/components/bar/constraints.md"]:
+        if (repo_root / rel).is_file():
+            contents[rel] = (repo_root / rel).read_bytes()
+    for d in ("specs/components/bar/requirements", "specs/components/bar/interface",
+              "specs/components/bar/acceptance"):
+        for rel in _md_under(repo_root, d):
+            contents[rel] = (repo_root / rel).read_bytes()
+
+    foo_cm = "specs/components/foo/component.md"
+    p = repo_root / foo_cm
+    if p.is_file():
+        contents[foo_cm] = _cut(p.read_bytes(), lambda name: name != "Purpose")
+    for rel in _md_under(repo_root, "specs/components/foo/interface"):
+        contents[rel] = (repo_root / rel).read_bytes()
+    for rel in _code_under(repo_root, "legacy/foo"):
+        contents[rel] = (repo_root / rel).read_bytes()
+
+    glossary = "specs/glossary.md"
+    if (repo_root / glossary).is_file():
+        contents[glossary] = (repo_root / glossary).read_bytes()
+
+    stream = mode.encode("utf-8") + b"\x00"
+    for rel in sorted(contents):
+        stream += rel.encode("utf-8") + b"\x00" + contents[rel] + b"\x00"
     return "sha256:" + hashlib.sha256(stream).hexdigest()
 
 
-def test_ac_assemble_007_spec_bundle_hash(tmp_path):
+def test_hash_matches_defined_stream(tmp_path):
     repo_root = tmp_path
-    build_fixture(repo_root)
-    lint_clean(repo_root)
+    _build(repo_root)
+    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, "cold")
+    assert field(bundle, "spec_bundle_hash") == _expected_hash(repo_root, "cold")
 
-    # Scenario 1: the hash equals the stream the test builds itself.
-    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    first = field(bundle, "spec_bundle_hash")
-    assert first == expected_hash(repo_root)
 
-    # Scenario 2: a manifest in the code directory changes no hash.
+def test_manifest_in_code_directory_changes_nothing(tmp_path):
+    repo_root = tmp_path
+    _build(repo_root)
+    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
     (repo_root / "legacy" / "foo" / ".provenance.json").write_text(
         '{"anything": "at all"}\n', encoding="utf-8"
     )
-    bundle2 = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    assert field(bundle2, "spec_bundle_hash") == first
+    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
+    assert after == before
 
-    # Scenario 3: a change to the dependency's code changes the hash.
+
+def test_dependency_code_change_changes_hash(tmp_path):
+    repo_root = tmp_path
+    _build(repo_root)
+    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
     code = repo_root / "legacy" / "foo" / "foo.py"
-    code.write_text(code.read_text(encoding="utf-8") + "# an extra line\n", encoding="utf-8")
-    bundle3 = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    assert field(bundle3, "spec_bundle_hash") != first
+    code.write_bytes(code.read_bytes() + b"# an added line\n")
+    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
+    assert after != before

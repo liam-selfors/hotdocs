@@ -4,9 +4,8 @@
 # - tools/release_check.py --no-model: builds the sdist and wheel, installs
 #   the wheel read-only in a fresh environment, and runs `init --example`,
 #   `lint` and `spec check` in a new project, with no model call.
-# `hotdocs verify` is not a gate here: provenance pins the generating
-# interpreter's exact version, so a hosted runner reports every component
-# not ready (#76).
+# `hotdocs verify --rerun-on-env-drift` (D437) is not a gate here yet: the
+# runner would re-run all of the corpus, which takes hours.
 name: CI
 
 on:

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:1e068335f8e5542bb4168f7d7582d191f3afec584345a1a0c7a9e057d1f4c2bf",
+  "spec_bundle_hash": "sha256:a20e93306e8853d54637d948043bb6bb18f9692b818749ff4ab62d1e28de968c",
   "spec_bundle_parts": {
-    "spec": "sha256:4906a2f640941743eec7e3e8d9089b17fdc70d5dc78d9761e57b9bd90fc9e001",
+    "spec": "sha256:a26d9f0a47269fc0fe7be3b431ca2f94036a696937130da8652c8070fbe9c91a",
     "dependency_code": "sha256:56ca091ca2ba1f287911023bd084e49a71266f68cde11004654a3f047abf5908"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T17:39:34Z",
+  "generated_at": "2026-12-21T05:35:59Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -120,15 +120,15 @@
         "id": "AC-LINT-015",
         "covers": "R-LINT-015",
         "kind": "llm-judge",
-        "result": "skipped",
-        "rationale": null
+        "result": "pass",
+        "rationale": "The implementation meets the criterion through the library entry point `lint(paths, repo_root, strict, judge)`. That is the only way the interface lets a caller configure a model: `lint` itself makes no model calls, and the judge is called as `judge(term, local_text, glossary_text)` and returns `(conflicts, rationale)`. In `_r011_015`, each Definitions entry of each component root whose term (lowercased) is in `glossary_defs` is first checked for token overlap against the glossary definition. A ratio of 0.8 or more emits R-LINT-011 and skips the judge. An entry with substantially different wording falls below that threshold, which is exactly the criterion's setup. Such an entry goes to `c.judge(term, local, gloss)`. When the judge returns `conflicts` true, the linter adds `Finding('R-LINT-015', 'fail', <component.md>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale)`. That finding has fail severity, so it counts in `hard_failures` and gives exit code 1 semantics. The judge's rationale is carried through unchanged: `to_json()` emits it because it is set, and the text output prints it on a `rationale:` line. Two related paths are also correct: with no judge, and when the judge returns None, the linter emits a visible `skipped` finding instead of passing silently or crashing. One caveat does not fail the criterion: the CLI `main` always calls `lint` without a judge, so `hotdocs lint` on the command line can only report R-LINT-015 as skipped. The CLI interface defines no flag or variable for configuring a model, so this matches the spec as written, and 'with a model configured' can only mean supplying `judge` to the library. If the spec intends a CLI path to a model, that belongs in the interface, not in this implementation."
       },
       {
         "id": "AC-LINT-015b",
         "covers": "R-LINT-015",
         "kind": "llm-judge",
-        "result": "skipped",
-        "rationale": null
+        "result": "pass",
+        "rationale": "In `_r011_015`, a Definitions entry that names a glossary term and is not near-verbatim (token overlap < 0.8, so R-LINT-011 does not fire) reaches the `c.judge is None` branch. That branch emits a Finding with rule_id 'R-LINT-015', severity 'skipped', the component's file and the entry's line, and the message \"R-LINT-015 skipped for '<term>': no model configured\". It does not call anything, so there is no crash. The notice is visible on both surfaces: text format prints every finding as `<file>:<line>: skipped R-LINT-015: ...` and the summary line ends with '<n> skipped'; JSON format includes the finding and counts it in `summary.skipped`. It is not treated as passing: it appears as an explicit 'skipped' finding rather than being silently absent. It is also not a failure: `hard_failures` counts only 'fail' (or 'warn' under --strict), consistent with the interface rule that 'skipped' never fails. The CLI `main` calls `lint(...)` without a judge, so `hotdocs lint` with no model configured always takes this path. A judge returning None is likewise reported as skipped, which is consistent with the interface."
       },
       {
         "id": "AC-LINT-016",
@@ -325,7 +325,7 @@
       "R-LINT-011": "pass",
       "R-LINT-013": "pass",
       "R-LINT-014": "pass",
-      "R-LINT-015": "fail",
+      "R-LINT-015": "pass",
       "R-LINT-016": "pass",
       "R-LINT-017": "pass",
       "R-LINT-018": "pass",
@@ -429,7 +429,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -440,7 +440,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -574,11 +574,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -657,6 +652,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

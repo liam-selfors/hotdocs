@@ -42,11 +42,15 @@ next argument.
   criteria as they now read (`R-GATE-014`, `D430`).
 - `--repo-root` — default the current directory.
 - `--format` — `json` prints the `ComponentPipelineResult` as JSON,
-  converted as `specs/architecture/json-values.md` gives (`D318`);
-  `text` (default) prints the component id, `provenance hit`,
-  `reverified` (`R-GATE-011`) or the `block_reason` (`passed` when not blocked), one line per attempt,
-  `attempt <number>: <outcome>`, and each scan's
-  `blocked`/`flagged`; then `model_call_error: <category>: <message>`
+  converted as `specs/architecture/json-values.md` gives (`D318`), on
+  one line (`D440`);
+  `text` (default) prints, as its first line (`D440`),
+  `<component-id>: <status>`, where `<status>` is `provenance hit`,
+  `reverified` (`R-GATE-011`) or the `block_reason` (`passed` when not blocked), then one line per attempt,
+  `attempt <number>: <outcome>`, then the lines
+  `license_scan blocked: <blocked>` and `secret_scan flagged: <flagged>`,
+  each value written as JSON (`true`, `false`, or `null` when the scan
+  did not run, `D440`); then `model_call_error: <category>: <message>`
   when one is set, `surface: <message>` for each of `surface_report`'s
   `findings` when `block_reason` is `"surface_check_failed"`, `<criterion id>: <failure_detail.message>` for each
   `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or

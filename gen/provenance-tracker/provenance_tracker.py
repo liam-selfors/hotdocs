@@ -1,4 +1,4 @@
-"""Provenance tracker: `hotdocs verify` readiness checks and attempt records."""
+"""Provenance tracker: readiness checks (`hotdocs verify`) and attempt records."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import enum
 import importlib.util
 import json
 import math
-import re
+import secrets
 import sys
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -15,37 +15,44 @@ from pathlib import Path, PurePath
 
 import yaml
 
-USAGE_VERIFY = (
+VERIFY_USAGE = (
     "usage: hotdocs verify [--changed=<spec-id>...] [--model=<model-id>] "
-    "[--seed=<n>] [--repo-root=<dir>] [--format=json|text]"
+    "[--seed=<n>] [--rerun-on-env-drift] [--repo-root=<dir>] [--format=json|text]"
 )
-USAGE_FEEDBACK = "usage: hotdocs track feedback <component-id> [--repo-root=<dir>]"
-USAGE_ANY = USAGE_VERIFY + " | " + USAGE_FEEDBACK.replace("usage: ", "")
+FEEDBACK_USAGE = "usage: hotdocs track feedback <component-id> [--repo-root=<dir>]"
 
-_FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.DOTALL)
+_DASH = "\u2014"
+_PCR_FIELDS = (
+    "hit",
+    "reason",
+    "verification_report",
+    "license_scan",
+    "secret_scan",
+    "environment_changes",
+)
 
 
 # ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
+# helpers
 
 
-def _get(obj, key, default=None):
+def _get(obj, name, default=None):
     """Dual dict-or-attribute access."""
     if isinstance(obj, Mapping):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
+        return obj.get(name, default)
+    return getattr(obj, name, default)
 
 
 def to_json(value):
-    """Convert any value to plain JSON values (specs/architecture/json-values.md)."""
+    """Convert a value to plain JSON values (specs/architecture/json-values.md)."""
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
         return value if math.isfinite(value) else repr(value)
     if isinstance(value, Mapping):
         return {
-            (k if isinstance(k, str) else str(k)): to_json(v) for k, v in value.items()
+            (k if isinstance(k, str) else str(k)): to_json(v)
+            for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [to_json(v) for v in value]
@@ -61,9 +68,10 @@ def to_json(value):
     to_dict = getattr(value, "to_dict", None)
     if callable(to_dict):
         return to_json(to_dict())
-    if dataclasses.is_dataclass(value):
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {
-            f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)
+            f.name: to_json(getattr(value, f.name))
+            for f in dataclasses.fields(value)
         }
     if hasattr(value, "__dict__"):
         return {
@@ -76,40 +84,261 @@ def to_json(value):
 
 def _tool_root() -> Path:
     here = Path(__file__).resolve()
-    return next(p.parent for p in here.parents if p.name == "gen")
+    for parent in here.parents:
+        if parent.name == "gen":
+            return parent.parent
+    return here.parent.parent
 
 
-def _load(slug: str, module_name: str, repo_root):
-    """Load a dependency module afresh from repo_root, else the tool root."""
+def _load(slug: str, module_name: str, repo_root) -> object:
+    """Load a dependency afresh from repo_root, else from the tool root."""
     base = Path(repo_root) / "gen" / slug
     if not base.is_dir():
         base = _tool_root() / "gen" / slug
     path = base / f"{module_name}.py"
-    locations = None
+    kwargs = {}
     if not path.is_file():
         path = base / module_name / "__init__.py"
-        locations = [str(path.parent)]
-    spec = importlib.util.spec_from_file_location(
-        module_name, path, submodule_search_locations=locations
-    )
+        kwargs["submodule_search_locations"] = [str(path.parent)]
+    spec = importlib.util.spec_from_file_location(module_name, path, **kwargs)
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _frontmatters(root: Path) -> list:
-    result = []
-    for path in sorted(root.glob("specs/components/*/component.md")):
-        match = _FRONTMATTER.match(path.read_text(encoding="utf-8"))
-        data = yaml.safe_load(match.group(1)) if match else None
-        result.append(data if isinstance(data, dict) else {})
-    return result
+def _frontmatter(path: Path) -> dict:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            data = yaml.safe_load("\n".join(lines[1:i]))
+            return data if isinstance(data, dict) else {}
+    return {}
+
+
+def _corpus(repo_root) -> list:
+    """(component id, realizes list) for every specs/components/*/component.md."""
+    comp_dir = Path(repo_root) / "specs" / "components"
+    found = []
+    if not comp_dir.is_dir():
+        return found
+    for d in sorted(comp_dir.iterdir()):
+        md = d / "component.md"
+        if not md.is_file():
+            continue
+        fm = _frontmatter(md)
+        cid = fm.get("id")
+        if cid is None:
+            continue
+        realizes = fm.get("realizes") or []
+        if isinstance(realizes, str):
+            realizes = [realizes]
+        found.append((cid, list(realizes)))
+    return found
+
+
+def _changes_text(result) -> str:
+    changes = [str(c) for c in (_get(result, "environment_changes") or [])]
+    if not changes:
+        return "no details"
+    if len(changes) > 5:
+        return "; ".join(changes[:5]) + f"; and {len(changes) - 5} more"
+    return "; ".join(changes)
+
+
+def _failing_rids(report) -> list:
+    rr = _get(report, "requirement_results") or {}
+    return sorted(rid for rid, status in rr.items() if status == "fail")
+
+
+def _result_fields(result) -> dict:
+    if isinstance(result, Mapping):
+        return dict(result)
+    return {name: _get(result, name) for name in _PCR_FIELDS}
 
 
 # ---------------------------------------------------------------------------
-# Attempt records
+# check_readiness
+
+
+def check_readiness(
+    repo_root: Path,
+    changed_ids: list | None = None,
+    model: str | None = None,
+    seed: int = 0,
+    llm_backend=None,
+    *,
+    rerun_on_env_drift: bool = False,
+) -> dict:
+    components: dict = {}
+    capabilities: dict = {}
+    reasons: list = []
+    report = {
+        "scope": "blast-radius" if changed_ids else "whole-corpus",
+        "ready": False,
+        "components": components,
+        "capabilities": capabilities,
+        "secret_scan": None,
+        "not_ready_reasons": reasons,
+    }
+
+    corpus = None
+    if changed_ids:
+        impact_analyzer = _load("impact-analyzer", "impact_analyzer", repo_root)
+        blast = impact_analyzer.compute_blast_radius(list(changed_ids), repo_root)
+        error = _get(blast, "precondition_error")
+        if error is not None:
+            reasons.append(f"blast radius unavailable: {error}")
+            return report
+        scope_ids = [_get(entry, "component_id") for entry in (_get(blast, "impacted") or [])]
+    else:
+        corpus = _corpus(repo_root)
+        scope_ids = [cid for cid, _ in corpus]
+
+    if not scope_ids:
+        report["ready"] = True
+        return report
+
+    loaded: dict = {}
+
+    def dep(slug, module_name):
+        if slug not in loaded:
+            loaded[slug] = _load(slug, module_name, repo_root)
+        return loaded[slug]
+
+    checker = dep("provenance-checker", "provenance_checker")
+
+    for cid in scope_ids:
+        sealed_key = checker.current_sealed_key(cid, repo_root)
+        if sealed_key is not None:
+            sealed = checker.check_sealed_provenance(cid, repo_root)
+            components[cid] = sealed
+            if not _get(sealed, "hit"):
+                reasons.append(
+                    f"{cid}: sealed provenance {_get(sealed, 'reason')} {_DASH} "
+                    f"run hotdocs generate {cid}"
+                )
+            continue
+
+        try:
+            key = checker.current_provenance_key(cid, repo_root)
+        except Exception as exc:
+            components[cid] = {"hit": False, "reason": f"spec bundle unavailable: {exc}"}
+            reasons.append(f"{cid}: spec bundle unavailable: {exc}")
+            continue
+
+        result = checker.check_provenance(
+            cid, _get(key, "spec_bundle_hash"), _get(key, "gate_versions"), repo_root
+        )
+        components[cid] = result
+
+        if not _get(result, "hit"):
+            reason = _get(result, "reason")
+            if reason == "environment differs" and rerun_on_env_drift:
+                orchestrator = dep("verifier-orchestrator", "verifier_orchestrator")
+                vreport = orchestrator.verify(cid, repo_root)
+                scanner = dep("license-scanner", "license_scanner")
+                lscan = scanner.scan(cid, repo_root)
+                entry = _result_fields(result)
+                entry["rerun"] = {"verification_report": vreport, "license_scan": lscan}
+                components[cid] = entry
+                if _get(vreport, "overall") != "pass":
+                    rids = _failing_rids(vreport)
+                    what = "verification" + (f" ({', '.join(rids)})" if rids else "")
+                elif _get(lscan, "blocked") is True:
+                    what = "license_scan"
+                else:
+                    continue
+                reasons.append(
+                    f"{cid}: environment differs ({_changes_text(result)}) {_DASH} "
+                    f"failed when run again here: {what}"
+                )
+            elif reason == "environment differs":
+                reasons.append(
+                    f"{cid}: environment differs ({_changes_text(result)}) {_DASH} "
+                    f"hotdocs generate {cid} re-verifies the committed code"
+                )
+            else:
+                shown = reason if reason is not None else "unknown reason"
+                reasons.append(
+                    f"{cid}: no provenance for current spec state ({shown}) {_DASH} "
+                    f"run hotdocs generate {cid}"
+                )
+            continue
+
+        failed = []
+        vreport = _get(result, "verification_report")
+        if _get(vreport, "overall") != "pass":
+            rids = _failing_rids(vreport)
+            failed.append("verification failed" + (f" ({', '.join(rids)})" if rids else ""))
+        if _get(_get(result, "license_scan"), "blocked"):
+            failed.append("license_scan blocked")
+        if failed:
+            reasons.append(f"{cid}: " + "; ".join(failed))
+
+    # Capabilities whose realizes-set intersects the scope.
+    if corpus is None:
+        corpus = _corpus(repo_root)
+    scope_set = set(scope_ids)
+    intersecting = set()
+    for cid, realizes in corpus:
+        if cid in scope_set:
+            intersecting.update(realizes)
+
+    if intersecting:
+        verifier = dep("capability-scenario-verifier", "capability_scenario_verifier")
+        for cap in sorted(intersecting):
+            cap_result = verifier.check_capability_provenance(cap, repo_root)
+            if not _get(cap_result, "hit"):
+                if model is None:
+                    capabilities[cap] = cap_result
+                    reasons.append(f"{cap}: needs a fresh run; pass --model")
+                    continue
+                cap_result = verifier.run_capability_gates(
+                    cap, repo_root, model, seed, llm_backend
+                )
+            capabilities[cap] = cap_result
+            cap_entry = _get(_get(cap_result, "capability_scenario_report"), cap)
+            if _get(cap_entry, "overall") != "pass":
+                scenarios = _get(cap_entry, "scenarios") or []
+                if not scenarios:
+                    reasons.append(
+                        f"{cap}: has no capability scenarios; add a CS- scenario "
+                        f"to its file under specs/product/"
+                    )
+                else:
+                    ids = [
+                        str(_get(s, "id")) for s in scenarios if _get(s, "result") == "fail"
+                    ]
+                    reasons.append(f"{cap}: capability scenarios failed: {', '.join(ids)}")
+
+    # One fresh repository secret scan.
+    try:
+        secret_scanner = _load("secret-scanner", "secret_scanner", repo_root)
+        scan_result = secret_scanner.scan(repo_root)
+    except Exception as exc:
+        reasons.append(f"secret_scan unavailable: {type(exc).__name__}: {exc}")
+    else:
+        to_dict = getattr(scan_result, "to_dict", None)
+        report["secret_scan"] = to_dict() if callable(to_dict) else scan_result
+        if _get(scan_result, "flagged"):
+            matches = _get(scan_result, "matches") or []
+            reasons.append(
+                "secret_scan flagged: "
+                + ", ".join(
+                    f"{_get(m, 'file')}:{_get(m, 'line')} {_get(m, 'rule_id')}"
+                    for m in matches
+                )
+            )
+
+    report["ready"] = not reasons
+    return report
+
+
 # ---------------------------------------------------------------------------
+# attempt records
 
 
 def write_attempt_record(
@@ -119,9 +348,8 @@ def write_attempt_record(
     spec_bundle_hash: str,
     repo_root: Path,
 ) -> dict:
-    now = datetime.now(timezone.utc)
-    timestamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    attempt_id = f"{timestamp}-{now.microsecond:06x}"
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    attempt_id = f"{timestamp}-{secrets.token_hex(3)}"
     record = {
         "attempt_id": attempt_id,
         "component_id": component_id,
@@ -132,243 +360,99 @@ def write_attempt_record(
     }
     directory = Path(repo_root) / ".hotdocs" / "attempts" / component_id
     directory.mkdir(parents=True, exist_ok=True)
-    with open(directory / f"{attempt_id}.json", "x", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, indent=2))
+    with open(directory / f"{attempt_id}.json", "x", encoding="utf-8") as fh:
+        json.dump(record, fh, indent=2)
+        fh.write("\n")
     return record
 
 
-def last_requirement_failures(component_id: str, repo_root: Path) -> list[str]:
+def last_requirement_failures(component_id: str, repo_root: Path) -> list:
     directory = Path(repo_root) / ".hotdocs" / "attempts" / component_id
-    for path in sorted(directory.glob("*.json"), reverse=True):
+    if not directory.is_dir():
+        return []
+    candidates = []
+    for path in directory.glob("*.json"):
         record = json.loads(path.read_text(encoding="utf-8"))
-        verification = record.get("verification")
-        if verification is None:
+        if record.get("verification") is None:
             continue
-        results = verification.get("requirement_results") or {}
-        criteria = verification.get("criteria") or []
-        failures = []
-        for rid, outcome in results.items():
-            if outcome != "fail":
-                continue
-            origins = [
-                c.get("failure_origin", "implementation")
-                for c in criteria
-                if c.get("covers") == rid and c.get("result") != "pass"
-            ]
-            if origins and all(o in ("test", "environment") for o in origins):
-                continue
-            failures.append(rid)
-        return sorted(failures)
-    return []
-
-
-# ---------------------------------------------------------------------------
-# Readiness
-# ---------------------------------------------------------------------------
-
-
-def _miss_reason(cid: str, result) -> str:
-    reason = _get(result, "reason")
-    if reason == "environment differs":
-        changes = list(_get(result, "environment_changes") or [])
-        if not changes:
-            text = "no details"
-        elif len(changes) > 5:
-            text = "; ".join(changes[:5]) + f"; and {len(changes) - 5} more"
-        else:
-            text = "; ".join(changes)
-        return (
-            f"{cid}: environment differs ({text}) — "
-            f"hotdocs generate {cid} re-verifies the committed code"
+        candidates.append(
+            ((str(record.get("timestamp") or ""), path.stat().st_mtime_ns, path.name), record)
         )
-    shown = "unknown reason" if reason is None else reason
-    return f"{cid}: no provenance for current spec state ({shown}) — run hotdocs generate {cid}"
-
-
-def _check_component(pc, cid, repo_root, components, reasons):
-    sealed_key = pc.current_sealed_key(cid, repo_root)
-    if sealed_key is not None:
-        result = pc.check_sealed_provenance(cid, repo_root)
-        components[cid] = result
-        if not _get(result, "hit"):
-            reasons.append(
-                f"{cid}: sealed provenance {_get(result, 'reason')} — run hotdocs generate {cid}"
-            )
-        return
-    try:
-        key = pc.current_provenance_key(cid, repo_root)
-    except Exception as exc:
-        components[cid] = {"hit": False, "reason": f"spec bundle unavailable: {exc}"}
-        reasons.append(f"{cid}: spec bundle unavailable: {exc}")
-        return
-    result = pc.check_provenance(
-        cid, _get(key, "spec_bundle_hash"), _get(key, "gate_versions"), repo_root
-    )
-    components[cid] = result
-    if not _get(result, "hit"):
-        reasons.append(_miss_reason(cid, result))
-        return
-    report = _get(result, "verification_report")
-    if _get(report, "overall") != "pass":
-        results = _get(report, "requirement_results") or {}
-        failed = [rid for rid, outcome in results.items() if outcome == "fail"]
-        reasons.append(f"{cid}: verification failed: {', '.join(failed)}")
-    if _get(_get(result, "license_scan"), "blocked") is True:
-        reasons.append(f"{cid}: license_scan blocked")
-
-
-def _check_capability(csv, cap, repo_root, model, seed, llm_backend, capabilities, reasons):
-    result = csv.check_capability_provenance(cap, repo_root)
-    if not _get(result, "hit"):
-        if model is None:
-            capabilities[cap] = result
-            reasons.append(f"{cap}: needs a fresh run; pass --model")
-            return
-        result = csv.run_capability_gates(cap, repo_root, model, seed, llm_backend)
-    capabilities[cap] = result
-    entry = _get(_get(result, "capability_scenario_report"), cap)
-    if _get(entry, "overall") == "pass":
-        return
-    scenarios = _get(entry, "scenarios") or []
-    if not scenarios:
-        reasons.append(
-            f"{cap}: has no capability scenarios; add a CS- scenario to its file under specs/product/"
-        )
-        return
-    failed = [_get(s, "id") for s in scenarios if _get(s, "result") == "fail"]
-    reasons.append(f"{cap}: capability scenarios failed: {', '.join(failed)}")
-
-
-def check_readiness(
-    repo_root: Path,
-    changed_ids: list[str] | None = None,
-    model: str | None = None,
-    seed: int = 0,
-    llm_backend=None,
-) -> dict:
-    root = Path(repo_root)
-    scope = "blast-radius" if changed_ids else "whole-corpus"
-    components: dict = {}
-    capabilities: dict = {}
-    reasons: list = []
-    secret_scan = None
-    frontmatters = _frontmatters(root)
-
-    if changed_ids:
-        ia = _load("impact-analyzer", "impact_analyzer", repo_root)
-        blast = ia.compute_blast_radius(list(changed_ids), repo_root)
-        error = _get(blast, "precondition_error")
-        if error is not None:
-            return {
-                "scope": scope,
-                "ready": False,
-                "components": components,
-                "capabilities": capabilities,
-                "secret_scan": None,
-                "not_ready_reasons": [f"blast radius unavailable: {error}"],
-            }
-        component_ids = [_get(e, "component_id") for e in _get(blast, "impacted") or []]
-    else:
-        component_ids = [fm["id"] for fm in frontmatters if fm.get("id")]
-
-    if component_ids:
-        pc = _load("provenance-checker", "provenance_checker", repo_root)
-        for cid in component_ids:
-            _check_component(pc, cid, repo_root, components, reasons)
-
-    in_scope = set(component_ids)
-    caps = set()
-    for fm in frontmatters:
-        if fm.get("id") in in_scope:
-            realizes = fm.get("realizes") or []
-            caps.update([realizes] if isinstance(realizes, str) else realizes)
-
-    if caps:
-        csv = _load("capability-scenario-verifier", "capability_scenario_verifier", repo_root)
-        for cap in sorted(caps):
-            _check_capability(csv, cap, repo_root, model, seed, llm_backend, capabilities, reasons)
-
-    if component_ids:
-        try:
-            scanner = _load("secret-scanner", "secret_scanner", repo_root)
-            result = scanner.scan(repo_root)
-        except Exception as exc:
-            reasons.append(f"secret_scan unavailable: {type(exc).__name__}: {exc}")
-        else:
-            to_dict = getattr(result, "to_dict", None)
-            secret_scan = to_dict() if callable(to_dict) else result
-            if _get(result, "flagged"):
-                matches = _get(result, "matches") or []
-                reasons.append(
-                    "secret_scan flagged: "
-                    + ", ".join(
-                        f"{_get(m, 'file')}:{_get(m, 'line')} {_get(m, 'rule_id')}"
-                        for m in matches
-                    )
-                )
-
-    return {
-        "scope": scope,
-        "ready": not reasons,
-        "components": components,
-        "capabilities": capabilities,
-        "secret_scan": secret_scan,
-        "not_ready_reasons": reasons,
-    }
+    if not candidates:
+        return []
+    candidates.sort(key=lambda item: item[0])
+    verification = candidates[-1][1]["verification"]
+    results = verification.get("requirement_results") or {}
+    criteria = verification.get("criteria") or []
+    failures = []
+    for rid, status in results.items():
+        if status != "fail":
+            continue
+        failing = [c for c in criteria if c.get("covers") == rid and c.get("result") != "pass"]
+        if failing and all(
+            c.get("failure_origin") in ("test", "environment") for c in failing
+        ):
+            continue
+        failures.append(rid)
+    return sorted(failures)
 
 
 # ---------------------------------------------------------------------------
 # CLI
-# ---------------------------------------------------------------------------
 
 
-class _UsageError(Exception):
-    def __init__(self, cause: str, usage: str):
-        super().__init__(cause)
-        self.usage = usage
+def _usage_error(cause: str, usage: str) -> int:
+    print(f"usage error: {cause}", file=sys.stderr)
+    print(usage, file=sys.stderr)
+    return 2
 
 
-def _parse(tokens, flags, usage):
-    values: dict = {}
-    positionals: list = []
+def _main_verify(tokens: list) -> int:
+    changed: list = []
+    model = None
+    seed = 0
+    repo_root = "."
+    fmt = "text"
+    rerun = False
     i = 0
     while i < len(tokens):
         token = tokens[i]
+        if token == "--rerun-on-env-drift":
+            rerun = True
+            i += 1
+            continue
         name, eq, value = token.partition("=")
-        if name in flags:
-            if not eq:
-                if i + 1 >= len(tokens):
-                    raise _UsageError(f"{name} needs a value", usage)
-                i += 1
-                value = tokens[i]
-            values.setdefault(name, []).append(value)
-        elif token.startswith("-"):
-            raise _UsageError(f"unknown argument: {token}", usage)
+        if name not in ("--changed", "--model", "--seed", "--repo-root", "--format"):
+            return _usage_error(f"unknown argument: {token}", VERIFY_USAGE)
+        if eq:
+            i += 1
         else:
-            positionals.append(token)
-        i += 1
-    return values, positionals
+            if i + 1 >= len(tokens):
+                return _usage_error(f"{name} needs a value", VERIFY_USAGE)
+            value = tokens[i + 1]
+            i += 2
+        if name == "--changed":
+            changed.append(value)
+        elif name == "--model":
+            model = value
+        elif name == "--seed":
+            try:
+                seed = int(value)
+            except ValueError:
+                return _usage_error(f"--seed must be an integer: {value}", VERIFY_USAGE)
+        elif name == "--repo-root":
+            repo_root = value
+        else:
+            if value not in ("json", "text"):
+                return _usage_error(f"invalid --format: {value}", VERIFY_USAGE)
+            fmt = value
 
-
-def _verify(tokens) -> int:
-    values, positionals = _parse(
-        tokens, {"--changed", "--model", "--seed", "--repo-root", "--format"}, USAGE_VERIFY
-    )
-    if positionals:
-        raise _UsageError(f"unknown argument: {positionals[0]}", USAGE_VERIFY)
-    seed_text = values.get("--seed", ["0"])[-1]
-    try:
-        seed = int(seed_text)
-    except ValueError:
-        raise _UsageError(f"--seed must be an integer: {seed_text}", USAGE_VERIFY)
-    fmt = values.get("--format", ["text"])[-1]
-    if fmt not in ("json", "text"):
-        raise _UsageError(f"invalid --format: {fmt}", USAGE_VERIFY)
     report = check_readiness(
-        Path(values.get("--repo-root", ["."])[-1]),
-        changed_ids=values.get("--changed"),
-        model=values.get("--model", [None])[-1],
+        Path(repo_root),
+        changed_ids=changed or None,
+        model=model,
         seed=seed,
+        rerun_on_env_drift=rerun,
     )
     ready = bool(_get(report, "ready"))
     if fmt == "json":
@@ -380,33 +464,49 @@ def _verify(tokens) -> int:
     return 0 if ready else 1
 
 
-def _feedback(tokens) -> int:
-    values, positionals = _parse(tokens, {"--repo-root"}, USAGE_FEEDBACK)
-    if not positionals:
-        raise _UsageError("missing <component-id>", USAGE_FEEDBACK)
-    if len(positionals) > 1:
-        raise _UsageError(f"unknown argument: {positionals[1]}", USAGE_FEEDBACK)
-    failures = last_requirement_failures(
-        positionals[0], Path(values.get("--repo-root", ["."])[-1])
-    )
+def _main_feedback(tokens: list) -> int:
+    component_id = None
+    repo_root = "."
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        name, eq, value = token.partition("=")
+        if name == "--repo-root":
+            if eq:
+                i += 1
+            else:
+                if i + 1 >= len(tokens):
+                    return _usage_error("--repo-root needs a value", FEEDBACK_USAGE)
+                value = tokens[i + 1]
+                i += 2
+            repo_root = value
+            continue
+        if token.startswith("-") or component_id is not None:
+            return _usage_error(f"unknown argument: {token}", FEEDBACK_USAGE)
+        component_id = token
+        i += 1
+    if component_id is None:
+        return _usage_error("missing <component-id>", FEEDBACK_USAGE)
+    failures = last_requirement_failures(component_id, Path(repo_root))
     if failures:
         print(",".join(failures))
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    try:
-        if argv[:1] == ["verify"]:
-            return _verify(argv[1:])
-        if argv[:2] == ["track", "feedback"]:
-            return _feedback(argv[2:])
-        raise _UsageError(f"unknown command: {' '.join(argv[:2])}", USAGE_ANY)
-    except _UsageError as exc:
-        print(f"usage error: {exc}", file=sys.stderr)
-        print(exc.usage, file=sys.stderr)
-        return 2
+def main(argv: list | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    argv = list(argv)
+    if argv[:1] == ["verify"]:
+        return _main_verify(argv[1:])
+    if argv[:2] == ["track", "feedback"]:
+        return _main_feedback(argv[2:])
+    first = " ".join(argv[:2]) if argv else "nothing"
+    print(f"usage error: unknown command: {first}", file=sys.stderr)
+    print(VERIFY_USAGE, file=sys.stderr)
+    print(FEEDBACK_USAGE, file=sys.stderr)
+    return 2
 
 
-if __name__ == "__main__":
+if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())
