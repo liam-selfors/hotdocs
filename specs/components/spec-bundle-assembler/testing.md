@@ -84,8 +84,10 @@ def write_fixture(repo_root, files):
 ```
 
 **The upstream fixture** (`R-ASSEMBLE-019`). `up = tmp_path / "up"` is
-an upstream's tool root: `write_fixture(up, component_files("foo"))`
-plus `up / "gen" / "foo" / "foo.py"` holding
+an upstream's tool root: `write_fixture(up, component_files("foo"))`,
+then `"\n## Scope\n\nOnly the fixture.\n"` appended to
+`up / "specs" / "components" / "foo" / "component.md"` (the view that
+reads a `Purpose` ends it at the next `##` heading), plus `up / "gen" / "foo" / "foo.py"` holding
 `'def foo(x):\n    """Double x."""\n    return 2 * x\n'`. The project is
 `repo_root = tmp_path / "proj"`:
 `write_fixture(repo_root, component_files("app", depends_on='["up:comp-foo"]'))`,
