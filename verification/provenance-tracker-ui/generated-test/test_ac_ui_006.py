@@ -9,215 +9,158 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FORBIDDEN = ("fetch(", "XMLHttpRequest", "http://", "https://")
+FAKE_TRACKER_BODY = (
+    "from pathlib import Path\n"
+    "\n"
+    "def _log(line):\n"
+    "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+    "        fh.write(line + '\\n')\n"
+    "\n"
+    "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, *, rerun_on_env_drift=False):\n"
+    "    _log('check_readiness')\n"
+    "    verification_report = {\n"
+    "        'component_id': 'comp-foo',\n"
+    "        'criteria': [\n"
+    "            {'id': 'AC-FOO-001', 'covers': 'R-FOO-001', 'kind': 'compiled', 'result': 'pass'},\n"
+    "        ],\n"
+    "        'requirement_results': {'R-FOO-001': 'pass'},\n"
+    "        'interface_drift': False,\n"
+    "        'mutation_score': None,\n"
+    "        'mutation_error': None,\n"
+    "        'mutation_threshold': None,\n"
+    "        'mutation_mutants': None,\n"
+    "        'mutation_killed': None,\n"
+    "        'mutation_survivors': [],\n"
+    "        'assets': [],\n"
+    "        'drivers': [],\n"
+    "        'overall': 'pass',\n"
+    "    }\n"
+    "    license_scan = {'blocked': False}\n"
+    "    secret_scan = {\n"
+    "        'scope': 'full',\n"
+    "        'gate_version': 'secret_scanner@4.0.0',\n"
+    "        'flagged': False,\n"
+    "        'matches': [],\n"
+    "        'allowed': [],\n"
+    "        'digests': [],\n"
+    "        'unused_allowlist_entries': [],\n"
+    "        'notified': False,\n"
+    "        'notification_delivery_error': None,\n"
+    "        'cache_hit': False,\n"
+    "    }\n"
+    "    pcr = {\n"
+    "        'hit': True,\n"
+    "        'reason': None,\n"
+    "        'verification_report': verification_report,\n"
+    "        'license_scan': license_scan,\n"
+    "        'secret_scan': secret_scan,\n"
+    "        'environment_changes': [],\n"
+    "    }\n"
+    "    return {\n"
+    "        'scope': 'whole-corpus' if changed_ids is None else 'blast-radius',\n"
+    "        'ready': True,\n"
+    "        'components': {'comp-foo': pcr},\n"
+    "        'capabilities': {},\n"
+    "        'secret_scan': None,\n"
+    "        'not_ready_reasons': [],\n"
+    "    }\n"
+    "\n"
+    "def last_requirement_failures(component_id, repo_root):\n"
+    "    _log('last_requirement_failures ' + str(component_id))\n"
+    "    return []\n"
+    "\n"
+    "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
+    "    raise RuntimeError('not used by this test')\n"
+)
 
 
-def _verification_report(component_id, overall):
-    req_result = "pass" if overall == "pass" else "fail"
-    crit = {
-        "id": "AC-X-001",
-        "covers": "R-X-001",
-        "kind": "compiled",
-        "result": req_result,
-    }
-    if req_result == "fail":
-        crit["failure_detail"] = {"message": "x equals 1 failed", "expected": 1, "actual": 2}
-        crit["failure_origin"] = "implementation"
-    return {
-        "component_id": component_id,
-        "criteria": [crit],
-        "requirement_results": {"R-X-001": req_result},
-        "interface_drift": False,
-        "mutation_score": 0.9,
-        "mutation_error": None,
-        "assets": [],
-        "drivers": [],
-        "overall": overall,
-    }
+def _build_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "tracker-calls.log"
 
-
-def _hit(component_id, overall):
-    return {
-        "hit": True,
-        "reason": None,
-        "verification_report": _verification_report(component_id, overall),
-        "license_scan": {"blocked": False},
-        "secret_scan": {
-            "scope": "full",
-            "gate_version": "secret_scanner@3.1.0",
-            "flagged": False,
-            "matches": [],
-            "allowed": [],
-            "unused_allowlist_entries": [],
-            "notified": False,
-            "notification_delivery_error": None,
-            "cache_hit": False,
-        },
-    }
-
-
-def _report():
-    return {
-        "scope": "whole-corpus",
-        "ready": False,
-        "components": {
-            "comp-foo": _hit("comp-foo", "pass"),
-            "comp-bar": _hit("comp-bar", "fail"),
-            "comp-baz": {
-                "hit": False,
-                "reason": "no manifest",
-                "verification_report": None,
-                "license_scan": None,
-                "secret_scan": None,
-            },
-        },
-        "capabilities": {
-            "P-ZERO-EDIT": {
-                "hit": True,
-                "capability_scenario_report": {
-                    "P-ZERO-EDIT": {"overall": "pass", "scenarios": []}
-                },
-            }
-        },
-        "secret_scan": None,
-        "not_ready_reasons": [
-            "comp-bar: verification failed",
-            "comp-baz: no provenance for current spec state - run hotdocs generate comp-baz",
-        ],
-    }
-
-
-def _component_node(owner):
-    return {
-        "type": "component",
-        "verification": None,
-        "provenance": None,
-        "size_status": "unknown",
-        "sealed": False,
-        "pinned_overrides": [],
-        "owners": [owner],
-        "documents": {},
-    }
-
-
-def _build_repo(repo_root):
-    log_path = repo_root / "calls.log"
     fake_dir = repo_root / "gen" / "provenance-tracker"
     fake_dir.mkdir(parents=True)
-    source = (
-        "import copy\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "REPORT = " + repr(_report()) + "\n"
-        "\n"
-        "def _log(line):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
-        "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    _log('check_readiness')\n"
-        "    report = copy.deepcopy(REPORT)\n"
-        "    report['scope'] = 'blast-radius' if changed_ids is not None else 'whole-corpus'\n"
-        "    return report\n"
-        "\n"
-        "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log('last_requirement_failures ' + component_id)\n"
-        "    return ['R-X-001']\n"
-    )
+    source = "LOG_PATH = " + repr(str(log_path)) + "\n" + FAKE_TRACKER_BODY
     (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
     graph = {
         "nodes": {
-            "P-ZERO-EDIT": {"type": "capability"},
-            "comp-foo": _component_node("pipeline-team"),
-            "comp-bar": _component_node("pipeline-team"),
-            "comp-baz": _component_node("pipeline-team"),
+            "comp-foo": {
+                "type": "component",
+                "verification": None,
+                "provenance": None,
+                "size_status": "ok",
+                "sealed": True,
+                "pinned_overrides": [],
+                "owners": ["pipeline-team"],
+                "documents": {"component.md": "# Foo\n"},
+            }
         },
-        "edges": [
-            {"from": "comp-bar", "to": "comp-foo", "kind": "depends_on"},
-            {"from": "comp-foo", "to": "P-ZERO-EDIT", "kind": "realizes"},
-        ],
+        "edges": [],
         "aggregates": {
             "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 0.0,
+            "orphan_component_rate": 1.0,
             "orphan_var_rate": 0.0,
         },
     }
     verification = repo_root / "verification"
-    verification.mkdir(parents=True)
+    verification.mkdir()
     (verification / "corpus-graph.json").write_text(
-        json.dumps(graph, indent=2), encoding="utf-8"
+        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
     )
-    return log_path
+    return repo_root, log_path
 
 
-def _assert_no_server_needs(html):
-    for token in FORBIDDEN:
-        assert token not in html, "index.html contains " + repr(token)
-
-
-def test_rendered_index_html_needs_no_server(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = _build_repo(repo_root)
+def test_ac_ui_006_rendered_page_needs_no_server(tmp_path):
+    repo_root, log_path = _build_repo(tmp_path)
     out_dir = tmp_path / "out"
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    index = out_dir / "index.html"
-    assert index.is_file()
+    # The fake provenance-tracker really was the one consulted.
     assert log_path.is_file()
-    assert "check_readiness" in log_path.read_text(encoding="utf-8").splitlines()
-    node_ids = sorted(field(n, "id") for n in field(snapshot, "nodes"))
-    assert node_ids == ["P-ZERO-EDIT", "comp-bar", "comp-baz", "comp-foo"]
-
-    html = index.read_text(encoding="utf-8")
-    _assert_no_server_needs(html)
-
-
-def test_cli_build_output_needs_no_server(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _build_repo(repo_root)
-    out_dir = tmp_path / "cli-out"
-
-    code = provenance_tracker_ui.main(
-        ["track", "ui", "build", "--repo-root=" + str(repo_root), "--out", str(out_dir)]
-    )
-    captured = capsys.readouterr()
-    assert code == 0, captured.err
+    assert log_path.read_text(encoding="utf-8").splitlines().count("check_readiness") == 1
+    ids = [field(n, "id") for n in field(snapshot, "nodes")]
+    assert ids == ["comp-foo"]
 
     index = out_dir / "index.html"
     assert index.is_file()
-    assert str(index) in captured.out or index.name in captured.out
-    _assert_no_server_needs(index.read_text(encoding="utf-8"))
+    html = index.read_text(encoding="utf-8")
+    assert html.strip() != ""
+
+    assert "fetch(" not in html
+    assert "XMLHttpRequest" not in html
+    assert "http://" not in html
+    assert "https://" not in html
 
 
-def test_module_exposes_no_serve_function():
+def test_ac_ui_006_module_exposes_no_serve_function():
     assert not hasattr(provenance_tracker_ui, "serve")
-    public_serve = [
-        name
-        for name in dir(provenance_tracker_ui)
-        if not name.startswith("_")
-        and name.lower().startswith("serve")
-        and callable(getattr(provenance_tracker_ui, name))
-    ]
-    assert public_serve == []
+    for name in dir(provenance_tracker_ui):
+        if name.startswith("_"):
+            continue
+        obj = getattr(provenance_tracker_ui, name)
+        if callable(obj) and (name == "serve" or name.startswith("serve_")):
+            raise AssertionError("module exposes a serve function: " + name)
 
 
-def test_main_serve_subcommand_is_usage_error(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def test_ac_ui_006_serve_subcommand_is_usage_error(tmp_path, monkeypatch, capsys):
+    repo_root, _log_path = _build_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)
 
     code = provenance_tracker_ui.main(["track", "ui", "serve"])
-    captured = capsys.readouterr()
     assert code == 2
-    assert "Traceback" not in captured.err
-    assert captured.err.splitlines()[0].startswith("usage error: ")
 
     code = provenance_tracker_ui.main(
         ["track", "ui", "serve", "--repo-root=" + str(repo_root)]
     )
-    captured = capsys.readouterr()
     assert code == 2
+
+    captured = capsys.readouterr()
     assert "Traceback" not in captured.err
+    assert "usage error:" in captured.err
+
+    # A usage error starts nothing and writes no page.
     assert not (repo_root / ".hotdocs" / "ui" / "index.html").exists()
+    assert not (tmp_path / ".hotdocs" / "ui" / "index.html").exists()

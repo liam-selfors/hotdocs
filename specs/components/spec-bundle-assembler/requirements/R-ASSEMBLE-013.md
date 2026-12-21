@@ -12,5 +12,8 @@
   heading naming the type and its real owning component — never
   merged in as if the dependency owned it. Ambiguous (more than one
   owner) or unresolved (no owner) names are skipped silently — never
-  a guess. Expansion is one level only: a referenced type's own
+  a guess. The appended types follow the dependency's own content in
+  sorted order of the type's name, whatever order it names them in
+  (`D439`): a test's criterion header hashes this text, so another
+  order would make every such test stale. Expansion is one level only: a referenced type's own
   further references are never followed (`D114`).

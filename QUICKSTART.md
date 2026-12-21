@@ -284,6 +284,13 @@ environment misses with the reason `environment differs`, and
 and regenerates only if that fails. A lock and a `3.14`-style pin are
 how a team keeps every machine on the same key.
 
+A CI runner rarely has the generating machine's exact interpreter and
+tools, and should not write provenance. Gate CI on
+`hotdocs verify --rerun-on-env-drift`: a component whose only miss is
+`environment differs` is run again on the runner, with its committed
+tests, mutation and the license scan, and is ready when they pass.
+Nothing is recorded and no model is called.
+
 ## 6. Reading a failure
 
 To re-run a component's committed tests the way verification does,
@@ -318,6 +325,11 @@ Plain `pytest verification/<slug>/` has neither.
   cause is in the spec: a missing detail, or an example that contradicts
   a requirement. Run `hotdocs spec check` on it and fix the spec; the
   next `generate` writes a fresh test for any criterion you changed.
+  A criterion edit alone makes its component stale: `generate`
+  re-verifies the committed code against the new test and regenerates
+  only if that fails. To have a test written again although its
+  criterion did not change, pass `--reauthor=AC-...`, which re-verifies
+  even a component whose provenance is current.
 
 `hotdocs track feedback comp-<name>` lists the failing requirement ids
 from the last attempt, and `--retry-feedback=R-...` passes them to the

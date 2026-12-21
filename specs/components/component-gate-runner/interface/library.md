@@ -38,10 +38,12 @@ are, in this order:
    key.spec_bundle_hash, key.gate_versions, repo_root,
    key.spec_bundle_parts)` — on a
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
-   nothing below is called; on a miss, `R-GATE-012`'s deletions come next,
+   nothing below is called, unless `reauthor` is a non-empty list: the
+   run then goes on as a miss whose `reason` `R-GATE-011` lists
+   (`R-GATE-012`); on a miss, `R-GATE-012`'s deletions come next,
    then `spec-reviewer`'s `open_contradictions(component_id, repo_root)`
    (`R-GATE-014`), which may end the run
-1a. only on a miss whose `reason` is one `R-GATE-011` lists: `make_closures` and `verify` as a sealed component's
+1a. only on a miss whose `reason` is one `R-GATE-011` lists, or a hit `R-GATE-012` sends on: `make_closures` and `verify` as a sealed component's
    steps 1 and 2 below, then both scans as in 4. If they pass (`R-GATE-011`), read
    `<repo_root>/gen/<slug>/.provenance.json` as JSON (`<slug>` is
    `component_id` without `comp-`), call `write_provenance` as in 5

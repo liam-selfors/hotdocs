@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:79fef672cb051ea75c59586fdd2817a04201ec2f54cfdea6eadc2383028a02cf
+# hotdocs-criterion: sha256:ba65f7fd6448dd2c8d2328dbd370d417231e29e95c1fac88b820207be469cc2e
 import importlib.util
 import sys
 from pathlib import Path
@@ -61,22 +61,26 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    return spec_linter
+    return load_module(path, "spec_linter")
 
 
-def build_clean_corpus(repo_root):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def build_corpus(repo_root):
     files = {}
     files.update(component_files("foo"))
     files.update(component_files("bar", depends_on="[comp-foo]"))
@@ -87,38 +91,48 @@ def build_clean_corpus(repo_root):
     return spec_linter
 
 
-def add_d1_citation(repo_root, slug):
+def add_citing_line(repo_root, slug):
     path = repo_root / "specs" / "components" / slug / "component.md"
     text = path.read_text(encoding="utf-8")
-    text = text + "This follows `D1`.\n"
+    if not text.endswith("\n"):
+        text += "\n"
+    text += "See `D1`.\n"
     path.write_text(text, encoding="utf-8")
 
 
-def test_hard_fail_in_unrelated_component_does_not_block_assembly(tmp_path):
+def hard_fail_files(report):
+    out = []
+    for finding in field(report, "findings"):
+        if field(finding, "severity") == "fail":
+            out.append(field(finding, "file"))
+    return out
+
+
+def test_hard_fail_in_unrelated_component_does_not_stop_assembly(tmp_path):
     repo_root = tmp_path
-    spec_linter = build_clean_corpus(repo_root)
-    add_d1_citation(repo_root, "other")
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
+    spec_linter = build_corpus(repo_root)
+    add_citing_line(repo_root, "other")
+
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
+    assert "specs/components/other/component.md" in hard_fail_files(report)
 
     bundle = spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
-
     assert bundle is not None
     assert field(bundle, "component_id") == "comp-bar"
 
 
-def test_hard_fail_in_dependency_blocks_assembly(tmp_path):
+def test_hard_fail_in_dependency_component_refuses_assembly(tmp_path):
     repo_root = tmp_path
-    spec_linter = build_clean_corpus(repo_root)
-    add_d1_citation(repo_root, "foo")
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
+    spec_linter = build_corpus(repo_root)
+    add_citing_line(repo_root, "foo")
 
-    with pytest.raises(Exception) as excinfo:
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
+
+    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
 
-    exc = excinfo.value
-    assert type(exc).__name__ == "PreconditionFailure"
-    message = str(exc)
-    assert message.startswith(
-        "corpus is not lint-clean: specs/components/foo/component.md:"
-    ), message
+    message = str(excinfo.value)
+    assert message.startswith("corpus is not lint-clean: specs/components/foo/component.md:"), message
     assert "R-LINT-024" in message, message

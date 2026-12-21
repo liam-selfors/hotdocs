@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:159e9b3fde3ffaeb7d336ea44464bf532b0540d4d0aa99e974f18f4a3dec5375",
+  "spec_bundle_hash": "sha256:04232ec8bdf7a1d8806fec549a587d4f5013f92a757ba712efe29645a25b4666",
   "spec_bundle_parts": {
-    "spec": "sha256:98ac85a093da3aea91849f1296984aa7a8b058149ef1d6b47801b1ae2a1c1fc2",
-    "dependency_code": "sha256:d15e89ae46be43419ff5cb6734597d511c86f14d71d2f9bb2c1f9115f7709872"
+    "spec": "sha256:84a43b8f37cb3932a2c49683267452f8130e74efe2b6a9bbed33b04b0e607332",
+    "dependency_code": "sha256:8c97dcf9a2f9376d88e03a818f4ac74562ddf6385d14392961019ef92960198e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T18:12:11Z",
+  "generated_at": "2026-12-21T05:54:40Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -36,73 +36,37 @@
         "id": "AC-SUPPLY-001",
         "covers": "R-SUPPLY-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-002",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-003",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-004",
         "covers": "R-SUPPLY-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-005",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-006",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 3,
-          "prompt_version": "v1",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -164,7 +128,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -175,7 +139,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -309,11 +273,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -392,6 +351,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {

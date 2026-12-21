@@ -13,6 +13,9 @@
   - the target's `component.md` without its `## Rationale`,
     `## Open questions` and `## Change log`; its `constraints.md`, and
     every `.md` file under its `requirements/` and `interface/`;
+  - every `.md` file under the target's `acceptance/` (`D436`): no
+    bundle text holds a criterion (`R-ASSEMBLE-001`), but the hash
+    covers them, so a criterion edited, added or removed changes it;
   - each document `R-ASSEMBLE-014` appends;
   - each asset-kind adapter `R-ASSEMBLE-016` loads, under the path
     `gen/kind-<kind>/kind_<module>.py` whichever root it was read from,

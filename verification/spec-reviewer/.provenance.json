@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:aa4154eb25390b5f3e6612efe128d64558792788f3f5df4181f8daa4fb20a52b",
+  "spec_bundle_hash": "sha256:9f9e95bc9c828d5a214701df27e9ff5fca4ff7e103647b7265c059d01bd72448",
   "spec_bundle_parts": {
-    "spec": "sha256:6613e6fdc78090d66d57099d36d0634797da19e2b4d9513a21b7f25cac0700b0",
-    "dependency_code": "sha256:35276758ba803b521cf1131a4b7df1ed9f5e73da56b548f2f4b2911f87c9be57"
+    "spec": "sha256:c2b63caaa5914649d566f1f0ef47a09cc57a8c51284b51b3e77c2bdcbe9745e8",
+    "dependency_code": "sha256:c5321ada2a4995d907100cc5062aa1b6dacc0c3bc73f911ead4ae6a07a5ceb8c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-10T18:33:23Z",
+  "generated_at": "2026-12-21T06:15:24Z",
   "verification_run_id": "spec-reviewer-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-reviewer",
@@ -199,7 +199,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -210,7 +210,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 10
+        "line": 22
       },
       {
         "rule_id": "AWS Access Key",
@@ -344,11 +344,6 @@
       },
       {
         "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
-        "line": 25
-      },
-      {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -427,6 +422,10 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_008.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-tracker/generated-test/test_ac_track_013.py",
         "type": "Hex High Entropy String"
       },
       {
