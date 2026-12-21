@@ -18,6 +18,11 @@ Then hit is false, the report is null, reason is "environment differs"
   "python: b 2.0 -> 2.1", "python: c added (0.1)",
   "python: python 3.14.6 -> 3.14.7"]
 
+When versions become {"python": "3.14.6", "packages": "sha256:ab"} and
+  the check is called
+Then reason is "environment differs" and environment_changes is exactly
+  ["python: packages changed"]
+
 Given the original versions again
 When environments/python/requirements.lock is written with "x==1\n"
 Then the check's reason is "environment differs" and environment_changes
