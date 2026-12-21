@@ -1,24 +1,24 @@
-# hotdocs-criterion: sha256:3b45c8a80ae5329f116065578eba7791e8dd071c8e926aa187886eef5c14258e
+# hotdocs-criterion: sha256:cb5570897cadc2b03b3d3fceb9058f782360577ff8b9753eb82bd26665c15e57
 import importlib.metadata
 import json
 import os
-import time
 from pathlib import Path
 
 import hotdocs_init
 
 
 FAKE_ENDPOINT_BODY = '''
-import json
-import tomllib
-from pathlib import Path
+import json as _json
+import tomllib as _tomllib
+from pathlib import Path as _Path
 
 
-def _log(name, **kwargs):
-    Path(LOG).parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"call": name, "args": kwargs}, default=str) + "\\n")
+def _log(line):
+    with open(LOG_PATH, "a", encoding="utf-8") as fh:
+        fh.write(line + "\\n")
 
+
+_log("import")
 
 PROVIDERS = {
     "claude-cli": {"default_base_url": None, "default_api_key_env": None,
@@ -40,23 +40,22 @@ PROVIDERS = {
 
 
 def detect_providers(env=None, probe_ollama=True):
-    _log("detect_providers", env_given=env is not None, probe_ollama=probe_ollama)
-    result = []
+    _log("detect_providers")
+    out = []
     for name, info in PROVIDERS.items():
-        result.append({
+        out.append({
             "provider": name,
             "available": name == "ollama",
             "reason": "fake",
             "suggested_model": info["suggested_model"],
             "api_key_env": info["default_api_key_env"],
         })
-    return result
+    return out
 
 
 def check_connection(provider, model, base_url=None, api_key_env=None,
                      timeout_seconds=30, auth=None):
-    _log("check_connection", provider=provider, model=model, base_url=base_url,
-         api_key_env=api_key_env, timeout_seconds=timeout_seconds, auth=auth)
+    _log("check_connection " + str(provider) + " " + str(model))
     if provider not in PROVIDERS:
         raise ValueError("unknown provider")
     if PROVIDERS[provider]["needs_base_url"] and not base_url:
@@ -66,46 +65,42 @@ def check_connection(provider, model, base_url=None, api_key_env=None,
 
 def save_config(config_path, provider, model, base_url=None, api_key_env=None,
                 timeout_seconds=None, auth=None):
-    _log("save_config", config_path=str(config_path), provider=provider, model=model,
-         base_url=base_url, api_key_env=api_key_env, timeout_seconds=timeout_seconds,
-         auth=auth)
+    _log("save_config " + str(provider) + " " + str(model))
     if provider not in PROVIDERS:
         raise ValueError("unknown provider")
-    path = Path(config_path)
+    path = _Path(config_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     kept = []
-    if path.is_file():
+    if path.exists():
         in_llm = False
         for line in path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
-            if stripped.startswith("[") and stripped.endswith("]"):
+            if stripped.startswith("["):
                 in_llm = stripped == "[llm]"
-                if in_llm:
-                    continue
             if not in_llm:
                 kept.append(line)
-    lines = ["[llm]", "provider = " + json.dumps(provider), "model = " + json.dumps(model)]
+    lines = ["[llm]", "provider = " + _json.dumps(provider)]
+    if model is not None:
+        lines.append("model = " + _json.dumps(model))
     for name, value in (("base_url", base_url), ("api_key_env", api_key_env),
                         ("timeout_seconds", timeout_seconds), ("auth", auth)):
         if value is not None:
-            lines.append(name + " = " + json.dumps(value))
-    while kept and not kept[0].strip():
-        kept.pop(0)
+            lines.append(name + " = " + _json.dumps(value))
     text = "\\n".join(lines) + "\\n"
-    if kept:
+    if kept and any(k.strip() for k in kept):
         text = text + "\\n" + "\\n".join(kept) + "\\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def load_config(config_path=None):
-    _log("load_config", config_path=str(config_path))
-    path = Path(config_path) if config_path is not None else Path("hotdocs.toml")
-    if not path.is_file():
+    _log("load_config")
+    path = _Path(config_path) if config_path is not None else _Path("hotdocs.toml")
+    if not path.exists():
         return None
     try:
-        data = tomllib.loads(path.read_bytes().decode("utf-8"))
+        data = _tomllib.loads(path.read_bytes().decode("utf-8"))
     except Exception as exc:
-        raise ValueError("invalid config") from exc
+        raise ValueError(str(exc))
     llm = data.get("llm")
     if llm is None:
         return None
@@ -119,155 +114,159 @@ def load_config(config_path=None):
     }
 '''
 
-PYPROJECT = '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n'
-
 
 def make_tool_root(base, log_path, with_pyproject):
-    root = base / "toolroot"
-    endpoint = root / "gen" / "llm-endpoint"
-    endpoint.mkdir(parents=True)
-    source = "LOG = " + repr(str(log_path)) + "\n" + FAKE_ENDPOINT_BODY
-    (endpoint / "llm_endpoint.py").write_text(source, encoding="utf-8")
-    other = root / "gen" / "a-b"
-    other.mkdir(parents=True)
-    (other / "a_b.py").write_text("VALUE = 1\n", encoding="utf-8")
-    slugs = root / "examples" / "slugify" / "specs" / "product"
+    tool = base / "tool"
+    ep = tool / "gen" / "llm-endpoint"
+    ep.mkdir(parents=True)
+    (ep / "llm_endpoint.py").write_text(
+        "LOG_PATH = " + repr(str(log_path)) + "\n" + FAKE_ENDPOINT_BODY,
+        encoding="utf-8",
+    )
+    ab = tool / "gen" / "a-b"
+    ab.mkdir(parents=True)
+    (ab / "a_b.py").write_text("def hello():\n    return 1\n", encoding="utf-8")
+    slugs = tool / "examples" / "slugify" / "specs" / "product"
     slugs.mkdir(parents=True)
-    (slugs / "slugs.md").write_text("# Slugs\n\nA fake example product.\n", encoding="utf-8")
-    (root / "requirements.txt").write_text(
+    (slugs / "slugs.md").write_text("# Slugs\n\nA fake product spec.\n", encoding="utf-8")
+    (tool / "requirements.txt").write_text(
         "pytest==" + importlib.metadata.version("pytest") + "\n", encoding="utf-8"
     )
     if with_pyproject:
-        (root / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
-    return root
+        (tool / "pyproject.toml").write_text(
+            '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n', encoding="utf-8"
+        )
+    return tool
 
 
-def flags():
-    return ["--provider", "ollama", "--model", "llama3.2", "--yes", "--no-test"]
+def make_env(base):
+    home = base / "home"
+    home.mkdir(exist_ok=True)
+    return {"PATH": os.environ.get("PATH", ""), "HOME": str(home)}
 
 
-def invoke(target, tool_root, cwd, messages):
-    return hotdocs_init.run(
-        [str(target)] + flags(),
-        tool_root=tool_root,
+def run_init(target, tool, base, extra=None):
+    outputs = []
+    argv = [str(target), "--yes", "--no-test", "--provider", "ollama",
+            "--model", "llama3.2"]
+    if extra:
+        argv = argv + extra
+    rc = hotdocs_init.run(
+        argv,
+        tool_root=tool,
         input_fn=lambda prompt: "",
-        output_fn=lambda *args, **kwargs: messages.append(" ".join(str(a) for a in args)),
-        env={"PATH": os.environ.get("PATH", "")},
-        cwd=cwd,
+        output_fn=lambda *a, **k: outputs.append(" ".join(str(x) for x in a)),
+        env=make_env(base),
+        cwd=str(target),
     )
+    return rc, "\n".join(outputs)
 
 
 def snapshot(root):
-    out = {}
-    for p in sorted(Path(root).rglob("*")):
-        rel = p.relative_to(root).as_posix()
-        if p.is_symlink():
-            out[rel] = ("link", os.readlink(p))
-        elif p.is_dir():
-            out[rel] = ("dir",)
-        else:
-            st = p.stat()
-            out[rel] = ("file", p.read_bytes(), st.st_mtime_ns)
-    return out
+    root = Path(root)
+    result = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        d = Path(dirpath)
+        for name in dirnames:
+            p = d / name
+            st = p.lstat()
+            result[str(p.relative_to(root))] = ("d", st.st_mtime_ns)
+        for name in filenames:
+            p = d / name
+            st = p.lstat()
+            result[str(p.relative_to(root))] = ("f", p.read_bytes(), st.st_mtime_ns)
+    return result
 
 
-def test_init_writes_marker_with_version_and_copies_no_tool(tmp_path):
-    log_path = tmp_path / "logs" / "endpoint.log"
-    tool_root = make_tool_root(tmp_path, log_path, with_pyproject=True)
+def test_init_writes_tool_marker_and_empty_gen(tmp_path):
+    log_path = tmp_path / "logs" / "llm.log"
+    log_path.parent.mkdir()
+    tool = make_tool_root(tmp_path, log_path, with_pyproject=True)
     target = tmp_path / "project"
     target.mkdir()
-    work = tmp_path / "work"
-    work.mkdir()
 
-    messages = []
-    invoke(target, tool_root, work, messages)
+    rc, _ = run_init(target, tool, tmp_path)
+    assert rc in (0, 3)
 
     gen = target / "gen"
     assert gen.is_dir()
     assert list(gen.iterdir()) == []
-    others = [p.name for p in target.iterdir() if p.name not in ("gen", ".hotdocs-tool.json")]
-    assert others, "expected R-INIT-001's other entries beside gen"
+    others = [p for p in target.iterdir() if p.name != "gen"]
+    assert (target / ".hotdocs-tool.json").is_file()
+    assert len(others) >= 2  # .hotdocs-tool.json plus R-INIT-001's other entries
     assert not (target / "pipeline").exists()
-    marker = target / ".hotdocs-tool.json"
-    assert json.loads(marker.read_bytes()) == {"tool_version": "9.8.7a1"}
+
+    copied = [p for p in target.rglob("*") if p.name in ("a_b.py", "llm_endpoint.py")]
+    assert copied == []
+
+    data = json.loads((target / ".hotdocs-tool.json").read_bytes().decode("utf-8"))
+    assert data == {"tool_version": "9.8.7a1"}
 
 
-def test_init_without_pyproject_writes_unknown(tmp_path):
-    log_path = tmp_path / "logs" / "endpoint.log"
-    tool_root = make_tool_root(tmp_path, log_path, with_pyproject=False)
+def test_init_unknown_version_and_rerun_keeps_marker(tmp_path):
+    log_path = tmp_path / "logs" / "llm.log"
+    log_path.parent.mkdir()
+    tool = make_tool_root(tmp_path, log_path, with_pyproject=False)
     target = tmp_path / "project"
     target.mkdir()
-    work = tmp_path / "work"
-    work.mkdir()
 
-    messages = []
-    invoke(target, tool_root, work, messages)
-
+    rc, _ = run_init(target, tool, tmp_path)
+    assert rc in (0, 3)
     marker = target / ".hotdocs-tool.json"
-    assert json.loads(marker.read_bytes()) == {"tool_version": "unknown"}
+    data = json.loads(marker.read_bytes().decode("utf-8"))
+    assert data == {"tool_version": "unknown"}
+
+    before_bytes = marker.read_bytes()
+    before_mtime = marker.stat().st_mtime_ns
+
+    rc2, _ = run_init(target, tool, tmp_path)
+    assert rc2 in (0, 3)
+    assert marker.read_bytes() == before_bytes
+    assert marker.stat().st_mtime_ns == before_mtime
 
 
-def test_second_run_leaves_marker_untouched(tmp_path):
-    log_path = tmp_path / "logs" / "endpoint.log"
-    tool_root = make_tool_root(tmp_path, log_path, with_pyproject=True)
-    target = tmp_path / "project"
-    target.mkdir()
-    work = tmp_path / "work"
-    work.mkdir()
-
-    invoke(target, tool_root, work, [])
-    marker = target / ".hotdocs-tool.json"
-    first_bytes = marker.read_bytes()
-    first_mtime = marker.stat().st_mtime_ns
-
-    time.sleep(0.05)
-    invoke(target, tool_root, work, [])
-
-    assert marker.read_bytes() == first_bytes
-    assert marker.stat().st_mtime_ns == first_mtime
-
-
-def test_collision_with_tool_component_refuses_and_writes_nothing(tmp_path, capsys):
-    log_path = tmp_path / "logs" / "endpoint.log"
-    tool_root = make_tool_root(tmp_path, log_path, with_pyproject=True)
+def test_init_refuses_shadowing_component(tmp_path, capsys):
+    log_path = tmp_path / "logs" / "llm.log"
+    log_path.parent.mkdir()
+    tool = make_tool_root(tmp_path, log_path, with_pyproject=True)
     target = tmp_path / "project"
     (target / "gen" / "a-b").mkdir(parents=True)
     (target / "gen" / "mine").mkdir(parents=True)
-    work = tmp_path / "work"
-    work.mkdir()
+    (target / "gen" / "mine" / "mine.py").write_text("X = 1\n", encoding="utf-8")
 
-    before_target = snapshot(target)
-    before_tool = snapshot(tool_root)
-    before_work = snapshot(work)
+    target_before = snapshot(target)
+    tool_before = snapshot(tool)
 
-    messages = []
-    code = invoke(target, tool_root, work, messages)
+    rc, out = run_init(target, tool, tmp_path)
     captured = capsys.readouterr()
-    text = captured.err + "\n" + captured.out + "\n" + "\n".join(messages)
+    text = captured.err + "\n" + captured.out + "\n" + out
 
-    assert code == 1
+    assert rc == 1
     assert "gen/a-b" in text
     assert "gen/mine" not in text
-    assert snapshot(target) == before_target
-    assert snapshot(tool_root) == before_tool
-    assert snapshot(work) == before_work
+    assert snapshot(target) == target_before
+    assert snapshot(tool) == tool_before
     assert not log_path.exists()
 
 
-def test_target_is_tool_root_refuses_and_writes_nothing(tmp_path, capsys):
-    log_path = tmp_path / "logs" / "endpoint.log"
-    tool_root = make_tool_root(tmp_path, log_path, with_pyproject=True)
-    work = tmp_path / "work"
-    work.mkdir()
+def test_init_refuses_tool_root_itself(tmp_path, capsys):
+    log_path = tmp_path / "logs" / "llm.log"
+    log_path.parent.mkdir()
+    tool = make_tool_root(tmp_path, log_path, with_pyproject=True)
 
-    before_tool = snapshot(tool_root)
-    before_work = snapshot(work)
+    tool_before = snapshot(tool)
 
-    messages = []
-    code = invoke(tool_root, tool_root, work, messages)
+    outputs = []
+    rc = hotdocs_init.run(
+        [str(tool), "--yes", "--no-test", "--provider", "ollama", "--model", "llama3.2"],
+        tool_root=tool,
+        input_fn=lambda prompt: "",
+        output_fn=lambda *a, **k: outputs.append(" ".join(str(x) for x in a)),
+        env=make_env(tmp_path),
+        cwd=str(tool),
+    )
     capsys.readouterr()
 
-    assert code == 1
-    assert snapshot(tool_root) == before_tool
-    assert snapshot(work) == before_work
+    assert rc == 1
+    assert snapshot(tool) == tool_before
     assert not log_path.exists()

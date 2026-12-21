@@ -1,9 +1,15 @@
-# hotdocs-criterion: sha256:fd546ba4b73b3885e893436e67bbb61ef10530570da5db0da3790b088cbf2cc9
+# hotdocs-criterion: sha256:e093bc1f4a127024f01f2c19d3ad72ba1484b90a84efb35e5e2f58f8ca498f0f
+"""AC-INIT-010 (covers R-INIT-009): the declared asset
+schemas/hotdocs-toml.schema.json accepts exactly the hotdocs.toml shape.
+
+The schema is exercised only through the asset_runner fixture.
+"""
+
 import copy
 
 import pytest
 
-import hotdocs_init  # noqa: F401  (module under test, imported as the spec requires)
+import hotdocs_init  # noqa: F401  (the component under test)
 
 
 L = {"provider": "claude-cli", "model": "m", "timeout_seconds": 300, "auth": "key"}
@@ -26,17 +32,17 @@ def t_plus(key, value):
     return out
 
 
-def all_none_llm():
-    llm = {}
-    for key in ("provider", "model", "base_url", "api_key_env", "timeout_seconds", "auth"):
-        llm[key] = None
-    return llm
+ALL_NONE_LLM = {
+    "provider": None,
+    "model": None,
+    "base_url": None,
+    "api_key_env": None,
+    "timeout_seconds": None,
+    "auth": None,
+}
 
-
-def l_plus(key, value):
-    out = copy.deepcopy(L)
-    out[key] = value
-    return out
+L_PLUS_API_KEY = copy.deepcopy(L)
+L_PLUS_API_KEY["api_key"] = "x"
 
 
 CASES = [
@@ -54,17 +60,18 @@ CASES = [
         },
         [],
     ),
-    ("none-root", None, ["/: expected object"]),
+    ("root-none", None, ["/: expected object"]),
     (
-        "none-tables",
+        "tables-none",
         {"llm": None, "generate": None},
         ["/llm: expected object", "/generate: expected object"],
     ),
-    ("verify", t_plus("verify", {}), ["/: unexpected verify"]),
-    ("llm-empty", {"llm": {}}, ["/llm: missing provider", "/llm: missing model"]),
+    ("unexpected-verify", t_plus("verify", {}), ["/: unexpected verify"]),
+    ("llm-empty", {"llm": {}}, ["/llm: missing provider"]),
+    ("claude-cli-login", {"llm": {"provider": "claude-cli", "auth": "login"}}, []),
     (
         "llm-all-none",
-        {"llm": all_none_llm()},
+        {"llm": ALL_NONE_LLM},
         [
             "/llm/provider: expected string",
             "/llm/model: expected string",
@@ -74,7 +81,7 @@ CASES = [
             "/llm/auth: expected string",
         ],
     ),
-    ("api-key", t_with_llm(l_plus("api_key", "x")), ["/llm: unexpected api_key"]),
+    ("llm-api-key", t_with_llm(L_PLUS_API_KEY), ["/llm: unexpected api_key"]),
     (
         "provider-azure",
         t_with_llm(l_with("provider", "azure")),
@@ -110,10 +117,22 @@ CASES = [
 
 @pytest.mark.parametrize(
     "instance, expected",
-    [(case[1], case[2]) for case in CASES],
-    ids=[case[0] for case in CASES],
+    [(c[1], c[2]) for c in CASES],
+    ids=[c[0] for c in CASES],
 )
-def test_ac_init_010_hotdocs_toml_schema(asset_runner, instance, expected):
+def test_ac_init_010_schema_validates_exactly(asset_runner, instance, expected):
     run = asset_runner("schemas/hotdocs-toml.schema.json")
-    result = run("validate", [instance])
+    result = run("validate", [copy.deepcopy(instance)])
     assert list(result) == expected
+
+
+def test_ac_init_010_llm_all_none_key_order_is_as_built():
+    # Guard: the all-None instance's keys are in the order the criterion gives.
+    assert list(ALL_NONE_LLM) == [
+        "provider",
+        "model",
+        "base_url",
+        "api_key_env",
+        "timeout_seconds",
+        "auth",
+    ]
