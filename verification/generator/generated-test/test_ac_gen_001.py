@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:fc3b547894fa79f0ca21616d377a0f68a28178ac32a8bd5dd7336bc7adc9fc92
+# hotdocs-criterion: sha256:2cd28d22dad741072d98f4ca17e598e6fba794841dec5842ced49e37c64894c3
 import json
 import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field as dc_field, fields
 from pathlib import Path
 
 import generator
@@ -20,43 +22,35 @@ PYTHON_ADAPTER = (
     "    return {\"ok\": True, \"reason\": \"\", \"versions\": {\"python\": \"3.12\"}, \"lockfile_sha256\": None, \"interpreter\": \"/fake/python\"}\n"
 )
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "sealed: false\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-)
 
+@dataclass
+class FakeSpecBundle(Mapping):
+    component_id: str
+    spec_bundle_hash: str
+    spec: str
+    interface: str
+    constraints: str
+    dependency_interfaces: dict = dc_field(default_factory=dict)
+    dependency_context: dict = dc_field(default_factory=dict)
+    dependency_usage: dict = dc_field(default_factory=dict)
+    vars: dict = dc_field(default_factory=dict)
+    glossary: str = ""
+    hint_code: object = None
+    spec_bundle_parts: dict = dc_field(default_factory=dict)
 
-class Bundle:
-    def __init__(self, **kwargs):
-        self._data = dict(kwargs)
-        for k, v in kwargs.items():
-            setattr(self, k, v)
+    def _names(self):
+        return [f.name for f in fields(self)]
 
     def __getitem__(self, key):
-        return self._data[key]
-
-    def get(self, key, default=None):
-        return self._data.get(key, default)
-
-    def __contains__(self, key):
-        return key in self._data
-
-    def keys(self):
-        return self._data.keys()
+        if key not in self._names():
+            raise KeyError(key)
+        return getattr(self, key)
 
     def __iter__(self):
-        return iter(self._data)
+        return iter(self._names())
 
     def __len__(self):
-        return len(self._data)
+        return len(self._names())
 
 
 def section(prompt, heading):
@@ -66,19 +60,15 @@ def section(prompt, heading):
     return "\n".join(lines[start:end]).rstrip("\n")
 
 
-def test_ac_gen_001(tmp_path, monkeypatch):
+def test_ac_gen_001_cold_prompt_sections(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
 
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True)
-    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-
-    comp = repo_root / "specs" / "components" / "foo" / "component.md"
-    comp.parent.mkdir(parents=True)
-    comp.write_text(COMPONENT_MD, encoding="utf-8")
+    adapter_dir = repo_root / "gen" / "kind-python"
+    adapter_dir.mkdir(parents=True)
+    (adapter_dir / "kind_python.py").write_text(PYTHON_ADAPTER, encoding="utf-8")
 
     log_path = tmp_path / "prompts.log"
 
@@ -88,13 +78,13 @@ def test_ac_gen_001(tmp_path, monkeypatch):
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
         text = (
             "-----BEGIN FILE " + nonce + ": foo.py-----\n"
-            "ok\n"
+            "X = 1\n"
             "-----END FILE " + nonce + "-----\n"
             "-----END REPLY " + nonce + "-----\n"
         )
         return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
 
-    bundle = Bundle(
+    bundle = FakeSpecBundle(
         component_id="comp-foo",
         spec_bundle_hash="sha256:" + "a" * 64,
         spec="SPEC-MARK",
@@ -109,39 +99,39 @@ def test_ac_gen_001(tmp_path, monkeypatch):
         spec_bundle_parts={},
     )
 
-    generator.generate(bundle, "mock-model", repo_root=repo_root, llm_backend=mock_backend)
+    generator.generate(bundle, "claude-sonnet-5", repo_root=repo_root, llm_backend=mock_backend)
 
     assert log_path.exists(), "mock model was never called"
-    lines = [l for l in log_path.read_text(encoding="utf-8").split("\n") if l]
-    assert len(lines) == 1
-    prompt = json.loads(lines[0])
+    recorded = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(recorded) == 1
+    prompt = recorded[0]
 
     assert section(prompt, "## SPEC") == "SPEC-MARK"
     assert section(prompt, "## DEPENDENCY CONTEXT") == "### comp-bar\nDC-MARK"
 
-    headings = [
-        "## SPEC",
-        "## INTERFACE",
-        "## CONSTRAINTS",
-        "## DEPENDENCY INTERFACES",
-        "## DEPENDENCY CONTEXT",
-        "## VARS",
-        "## GLOSSARY",
-    ]
     expected = {
-        "IFACE-MARK": "## INTERFACE",
-        "CONS-MARK": "## CONSTRAINTS",
-        "DI-MARK": "## DEPENDENCY INTERFACES",
-        "VAR-MARK": "## VARS",
-        "GLOSS-MARK": "## GLOSSARY",
+        "## INTERFACE": "IFACE-MARK",
+        "## CONSTRAINTS": "CONS-MARK",
+        "## DEPENDENCY INTERFACES": "DI-MARK",
+        "## VARS": "VAR-MARK",
+        "## GLOSSARY": "GLOSS-MARK",
     }
-    sections = {h: section(prompt, h) for h in headings}
-    for marker, heading in expected.items():
-        assert marker in sections[heading], (marker, heading, sections[heading])
-        for other in headings:
-            if other != heading:
-                assert marker not in sections[other], (marker, other)
+    all_markers = {
+        "## SPEC": "SPEC-MARK",
+        "## DEPENDENCY CONTEXT": "DC-MARK",
+    }
+    all_markers.update(expected)
 
-    prompt_lines = prompt.split("\n")
-    for forbidden in ("## DEPENDENCY USAGE", "## HINT_CODE", "## RETRY_FEEDBACK"):
-        assert forbidden not in prompt_lines, forbidden
+    for heading, marker in expected.items():
+        text = section(prompt, heading)
+        assert marker in text, (heading, text)
+    for heading in all_markers:
+        text = section(prompt, heading)
+        for other_heading, other_marker in all_markers.items():
+            if other_heading != heading:
+                assert other_marker not in text, (heading, other_marker, text)
+
+    lines = prompt.split("\n")
+    assert "## DEPENDENCY USAGE" not in lines
+    assert "## HINT_CODE" not in lines
+    assert "## RETRY_FEEDBACK" not in lines
