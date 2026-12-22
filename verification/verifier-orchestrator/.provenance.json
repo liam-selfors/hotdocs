@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6dfe10e85d5827d8230430b34c3044fca7578af9ec5fa6a95af71adbb3488cf5",
+  "spec_bundle_hash": "sha256:ba393f37ce4e3afb44c65571d96780788752c55aeab1d1c0ece9619f6ad8c64a",
   "spec_bundle_parts": {
     "spec": "sha256:ce76c9fdb2294920280ce59d814c30722b74bef2d07fb8d7e915c0038e7dc832",
-    "dependency_code": "sha256:9f28bc9d72fe2ba9861414e736e19208ce2e77b11ad68fa494383080d6826346"
+    "dependency_code": "sha256:a5a981d425ea1348ace6c97bd6ac0e38d13dfe91ceb7f4d2ee921446828cf503"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T22:41:43Z",
+  "generated_at": "2026-12-22T07:27:26Z",
   "verification_run_id": "verifier-orchestrator-attempt-1",
   "verification_report": {
     "component_id": "comp-verifier-orchestrator",
@@ -306,7 +306,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -447,7 +447,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",
