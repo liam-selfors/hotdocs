@@ -15,6 +15,8 @@ FROM read_json('{repo_root}/verification/*/.provenance.json', filename:=true);
 
   `{repo_root}` substitution is the same as `R-GQE-001`. `read_json`
   (unlike `read_text`) genuinely supports `filename:=true`.
+  A manifest's own `component_id` field comes back as `component_id_1`;
+  `component_id` is the computed one.
 
   **MUST degrade to an empty, correctly-shaped view — never an error —
   when no `.provenance.json` files exist yet** (`D13`): `read_json`

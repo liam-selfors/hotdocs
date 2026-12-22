@@ -50,5 +50,5 @@ FROM read_text('{repo_root}/specs/product/*.md');
   its own. `read_text` MUST NOT be called with `filename:=true` — it
   has no such parameter and errors if given one; it already
   returns `filename` unconditionally. `owner_component_id` MUST be
-  `NULL` for `capability_scenario` rows. A README has no row; another file with no id in its name
+  `NULL` for `capability_scenario` rows. A README has no row; any other unmatched file
   has id `""` (`D446`).
