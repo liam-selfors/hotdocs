@@ -1,13 +1,20 @@
-# hotdocs-criterion: sha256:f009f64f7b1a81155acdb5d074e2b2d1760cb8c6883c71b533af9d4ab6d2040b
+# hotdocs-criterion: sha256:0739e69a8a015e46ffb85b3d190f735673a3685762f924edf31480155d99bf0f
+"""AC-GEN-019 (covers R-GEN-018): the prompt always tells the candidate to
+resolve every dynamic dependency load from repo_root (never a bare import,
+a sys.modules lookup or a __file__-relative path), falling back to the tool
+root only when absent; and generate itself, given a repo_root with no gen/
+directory, still completes by loading its own dependencies from the tool
+root."""
+
+import dataclasses
+import hashlib
 import re
 from pathlib import Path
-
-import pytest
 
 import generator
 
 
-KIND_PYTHON_SRC = (
+PYTHON_ADAPTER = (
     "from pathlib import Path\n"
     "\n"
     "KIND = \"python\"\n"
@@ -21,43 +28,66 @@ KIND_PYTHON_SRC = (
     "    return {\"ok\": True, \"reason\": \"\", \"versions\": {\"python\": \"3.12\"}, \"lockfile_sha256\": None, \"interpreter\": \"/fake/python\"}\n"
 )
 
-MODULE_CONTENT = "VALUE = 1\n"
-
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def plant_python_adapter(repo_root):
-    d = Path(repo_root) / "gen" / "kind-python"
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "kind_python.py").write_text(KIND_PYTHON_SRC, encoding="utf-8")
+@dataclasses.dataclass
+class Bundle:
+    component_id: str
+    spec_bundle_hash: str
+    spec: str
+    interface: str
+    constraints: str
+    dependency_interfaces: dict = dataclasses.field(default_factory=dict)
+    dependency_context: dict = dataclasses.field(default_factory=dict)
+    dependency_usage: dict = dataclasses.field(default_factory=dict)
+    vars: dict = dataclasses.field(default_factory=dict)
+    glossary: str = ""
+    hint_code: object = None
+    spec_bundle_parts: dict = dataclasses.field(default_factory=dict)
+
+    def __getitem__(self, key):
+        if key not in self.keys():
+            raise KeyError(key)
+        return getattr(self, key)
+
+    def get(self, key, default=None):
+        return getattr(self, key) if key in self.keys() else default
+
+    def keys(self):
+        return [f.name for f in dataclasses.fields(self)]
+
+    def __contains__(self, key):
+        return key in self.keys()
+
+    def __iter__(self):
+        return iter(self.keys())
+
+    def __len__(self):
+        return len(self.keys())
 
 
-def make_bundle(dependency_usage):
-    return {
-        "component_id": "comp-widget-maker",
-        "spec_bundle_hash": "sha256:" + "ab" * 32,
-        "spec": "# Widget Maker\n\nThe widget maker makes widgets.",
-        "interface": "# Library\n\n```\nmake() -> int\n```",
-        "constraints": "Keep it small.",
-        "dependency_interfaces": {},
-        "dependency_context": {},
-        "dependency_usage": dependency_usage,
-        "vars": {},
-        "glossary": "- **Widget** - a thing.",
-        "hint_code": None,
-        "spec_bundle_parts": {},
-    }
+def make_bundle(tag):
+    digest = hashlib.sha256(tag.encode("utf-8")).hexdigest()
+    return Bundle(
+        component_id="comp-widget-maker",
+        spec_bundle_hash="sha256:" + digest,
+        spec="Widget Maker makes widgets.",
+        interface="make() returns a widget.",
+        constraints="None.",
+        spec_bundle_parts={"spec": "sha256:" + digest, "dependency_code": "sha256:" + digest},
+    )
 
 
-def make_mock(recorded):
+def make_mock(prompts):
     def backend(prompt, model, **params):
-        recorded.append(prompt)
+        prompts.append(prompt)
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
         text = (
             "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
-            + MODULE_CONTENT
+            + "def make():\n    return 1\n"
             + "-----END FILE " + nonce + "-----\n"
             + "-----END REPLY " + nonce + "-----\n"
         )
@@ -66,61 +96,59 @@ def make_mock(recorded):
     return backend
 
 
-@pytest.fixture(autouse=True)
-def _no_remote_cache(monkeypatch):
+def test_prompt_instructs_dependency_loads_resolve_from_repo_root(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-
-
-@pytest.mark.parametrize(
-    "dependency_usage",
-    [
-        {},
-        {"comp-bar": "bar.compute(x: int) -> int\n    Compute a number."},
-    ],
-)
-def test_prompt_instructs_dynamic_loads_resolve_from_repo_root(tmp_path, monkeypatch, dependency_usage):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    plant_python_adapter(repo_root)
-    monkeypatch.chdir(repo_root)
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
 
-    recorded = []
-    bundle = make_bundle(dependency_usage)
+    bundle = make_bundle("ac-gen-019-prompt")
+    assert bundle.hint_code is None  # cold mode
+
+    prompts = []
     result = generator.generate(
-        bundle, "mock:model", None, repo_root=repo_root, llm_backend=make_mock(recorded)
+        bundle, "claude-sonnet-5", repo_root=repo_root, llm_backend=make_mock(prompts)
     )
 
-    assert field(result, "refused") is None
-    assert len(recorded) >= 1, "the mock model was never called"
-    prompt = recorded[-1]
+    assert len(prompts) == 1, "the mock model must have been called exactly once"
+    prompt = prompts[0]
 
-    # The bundle text deliberately contains none of these terms, so they can
-    # only come from the generator's own instruction.
+    # None of these words come from the bundle itself, so the generator's own
+    # instructions must supply them, even with no dependency usage at all.
     assert "repo_root" in prompt
     assert "sys.modules" in prompt
     assert "__file__" in prompt
     assert "import" in prompt
     assert "gen/" in prompt
-    assert "tool" in prompt.lower()
+    lower = prompt.lower()
+    assert re.search(r"tool['\u2019]?s?\s+(own\s+)?root", lower), (
+        "prompt must name the tool root fallback"
+    )
+
+    assert field(result, "refused") is None
+    assert field(result, "model_call_error") is None
+    assert field(result, "files")
 
 
-def test_no_gen_directory_completes_from_tool_root(tmp_path, monkeypatch):
+def test_generate_without_gen_dir_loads_dependencies_from_tool_root(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     assert not (repo_root / "gen").exists()
-    monkeypatch.chdir(repo_root)
 
-    recorded = []
-    bundle = make_bundle({})
+    prompts = []
     result = generator.generate(
-        bundle, "mock:model", None, repo_root=repo_root, llm_backend=make_mock(recorded)
+        make_bundle("ac-gen-019-tool-root"),
+        "claude-sonnet-5",
+        repo_root=repo_root,
+        llm_backend=make_mock(prompts),
     )
 
+    assert len(prompts) == 1, "generate must reach the model through the tool's own llm-endpoint"
     assert field(result, "model_call_error") is None
     assert field(result, "refused") is None
-    assert field(result, "cache_hit") is False
     files = field(result, "files")
-    assert files == {"widget_maker.py": MODULE_CONTENT}
-    assert len(recorded) == 1
-    written = repo_root / "gen" / "widget-maker" / "widget_maker.py"
-    assert written.read_text(encoding="utf-8") == MODULE_CONTENT
+    assert files
+    assert any(Path(p).name == "widget_maker.py" for p in files)
+    assert field(result, "cache_hit") is False

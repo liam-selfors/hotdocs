@@ -1,8 +1,5 @@
-# hotdocs-criterion: sha256:2cd28d22dad741072d98f4ca17e598e6fba794841dec5842ced49e37c64894c3
-import json
+# hotdocs-criterion: sha256:5bcf8c4991390c5fc98efb3c40b4494b4675bdbeebecf32802f5479c28df5aa9
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass, field as dc_field, fields
 from pathlib import Path
 
 import generator
@@ -23,34 +20,14 @@ PYTHON_ADAPTER = (
 )
 
 
-@dataclass
-class FakeSpecBundle(Mapping):
-    component_id: str
-    spec_bundle_hash: str
-    spec: str
-    interface: str
-    constraints: str
-    dependency_interfaces: dict = dc_field(default_factory=dict)
-    dependency_context: dict = dc_field(default_factory=dict)
-    dependency_usage: dict = dc_field(default_factory=dict)
-    vars: dict = dc_field(default_factory=dict)
-    glossary: str = ""
-    hint_code: object = None
-    spec_bundle_parts: dict = dc_field(default_factory=dict)
+class Bundle(dict):
+    """A mapping with the SpecBundle fields that also reads by attribute."""
 
-    def _names(self):
-        return [f.name for f in fields(self)]
-
-    def __getitem__(self, key):
-        if key not in self._names():
-            raise KeyError(key)
-        return getattr(self, key)
-
-    def __iter__(self):
-        return iter(self._names())
-
-    def __len__(self):
-        return len(self._names())
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
 
 
 def section(prompt, heading):
@@ -60,31 +37,12 @@ def section(prompt, heading):
     return "\n".join(lines[start:end]).rstrip("\n")
 
 
-def test_ac_gen_001_cold_prompt_sections(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
-    adapter_dir = repo_root / "gen" / "kind-python"
-    adapter_dir.mkdir(parents=True)
-    (adapter_dir / "kind_python.py").write_text(PYTHON_ADAPTER, encoding="utf-8")
 
-    log_path = tmp_path / "prompts.log"
-
-    def mock_backend(prompt, model, **params):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(prompt) + "\n")
-        nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        text = (
-            "-----BEGIN FILE " + nonce + ": foo.py-----\n"
-            "X = 1\n"
-            "-----END FILE " + nonce + "-----\n"
-            "-----END REPLY " + nonce + "-----\n"
-        )
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
-
-    bundle = FakeSpecBundle(
+def make_bundle():
+    return Bundle(
         component_id="comp-foo",
         spec_bundle_hash="sha256:" + "a" * 64,
         spec="SPEC-MARK",
@@ -99,39 +57,66 @@ def test_ac_gen_001_cold_prompt_sections(tmp_path, monkeypatch):
         spec_bundle_parts={},
     )
 
-    generator.generate(bundle, "claude-sonnet-5", repo_root=repo_root, llm_backend=mock_backend)
 
-    assert log_path.exists(), "mock model was never called"
-    recorded = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(recorded) == 1
+def test_ac_gen_001_cold_prompt_sections(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    repo_root = tmp_path
+
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
+
+    recorded = []
+
+    def mock_backend(prompt, model, **params):
+        recorded.append(prompt)
+        nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
+        text = (
+            "-----BEGIN FILE " + nonce + ": foo.py-----\n"
+            "x = 1\n"
+            "-----END FILE " + nonce + "-----\n"
+            "-----END REPLY " + nonce + "-----\n"
+        )
+        return {
+            "text": text,
+            "model": model,
+            "backend": "mock",
+            "model_call_error": None,
+        }
+
+    generator.generate(
+        make_bundle(),
+        "mock-model",
+        repo_root=repo_root,
+        llm_backend=mock_backend,
+    )
+
+    assert len(recorded) >= 1, "the mock model was never called"
     prompt = recorded[0]
+    lines = prompt.split("\n")
 
     assert section(prompt, "## SPEC") == "SPEC-MARK"
     assert section(prompt, "## DEPENDENCY CONTEXT") == "### comp-bar\nDC-MARK"
 
-    expected = {
+    own_sections = {
         "## INTERFACE": "IFACE-MARK",
         "## CONSTRAINTS": "CONS-MARK",
         "## DEPENDENCY INTERFACES": "DI-MARK",
         "## VARS": "VAR-MARK",
         "## GLOSSARY": "GLOSS-MARK",
     }
-    all_markers = {
-        "## SPEC": "SPEC-MARK",
-        "## DEPENDENCY CONTEXT": "DC-MARK",
-    }
-    all_markers.update(expected)
+    all_headings = ["## SPEC", "## DEPENDENCY CONTEXT"] + list(own_sections)
+    for heading, marker in own_sections.items():
+        assert heading in lines, heading + " missing from prompt"
+        assert marker in section(prompt, heading), marker + " not in " + heading
+        for other in all_headings:
+            if other != heading:
+                assert marker not in section(prompt, other), marker + " also in " + other
 
-    for heading, marker in expected.items():
-        text = section(prompt, heading)
-        assert marker in text, (heading, text)
-    for heading in all_markers:
-        text = section(prompt, heading)
-        for other_heading, other_marker in all_markers.items():
-            if other_heading != heading:
-                assert other_marker not in text, (heading, other_marker, text)
+    assert "### comp-bar" in section(prompt, "## DEPENDENCY INTERFACES")
+    assert "### VAR-X" in section(prompt, "## VARS")
 
-    lines = prompt.split("\n")
     assert "## DEPENDENCY USAGE" not in lines
     assert "## HINT_CODE" not in lines
     assert "## RETRY_FEEDBACK" not in lines

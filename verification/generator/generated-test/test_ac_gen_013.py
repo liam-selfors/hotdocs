@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:b792380ffec0ddfb64d14da87562336bd075bf68164b4cb7434025956de067d8
+# hotdocs-criterion: sha256:807fe53f40b7f4b2b3a4177bc9808932c8c440fa6d71b95e5465c99eda64c92c
+"""AC-GEN-013: retry_feedback is its own labeled prompt section, holding only
+the caller's entries as `- <entry>` lines, and the result echoes it (R-GEN-012)."""
+
+import json
 import re
 from pathlib import Path
 
@@ -23,18 +27,16 @@ PYTHON_ADAPTER = (
 
 COMPONENT_MD = (
     "---\n"
-    "id: comp-widget-maker\n"
-    "title: Widget Maker\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
     "status: draft\n"
     "owners: [pipeline-team]\n"
     "depends_on: []\n"
     "sealed: false\n"
     "---\n"
     "\n"
-    "# Widget Maker\n"
+    "# Foo\n"
 )
-
-DRIFT = "interface drift: run(a) is documented, but gen/foo/foo.py defines run(a, b)"
 
 
 def field(value, name):
@@ -49,6 +51,8 @@ def section(prompt, heading):
 
 
 class Bundle(dict):
+    """A mapping with the SpecBundle fields, also readable by attribute."""
+
     def __getattr__(self, name):
         try:
             return self[name]
@@ -58,40 +62,41 @@ class Bundle(dict):
 
 def make_bundle():
     return Bundle(
-        component_id="comp-widget-maker",
+        component_id="comp-foo",
         spec_bundle_hash="sha256:" + "ab" * 32,
-        spec="The widget maker makes widgets.",
-        interface="make_widget(name: str) -> dict",
-        constraints="No network access.",
+        spec="# Foo\n\nFoo provides run(a), which returns a.",
+        interface="# Library\n\nrun(a) -> object",
+        constraints="# Constraints\n\nPure Python.",
         dependency_interfaces={},
         dependency_context={},
         dependency_usage={},
         vars={},
-        glossary="A widget is a small thing.",
+        glossary="# Glossary\n\n- **Foo** - the thing.",
         hint_code=None,
         spec_bundle_parts={},
     )
 
 
-def make_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True)
+def make_repo(root):
+    root.mkdir(parents=True, exist_ok=True)
+    adapter = root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
     adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-    comp = repo_root / "specs" / "components" / "widget-maker" / "component.md"
-    comp.parent.mkdir(parents=True)
+    comp = root / "specs" / "components" / "foo" / "component.md"
+    comp.parent.mkdir(parents=True, exist_ok=True)
     comp.write_text(COMPONENT_MD, encoding="utf-8")
-    return repo_root
+    return root
 
 
-def make_mock(calls):
+def make_backend(log_path):
     def backend(prompt, model, **params):
-        calls.append(prompt)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(prompt) + "\n")
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
         text = (
-            "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
-            "def make_widget(name):\n"
-            "    return dict(name=name)\n"
+            "-----BEGIN FILE " + nonce + ": foo.py-----\n"
+            "def run(a):\n"
+            "    return a\n"
             "-----END FILE " + nonce + "-----\n"
             "-----END REPLY " + nonce + "-----\n"
         )
@@ -100,56 +105,77 @@ def make_mock(calls):
     return backend
 
 
+def read_prompts(log_path):
+    return [json.loads(line) for line in Path(log_path).read_text(encoding="utf-8").splitlines() if line]
+
+
+def run_generate(tmp_path, name, retry_feedback):
+    repo_root = make_repo(tmp_path / name)
+    log_path = tmp_path / (name + "-prompts.log")
+    result = generator.generate(
+        make_bundle(),
+        "mock-model",
+        retry_feedback,
+        repo_root=repo_root,
+        llm_backend=make_backend(log_path),
+    )
+    prompts = read_prompts(log_path)
+    assert len(prompts) == 1, "mock model should be called exactly once"
+    return result, prompts[0]
+
+
 @pytest.fixture(autouse=True)
-def _no_remote_cache(monkeypatch):
+def _env(monkeypatch, tmp_path):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
 
 
-def test_retry_feedback_single_rid_is_its_own_section(tmp_path):
-    repo_root = make_repo(tmp_path)
-    calls = []
-    result = generator.generate(
-        make_bundle(), "mock-model", ["R-FOO-003"],
-        repo_root=repo_root, llm_backend=make_mock(calls),
-    )
-
-    assert len(calls) == 1
-    prompt = calls[0]
-
-    assert "## RETRY_FEEDBACK" in prompt.split("\n")
-    fb = section(prompt, "## RETRY_FEEDBACK")
-    entry_lines = [l for l in fb.split("\n") if l.startswith("- ")]
-    assert entry_lines == ["- R-FOO-003"]
-    assert fb.split("\n")[-1] == "- R-FOO-003"
-
-    # Only within the retry feedback section, never merged into bundle fields.
-    assert prompt.count("R-FOO-003") == 1
-    assert "R-FOO-003" not in section(prompt, "## SPEC")
-
-    # No criterion content anywhere.
+def assert_no_criterion_content(prompt):
     for line in prompt.split("\n"):
-        s = line.strip()
-        assert not s.startswith(("Given ", "When ", "Then ")), line
-    assert "rationale" not in fb.lower()
-    assert "expected" not in fb.lower()
-    assert "actual" not in fb.lower()
+        stripped = line.strip()
+        for keyword in ("Given ", "When ", "Then ", "And ", "Scenario:", "Feature:"):
+            assert not stripped.startswith(keyword), "Gherkin-like line in prompt: " + repr(line)
+    assert "```gherkin" not in prompt
+    assert "rationale" not in prompt.lower()
+    assert "expected:" not in prompt.lower()
+    assert "actual:" not in prompt.lower()
 
-    assert list(field(result, "retry_feedback")) == ["R-FOO-003"]
+
+def test_retry_feedback_single_rid_is_distinct_section(tmp_path):
+    result, prompt = run_generate(tmp_path, "one", ["R-FOO-003"])
+
+    lines = prompt.split("\n")
+    assert lines.count("## RETRY_FEEDBACK") == 1
+    text = section(prompt, "## RETRY_FEEDBACK")
+    content = [ln for ln in text.split("\n") if ln.strip()]
+    entry_lines = [ln for ln in content if ln.startswith("- ")]
+    assert entry_lines == ["- R-FOO-003"]
+    # One introductory sentence, then the single entry, nothing else.
+    assert len(content) == 2
+    assert not content[0].startswith("- ")
+    assert content[-1] == "- R-FOO-003"
+
+    # Never merged with the bundle's fields.
+    for heading in ("## SPEC", "## INTERFACE", "## CONSTRAINTS", "## GLOSSARY"):
+        assert heading in lines
+        assert "R-FOO-003" not in section(prompt, heading)
+    assert prompt.count("R-FOO-003") == 1
+
+    assert_no_criterion_content(prompt)
+
+    assert field(result, "retry_feedback") == ["R-FOO-003"]
+    assert field(result, "model_call_error") is None
+    assert field(result, "refused") is None
 
 
-def test_retry_feedback_rid_and_drift_line_printed_in_order(tmp_path):
-    repo_root = make_repo(tmp_path)
-    calls = []
-    feedback = ["R-FOO-003", DRIFT]
-    result = generator.generate(
-        make_bundle(), "mock-model", list(feedback),
-        repo_root=repo_root, llm_backend=make_mock(calls),
-    )
+def test_retry_feedback_with_drift_line_printed_in_order(tmp_path):
+    drift = "interface drift: run(a) is documented, but gen/foo/foo.py defines run(a, b)"
+    result, prompt = run_generate(tmp_path, "two", ["R-FOO-003", drift])
 
-    assert len(calls) == 1
-    prompt = calls[0]
-    fb = section(prompt, "## RETRY_FEEDBACK")
-    lines = fb.split("\n")
-    assert lines[-2:] == ["- R-FOO-003", "- " + DRIFT]
+    assert prompt.split("\n").count("## RETRY_FEEDBACK") == 1
+    text = section(prompt, "## RETRY_FEEDBACK")
+    content = [ln for ln in text.split("\n") if ln.strip()]
+    assert content[-2:] == ["- R-FOO-003", "- " + drift]
+    assert [ln for ln in content if ln.startswith("- ")] == ["- R-FOO-003", "- " + drift]
 
-    assert list(field(result, "retry_feedback")) == feedback
+    assert field(result, "retry_feedback") == ["R-FOO-003", drift]

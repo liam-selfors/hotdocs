@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:e0e9eef398cbcc5122a9f6e5a0cca41463ce7f3e6fb3f30c8862a343349979d7
+# hotdocs-criterion: sha256:b11b2befb4210ac2690cd83909df5e60e4cf65398c239278cb0cb4f8fc6ccacb
+import hashlib
 import importlib.util
-import re
+import json
 import sys
 from pathlib import Path
 
@@ -8,6 +9,9 @@ import pytest
 
 import generator
 
+
+MODEL = "anthropic:claude-sonnet-5"
+SPEC_BUNDLE_HASH = "sha256:" + "0" * 64
 
 PYTHON_ADAPTER = (
     "from pathlib import Path\n"
@@ -36,8 +40,6 @@ COMPONENT_MD = (
     "# Widget Maker\n"
 )
 
-PREFIX = "the model reply contained no files; it began:\n"
-
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
@@ -54,29 +56,28 @@ def load_module(path, module_name):
 def load_cache_manager():
     gen = next(p for p in Path(generator.__file__).resolve().parents if p.name == "gen")
     base = gen / "cache-manager"
-    path = base / "cache_manager.py" if (base / "cache_manager.py").is_file() else base / "cache_manager" / "__init__.py"
+    flat = base / "cache_manager.py"
+    path = flat if flat.is_file() else base / "cache_manager" / "__init__.py"
     return load_module(path, "cache_manager")
 
 
-@pytest.fixture
-def repo_root(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    root = tmp_path / "repo"
-    adapter = root / "gen" / "kind-python" / "kind_python.py"
+def make_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
     adapter.parent.mkdir(parents=True)
     adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-    comp = root / "specs" / "components" / "widget-maker" / "component.md"
+    comp = repo_root / "specs" / "components" / "widget-maker" / "component.md"
     comp.parent.mkdir(parents=True)
     comp.write_text(COMPONENT_MD, encoding="utf-8")
-    return root
+    return repo_root
 
 
-def make_bundle(tag):
+def make_bundle():
     return {
         "component_id": "comp-widget-maker",
-        "spec_bundle_hash": "sha256:" + (tag * 64)[:64],
+        "spec_bundle_hash": SPEC_BUNDLE_HASH,
         "spec": "# Widget Maker\n\nMakes widgets.",
-        "interface": "make() -> str",
+        "interface": "make_widget() -> str",
         "constraints": "",
         "dependency_interfaces": {},
         "dependency_context": {},
@@ -88,71 +89,90 @@ def make_bundle(tag):
     }
 
 
-def text_backend(text, log_path):
+def text_backend(text):
     def backend(prompt, model, **params):
-        assert re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt)
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
         return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
-
     return backend
 
 
+@pytest.fixture
+def repo_root(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    root = make_repo(tmp_path)
+    monkeypatch.chdir(root)
+    return root
+
+
 def assert_nothing_written_or_cached(repo_root):
-    gen_dir = repo_root / "gen" / "widget-maker"
-    assert not gen_dir.exists() or not any(gen_dir.iterdir())
+    assert not (repo_root / "gen" / "widget-maker").exists()
     cache_manager = load_cache_manager()
-    assert field(cache_manager.stats(repo_root=repo_root), "entry_count") == 0
+    key = cache_manager.CacheKey(
+        spec_bundle_hash=SPEC_BUNDLE_HASH,
+        gate_inputs_hash="sha256:" + hashlib.sha256(
+            json.dumps(sorted([]), sort_keys=True).encode("utf-8")
+        ).hexdigest(),
+        gate_version=generator.GATE_VERSION,
+        model_pin=MODEL,
+    )
+    assert isinstance(cache_manager.get(key, repo_root=repo_root), cache_manager.Miss)
+    stats = cache_manager.stats(repo_root=repo_root)
+    assert field(stats, "entry_count") == 0
 
 
-def test_network_error(repo_root):
+def test_network_error_is_model_call_error(repo_root):
     def backend(prompt, model, **params):
         raise ConnectionError("network unreachable")
 
-    result = generator.generate(make_bundle("a"), "mock-model", repo_root=repo_root, llm_backend=backend)
+    result = generator.generate(make_bundle(), MODEL, repo_root=repo_root, llm_backend=backend)
+
     assert field(result, "model_call_error") is not None
     assert field(result, "files") == {}
     assert field(result, "cache_hit") is False
 
 
-def test_reply_without_files(repo_root, tmp_path):
-    log = tmp_path / "calls.log"
+def test_reply_with_no_files_is_empty_response(repo_root):
     text = "I cannot: the bundle omits X."
     result = generator.generate(
-        make_bundle("b"), "mock-model", repo_root=repo_root, llm_backend=text_backend(text, log)
+        make_bundle(), MODEL, repo_root=repo_root, llm_backend=text_backend(text)
     )
-    assert log.read_text(encoding="utf-8").count("called") == 1
-    err = field(result, "model_call_error")
-    assert err is not None
-    assert field(err, "category") == "empty_response"
-    assert field(err, "message") == PREFIX + "I cannot: the bundle omits X."
+
+    error = field(result, "model_call_error")
+    assert error is not None
+    assert error["category"] == "empty_response"
+    assert error["message"] == (
+        "the model reply contained no files; it began:\nI cannot: the bundle omits X."
+    )
     assert field(result, "files") == {}
     assert field(result, "cache_hit") is False
     assert_nothing_written_or_cached(repo_root)
 
 
-def test_long_reply_truncated(repo_root, tmp_path):
-    log = tmp_path / "calls.log"
+def test_long_reply_with_no_files_is_truncated(repo_root):
     text = "a" * 4010
     result = generator.generate(
-        make_bundle("c"), "mock-model", repo_root=repo_root, llm_backend=text_backend(text, log)
+        make_bundle(), MODEL, repo_root=repo_root, llm_backend=text_backend(text)
     )
-    err = field(result, "model_call_error")
-    assert err is not None
-    assert field(err, "category") == "empty_response"
-    message = field(err, "message")
-    assert message.endswith("\n[10 more characters]")
-    assert message == PREFIX + "a" * 4000 + "\n[10 more characters]"
+
+    error = field(result, "model_call_error")
+    assert error is not None
+    assert error["category"] == "empty_response"
+    assert error["message"].endswith("\n[10 more characters]")
+    assert error["message"] == (
+        "the model reply contained no files; it began:\n"
+        + "a" * 4000
+        + "\n[10 more characters]"
+    )
     assert field(result, "files") == {}
     assert field(result, "cache_hit") is False
 
 
-def test_whitespace_reply(repo_root, tmp_path):
-    log = tmp_path / "calls.log"
+def test_whitespace_reply_is_empty(repo_root):
     result = generator.generate(
-        make_bundle("d"), "mock-model", repo_root=repo_root, llm_backend=text_backend("  \n", log)
+        make_bundle(), MODEL, repo_root=repo_root, llm_backend=text_backend("  \n")
     )
-    err = field(result, "model_call_error")
-    assert dict(err) == {"category": "empty_response", "message": "the model reply was empty"}
+
+    error = field(result, "model_call_error")
+    assert dict(error) == {"category": "empty_response", "message": "the model reply was empty"}
     assert field(result, "files") == {}
     assert field(result, "cache_hit") is False
+    assert_nothing_written_or_cached(repo_root)

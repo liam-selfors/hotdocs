@@ -1,13 +1,4 @@
-# hotdocs-criterion: sha256:d04c6618e435aaffeb721312c5ffe84cd80a1b72c29451cd9eb6ce19df8f0a41
-"""AC-GEN-004: the model identifier passed to `generate` reaches the model unchanged.
-
-Given the same SpecBundle and two different model identifiers
-When generate is called once with each
-Then the mock model recorded for each call receives the model identifier
-  passed to that call, not a hardcoded default
-"""
-
-import json
+# hotdocs-criterion: sha256:2dded6cb86940fb587d0cfeedac8372d885e8c6206cd4068d7996cdbc1a74adc
 import re
 from pathlib import Path
 
@@ -28,32 +19,19 @@ PYTHON_ADAPTER = (
     "    return {\"ok\": True, \"reason\": \"\", \"versions\": {\"python\": \"3.12\"}, \"lockfile_sha256\": None, \"interpreter\": \"/fake/python\"}\n"
 )
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-widget-maker\n"
-    "title: Widget Maker\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "sealed: false\n"
-    "---\n"
-    "\n"
-    "# Widget Maker\n"
-)
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
 
 class Bundle(dict):
-    """A mapping with the SpecBundle fields that also reads by attribute."""
+    """A SpecBundle stand-in readable both as a mapping and by attribute."""
 
     def __getattr__(self, name):
         try:
             return self[name]
-        except KeyError as exc:
-            raise AttributeError(name) from exc
+        except KeyError:
+            raise AttributeError(name)
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def make_bundle():
@@ -61,42 +39,32 @@ def make_bundle():
         component_id="comp-widget-maker",
         spec_bundle_hash="sha256:" + "ab" * 32,
         spec="# Widget Maker\n\nMakes widgets.",
-        interface="make_widget() -> str",
-        constraints="No network.",
+        interface="# Library\n\nmake() -> int",
+        constraints="None.",
         dependency_interfaces={},
         dependency_context={},
         dependency_usage={},
         vars={},
-        glossary="A widget is a thing.",
+        glossary="",
         hint_code=None,
         spec_bundle_parts={},
     )
 
 
-def make_repo(root):
-    root.mkdir(parents=True, exist_ok=True)
-    adapter = root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-    comp = root / "specs" / "components" / "widget-maker" / "component.md"
-    comp.parent.mkdir(parents=True, exist_ok=True)
-    comp.write_text(COMPONENT_MD, encoding="utf-8")
-
-
-def make_mock(log_path):
+def make_backend(log_path):
     def backend(prompt, model, **params):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"model": model}) + "\n")
+            fh.write(model + "\n")
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        reply = (
+        text = (
             "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
-            "def make_widget():\n"
-            "    return 'widget'\n"
+            "def make():\n"
+            "    return 1\n"
             "-----END FILE " + nonce + "-----\n"
             "-----END REPLY " + nonce + "-----\n"
         )
         return {
-            "text": reply,
+            "text": text,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
@@ -105,41 +73,38 @@ def make_mock(log_path):
     return backend
 
 
-def read_log(log_path):
-    if not log_path.exists():
-        return []
-    return [
-        json.loads(line)["model"]
-        for line in log_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
-
-
-def test_model_identifier_passed_through_to_mock_model(tmp_path, monkeypatch):
+def test_ac_gen_004_model_identifier_passed_through(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+
     repo_root = tmp_path / "repo"
-    make_repo(repo_root)
-    monkeypatch.chdir(tmp_path)
+    adapter_dir = repo_root / "gen" / "kind-python"
+    adapter_dir.mkdir(parents=True)
+    (adapter_dir / "kind_python.py").write_text(PYTHON_ADAPTER, encoding="utf-8")
+
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    log_a = log_dir / "calls_a.log"
+    log_b = log_dir / "calls_b.log"
 
     bundle = make_bundle()
-    model_a = "model-alpha-test-1"
-    model_b = "model-beta-test-2"
-
-    log_a = tmp_path / "log_a.jsonl"
-    log_b = tmp_path / "log_b.jsonl"
+    model_a = "mock-model-alpha"
+    model_b = "mock-model-beta"
 
     result_a = generator.generate(
-        bundle, model_a, repo_root=repo_root, llm_backend=make_mock(log_a)
+        bundle, model_a, repo_root=repo_root, llm_backend=make_backend(log_a)
     )
     result_b = generator.generate(
-        bundle, model_b, repo_root=repo_root, llm_backend=make_mock(log_b)
+        bundle, model_b, repo_root=repo_root, llm_backend=make_backend(log_b)
     )
 
-    calls_a = read_log(log_a)
-    calls_b = read_log(log_b)
+    assert log_a.exists(), "mock model for the first call was never called"
+    assert log_b.exists(), "mock model for the second call was never called"
 
-    assert calls_a, "mock model was never called for the first generate call"
-    assert calls_b, "mock model was never called for the second generate call"
+    calls_a = log_a.read_text(encoding="utf-8").splitlines()
+    calls_b = log_b.read_text(encoding="utf-8").splitlines()
+
+    assert calls_a, "mock model for the first call recorded no call"
+    assert calls_b, "mock model for the second call recorded no call"
     assert all(m == model_a for m in calls_a), calls_a
     assert all(m == model_b for m in calls_b), calls_b
 
@@ -147,7 +112,3 @@ def test_model_identifier_passed_through_to_mock_model(tmp_path, monkeypatch):
     assert field(result_b, "cache_hit") is False
     assert field(result_a, "model_call_error") is None
     assert field(result_b, "model_call_error") is None
-    assert field(result_a, "refused") is None
-    assert field(result_b, "refused") is None
-    assert field(result_a, "model") == model_a
-    assert field(result_b, "model") == model_b
