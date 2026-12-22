@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8cb176f8295ff3c15dcab78da542a083899c3094cf063a26e9583ccb76cb5178",
+  "spec_bundle_hash": "sha256:d32820987428ed3631c627b309ae2ac96cb3637164839f326638d8cb59fecc9e",
   "spec_bundle_parts": {
-    "spec": "sha256:b565e0ec6de48dbbee8e61e7c00b3c6763790af661905ed4092a6083c2cde7f2",
-    "dependency_code": "sha256:35a5e5d2ffe96579e772c445d6b4b51f462ba1a883980f74f876201581543007"
+    "spec": "sha256:47ac6f9c5bcaaa916e83201166a37247bde63de781477b46b47c6221fd4ac9ee",
+    "dependency_code": "sha256:287e54468bd9cb2726c2023eafff98b8c5f4a598c66db7ddd9f532a4e18c9507"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:03:29Z",
+  "generated_at": "2026-12-22T00:19:31Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -103,6 +112,18 @@
         "covers": "R-LOOP-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOOP-013",
+        "covers": "R-LOOP-003",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-LOOP-014",
+        "covers": "R-LOOP-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -115,21 +136,22 @@
       "R-LOOP-007": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8941176470588236,
+    "interface_drift_findings": [],
+    "mutation_score": 0.881578947368421,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 85,
-    "mutation_killed": 76,
+    "mutation_mutants": 76,
+    "mutation_killed": 67,
     "mutation_survivors": [
-      "generation_loop.py:196: False -> True",
-      "generation_loop.py:208: False -> True",
-      "generation_loop.py:44: value is None -> value is not None",
-      "generation_loop.py:67: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "generation_loop.py:67: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "generation_loop.py:175: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
-      "generation_loop.py:236: error is not None or not (_get(result, 'files') or {}) -> error is not None and (not (_get(result, 'files') or {}))",
-      "generation_loop.py:60: d.name == 'gen' -> d.name != 'gen'",
-      "generation_loop.py:222: feedback or None -> feedback and None"
+      "generation_loop.py:178: isinstance(value, (int, float)) and (not isinstance(value, bool)) -> isinstance(value, (int, float)) or not isinstance(value, bool)",
+      "generation_loop.py:224: False -> True",
+      "generation_loop.py:42: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "generation_loop.py:121: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
+      "generation_loop.py:189: _get(c, 'kind') == 'generated-test' and _get(c, 'result') == 'fail' and (_get(c, 'failure_origin') == 'implementation') -> _get(c, 'kind') == 'generated-test' or _get(c, 'result') == 'fail' or _get(c, 'failure_origin') == 'implementation'",
+      "generation_loop.py:42: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "generation_loop.py:281: _get(gen_result, 'model_call_error') or not (_get(gen_result, 'files') or {}) -> _get(gen_result, 'model_call_error') and (not (_get(gen_result, 'files') or {}))",
+      "generation_loop.py:35: p.name == 'gen' -> p.name != 'gen'",
+      "generation_loop.py:257: feedback or None -> feedback and None"
     ],
     "assets": [
       {
