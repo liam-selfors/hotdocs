@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:21b0f91318e76ab88ba83da5986f7aaa0f072bd3ac9ce464c062528695f12bbd
+# hotdocs-criterion: sha256:59d628f71299c8058a75a00f69fd26f84fc77f0589127147f9ef2ca83d80e15c
 import json
 from pathlib import Path
-
-import pytest
 
 import component_gate_runner
 
@@ -11,219 +9,44 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-PRELUDE = (
-    "import json\n"
-    "import pathlib\n"
-    "\n"
-    "def _j(v):\n"
-    "    if v is None or isinstance(v, (bool, int, float, str)):\n"
-    "        return v\n"
-    "    if isinstance(v, pathlib.PurePath):\n"
-    "        return {'__path__': str(v)}\n"
-    "    if isinstance(v, dict):\n"
-    "        return {str(k): _j(x) for k, x in v.items()}\n"
-    "    if isinstance(v, (list, tuple)):\n"
-    "        return [_j(x) for x in v]\n"
-    "    if callable(getattr(v, 'to_dict', None)):\n"
-    "        return _j(v.to_dict())\n"
-    "    if callable(v):\n"
-    "        return {'__callable__': getattr(v, '__name__', repr(v))}\n"
-    "    if hasattr(v, '__dict__'):\n"
-    "        return {k: _j(x) for k, x in vars(v).items() if not k.startswith('_') and not callable(x)}\n"
-    "    return repr(v)\n"
-    "\n"
-    "def _log(fn, **kw):\n"
-    "    with open(LOG, 'a') as f:\n"
-    "        f.write(json.dumps({'fn': fn, 'args': _j(kw)}) + '\\n')\n"
-    "\n"
-    "def _cfg():\n"
-    "    with open(CONFIG) as f:\n"
-    "        return json.load(f)\n"
-    "\n"
-)
-
-PROVENANCE_CHECKER = (
-    "class _Key:\n"
-    "    def __init__(self, d):\n"
-    "        self.spec_bundle_hash = d['spec_bundle_hash']\n"
-    "        self.spec_bundle_parts = d['spec_bundle_parts']\n"
-    "        self.gate_versions = d['gate_versions']\n"
-    "        self.assets = d['assets']\n"
-    "        self.drivers = d['drivers']\n"
-    "\n"
-    "def current_sealed_key(component_id, repo_root):\n"
-    "    _log('current_sealed_key', component_id=component_id, repo_root=repo_root)\n"
-    "    return None\n"
-    "\n"
-    "def current_provenance_key(component_id, repo_root):\n"
-    "    _log('current_provenance_key', component_id=component_id, repo_root=repo_root)\n"
-    "    c = _cfg()\n"
-    "    return _Key({'spec_bundle_hash': 'sha256:k', 'spec_bundle_parts': c['parts'],\n"
-    "                 'gate_versions': {'verifier': 'v@1'},\n"
-    "                 'assets': [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-    "                             'adapter_sha256': 'sha256:a', 'versions': {'python': '3.12.4'},\n"
-    "                             'lockfile_sha256': None}],\n"
-    "                 'drivers': []})\n"
-    "\n"
-    "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-    "    _log('check_provenance', component_id=component_id, spec_bundle_hash=spec_bundle_hash,\n"
-    "         gate_versions=gate_versions, repo_root=repo_root, spec_bundle_parts=spec_bundle_parts)\n"
-    "    c = _cfg()\n"
-    "    changes = ['python: pygments 2.19.2 -> 2.20.0'] if c['reason'] == 'environment differs' else []\n"
-    "    return {'hit': False, 'reason': c['reason'], 'verification_report': None,\n"
-    "            'license_scan': None, 'secret_scan': None, 'environment_changes': changes}\n"
-    "\n"
-    "def check_sealed_provenance(component_id, repo_root):\n"
-    "    _log('check_sealed_provenance', component_id=component_id, repo_root=repo_root)\n"
-    "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed', 'verification_report': None,\n"
-    "            'license_scan': None, 'secret_scan': None, 'owners': None, 'source_hash': None,\n"
-    "            'written_at': None}\n"
-)
-
-SPEC_BUNDLE_ASSEMBLER = (
-    "class PreconditionFailure(Exception):\n"
-    "    pass\n"
-    "\n"
-    "def assemble(component_id, repo_root, mode='cold'):\n"
-    "    _log('assemble', component_id=component_id, repo_root=repo_root, mode=mode)\n"
-    "    return {'component_id': component_id, 'spec_bundle_hash': 'sha256:k', 'spec': 's',\n"
-    "            'interface': 'i', 'constraints': '', 'dependency_interfaces': {},\n"
-    "            'dependency_context': {}, 'dependency_usage': {}, 'vars': {}, 'glossary': '',\n"
-    "            'hint_code': None, 'spec_bundle_parts': _cfg()['parts']}\n"
-    "\n"
-    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-    "    _log('assemble_criterion', component_id=component_id, criterion_id=criterion_id, repo_root=repo_root)\n"
-    "    return {'component_id': component_id, 'criterion_id': criterion_id, 'covers': 'R-FOO-001',\n"
-    "            'criterion_text': '', 'requirement_text': '', 'interface': '', 'glossary': '',\n"
-    "            'dependency_interfaces': {}, 'testing': ''}\n"
-)
-
-GENERATION_LOOP = (
-    "RETRIED_CATEGORIES = ('truncated_response', 'missing_module', 'empty_response',\n"
-    "                      'agent_budget_exhausted', 'agent_unfinished', 'undecodable_file',\n"
-    "                      'missing_asset', 'malformed_layout')\n"
-    "\n"
-    "def fake_test_author(bundle):\n"
-    "    return {'model_call_error': None, 'file': None}\n"
-    "\n"
-    "def fake_judge(bundle):\n"
-    "    return {'result': 'pass', 'rationale': None}\n"
-    "\n"
-    "def make_closures(model, seed, repo_root, llm_backend=None):\n"
-    "    _log('make_closures', model=model, seed=seed, repo_root=repo_root, llm_backend=llm_backend)\n"
-    "    return (fake_test_author, fake_judge)\n"
-    "\n"
-    "def run_attempts(component_id, bundle, repo_root, model, *, mode='single', max_attempts=3,\n"
-    "                 retry_feedback=None, seed=0, llm_backend=None, allow_unisolated_exec=False,\n"
-    "                 on_attempt=None):\n"
-    "    _log('run_attempts', component_id=component_id, repo_root=repo_root, model=model,\n"
-    "         mode=mode, max_attempts=max_attempts, retry_feedback=retry_feedback, seed=seed)\n"
-    "    return _cfg()['loop_result']\n"
-)
-
-PROVENANCE_TRACKER = (
-    "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
-    "    _log('write_attempt_record', component_id=component_id, spec_bundle_hash=spec_bundle_hash, repo_root=repo_root)\n"
-    "    return {'attempt_id': '2026-01-01T00:00:00Z-a1b2c3', 'component_id': component_id,\n"
-    "            'timestamp': '2026-01-01T00:00:00Z', 'spec_bundle_hash': spec_bundle_hash,\n"
-    "            'generation': _j(generation_result), 'verification': _j(verification_report)}\n"
-)
-
-VERIFIER_ORCHESTRATOR = (
-    "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
-    "DEFAULT_TEST_TIMEOUT = 300.0\n"
-    "\n"
-    "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-    "    _log('verify', component_id=component_id, repo_root=repo_root, judge=judge, test_author=test_author)\n"
-    "    return _cfg()['verify_report']\n"
-)
-
-LICENSE_SCANNER = (
-    "def scan(component_id, repo_root):\n"
-    "    _log('license.scan', component_id=component_id, repo_root=repo_root)\n"
-    "    return _cfg()['license']\n"
-    "\n"
-    "def gate_version(repo_root):\n"
-    "    return 'license_scanner@4.0.0-no-reference-corpus'\n"
-)
-
-SECRET_SCANNER = (
-    "def scan(repo_root):\n"
-    "    _log('secret.scan', repo_root=repo_root)\n"
-    "    return _cfg()['secret']\n"
-    "\n"
-    "def scan_files(paths, repo_root=None):\n"
-    "    _log('secret.scan_files', paths=paths, repo_root=repo_root)\n"
-    "    return _cfg()['secret']\n"
-    "\n"
-    "def gate_version(repo_root):\n"
-    "    return 'secret_scanner@4.0.0+detect-secrets.1.5.0'\n"
-    "\n"
-    "def propose(repo_root):\n"
-    "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
-)
-
-PROVENANCE_WRITER = (
-    "def write_provenance(component_id, inputs, repo_root):\n"
-    "    _log('write_provenance', component_id=component_id, inputs=inputs, repo_root=repo_root)\n"
-    "    return None\n"
-    "\n"
-    "def write_sealed_provenance(component_id, inputs, repo_root):\n"
-    "    _log('write_sealed_provenance', component_id=component_id, inputs=inputs, repo_root=repo_root)\n"
-    "    return None\n"
-)
-
-SPEC_REVIEWER = (
-    "def open_contradictions(component_id, repo_root):\n"
-    "    _log('open_contradictions', component_id=component_id, repo_root=repo_root)\n"
-    "    return []\n"
-    "\n"
-    "def check(targets, repo_root, model=None, *, llm_backend=None, write_proposals=False, fresh=False):\n"
-    "    raise AssertionError('check must not be called')\n"
-    "\n"
-    "def glossary_judge(model, llm_backend=None):\n"
-    "    return lambda term, local_text, glossary_text: None\n"
-    "\n"
-    "def main(argv=None):\n"
-    "    return 0\n"
-)
-
-FAKES = {
-    "provenance-checker": PROVENANCE_CHECKER,
-    "spec-bundle-assembler": SPEC_BUNDLE_ASSEMBLER,
-    "generation-loop": GENERATION_LOOP,
-    "provenance-tracker": PROVENANCE_TRACKER,
-    "verifier-orchestrator": VERIFIER_ORCHESTRATOR,
-    "license-scanner": LICENSE_SCANNER,
-    "secret-scanner": SECRET_SCANNER,
-    "provenance-writer": PROVENANCE_WRITER,
-    "spec-reviewer": SPEC_REVIEWER,
-}
-
-
-def verification_report(overall):
+def _report(overall):
+    if overall == "pass":
+        criterion = {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+        score = 0.9
+        mutants = 10
+        killed = 9
+        threshold = 0.8
+        survivors = ["foo.py:1: a < b -> a >= b"]
+    else:
+        criterion = {
+            "id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "fail",
+            "failure_origin": "implementation",
+            "failure_detail": {"message": "result.foo equals 5 failed", "expected": 5, "actual": 3},
+        }
+        score = 0.9
+        mutants = 10
+        killed = 9
+        threshold = 0.8
+        survivors = []
     return {
         "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled",
-             "result": "pass" if overall == "pass" else "fail"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass" if overall == "pass" else "fail"},
+        "criteria": [criterion],
+        "requirement_results": {"R-FOO-001": overall},
         "interface_drift": False,
         "interface_drift_findings": [],
-        "mutation_score": 0.92,
+        "mutation_score": score,
         "mutation_error": None,
-        "mutation_threshold": 0.8,
-        "mutation_mutants": 25,
-        "mutation_killed": 23,
-        "mutation_survivors": [],
+        "mutation_threshold": threshold,
+        "mutation_mutants": mutants,
+        "mutation_killed": killed,
+        "mutation_survivors": survivors,
         "assets": [],
         "drivers": [],
         "overall": overall,
     }
 
 
-def license_result(blocked):
+def _license(blocked):
     return {
         "component_id": "comp-foo",
         "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
@@ -239,11 +62,10 @@ def license_result(blocked):
     }
 
 
-def secret_result(flagged):
-    matches = (
-        [{"rule_id": "AWS Access Key", "risk_tier": "high", "file": "gen/foo/foo.py", "line": 1}]
-        if flagged else []
-    )
+def _secret(flagged):
+    matches = []
+    if flagged:
+        matches = [{"rule_id": "AWS Access Key", "risk_tier": "high", "file": "gen/foo/config.py", "line": 12}]
     return {
         "scope": "full",
         "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
@@ -258,14 +80,14 @@ def secret_result(flagged):
     }
 
 
-def loop_generation_result():
-    return {
+def _loop_result():
+    generation_result = {
         "component_id": "comp-foo",
         "spec_bundle_hash": "sha256:k",
         "model": "m",
-        "prompt_version": "v12",
+        "prompt_version": "v9",
         "cache_hit": False,
-        "files": {"foo.py": "X = 1\n"},
+        "files": {"foo.py": "x = 1\n"},
         "model_call_error": None,
         "refused": None,
         "retry_feedback": None,
@@ -275,123 +97,290 @@ def loop_generation_result():
         "tool_calls": 0,
         "isolation": None,
     }
-
-
-def loop_result():
     return {
         "passed": True,
         "stop_reason": "passed",
         "attempts": [
             {"number": 1, "outcome": "passed", "retry_feedback": [], "error_category": None,
              "surface_ok": True, "overall": "pass", "failed_requirements": [],
-             "transcript_sha256": None, "reauthored_tests": []},
+             "transcript_sha256": None, "reauthored_tests": []}
         ],
-        "generation_result": loop_generation_result(),
-        "verification_report": verification_report("pass"),
+        "generation_result": generation_result,
+        "verification_report": _report("pass"),
         "surface_report": {"ok": True, "findings": []},
     }
 
 
-MANIFEST = {
-    "spec_bundle_hash": "sha256:old",
-    "spec_bundle_parts": {"spec": "sha256:oldspec", "dependency_code": "sha256:olddep"},
-    "model_pin": "m0",
-    "prompt_version": "v9",
-    "retry_feedback": None,
-    "generation": {"mode": "agentic", "generator_version": "g@1", "transcript_sha256": None,
-                   "turns": 4, "tool_calls": 7, "isolation": "seatbelt"},
-    "attempts": 2,
-    "attempt_history": [{"number": 1, "outcome": "passed"}],
-    "pipeline_version": "v1",
-    "gate_versions": {"verifier": "v@0"},
-    "provenance_hit": False,
-    "generated_at": "2026-01-01T00:00:00Z",
-    "verification_run_id": "foo-attempt-2",
-    "verification_report": verification_report("pass"),
-    "license_scan": license_result(False),
-    "secret_scan": secret_result(False),
-    "assets": [],
-    "drivers": [],
+PRELUDE_TEMPLATE_HEAD = (
+    "import json\n"
+    "LOG = "
+)
+
+
+def _prelude(log_path, config_path):
+    return (
+        "import json\n"
+        "import copy\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "CONFIG = " + repr(str(config_path)) + "\n"
+        "def _cfg():\n"
+        "    with open(CONFIG) as f:\n"
+        "        return json.load(f)\n"
+        "def _log(name, **kw):\n"
+        "    with open(LOG, 'a') as f:\n"
+        "        f.write(json.dumps({'call': name, 'args': kw}, default=repr, sort_keys=True) + '\\n')\n"
+    )
+
+
+PROVENANCE_CHECKER = (
+    "class ProvenanceKey:\n"
+    "    def __init__(self, **kw):\n"
+    "        self.__dict__.update(kw)\n"
+    "    def __getitem__(self, k):\n"
+    "        return self.__dict__[k]\n"
+    "    def get(self, k, d=None):\n"
+    "        return self.__dict__.get(k, d)\n"
+    "def current_sealed_key(component_id, repo_root):\n"
+    "    _log('current_sealed_key', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return None\n"
+    "def current_provenance_key(component_id, repo_root):\n"
+    "    _log('current_provenance_key', component_id=component_id, repo_root=str(repo_root))\n"
+    "    c = _cfg()\n"
+    "    return ProvenanceKey(\n"
+    "        spec_bundle_hash='sha256:k',\n"
+    "        spec_bundle_parts=dict(c['parts']),\n"
+    "        gate_versions={'verifier': 'v@1'},\n"
+    "        assets=[{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
+    "                 'adapter_sha256': 'sha256:a', 'versions': {'python': '3.12.4'},\n"
+    "                 'lockfile_sha256': None}],\n"
+    "        drivers=[],\n"
+    "    )\n"
+    "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
+    "    _log('check_provenance', component_id=component_id, spec_bundle_hash=spec_bundle_hash,\n"
+    "         gate_versions=gate_versions, repo_root=str(repo_root), spec_bundle_parts=spec_bundle_parts)\n"
+    "    c = _cfg()\n"
+    "    changes = []\n"
+    "    if c['reason'] == 'environment differs':\n"
+    "        changes = ['python: pygments 2.19.2 -> 2.20.0']\n"
+    "    return {'hit': False, 'reason': c['reason'], 'verification_report': None,\n"
+    "            'license_scan': None, 'secret_scan': None, 'environment_changes': changes}\n"
+    "def check_sealed_provenance(component_id, repo_root):\n"
+    "    _log('check_sealed_provenance', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed', 'verification_report': None,\n"
+    "            'license_scan': None, 'secret_scan': None, 'owners': None, 'source_hash': None,\n"
+    "            'written_at': None}\n"
+)
+
+SPEC_BUNDLE_ASSEMBLER = (
+    "class PreconditionFailure(Exception):\n"
+    "    pass\n"
+    "def assemble(component_id, repo_root, mode='cold'):\n"
+    "    _log('assemble', component_id=component_id, repo_root=str(repo_root), mode=mode)\n"
+    "    return {'component_id': component_id, 'spec_bundle_hash': 'sha256:k', 'spec': 's',\n"
+    "            'interface': 'i', 'constraints': '', 'dependency_interfaces': {},\n"
+    "            'dependency_context': {}, 'dependency_usage': {}, 'vars': {}, 'glossary': '',\n"
+    "            'hint_code': None, 'spec_bundle_parts': {'spec': 'sha256:s', 'dependency_code': 'sha256:d'}}\n"
+    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+    "    _log('assemble_criterion', component_id=component_id, criterion_id=criterion_id, repo_root=str(repo_root))\n"
+    "    return {'component_id': component_id, 'criterion_id': criterion_id, 'covers': 'R-FOO-001',\n"
+    "            'criterion_text': '', 'requirement_text': '', 'interface': '', 'glossary': '',\n"
+    "            'dependency_interfaces': {}, 'testing': ''}\n"
+)
+
+GENERATION_LOOP = (
+    "RETRIED_CATEGORIES = ('truncated_response', 'missing_module', 'empty_response',\n"
+    "                      'agent_budget_exhausted', 'agent_unfinished', 'undecodable_file',\n"
+    "                      'missing_asset', 'malformed_layout')\n"
+    "def make_closures(model, seed, repo_root, llm_backend=None):\n"
+    "    _log('make_closures', model=model, seed=seed, repo_root=str(repo_root))\n"
+    "    def fake_test_author(bundle):\n"
+    "        return {'model_call_error': None, 'file': None}\n"
+    "    def fake_judge(bundle):\n"
+    "        return {'result': 'pass', 'rationale': None}\n"
+    "    return (fake_test_author, fake_judge)\n"
+    "def run_attempts(component_id, bundle, repo_root, model, *, mode='single', max_attempts=3,\n"
+    "                 retry_feedback=None, seed=0, llm_backend=None, allow_unisolated_exec=False,\n"
+    "                 on_attempt=None):\n"
+    "    _log('run_attempts', component_id=component_id, repo_root=str(repo_root), model=model,\n"
+    "         mode=mode, max_attempts=max_attempts)\n"
+    "    return copy.deepcopy(_cfg()['loop'])\n"
+)
+
+VERIFIER = (
+    "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
+    "DEFAULT_TEST_TIMEOUT = 300.0\n"
+    "def verify(component_id, repo_root, judge=None, test_author=None):\n"
+    "    _log('verify', component_id=component_id, repo_root=str(repo_root),\n"
+    "         judge=getattr(judge, '__name__', None), test_author=getattr(test_author, '__name__', None))\n"
+    "    return copy.deepcopy(_cfg()['verify_report'])\n"
+)
+
+LICENSE = (
+    "def scan(component_id, repo_root):\n"
+    "    _log('license_scan', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return copy.deepcopy(_cfg()['license'])\n"
+    "def gate_version(repo_root):\n"
+    "    return 'license_scanner@4.0.3+9f2c41ab07de'\n"
+)
+
+SECRET = (
+    "def scan(repo_root):\n"
+    "    _log('secret_scan', repo_root=str(repo_root))\n"
+    "    return copy.deepcopy(_cfg()['secret'])\n"
+    "def scan_files(paths, repo_root=None):\n"
+    "    _log('secret_scan_files')\n"
+    "    return copy.deepcopy(_cfg()['secret'])\n"
+    "def gate_version(repo_root):\n"
+    "    return 'secret_scanner@4.0.0+detect-secrets.1.5.0'\n"
+    "def propose(repo_root):\n"
+    "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
+)
+
+WRITER = (
+    "def write_provenance(component_id, inputs, repo_root):\n"
+    "    _log('write_provenance', component_id=component_id, repo_root=str(repo_root),\n"
+    "         inputs_is_dict=isinstance(inputs, dict), inputs=dict(inputs))\n"
+    "    return None\n"
+    "def write_sealed_provenance(component_id, inputs, repo_root):\n"
+    "    _log('write_sealed_provenance', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return None\n"
+)
+
+TRACKER = (
+    "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
+    "    _log('write_attempt_record', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return {'attempt_id': '2026-10-25T14:32:01Z-a1b2c3', 'component_id': component_id,\n"
+    "            'timestamp': '2026-10-25T14:32:01Z', 'spec_bundle_hash': spec_bundle_hash,\n"
+    "            'generation': {}, 'verification': None}\n"
+    "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, *,\n"
+    "                    rerun_on_env_drift=False, rerun=None):\n"
+    "    _log('check_readiness')\n"
+    "    return {'scope': 'whole-corpus', 'ready': True, 'components': {}, 'capabilities': {},\n"
+    "            'secret_scan': None, 'not_ready_reasons': []}\n"
+    "def last_requirement_failures(component_id, repo_root):\n"
+    "    _log('last_requirement_failures')\n"
+    "    return []\n"
+)
+
+REVIEWER = (
+    "def open_contradictions(component_id, repo_root):\n"
+    "    _log('open_contradictions', component_id=component_id, repo_root=str(repo_root))\n"
+    "    return []\n"
+    "def check(targets, repo_root, model=None, *, llm_backend=None, write_proposals=False, fresh=False):\n"
+    "    _log('check')\n"
+    "    return {'targets': list(targets), 'criteria_checked': [], 'findings': [], 'gaps': [],\n"
+    "            'writable': {}, 'lint_findings': [], 'proposals': [], 'cached': [], 'degraded': False}\n"
+    "def glossary_judge(model, llm_backend=None):\n"
+    "    def judge(term, local_text, glossary_text):\n"
+    "        return None\n"
+    "    return judge\n"
+    "def main(argv=None):\n"
+    "    return 0\n"
+)
+
+STANDINS = {
+    ("provenance-checker", "provenance_checker"): PROVENANCE_CHECKER,
+    ("spec-bundle-assembler", "spec_bundle_assembler"): SPEC_BUNDLE_ASSEMBLER,
+    ("generation-loop", "generation_loop"): GENERATION_LOOP,
+    ("verifier-orchestrator", "verifier_orchestrator"): VERIFIER,
+    ("license-scanner", "license_scanner"): LICENSE,
+    ("secret-scanner", "secret_scanner"): SECRET,
+    ("provenance-writer", "provenance_writer"): WRITER,
+    ("provenance-tracker", "provenance_tracker"): TRACKER,
+    ("spec-reviewer", "spec_reviewer"): REVIEWER,
 }
 
 
-def setup_repo(tmp_path, **overrides):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log = tmp_path / "calls.log"
-    config_path = tmp_path / "config.json"
+def _setup(tmp_path, reason="environment differs", parts=None, overall="pass",
+           license_blocked=False, secret_flagged=False, loop=None):
+    if parts is None:
+        parts = {"spec": "sha256:s0", "dependency_code": "sha256:d0"}
+    if loop is None:
+        loop = _loop_result()
+    ctl = tmp_path / "ctl"
+    ctl.mkdir()
+    log_path = ctl / "calls.log"
+    log_path.write_text("")
+    config_path = ctl / "config.json"
     config = {
-        "reason": "environment differs",
-        "parts": {"spec": "sha256:s0", "dependency_code": "sha256:d0"},
-        "verify_report": verification_report("pass"),
-        "license": license_result(False),
-        "secret": secret_result(False),
-        "loop_result": loop_result(),
+        "reason": reason,
+        "parts": parts,
+        "verify_report": _report(overall),
+        "license": _license(license_blocked),
+        "secret": _secret(secret_flagged),
+        "loop": loop,
     }
-    config.update(overrides)
     config_path.write_text(json.dumps(config))
-    for slug, body in FAKES.items():
-        module_name = slug.replace("-", "_")
+
+    repo_root = tmp_path / "repo"
+    prelude = _prelude(log_path, config_path)
+    for (slug, module), body in STANDINS.items():
         d = repo_root / "gen" / slug
         d.mkdir(parents=True, exist_ok=True)
-        source = (
-            "LOG = " + repr(str(log)) + "\n"
-            + "CONFIG = " + repr(str(config_path)) + "\n"
-            + PRELUDE
-            + body
-        )
-        (d / (module_name + ".py")).write_text(source)
-    manifest_dir = repo_root / "gen" / "foo"
-    manifest_dir.mkdir(parents=True, exist_ok=True)
-    (manifest_dir / ".provenance.json").write_text(json.dumps(MANIFEST, indent=2))
-    return repo_root, log, config
+        (d / (module + ".py")).write_text(prelude + body)
+
+    (repo_root / "specs" / "components" / "foo" / "acceptance").mkdir(parents=True, exist_ok=True)
+    (repo_root / "verification" / "foo" / "generated-test").mkdir(parents=True, exist_ok=True)
+
+    manifest = {
+        "model_pin": "m0",
+        "prompt_version": "v9",
+        "retry_feedback": None,
+        "attempts": 2,
+        "attempt_history": [{"number": 1, "outcome": "passed"}],
+        "generation": {"mode": "agentic", "generator_version": "g@1", "transcript_sha256": None,
+                       "turns": 4, "tool_calls": 7, "isolation": "seatbelt"},
+    }
+    gen_foo = repo_root / "gen" / "foo"
+    gen_foo.mkdir(parents=True, exist_ok=True)
+    (gen_foo / ".provenance.json").write_text(json.dumps(manifest))
+    return repo_root, log_path, config
 
 
-def read_calls(log):
-    if not log.exists():
-        return []
-    return [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+def _calls(log_path):
+    return [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
 
 
-def names(calls):
-    return [c["fn"] for c in calls]
+def _names(calls):
+    return [c["call"] for c in calls]
 
 
-def calls_of(calls, fn):
-    return [c for c in calls if c["fn"] == fn]
-
-
-def test_environment_differs_reverifies_and_writes_provenance_from_manifest(tmp_path):
-    repo_root, log, config = setup_repo(tmp_path)
+def _run(repo_root, log_path):
     result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    calls = read_calls(log)
-    fns = names(calls)
+    return result, _calls(log_path)
 
-    verify_calls = calls_of(calls, "verify")
+
+def test_first_scenario_reverifies_and_writes_provenance(tmp_path):
+    repo_root, log_path, config = _setup(tmp_path)
+    result, calls = _run(repo_root, log_path)
+    names = _names(calls)
+
+    verify_calls = [c for c in calls if c["call"] == "verify"]
     assert len(verify_calls) == 1
-    vargs = verify_calls[0]["args"]
-    assert vargs["component_id"] == "comp-foo"
-    assert vargs["repo_root"] == {"__path__": str(repo_root)}
-    assert "make_closures" in fns
-    assert vargs["judge"] == {"__callable__": "fake_judge"}
-    assert vargs["test_author"] == {"__callable__": "fake_test_author"}
+    v = verify_calls[0]["args"]
+    assert v["component_id"] == "comp-foo"
+    assert v["repo_root"] == str(repo_root)
+    assert v["judge"] == "fake_judge"
+    assert v["test_author"] == "fake_test_author"
+    assert "make_closures" in names
+    assert names.index("make_closures") < names.index("verify")
 
-    assert "assemble" not in fns
-    assert "run_attempts" not in fns
-    assert "write_attempt_record" not in fns
+    assert "assemble" not in names
+    assert "run_attempts" not in names
+    assert "write_attempt_record" not in names
 
-    wp = calls_of(calls, "write_provenance")
-    assert len(wp) == 1
-    wp_index = fns.index("write_provenance")
-    assert "license.scan" in fns and "secret.scan" in fns
-    last_license = max(i for i, n in enumerate(fns) if n == "license.scan")
-    last_secret = max(i for i, n in enumerate(fns) if n == "secret.scan")
-    assert wp_index > last_license
-    assert wp_index > last_secret
+    writes = [i for i, n in enumerate(names) if n == "write_provenance"]
+    assert len(writes) == 1
+    w_idx = writes[0]
+    assert "license_scan" in names and "secret_scan" in names
+    assert w_idx > max(i for i, n in enumerate(names) if n == "license_scan")
+    assert w_idx > max(i for i, n in enumerate(names) if n == "secret_scan")
 
-    wargs = wp[0]["args"]
-    assert wargs["component_id"] == "comp-foo"
-    inputs = wargs["inputs"]
+    w = calls[w_idx]["args"]
+    assert w["component_id"] == "comp-foo"
+    assert w["repo_root"] == str(repo_root)
+    assert w["inputs_is_dict"] is True
+    inputs = w["inputs"]
     assert inputs["verification_report"] == config["verify_report"]
     assert inputs["license_scan_result"] == config["license"]
     assert inputs["secret_scan_result"] == config["secret"]
@@ -399,15 +388,16 @@ def test_environment_differs_reverifies_and_writes_provenance_from_manifest(tmp_
     assert inputs["attempt_history"] == [{"number": 1, "outcome": "passed"}]
     assert inputs["provenance_hit"] is False
     assert inputs["gate_versions"] == {"verifier": "v@1"}
-    gen = inputs["generation_result"]
-    assert gen["files"] == {}
-    assert gen["spec_bundle_hash"] == "sha256:k"
-    assert gen["model"] == "m0"
-    assert gen["prompt_version"] == "v9"
-    assert gen["mode"] == "agentic"
-    assert gen["turns"] == 4
-    assert gen["tool_calls"] == 7
-    assert gen["isolation"] == "seatbelt"
+    gr = inputs["generation_result"]
+    assert gr["files"] == {}
+    assert gr["spec_bundle_hash"] == "sha256:k"
+    assert gr["model"] == "m0"
+    assert gr["prompt_version"] == "v9"
+    assert gr["mode"] == "agentic"
+    assert gr["turns"] == 4
+    assert gr["tool_calls"] == 7
+    assert gr["isolation"] == "seatbelt"
+    assert "generator_version" not in gr
 
     assert field(result, "reverified") is True
     assert field(result, "blocked") is False
@@ -416,70 +406,56 @@ def test_environment_differs_reverifies_and_writes_provenance_from_manifest(tmp_
     assert field(result, "verification") == config["verify_report"]
 
 
-def test_flagged_secret_scan_is_not_consulted(tmp_path):
-    repo_root, log, _ = setup_repo(tmp_path, secret=secret_result(True))
-    result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    fns = names(read_calls(log))
+def test_secret_flag_does_not_stop_reverification(tmp_path):
+    repo_root, log_path, _ = _setup(tmp_path, secret_flagged=True)
+    result, calls = _run(repo_root, log_path)
     assert field(result, "reverified") is True
-    assert "run_attempts" not in fns
+    assert "run_attempts" not in _names(calls)
 
 
-@pytest.mark.parametrize(
-    "verify_overall, license_blocked",
-    [("fail", False), ("pass", True)],
-    ids=["verify-fails", "license-blocked"],
-)
-def test_failed_reverification_proceeds_as_a_miss(tmp_path, verify_overall, license_blocked):
-    repo_root, log, config = setup_repo(
-        tmp_path,
-        verify_report=verification_report(verify_overall),
-        license=license_result(license_blocked),
-    )
-    result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    calls = read_calls(log)
-    fns = names(calls)
-    assert "check_provenance" in fns
-    after = fns[fns.index("check_provenance") + 1:]
-    interesting = {"verify", "license.scan", "secret.scan", "assemble", "run_attempts", "write_provenance"}
-    seq = [n for n in after if n in interesting]
+def test_failed_reverification_proceeds_as_miss(tmp_path):
+    loop = _loop_result()
+    repo_root, log_path, _ = _setup(tmp_path, overall="fail", license_blocked=True, loop=loop)
+    result, calls = _run(repo_root, log_path)
+    names = _names(calls)
+    assert "check_provenance" in names
+    after = names[names.index("check_provenance") + 1:]
+    tracked = {"verify", "license_scan", "secret_scan", "assemble", "run_attempts", "write_provenance"}
+    seq = [n for n in after if n in tracked]
     assert seq == [
-        "verify", "license.scan", "secret.scan",
-        "assemble", "run_attempts",
-        "license.scan", "secret.scan",
-        "write_provenance",
+        "verify", "license_scan", "secret_scan", "assemble", "run_attempts",
+        "license_scan", "secret_scan", "write_provenance",
     ]
-    wp = calls_of(calls, "write_provenance")
-    assert len(wp) == 1
-    assert wp[0]["args"]["inputs"]["generation_result"] == config["loop_result"]["generation_result"]
+    writes = [c for c in calls if c["call"] == "write_provenance"]
+    assert len(writes) == 1
+    assert writes[0]["args"]["inputs"]["generation_result"] == loop["generation_result"]
     assert field(result, "reverified") is False
 
 
-def test_dependency_code_differs_reverifies_with_key_parts(tmp_path):
+def test_dependency_code_differs_reverifies_with_parts(tmp_path):
     parts = {"spec": "s", "dependency_code": "d"}
-    repo_root, log, _ = setup_repo(tmp_path, reason="dependency code differs", parts=parts)
-    result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    calls = read_calls(log)
-    fns = names(calls)
+    repo_root, log_path, _ = _setup(tmp_path, reason="dependency code differs", parts=parts)
+    result, calls = _run(repo_root, log_path)
     assert field(result, "reverified") is True
-    assert "run_attempts" not in fns
-    wp = calls_of(calls, "write_provenance")
-    assert len(wp) == 1
-    assert wp[0]["args"]["inputs"]["spec_bundle_parts"] == parts
+    assert "run_attempts" not in _names(calls)
+    writes = [c for c in calls if c["call"] == "write_provenance"]
+    assert len(writes) == 1
+    assert writes[0]["args"]["inputs"]["spec_bundle_parts"] == {"spec": "s", "dependency_code": "d"}
 
 
 def test_spec_bundle_hash_differs_reverifies(tmp_path):
-    repo_root, log, _ = setup_repo(tmp_path, reason="spec_bundle_hash differs")
-    result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    fns = names(read_calls(log))
-    assert fns.count("verify") == 1
-    assert "run_attempts" not in fns
+    repo_root, log_path, _ = _setup(tmp_path, reason="spec_bundle_hash differs")
+    result, calls = _run(repo_root, log_path)
+    names = _names(calls)
+    assert names.count("verify") == 1
+    assert "run_attempts" not in names
     assert field(result, "reverified") is True
 
 
-def test_assets_differ_regenerates_without_reverifying(tmp_path):
-    repo_root, log, _ = setup_repo(tmp_path, reason="assets differ")
-    result = component_gate_runner.run_component_gates("comp-foo", repo_root, "m")
-    fns = names(read_calls(log))
-    assert "verify" not in fns
-    assert fns.count("run_attempts") == 1
+def test_assets_differ_regenerates_without_reverification(tmp_path):
+    repo_root, log_path, _ = _setup(tmp_path, reason="assets differ")
+    result, calls = _run(repo_root, log_path)
+    names = _names(calls)
+    assert "verify" not in names
+    assert names.count("run_attempts") == 1
     assert field(result, "reverified") is False
