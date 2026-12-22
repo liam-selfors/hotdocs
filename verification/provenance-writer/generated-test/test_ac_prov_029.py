@@ -1,12 +1,9 @@
-# hotdocs-criterion: sha256:6e20ef09936e7a947d5da6f11c4b6186cc721cfcc435da92c944c272bb855542
-"""AC-PROV-029 (covers R-PROV-024): schemas/manifest.schema.json rejects
-malformed `assets` and `drivers` entries with exactly the documented errors."""
-
+# hotdocs-criterion: sha256:418f310fc95d2dacbccdd162b0f4378c5d72bcc8dab96fe4c98787f40c6272ed
 import copy
 
 import pytest
 
-import provenance_writer  # noqa: F401  (the component under test)
+import provenance_writer  # noqa: F401  (component under test)
 
 
 A = {
@@ -66,46 +63,45 @@ M = {
     "code_files": {"gen/foo/foo.py": "sha256:c"},
 }
 
-S_KEYS = ["kind", "path", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"]
-D_KEYS = ["name", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"]
-
 
 def m_with(key, value):
-    """M with key's value replaced by value (or key added last)."""
     instance = copy.deepcopy(M)
     instance[key] = copy.deepcopy(value)
     return instance
 
 
-def every_value_none(x):
-    return {k: None for k in x}
+def every_value_none(obj):
+    return {k: None for k in obj}
 
 
-def plus(x, key, value):
-    out = copy.deepcopy(x)
+def plus(obj, key, value):
+    out = copy.deepcopy(obj)
     out[key] = value
     return out
 
 
-def with_versions(x, versions):
-    out = copy.deepcopy(x)
-    out["versions"] = versions
+def with_key(obj, key, value):
+    out = copy.deepcopy(obj)
+    out[key] = value
     return out
 
 
+S_KEYS = list(S.keys())
+D_KEYS = list(D.keys())
+
 CASES = [
     (
-        "assets-none-entry",
+        "assets_none_entry",
         m_with("assets", [None]),
         ["/assets/0: expected object"],
     ),
     (
-        "assets-empty-entry",
+        "assets_empty_entry",
         m_with("assets", [{}]),
         ["/assets/0: missing " + k for k in S_KEYS],
     ),
     (
-        "assets-every-value-none",
+        "assets_every_value_none",
         m_with("assets", [every_value_none(S)]),
         [
             "/assets/0/kind: expected string",
@@ -115,27 +111,27 @@ CASES = [
         ],
     ),
     (
-        "assets-extra-key",
+        "assets_unexpected_key",
         m_with("assets", [plus(S, "x", 1)]),
         ["/assets/0: unexpected x"],
     ),
     (
-        "assets-version-not-string",
-        m_with("assets", [with_versions(S, {"python": None})]),
+        "assets_version_not_string",
+        m_with("assets", [with_key(S, "versions", {"python": None})]),
         ["/assets/0/versions/python: expected string"],
     ),
     (
-        "drivers-none-entry",
+        "drivers_none_entry",
         m_with("drivers", [None]),
         ["/drivers/0: expected object"],
     ),
     (
-        "drivers-empty-entry",
+        "drivers_empty_entry",
         m_with("drivers", [{}]),
         ["/drivers/0: missing " + k for k in D_KEYS],
     ),
     (
-        "drivers-every-value-none",
+        "drivers_every_value_none",
         m_with("drivers", [every_value_none(D)]),
         [
             "/drivers/0/name: expected string",
@@ -144,29 +140,47 @@ CASES = [
         ],
     ),
     (
-        "drivers-extra-key",
+        "drivers_unexpected_key",
         m_with("drivers", [plus(D, "x", 1)]),
         ["/drivers/0: unexpected x"],
     ),
     (
-        "drivers-version-not-string",
-        m_with("drivers", [with_versions(D, {"node": None})]),
+        "drivers_version_not_string",
+        m_with("drivers", [with_key(D, "versions", {"node": None})]),
         ["/drivers/0/versions/node: expected string"],
     ),
 ]
 
 
-def test_valid_manifest_m_has_no_errors(asset_runner):
+def test_s_and_d_key_orders():
+    assert S_KEYS == [
+        "kind",
+        "path",
+        "definition_sha256",
+        "adapter_sha256",
+        "versions",
+        "lockfile_sha256",
+    ]
+    assert D_KEYS == [
+        "name",
+        "definition_sha256",
+        "adapter_sha256",
+        "versions",
+        "lockfile_sha256",
+    ]
+
+
+def test_valid_manifest_has_no_errors(asset_runner):
     run = asset_runner("schemas/manifest.schema.json")
     assert run("validate", [copy.deepcopy(M)]) == []
 
 
 @pytest.mark.parametrize(
     "instance,expected",
-    [(case[1], case[2]) for case in CASES],
-    ids=[case[0] for case in CASES],
+    [(c[1], c[2]) for c in CASES],
+    ids=[c[0] for c in CASES],
 )
-def test_ac_prov_029_assets_and_drivers_entries(asset_runner, instance, expected):
+def test_assets_and_drivers_entries(asset_runner, instance, expected):
     run = asset_runner("schemas/manifest.schema.json")
     result = run("validate", [instance])
-    assert result == expected
+    assert list(result) == expected

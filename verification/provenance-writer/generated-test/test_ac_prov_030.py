@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9066908de0d708217cc31c19775312a62c91795d875caa8283e8dbc5d9896e4a
+# hotdocs-criterion: sha256:a8ecc35c122a0fc859587ab67ea2a85f8ee7b26756096bdbd96a2bdf164d3254
 import hashlib
 import json
 from pathlib import Path
@@ -10,65 +10,75 @@ def h(b):
     return "sha256:" + hashlib.sha256(b).hexdigest()
 
 
-def write_bytes(root, rel, data):
-    p = Path(root) / rel
+def _write(root, rel, data):
+    p = root / rel
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_bytes(data)
+    return p
 
 
-def build_repo(repo_root):
-    write_bytes(repo_root, "gen/foo/foo.py", b"x = 1\n")
-    write_bytes(repo_root, "gen/foo/static/a.js", b"a\n")
-    write_bytes(repo_root, "gen/foo/__pycache__/foo.cpython-314.pyc", b"\x00")
-    write_bytes(repo_root, "gen/foo/.overrides.json", b"[]")
-    write_bytes(repo_root, "gen/foo/.provenance.json", b"{}")
-    write_bytes(
+def _build_repo(repo_root):
+    _write(repo_root, "gen/foo/foo.py", b"x = 1\n")
+    _write(repo_root, "gen/foo/static/a.js", b"a\n")
+    _write(repo_root, "gen/foo/__pycache__/foo.cpython-314.pyc", b"\x00")
+    _write(repo_root, "gen/foo/.overrides.json", b"[]")
+    _write(repo_root, "gen/foo/.provenance.json", b"{}")
+    _write(
         repo_root,
         "verification/foo/generated-test/test_ac_foo_001.py",
         b"def test(): pass\n",
     )
-    write_bytes(repo_root, "verification/foo/conftest.py", b"")
-    write_bytes(repo_root, "verification/foo/.provenance.json", b"{}")
+    _write(repo_root, "verification/foo/conftest.py", b"")
+    _write(repo_root, "verification/foo/.provenance.json", b"{}")
 
 
-EXPECTED = {
-    "gen/foo/foo.py": h(b"x = 1\n"),
-    "gen/foo/static/a.js": h(b"a\n"),
-    "verification/foo/generated-test/test_ac_foo_001.py": h(b"def test(): pass\n"),
-}
-
-EXPECTED_ORDER = [
-    "gen/foo/foo.py",
-    "gen/foo/static/a.js",
-    "verification/foo/generated-test/test_ac_foo_001.py",
-]
+def _expected():
+    return {
+        "gen/foo/foo.py": h(b"x = 1\n"),
+        "gen/foo/static/a.js": h(b"a\n"),
+        "verification/foo/generated-test/test_ac_foo_001.py": h(
+            b"def test(): pass\n"
+        ),
+    }
 
 
-def test_code_files_for_foo(tmp_path):
-    repo_root = tmp_path
-    build_repo(repo_root)
+def test_code_files_lists_hashes_in_sorted_order(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_repo(repo_root)
 
     result = provenance_writer.code_files("comp-foo", repo_root)
+    expected = _expected()
 
-    assert dict(result) == EXPECTED
-    assert list(result.keys()) == EXPECTED_ORDER
+    assert dict(result) == expected
+    assert list(result.keys()) == [
+        "gen/foo/foo.py",
+        "gen/foo/static/a.js",
+        "verification/foo/generated-test/test_ac_foo_001.py",
+    ]
 
 
-def test_code_files_for_missing_component(tmp_path):
-    repo_root = tmp_path
-    build_repo(repo_root)
+def test_code_files_of_missing_component_is_empty(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_repo(repo_root)
 
     result = provenance_writer.code_files("comp-bar", repo_root)
 
     assert dict(result) == {}
 
 
-def test_write_provenance_records_code_files(tmp_path):
-    repo_root = tmp_path
-    build_repo(repo_root)
+def test_write_provenance_records_code_files_and_changes_none(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_repo(repo_root)
 
-    read_paths = [repo_root / rel for rel in EXPECTED_ORDER]
-    before = {str(p): p.read_bytes() for p in read_paths}
+    read_paths = [
+        "gen/foo/foo.py",
+        "gen/foo/static/a.js",
+        "verification/foo/generated-test/test_ac_foo_001.py",
+    ]
+    before = {rel: (repo_root / rel).read_bytes() for rel in read_paths}
 
     inputs = {
         "component_id": "comp-foo",
@@ -78,21 +88,15 @@ def test_write_provenance_records_code_files(tmp_path):
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
-        "attempt_history": [],
         "gate_versions": {},
     }
 
     provenance_writer.write_provenance("comp-foo", inputs, repo_root)
 
-    for manifest_path in (
-        repo_root / "gen" / "foo" / ".provenance.json",
-        repo_root / "verification" / "foo" / ".provenance.json",
-    ):
-        assert manifest_path.is_file()
-        manifest = json.loads(manifest_path.read_bytes().decode("utf-8"))
-        assert isinstance(manifest, dict)
-        assert "code_files" in manifest
-        assert manifest["code_files"] == EXPECTED
+    expected = _expected()
+    for rel in ("gen/foo/.provenance.json", "verification/foo/.provenance.json"):
+        manifest = json.loads((repo_root / rel).read_text(encoding="utf-8"))
+        assert manifest["code_files"] == expected, rel
 
-    after = {str(p): p.read_bytes() for p in read_paths}
+    after = {rel: (repo_root / rel).read_bytes() for rel in read_paths}
     assert after == before

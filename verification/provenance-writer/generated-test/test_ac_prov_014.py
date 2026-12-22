@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:fc9e3ca88410d12ec719ee9231fa78189157356e6c569cadd842fadd024717bc
+# hotdocs-criterion: sha256:001c64d3cda494b454b641cdcefcdd4e61c5b2c45aa0ec217de9bd664796ea00
 import copy
-import dataclasses
 import json
 import re
 from pathlib import Path
@@ -16,10 +15,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def _hash(ch):
+    return "sha256:" + ch * 64
+
+
 def _values():
     generation_result = {
         "component_id": COMPONENT_ID,
-        "spec_bundle_hash": "sha256:" + "1" * 64,
+        "spec_bundle_hash": _hash("a"),
         "model": "claude-sonnet-5",
         "prompt_version": "v12",
         "cache_hit": False,
@@ -52,7 +55,7 @@ def _values():
                 "kind": "python",
                 "path": ".",
                 "definition_sha256": None,
-                "adapter_sha256": "sha256:" + "2" * 64,
+                "adapter_sha256": _hash("b"),
                 "versions": {"python": "3.12.4"},
                 "lockfile_sha256": None,
             }
@@ -112,95 +115,68 @@ def _values():
             },
         ],
         "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
-        "spec_bundle_parts": {
-            "spec": "sha256:" + "3" * 64,
-            "dependency_code": "sha256:" + "4" * 64,
-        },
+        "spec_bundle_parts": {"spec": _hash("c"), "dependency_code": _hash("d")},
     }
 
 
-def _make_instance(values):
-    cls = provenance_writer.ProvenanceInputs
-    kwargs = copy.deepcopy(values)
-    if dataclasses.is_dataclass(cls):
-        names = {f.name for f in dataclasses.fields(cls)}
-        kwargs = {k: v for k, v in kwargs.items() if k in names}
-    instance = cls(**kwargs)
-    assert not isinstance(instance, dict)
-    return instance
-
-
-def _make_repo(root):
-    root.mkdir(parents=True, exist_ok=True)
-    code_dir = root / "gen" / SLUG
-    code_dir.mkdir(parents=True, exist_ok=True)
-    (code_dir / "foo.py").write_text("def run():\n    return 1\n", encoding="utf-8")
-    return root
-
-
-def _read_manifests(repo_root):
+def _read_manifest(repo_root):
     gen_path = repo_root / "gen" / SLUG / ".provenance.json"
     ver_path = repo_root / "verification" / SLUG / ".provenance.json"
-    assert gen_path.is_file()
-    assert ver_path.is_file()
-    assert gen_path.read_bytes() == ver_path.read_bytes()
-    return json.loads(gen_path.read_text(encoding="utf-8"))
+    assert gen_path.is_file(), "manifest missing at " + str(gen_path)
+    assert ver_path.is_file(), "manifest missing at " + str(ver_path)
+    gen_bytes = gen_path.read_bytes()
+    assert gen_bytes == ver_path.read_bytes()
+    manifest = json.loads(gen_bytes.decode("utf-8"))
+    assert isinstance(manifest, dict)
+    return manifest
 
 
-def _check_written_at(manifest):
-    assert re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",
-        manifest["generated_at"],
-    )
+GENERATED_AT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
-def test_dict_inputs_write_manifest_identical_to_instance_inputs(tmp_path):
-    values = _values()
+def test_dict_inputs_write_same_manifest_as_instance(tmp_path):
+    dict_root = tmp_path / "dict_root"
+    inst_root = tmp_path / "inst_root"
+    dict_root.mkdir()
+    inst_root.mkdir()
 
-    dict_root = _make_repo(tmp_path / "dict_repo")
-    dict_inputs = copy.deepcopy(values)
-    assert isinstance(dict_inputs, dict)
+    dict_inputs = copy.deepcopy(_values())
+    assert type(dict_inputs) is dict
     provenance_writer.write_provenance(COMPONENT_ID, dict_inputs, dict_root)
-    dict_manifest = _read_manifests(dict_root)
+    dict_manifest = _read_manifest(dict_root)
 
-    inst_root = _make_repo(tmp_path / "inst_repo")
-    instance = _make_instance(values)
+    instance = provenance_writer.ProvenanceInputs(**copy.deepcopy(_values()))
+    assert not isinstance(instance, dict)
     provenance_writer.write_provenance(COMPONENT_ID, instance, inst_root)
-    inst_manifest = _read_manifests(inst_root)
+    inst_manifest = _read_manifest(inst_root)
 
-    _check_written_at(dict_manifest)
-    _check_written_at(inst_manifest)
-
-    assert list(dict_manifest.keys()) == list(inst_manifest.keys())
-    for key in dict_manifest:
+    assert set(dict_manifest) == set(inst_manifest)
+    for key in inst_manifest:
         if key == "generated_at":
             continue
         assert dict_manifest[key] == inst_manifest[key], key
+    assert GENERATED_AT.match(dict_manifest["generated_at"])
+    assert GENERATED_AT.match(inst_manifest["generated_at"])
 
-    # The dict-shaped inputs were really read, not defaulted.
-    assert dict_manifest["attempts"] == 2
+    # The dict's top-level fields really were read, not defaulted.
     assert dict_manifest["provenance_hit"] is False
-    assert dict_manifest["gate_versions"] == values["gate_versions"]
-    assert dict_manifest["license_scan"] == values["license_scan_result"]
-    assert dict_manifest["secret_scan"] == values["secret_scan_result"]
-    assert dict_manifest["verification_report"] == values["verification_report"]
-    assert dict_manifest["assets"] == values["verification_report"]["assets"]
-    assert dict_manifest["model_pin"] == "claude-sonnet-5"
+    assert dict_manifest["attempts"] == 2
+    assert dict_manifest["gate_versions"] == {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"}
     assert dict_manifest["verification_run_id"] == "foo-attempt-2"
+    assert dict_manifest["model_pin"] == "claude-sonnet-5"
+    assert dict_manifest["spec_bundle_hash"] == _hash("a")
+    assert dict_manifest["license_scan"] == _values()["license_scan_result"]
+    assert dict_manifest["secret_scan"] == _values()["secret_scan_result"]
+    assert dict_manifest["verification_report"] == _values()["verification_report"]
+    assert dict_manifest["assets"] == _values()["verification_report"]["assets"]
 
 
 def test_instance_inputs_write_manifest(tmp_path):
-    values = _values()
-    repo_root = _make_repo(tmp_path / "repo")
-    instance = _make_instance(values)
-
-    provenance_writer.write_provenance(COMPONENT_ID, instance, repo_root)
-
-    manifest = _read_manifests(repo_root)
-    _check_written_at(manifest)
+    instance = provenance_writer.ProvenanceInputs(**copy.deepcopy(_values()))
+    assert not isinstance(instance, dict)
+    provenance_writer.write_provenance(COMPONENT_ID, instance, tmp_path)
+    manifest = _read_manifest(tmp_path)
     assert manifest["attempts"] == 2
     assert manifest["provenance_hit"] is False
-    assert manifest["gate_versions"] == values["gate_versions"]
-    assert manifest["license_scan"] == values["license_scan_result"]
-    assert manifest["secret_scan"] == values["secret_scan_result"]
     assert manifest["verification_run_id"] == "foo-attempt-2"
+    assert manifest["gate_versions"] == {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"}

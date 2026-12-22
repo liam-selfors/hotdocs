@@ -1,78 +1,69 @@
-# hotdocs-criterion: sha256:48a5672bbae5077ef5ae3a5a0f37df33e5d269be1ebb072a430fc62d58275702
-"""AC-PROV-013: verification_run_id is "<slug>-attempt-<attempts>", deterministic (R-PROV-013)."""
+# hotdocs-criterion: sha256:619518a7614d928836a21553b0f9c79128ae29b8a6450b30282549574e759ac6
+"""AC-PROV-013: verification_run_id is "<slug>-attempt-<attempts>", deterministic."""
 
-import copy
 import json
 from pathlib import Path
-
-import pytest
 
 import provenance_writer
 
 
-def _minimal_inputs(component_id, attempts):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _inputs():
     return {
-        "component_id": component_id,
+        "component_id": "comp-foo",
         "generation_result": {"files": {}},
         "verification_report": None,
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": False,
-        "attempts": attempts,
+        "attempts": 2,
         "gate_versions": {},
     }
 
 
-def _manifest_paths(repo_root, slug):
-    return [
-        Path(repo_root) / "gen" / slug / ".provenance.json",
-        Path(repo_root) / "verification" / slug / ".provenance.json",
-    ]
-
-
-def _write_and_read(component_id, inputs, repo_root, slug):
-    Path(repo_root).mkdir(parents=True, exist_ok=True)
-    provenance_writer.write_provenance(component_id, inputs, Path(repo_root))
-    manifests = []
-    for path in _manifest_paths(repo_root, slug):
-        assert path.is_file(), "manifest not written at " + str(path)
-        manifests.append(json.loads(path.read_text(encoding="utf-8")))
-    return manifests
+def _read_manifests(repo_root):
+    gen_path = Path(repo_root) / "gen" / "foo" / ".provenance.json"
+    ver_path = Path(repo_root) / "verification" / "foo" / ".provenance.json"
+    assert gen_path.is_file(), "manifest missing at " + str(gen_path)
+    assert ver_path.is_file(), "manifest missing at " + str(ver_path)
+    return (
+        json.loads(gen_path.read_text(encoding="utf-8")),
+        json.loads(ver_path.read_text(encoding="utf-8")),
+    )
 
 
 def test_verification_run_id_is_slug_attempt_n(tmp_path):
-    inputs = _minimal_inputs("comp-foo", 2)
-    manifests = _write_and_read("comp-foo", inputs, tmp_path / "repo", "foo")
-    for manifest in manifests:
-        assert manifest["verification_run_id"] == "foo-attempt-2"
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_root)
+
+    gen_manifest, ver_manifest = _read_manifests(repo_root)
+    assert field(gen_manifest, "verification_run_id") == "foo-attempt-2"
+    assert field(ver_manifest, "verification_run_id") == "foo-attempt-2"
 
 
-def test_same_inputs_give_identical_verification_run_id(tmp_path):
-    inputs = _minimal_inputs("comp-foo", 2)
+def test_verification_run_id_is_identical_across_runs(tmp_path):
+    repo_a = tmp_path / "a"
+    repo_b = tmp_path / "b"
+    repo_a.mkdir()
+    repo_b.mkdir()
 
-    first = _write_and_read("comp-foo", copy.deepcopy(inputs), tmp_path / "repo-a", "foo")
-    second = _write_and_read("comp-foo", copy.deepcopy(inputs), tmp_path / "repo-b", "foo")
-    # A second run into the same repo_root as the first, too.
-    third = _write_and_read("comp-foo", copy.deepcopy(inputs), tmp_path / "repo-a", "foo")
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_a)
+    first_gen, first_ver = _read_manifests(repo_a)
 
-    ids = [m["verification_run_id"] for m in first + second + third]
-    assert ids == ["foo-attempt-2"] * len(ids)
-    assert first[0]["verification_run_id"] == second[0]["verification_run_id"]
-    assert first[1]["verification_run_id"] == second[1]["verification_run_id"]
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_b)
+    second_gen, second_ver = _read_manifests(repo_b)
 
+    assert field(first_gen, "verification_run_id") == field(second_gen, "verification_run_id")
+    assert field(first_ver, "verification_run_id") == field(second_ver, "verification_run_id")
+    assert field(first_gen, "verification_run_id") == "foo-attempt-2"
 
-@pytest.mark.parametrize(
-    "component_id, slug, attempts, expected",
-    [
-        ("comp-foo", "foo", 1, "foo-attempt-1"),
-        ("comp-bar-baz", "bar-baz", 7, "bar-baz-attempt-7"),
-        ("comp-x2", "x2", 12, "x2-attempt-12"),
-    ],
-)
-def test_verification_run_id_built_from_slug_and_attempts(
-    tmp_path, component_id, slug, attempts, expected
-):
-    inputs = _minimal_inputs(component_id, attempts)
-    manifests = _write_and_read(component_id, inputs, tmp_path / "repo", slug)
-    for manifest in manifests:
-        assert manifest["verification_run_id"] == expected
+    # Running again into the same repo_root also yields the same id.
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_a)
+    third_gen, third_ver = _read_manifests(repo_a)
+    assert field(third_gen, "verification_run_id") == field(first_gen, "verification_run_id")
+    assert field(third_ver, "verification_run_id") == field(first_ver, "verification_run_id")

@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:7425e58215682626a2c3913fd44ec42f2e0ec337208226c413d2a05b1bf23545
-"""AC-PROV-028: schemas/manifest.schema.json rejects malformed `generation`
-and `attempt_history` values with exactly the expected errors (R-PROV-024)."""
+# hotdocs-criterion: sha256:6a0efaa21d13b4bcde6da82219483521b435c7801b366ee7acae78dce87be1b3
+"""AC-PROV-028: schemas/manifest.schema.json reports exact errors for
+malformed `generation` and `attempt_history` values (R-PROV-024)."""
 
 import copy
 
@@ -11,6 +11,11 @@ import provenance_writer  # noqa: F401  (the component under test)
 
 SCHEMA_PATH = "schemas/manifest.schema.json"
 
+
+def _hash(prefix_char):
+    return "sha256:" + prefix_char
+
+
 A = {
     "number": 1,
     "outcome": "passed",
@@ -19,29 +24,24 @@ A = {
     "failed_requirements": [],
     "transcript_sha256": None,
 }
-A_KEYS = [
-    "number",
-    "outcome",
-    "retry_feedback",
-    "error_category",
-    "failed_requirements",
-    "transcript_sha256",
-]
+
 S = {
     "kind": "python",
     "path": ".",
     "definition_sha256": None,
-    "adapter_sha256": "sha256:a",
+    "adapter_sha256": _hash("a"),
     "versions": {"python": "3.14"},
     "lockfile_sha256": None,
 }
+
 D = {
     "name": "browser",
     "definition_sha256": None,
-    "adapter_sha256": "sha256:b",
+    "adapter_sha256": _hash("b"),
     "versions": {},
     "lockfile_sha256": None,
 }
+
 G = {
     "mode": "single",
     "generator_version": None,
@@ -72,28 +72,27 @@ def make_m():
         "secret_scan": {},
         "assets": [copy.deepcopy(S)],
         "drivers": [copy.deepcopy(D)],
-        "code_files": {"gen/foo/foo.py": "sha256:c"},
+        "code_files": {"gen/foo/foo.py": _hash("c")},
     }
 
 
 def m_with(key, value):
-    """M with key's value replaced by value (or key added last)."""
     m = make_m()
     m[key] = value
     return m
 
 
-def every_value_none(obj):
-    return {k: None for k in obj}
+def all_none(d):
+    return {k: None for k in d}
 
 
-def plus_x(obj):
-    out = copy.deepcopy(obj)
+def plus_x(d):
+    out = copy.deepcopy(d)
     out["x"] = 1
     return out
 
 
-def a_with_none_lists():
+def a_with_list_nones():
     a = copy.deepcopy(A)
     a["retry_feedback"] = [None]
     a["failed_requirements"] = [None]
@@ -115,7 +114,7 @@ CASES = [
     ),
     (
         "generation-all-none",
-        m_with("generation", every_value_none(G)),
+        m_with("generation", all_none(G)),
         ["/generation/mode: expected string"],
     ),
     (
@@ -131,11 +130,11 @@ CASES = [
     (
         "attempt-history-empty-entry",
         m_with("attempt_history", [{}]),
-        ["/attempt_history/0: missing " + k for k in A_KEYS],
+        ["/attempt_history/0: missing " + k for k in A],
     ),
     (
         "attempt-history-all-none",
-        m_with("attempt_history", [every_value_none(A)]),
+        m_with("attempt_history", [all_none(A)]),
         [
             "/attempt_history/0/number: expected integer",
             "/attempt_history/0/outcome: expected string",
@@ -149,8 +148,8 @@ CASES = [
         ["/attempt_history/0: unexpected x"],
     ),
     (
-        "attempt-history-none-list-items",
-        m_with("attempt_history", [a_with_none_lists()]),
+        "attempt-history-list-items-none",
+        m_with("attempt_history", [a_with_list_nones()]),
         [
             "/attempt_history/0/retry_feedback/0: expected string",
             "/attempt_history/0/failed_requirements/0: expected string",
@@ -161,7 +160,7 @@ CASES = [
 
 def test_valid_manifest_has_no_errors(asset_runner):
     run = asset_runner(SCHEMA_PATH)
-    assert list(run("validate", [make_m()])) == []
+    assert run("validate", [make_m()]) == []
 
 
 @pytest.mark.parametrize(
@@ -169,7 +168,7 @@ def test_valid_manifest_has_no_errors(asset_runner):
     [(c[1], c[2]) for c in CASES],
     ids=[c[0] for c in CASES],
 )
-def test_manifest_schema_errors(asset_runner, instance, expected):
+def test_generation_and_attempt_history_errors(asset_runner, instance, expected):
     run = asset_runner(SCHEMA_PATH)
     result = run("validate", [instance])
     assert list(result) == expected

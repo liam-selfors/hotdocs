@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:ffd97592dea7773321fd4f187920e9fb1057a1fc39e0bac47e48c11e83af2118
-"""AC-PROV-001: the written manifest's top-level keys exactly match
-interface/data/provenancemanifest.md's keys, no extra, none missing."""
-
+# hotdocs-criterion: sha256:9a8ad2e289aae80b6dbca73aa816a756a16b8c866caec00a99b41cee094394af
 import json
 from pathlib import Path
 
@@ -31,10 +28,14 @@ EXPECTED_KEYS = {
 }
 
 
+def _hash(ch):
+    return "sha256:" + ch * 64
+
+
 def _complete_inputs():
     generation_result = {
         "component_id": "comp-foo",
-        "spec_bundle_hash": "sha256:" + "1" * 64,
+        "spec_bundle_hash": _hash("a"),
         "model": "claude-sonnet-5",
         "prompt_version": "v12",
         "cache_hit": False,
@@ -47,13 +48,11 @@ def _complete_inputs():
         "turns": 1,
         "tool_calls": 0,
         "isolation": None,
-        # A field the manifest never writes.
-        "transcript": "some transcript text",
     }
     verification_report = {
         "component_id": "comp-foo",
         "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
         ],
         "requirement_results": {"R-FOO-001": "pass"},
         "interface_drift": False,
@@ -69,7 +68,7 @@ def _complete_inputs():
                 "kind": "python",
                 "path": ".",
                 "definition_sha256": None,
-                "adapter_sha256": "sha256:" + "a" * 64,
+                "adapter_sha256": _hash("b"),
                 "versions": {"python": "3.12.4"},
                 "lockfile_sha256": None,
             }
@@ -128,34 +127,27 @@ def _complete_inputs():
                 "transcript_sha256": None,
             },
         ],
-        "gate_versions": {
-            "compiler": "1.0.0",
-            "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-        },
-        "spec_bundle_parts": {
-            "spec": "sha256:" + "2" * 64,
-            "dependency_code": "sha256:" + "3" * 64,
-        },
+        "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
+        "spec_bundle_parts": {"spec": _hash("c"), "dependency_code": _hash("d")},
     }
 
 
-def test_ac_prov_001_manifest_top_level_keys_exact(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    gen_dir = repo_root / "gen" / "foo"
-    gen_dir.mkdir(parents=True)
-    (gen_dir / "foo.py").write_text("def run():\n    return 1\n", encoding="utf-8")
+def _read(path):
+    assert path.is_file(), "manifest not written at " + str(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    return data
 
+
+def test_ac_prov_001_manifest_top_level_keys_exactly_match(tmp_path):
+    repo_root = Path(tmp_path)
     provenance_writer.write_provenance("comp-foo", _complete_inputs(), repo_root)
 
-    paths = [
+    for path in (
         repo_root / "gen" / "foo" / ".provenance.json",
         repo_root / "verification" / "foo" / ".provenance.json",
-    ]
-    for path in paths:
-        assert path.is_file(), "manifest not written at " + str(path)
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        assert isinstance(manifest, dict)
+    ):
+        manifest = _read(path)
         keys = set(manifest.keys())
         extra = keys - EXPECTED_KEYS
         missing = EXPECTED_KEYS - keys
