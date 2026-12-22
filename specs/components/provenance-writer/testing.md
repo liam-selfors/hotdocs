@@ -26,3 +26,10 @@ None, "transcript_sha256": None, "turns": None, "tool_calls": None,
 
 "M with k: v" is M with key `k`'s value replaced by `v` (or `k` added
 last); "X with every value None" is X with each of its values `None`.
+
+## Hash values
+
+A test builds every hash-shaped value in code from one repeated
+character, such as `"sha256:" + "a" * 64`, never from a literal of
+mixed hex or base64 digits such as `"0123456789abcdef" * 4`: the
+repository's secret scan reads such literals as secrets.
