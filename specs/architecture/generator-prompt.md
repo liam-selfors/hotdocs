@@ -34,7 +34,7 @@ and its content, with one blank line between sections:
 | `## GLOSSARY` | `glossary` | always |
 | `## DEPENDENCY USAGE` | one sentence, a blank line, then the non-empty entries of `dependency_usage`, as a mapping | some entry is non-empty |
 | `## HINT_CODE` | one sentence, a blank line, then each file, sorted by path, as `--- hint file: <path> ---`, its content, `--- end hint file: <path> ---`, one blank line between files | `hint_code` is not `None` |
-| `## RETRY_FEEDBACK` | one sentence, then one line `- <R-id>` per id, in the given order | `retry_feedback` is non-empty |
+| `## RETRY_FEEDBACK` | one sentence, then one line `- <entry>` per entry, an `R-id` or an `interface drift: <finding>` line (`D445`), in the given order | `retry_feedback` is non-empty |
 
 A mapping is one `### <key>` line followed by that key's value, per key
 in sorted order, with one blank line between keys, or `(none)` when it
