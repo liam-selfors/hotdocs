@@ -9,13 +9,15 @@ Every criterion fakes every dependency: a stand-in at
 `provenance-tracker/provenance_tracker.py`,
 `verifier-orchestrator/verifier_orchestrator.py`,
 `license-scanner/license_scanner.py`, `secret-scanner/secret_scanner.py`,
-`provenance-writer/provenance_writer.py`) providing the names
+`provenance-writer/provenance_writer.py`,
+`spec-reviewer/spec_reviewer.py`) providing the names
 `interface/library.md` lists and recording each call, with its
 arguments, to a file; tests assert on call order, arguments and the
 returned `ComponentPipelineResult`. A stand-in may return plain dicts; a
 `run_attempts` stand-in returns a dict with `AttemptLoopResult`'s keys
 and calls `on_attempt` only when its test says so. Unless a criterion
-says otherwise, `current_sealed_key` returns `None`. A CLI test's
+says otherwise, `current_sealed_key` returns `None` and
+`open_contradictions` returns `[]`, so a miss goes on to `assemble`. A CLI test's
 `repo_root` also holds `specs/components/<slug>/component.md`
 (`specs/architecture/generate-cli.md`).
 

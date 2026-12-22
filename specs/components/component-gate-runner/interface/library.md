@@ -18,8 +18,10 @@ run_component_gates(
 unchanged, and `repo_root` goes to every dependency exactly as
 received, never resolved or converted. `run_component_gates` validates
 nothing itself, reads no file but the committed manifest
-(`R-GATE-011`), and changes files only as `R-GATE-012` (test files) and
-`R-GATE-013` (keeping the last verified files) say: every other fact
+(`R-GATE-011`) and, for `R-GATE-015`, the component's criteria and the
+file names in its `generated-test/` directory, and changes files only as
+`R-GATE-012` and `R-GATE-015` (test files) and `R-GATE-013` (keeping the
+last verified files) say: every other fact
 about the component comes from its dependencies.
 
 Each dependency `<slug>` is loaded from
@@ -36,7 +38,7 @@ are, in this order:
 1. `provenance-checker`'s `current_provenance_key(component_id,
    repo_root)`, then `check_provenance(component_id,
    key.spec_bundle_hash, key.gate_versions, repo_root,
-   key.spec_bundle_parts)` — on a
+   key.spec_bundle_parts)`, then `R-GATE-015`'s removals — on a
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
    nothing below is called, unless `reauthor` is a non-empty list: the
    run then goes on as a miss whose `reason` `R-GATE-011` lists

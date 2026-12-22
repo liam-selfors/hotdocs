@@ -70,7 +70,7 @@ next argument.
   `mutation_survivors` (`D427`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
-  access).
+  access), then `removed <path>` for each of `removed_tests` (`D447`).
 
 When `run_component_gates` raises `PreconditionFailure` (the spec
 bundle cannot be built, for example a hard lint failure in the
