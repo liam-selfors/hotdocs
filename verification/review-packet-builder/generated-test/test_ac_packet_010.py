@@ -7,58 +7,74 @@ from pathlib import Path
 import review_packet_builder
 
 
-OLD_MARKER = "ZQXOLDGENTOKEN7731"
-NEW_MARKER = "ZQXNEWGENTOKEN4482"
-WT_MARKER = "ZQXWTGENTOKEN9015"
-ALL_MARKERS = [OLD_MARKER, NEW_MARKER, WT_MARKER]
+OLD_MARKER = "OLDGENMARKERQX"
+NEW_MARKER = "NEWGENMARKERQX"
+WIP_MARKER = "WIPGENMARKERQX"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _git(repo_root, *args):
+def to_plain(value):
+    if isinstance(value, dict):
+        return {str(k): to_plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [to_plain(v) for v in value]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return to_plain(dataclasses.asdict(value))
+    if isinstance(value, Path):
+        return str(value)
+    if hasattr(value, "__dict__") and not isinstance(value, type):
+        return to_plain(vars(value))
+    return value
+
+
+def git(repo, *args):
     subprocess.run(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
          "-c", "commit.gpgsign=false", *args],
-        cwd=str(repo_root), check=True, capture_output=True, text=True,
+        cwd=str(repo), check=True, capture_output=True, text=True,
     )
 
 
-def _write(path, text):
+def gen_code(marker, count, variant):
+    text = "# generated module\n"
+    for i in range(count):
+        text += "def " + marker.lower() + "_func_" + str(i) + "(x):\n"
+        text += "    # " + marker + str(i) + "\n"
+        text += "    return x " + variant + " " + str(i) + "  # " + marker + "_ret" + str(i) + "\n\n"
+    return text
+
+
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text)
 
 
-def _generated_code(marker, variant, n):
-    lines = ["# generated code for comp-foo (" + variant + ")", ""]
-    for i in range(n):
-        lines.append("def " + marker.lower() + "_func_" + str(i) + "(x):")
-        lines.append("    " + repr(marker + "_" + variant + "_" + str(i)))
-        lines.append("    return x * " + str(i + 1) + " + " + str(i * 7 % 13))
-        lines.append("")
-    return "\n".join(lines) + "\n"
-
-
-def _verify_report():
-    verification_report = {
+def verification_report():
+    return {
         "component_id": "comp-foo",
         "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "generated-test", "result": "pass"},
         ],
         "requirement_results": {"R-FOO-001": "pass"},
         "interface_drift": False,
-        "mutation_score": None,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
         "mutation_error": None,
-        "mutation_threshold": None,
-        "mutation_mutants": None,
-        "mutation_killed": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 4,
+        "mutation_killed": 4,
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": "pass",
     }
-    secret_scan = {
+
+
+def secret_scan_result():
+    return {
         "scope": "full",
         "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
@@ -70,12 +86,9 @@ def _verify_report():
         "notification_delivery_error": None,
         "cache_hit": False,
     }
-    license_scan = {
-        "blocked": False,
-        "matches": [],
-        "gate_version": "license_scanner@1.0.0",
-        "cache_hit": False,
-    }
+
+
+def verify_report():
     return {
         "scope": "blast-radius",
         "ready": True,
@@ -83,165 +96,112 @@ def _verify_report():
             "comp-foo": {
                 "hit": True,
                 "reason": None,
-                "verification_report": verification_report,
-                "license_scan": license_scan,
-                "secret_scan": secret_scan,
+                "verification_report": verification_report(),
+                "license_scan": {"blocked": False, "matches": [], "gate_version": "license_scanner@1.0.0"},
+                "secret_scan": secret_scan_result(),
                 "environment_changes": [],
             }
         },
         "capabilities": {},
-        "secret_scan": secret_scan,
+        "secret_scan": secret_scan_result(),
         "not_ready_reasons": [],
     }
 
 
-def _stand_in_source():
-    return (
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
-        "                    llm_backend=None, *, rerun_on_env_drift=False):\n"
-        "    return " + repr(_verify_report()) + "\n"
-        "\n"
-        "\n"
+def build_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    log_path = tmp_path / "tracker_calls.log"
+
+    subprocess.run(["git", "init"], cwd=str(repo), check=True, capture_output=True)
+    subprocess.run(["git", "symbolic-ref", "HEAD", "refs/heads/main"], cwd=str(repo),
+                   check=True, capture_output=True)
+
+    comp_dir = repo / "specs" / "components" / "foo"
+    write(comp_dir / "component.md",
+          "---\n"
+          "id: comp-foo\n"
+          "title: Foo\n"
+          "status: draft\n"
+          "owners: [team-foo]\n"
+          "depends_on: []\n"
+          "sealed: true\n"
+          "source_path: legacy/foo/\n"
+          "---\n\n"
+          "# Foo\n\nThe foo component.\n")
+    write(comp_dir / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n**R-FOO-001** \u2014 The foo MUST return its input plus one.\n")
+    write(comp_dir / "acceptance" / "AC-FOO-001.md",
+          "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n\n"
+          "```gherkin\nGiven an input 1\nWhen foo runs\nThen it returns 2\n```\n")
+    write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
+
+    write(repo / "gen" / "foo" / "foo.py", gen_code(OLD_MARKER, 40, "+"))
+
+    tracker_src = (
+        "from pathlib import Path\n\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "REPORT = " + repr(verify_report()) + "\n\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    with open(LOG_PATH, 'a') as fh:\n"
+        "        fh.write('check_readiness\\n')\n"
+        "    return REPORT\n\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
+    write(repo / "gen" / "provenance-tracker" / "provenance_tracker.py", tracker_src)
+
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "initial")
+
+    git(repo, "checkout", "-b", "feature")
+    write(comp_dir / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n**R-FOO-001** \u2014 The foo MUST return its input plus two.\n")
+    write(repo / "gen" / "foo" / "foo.py", gen_code(NEW_MARKER, 55, "*"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-m", "change foo spec and regenerate")
+
+    # An uncommitted, further substantial generated-code change.
+    write(repo / "gen" / "foo" / "foo.py", gen_code(WIP_MARKER, 30, "-"))
+
+    return repo, log_path
 
 
-def _component_md():
-    return (
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Foo does foo things.\n"
-    )
+def assert_no_gen_diff(text):
+    for marker in (OLD_MARKER, NEW_MARKER, WIP_MARKER):
+        assert marker not in text, "generated-code content " + marker + " found in packet"
+        assert marker.lower() not in text, "generated-code content " + marker.lower() + " found in packet"
+    for header in ("a/gen/foo/foo.py", "b/gen/foo/foo.py", "diff --git a/gen/"):
+        assert header not in text, "generated-code diff header " + header + " found in packet"
 
 
-def _requirement(text):
-    return "# R-FOO-001\n\n**R-FOO-001** — " + text + "\n"
+def test_ac_packet_010_no_generated_code_diff(tmp_path, capsys):
+    repo, log_path = build_repo(tmp_path)
+    changed = ["comp-foo", "R-FOO-001"]
 
+    packet = review_packet_builder.build_review_packet(changed, repo)
 
-def _acceptance():
-    return (
-        "# AC-FOO-001\n"
-        "\n"
-        "Covers: R-FOO-001\n"
-        "Kind: compiled\n"
-        "\n"
-        "```gherkin\n"
-        "Given a foo\n"
-        "When it runs\n"
-        "Then it returns foo\n"
-        "```\n"
-    )
+    assert log_path.is_file() and "check_readiness" in log_path.read_text()
 
+    # Sanity: the packet is a real packet.
+    field(packet, "spec_diff")
+    regenerated = field(packet, "regenerated_components")
 
-def _build_repo(repo_root):
-    repo_root.mkdir(parents=True, exist_ok=True)
-    _git(repo_root, "init")
-    _git(repo_root, "symbolic-ref", "HEAD", "refs/heads/main")
+    plain = to_plain(packet)
+    text = json.dumps(plain, default=str) + "\n" + repr(packet)
+    assert_no_gen_diff(text)
 
-    comp = repo_root / "specs" / "components" / "foo"
-    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Foo** — a foo.\n")
-    _write(comp / "component.md", _component_md())
-    _write(comp / "requirements" / "R-FOO-001.md",
-           _requirement("The foo MUST return foo."))
-    _write(comp / "acceptance" / "AC-FOO-001.md", _acceptance())
-    _write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    _write(repo_root / "legacy" / "foo" / "README.md", "legacy foo\n")
-    _write(repo_root / "gen" / "foo" / "foo.py", _generated_code(OLD_MARKER, "old", 30))
-    _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py",
-           _stand_in_source())
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-m", "initial")
+    # The rendered CLI output, in both formats, carries none either.
+    for fmt in ("markdown", "json"):
+        code = review_packet_builder.main([
+            "review-packet", "build",
+            "--changed=comp-foo", "--changed=R-FOO-001",
+            "--repo-root=" + str(repo),
+            "--format=" + fmt,
+        ])
+        out = capsys.readouterr()
+        assert code == 0, out.err
+        assert_no_gen_diff(out.out)
 
-    # Feature branch: spec change plus a substantial generated-code change.
-    _git(repo_root, "checkout", "-b", "feature")
-    _write(comp / "requirements" / "R-FOO-001.md",
-           _requirement("The foo MUST return foo, and MUST log each call."))
-    _write(repo_root / "gen" / "foo" / "foo.py", _generated_code(NEW_MARKER, "new", 60))
-    _write(repo_root / "gen" / "foo" / "helpers.py", _generated_code(NEW_MARKER, "helpers", 20))
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-m", "change foo")
-
-    # Uncommitted working-tree change too, so every plausible diff base sees one.
-    _write(comp / "requirements" / "R-FOO-001.md",
-           _requirement("The foo MUST return foo, MUST log each call, and MUST be fast."))
-    _write(repo_root / "gen" / "foo" / "foo.py", _generated_code(WT_MARKER, "wt", 45))
-
-
-def _packet_text(packet):
-    names = [
-        "spec_diff", "changed_requirements", "regenerated_components",
-        "verification_results", "compliance_flags", "provenance_hit_status",
-        "capability_scenarios", "exemption_changes", "screenshots", "residual_risk",
-    ]
-    parts = [repr(packet)]
-    if dataclasses.is_dataclass(packet) and not isinstance(packet, type):
-        parts.append(json.dumps(dataclasses.asdict(packet), default=str))
-    elif isinstance(packet, dict):
-        parts.append(json.dumps(packet, default=str))
-    else:
-        try:
-            parts.append(json.dumps(vars(packet), default=str))
-        except TypeError:
-            pass
-    for name in names:
-        try:
-            value = field(packet, name)
-        except (KeyError, AttributeError):
-            continue
-        parts.append(repr(value))
-        parts.append(json.dumps(value, default=str))
-    return "\n".join(parts)
-
-
-def _assert_no_generated_diff(text):
-    for marker in ALL_MARKERS:
-        assert marker not in text, "generated-code content " + repr(marker) + " found in packet"
-        assert marker.lower() not in text, "generated-code content " + repr(marker.lower()) + " found in packet"
-    for header in ("a/gen/foo/", "b/gen/foo/"):
-        assert header not in text, "generated-code diff header " + repr(header) + " found in packet"
-
-
-def test_ac_packet_010_library_packet_has_no_generated_code_diff(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-
-    packet = review_packet_builder.build_review_packet(["comp-foo", "R-FOO-001"], repo_root)
-
-    # The packet was built and carries its spec diff section.
-    spec_diff = field(packet, "spec_diff")
-    assert isinstance(spec_diff, str)
-
-    _assert_no_generated_diff(_packet_text(packet))
-
-
-def test_ac_packet_010_cli_json_packet_has_no_generated_code_diff(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-
-    code = review_packet_builder.main([
-        "review-packet", "build",
-        "--changed=comp-foo", "--changed", "R-FOO-001",
-        "--repo-root", str(repo_root),
-        "--format=json",
-    ])
-    captured = capsys.readouterr()
-    assert code == 0, captured.err
-
-    document = json.loads(captured.out)
-    assert "spec_diff" in document
-
-    _assert_no_generated_diff(captured.out)
-    _assert_no_generated_diff(json.dumps(document))
+    assert regenerated is not None
