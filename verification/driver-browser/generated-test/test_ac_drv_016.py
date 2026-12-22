@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:02e915c24a96cde125fbcd8e31a9509cec0bfeb185643a197acae814a873aefa
+# hotdocs-criterion: sha256:18867319500603c049cc5d83d2fd2c218a1915d1678ef0e6f8f48b8b5bdc64a6
+"""AC-DRV-016: reading an unnamed member of an Element, Page or Session
+raises DriverMisuse (an AttributeError) with the stated message, while
+named members read without raising."""
+
 from pathlib import Path
 
 import pytest
@@ -9,19 +13,23 @@ import driver_browser
 REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 @pytest.fixture(scope="session")
 def provisioned():
     result = driver_browser.provision(REPO_ROOT)
-    if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
-    return result
+    ok = result["ok"] if isinstance(result, dict) else getattr(result, "ok")
+    if not ok:
+        reason = result["reason"] if isinstance(result, dict) else getattr(result, "reason")
+        pytest.fail("provision failed: " + str(reason))
+    return REPO_ROOT
 
 
-def test_ac_drv_016_unknown_members_raise_driver_misuse(provisioned, tmp_path):
+def _misuse(obj, member):
+    with pytest.raises(Exception) as info:
+        getattr(obj, member)
+    return info.value
+
+
+def test_ac_drv_016(provisioned, tmp_path):
     page_path = tmp_path / "d.html"
     page_path.write_text(
         "<!DOCTYPE html>\n"
@@ -30,33 +38,30 @@ def test_ac_drv_016_unknown_members_raise_driver_misuse(provisioned, tmp_path):
         encoding="utf-8",
     )
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(provisioned, tmp_path)
     try:
         page = session.open(page_path)
 
-        reads = [
-            lambda: page.find(css="#x").drag,
-            lambda: page.goto,
-            lambda: session.launch,
+        errors = [
+            _misuse(page.find(css="#x"), "drag"),
+            _misuse(page, "goto"),
+            _misuse(session, "launch"),
         ]
-        messages = []
-        for read in reads:
-            with pytest.raises(AttributeError) as excinfo:
-                read()
-            assert isinstance(excinfo.value, AttributeError)
-            assert type(excinfo.value).__name__ == "DriverMisuse"
-            messages.append(str(excinfo.value))
-
-        assert messages == [
+        expected = [
             "browser driver: Element has no drag; see specs/architecture/test-driver-browser.md",
             "browser driver: Page has no goto; see specs/architecture/test-driver-browser.md",
             "browser driver: Session has no launch; see specs/architecture/test-driver-browser.md",
         ]
 
-        # Documented members are read without raising.
+        for err in errors:
+            assert isinstance(err, AttributeError), repr(err)
+            assert type(err).__name__ == "DriverMisuse", repr(err)
+        assert [str(err) for err in errors] == expected
+
+        # Named members read without raising.
         drag_by = page.find(css="#x").drag_by
-        assert drag_by is not None
         url = page.url
+        assert drag_by is not None
         assert url is not None
     finally:
         session.close()

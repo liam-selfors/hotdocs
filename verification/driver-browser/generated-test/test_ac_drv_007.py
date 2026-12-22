@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:6310386e4bf449dae3bc8cf21e17f5c8690ffc5213d3a22e28e38e1072e9ecf0
+# hotdocs-criterion: sha256:72d40d283c0f036cd62ccb0fbd27af1e09cb0f9517681a22510459747f120fe1
+"""AC-DRV-007: keyboard, pointer, form and viewport actions reach the page's handlers."""
+
 from pathlib import Path
 
 import pytest
@@ -17,62 +19,56 @@ def field(value, name):
 def provisioned():
     result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
+        pytest.fail("browser environment could not be provisioned: " + str(field(result, "reason")))
     return result
 
 
 PAGE = (
     "<!DOCTYPE html>\n"
-    "<html>\n"
+    "<html lang=\"en\">\n"
     "<head>\n"
     "<meta charset=\"utf-8\">\n"
     "<title>Keys</title>\n"
     "<style>\n"
-    "html, body { margin: 0; padding: 0; }\n"
-    "body { width: 480px; height: 380px; position: relative; overflow: hidden; }\n"
-    ".box { position: absolute; width: 60px; height: 40px; background: #ccc; }\n"
-    "#out { position: absolute; left: 10px; top: 10px; width: 200px; height: 30px; margin: 0; }\n"
-    "#d { left: 10px; top: 60px; }\n"
-    "#h { left: 400px; top: 300px; }\n"
-    "#s { position: absolute; left: 100px; top: 60px; width: 80px; height: 30px; }\n"
-    "#w { left: 220px; top: 60px; }\n"
-    "#g { left: 10px; top: 160px; width: 200px; }\n"
-    "#m { left: 300px; top: 160px; }\n"
-    "#k { position: absolute; left: 10px; top: 260px; width: 20px; height: 20px; margin: 0; }\n"
+    "html, body { margin: 0; padding: 0; overflow: hidden; }\n"
+    "#out { margin: 0; height: 24px; width: 300px; }\n"
+    ".box { display: block; width: 200px; height: 28px; margin: 0 0 6px 0; "
+    "background: #ddd; user-select: none; }\n"
+    "select, label { display: block; margin: 0 0 6px 0; }\n"
     "</style>\n"
     "</head>\n"
     "<body>\n"
     "<p id=\"out\">none</p>\n"
-    "<div id=\"d\" class=\"box\">d</div>\n"
-    "<div id=\"h\" class=\"box\">h</div>\n"
+    "<div id=\"d\" class=\"box\">Double</div>\n"
+    "<div id=\"h\" class=\"box\">Hover</div>\n"
     "<select id=\"s\"><option value=\"a\">a</option><option value=\"b\">b</option></select>\n"
-    "<div id=\"w\" class=\"box\">w</div>\n"
-    "<div id=\"g\" class=\"box\">g</div>\n"
-    "<button id=\"m\" class=\"box\">m</button>\n"
-    "<input type=\"checkbox\" id=\"k\">\n"
+    "<div id=\"w\" class=\"box\">Wheel</div>\n"
+    "<div id=\"g\" class=\"box\">Drag</div>\n"
+    "<div id=\"m\" class=\"box\">Modifier</div>\n"
+    "<label><input type=\"checkbox\" id=\"k\"> Check</label>\n"
     "<script>\n"
     "var out = document.getElementById('out');\n"
-    "function show(t) { out.textContent = t; }\n"
-    "document.addEventListener('keydown', function (e) { show('key:' + e.key); });\n"
-    "document.getElementById('d').addEventListener('dblclick', function () { show('dbl'); });\n"
-    "document.getElementById('h').addEventListener('mouseenter', function () { show('hover'); });\n"
-    "document.getElementById('s').addEventListener('change', function (e) { show('sel:' + e.target.value); });\n"
-    "document.getElementById('w').addEventListener('wheel', function (e) { e.preventDefault(); show('wheel'); }, { passive: false });\n"
+    "function write(t) { out.textContent = t; }\n"
+    "document.addEventListener('keydown', function (e) { write('key:' + e.key); });\n"
+    "document.getElementById('d').addEventListener('dblclick', function () { write('dbl'); });\n"
+    "document.getElementById('h').addEventListener('mouseenter', function () { write('hover'); });\n"
+    "document.getElementById('s').addEventListener('change', function (e) { write('sel:' + e.target.value); });\n"
+    "document.getElementById('w').addEventListener('wheel', function (e) { e.preventDefault(); write('wheel'); }, { passive: false });\n"
     "var dragStart = null;\n"
     "document.getElementById('g').addEventListener('mousedown', function (e) { dragStart = e.clientX; });\n"
     "document.addEventListener('mouseup', function (e) {\n"
-    "  if (dragStart !== null) { show('drag:' + Math.round(e.clientX - dragStart)); dragStart = null; }\n"
+    "  if (dragStart !== null) { write('drag:' + Math.round(e.clientX - dragStart)); dragStart = null; }\n"
     "});\n"
-    "document.getElementById('m').addEventListener('click', function (e) { if (e.shiftKey) { show('shift'); } });\n"
-    "document.getElementById('k').addEventListener('change', function (e) { show('chk:' + e.target.checked); });\n"
-    "window.addEventListener('resize', function () { show('size:' + window.innerWidth); });\n"
+    "document.getElementById('m').addEventListener('click', function (e) { if (e.shiftKey) { write('shift'); } });\n"
+    "document.getElementById('k').addEventListener('change', function (e) { write('chk:' + e.target.checked); });\n"
+    "window.addEventListener('resize', function () { write('size:' + window.innerWidth); });\n"
     "</script>\n"
     "</body>\n"
     "</html>\n"
 )
 
 
-def test_ac_drv_007_actions_and_reads(provisioned, tmp_path):
+def test_ac_drv_007(provisioned, tmp_path):
     page_file = tmp_path / "keys.html"
     page_file.write_text(PAGE, encoding="utf-8")
 

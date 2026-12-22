@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d85e9046cb4ab27efdf030cb62903b84da6f0b769451ba3d1c397cb34d891f7e",
+  "spec_bundle_hash": "sha256:5d2466845752544492ef5d6289d27ed20375679a9efb6e86b70f531c817d2aff",
   "spec_bundle_parts": {
     "spec": "sha256:b8ba4323a975aac90f6c17528a4384704b0b0252167f79051699d5e7bbf27511",
-    "dependency_code": "sha256:0027e2c511908ce2fd1fccc773294f12868420eb01cc2d8669acdd1480198c5e"
+    "dependency_code": "sha256:1b93e39a63fcc3b0eebd659345b2b2eadd30fbda279c9f817d349caffd35d65e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:14:16Z",
+  "generated_at": "2026-12-22T15:37:39Z",
   "verification_run_id": "docs-site-renderer-attempt-1",
   "verification_report": {
     "component_id": "comp-docs-site-renderer",
@@ -127,7 +127,7 @@
         "covers": "R-DOCS-002",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "All four pages show the size status as text with a coloured bar beside it: comp-alpha shows 'Size: ok' with a green bar and comp-beta shows 'Size: over' with a red bar, in both the light and the dark scheme. Red is clearly a warning colour and is distinct from comp-alpha's green in both schemes. Text is easy to read: dark text on white in light mode, light text on a near-black background in dark mode. The muted grey 'absent' labels still have adequate contrast, and the links are legible in both schemes. Nothing on any page overlaps or is cut off; the whole layout, through the Owners list, is fully visible."
+        "rationale": "All four screenshots meet the criterion. comp-alpha's page reads 'Size: ok' with a green bar just before the text, in both schemes. comp-beta's page reads 'Size: over' with a red bar, which is a clear warning colour distinct from alpha's green, in both schemes. In the light scheme the body text is dark on white and the muted 'absent' text is grey but legible. In the dark scheme the text is light on a near-black background, the muted text is legible, and the links are a readable blue. Headings, sections, links and the owners list are all laid out cleanly, with nothing overlapping, clipped or cut off. The size bar is narrow, but its colour is still clearly visible and distinguishable."
       }
     ],
     "requirement_results": {
@@ -142,6 +142,7 @@
       "R-DOCS-009": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.948051948051948,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -194,8 +195,8 @@
     "drivers": [
       {
         "name": "browser",
-        "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-        "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+        "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+        "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
         "versions": {
           "playwright": "1.64.1",
           "chromium": "156.0.8078.4"
@@ -357,7 +358,12 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "line": 14
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -423,10 +429,6 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
-        "type": "Hex High Entropy String"
-      },
-      {
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -571,8 +573,8 @@
   "drivers": [
     {
       "name": "browser",
-      "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-      "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+      "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+      "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
       "versions": {
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4"

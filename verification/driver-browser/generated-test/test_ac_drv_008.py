@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8d3f0f55502c7367a041cd7828e7e99a62dbfa8f455ebfdbecf75f1cae295da9
+# hotdocs-criterion: sha256:25fdc0d70cb3e932459cf1d75fd080ba4c7c6646d2bd69ab5928fd4f94202bf7
 import re
 from pathlib import Path
 
@@ -19,11 +19,11 @@ def provisioned():
     ENV_ROOT.mkdir(parents=True, exist_ok=True)
     result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
+        pytest.fail("browser provisioning failed: " + str(field(result, "reason")))
     return ENV_ROOT
 
 
-PAGE_HTML = (
+PAGE = (
     "<!DOCTYPE html>\n"
     "<html lang=\"en\">\n"
     "<head><meta charset=\"utf-8\"><title>AC-DRV-008</title></head>\n"
@@ -36,14 +36,15 @@ PAGE_HTML = (
 )
 
 
-def test_open_relative_path_and_find_by_label_test_id_and_role(provisioned, tmp_path):
+def test_ac_drv_008_relative_open_and_selectors(provisioned, tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
-    (sub / "page.html").write_text(PAGE_HTML, encoding="utf-8")
+    (sub / "page.html").write_text(PAGE, encoding="utf-8")
 
     session = driver_browser.open_session(provisioned, tmp_path)
     try:
         page = session.open("sub/page.html")
+
         page.find(label="Query").fill("abc")
         assert page.find(css="#q").value() == "abc"
         assert page.find(test_id="badge").text() == "New"
@@ -52,13 +53,20 @@ def test_open_relative_path_and_find_by_label_test_id_and_role(provisioned, tmp_
         session.close()
 
 
-def test_open_missing_file_raises_no_such_file(provisioned, tmp_path):
+def test_ac_drv_008_missing_file(provisioned, tmp_path):
     session = driver_browser.open_session(provisioned, tmp_path)
     try:
-        expected = "no such file: " + str(tmp_path / "missing.html")
-        with pytest.raises(Exception, match="^" + re.escape(expected) + "$") as excinfo:
+        candidates = {
+            str(tmp_path / "missing.html"),
+            str(tmp_path.resolve() / "missing.html"),
+        }
+        pattern = (
+            "^no such file: (?:"
+            + "|".join(re.escape(c) for c in sorted(candidates))
+            + ")$"
+        )
+        with pytest.raises(Exception, match=pattern) as excinfo:
             session.open("missing.html")
         assert isinstance(excinfo.value, driver_browser.BrowserError)
-        assert str(excinfo.value) == expected
     finally:
         session.close()

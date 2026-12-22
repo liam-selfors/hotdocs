@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c473245acad975590470fa58ac67e7891eab3f2ee610d927d00becc837b8ad22
+# hotdocs-criterion: sha256:c07abdd3e18979a94371c5434c1d223acc7dd2d66c95b150696133d7201ff4c4
 import re
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -16,10 +16,11 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(REPO_ROOT)
+    ENV_ROOT.mkdir(parents=True, exist_ok=True)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
         pytest.fail("browser provisioning failed: " + str(field(result, "reason")))
-    return result
+    return ENV_ROOT
 
 
 PAGE = (
@@ -41,7 +42,7 @@ def test_ac_drv_006_element_reads(provisioned, tmp_path):
     page_path = tmp_path / "index.html"
     page_path.write_text(PAGE, encoding="utf-8")
 
-    session = driver_browser.open_session(REPO_ROOT, tmp_path)
+    session = driver_browser.open_session(provisioned, tmp_path)
     try:
         page = session.open(page_path, width=400, height=300)
 
@@ -53,14 +54,15 @@ def test_ac_drv_006_element_reads(provisioned, tmp_path):
 
         assert page.find(css="#c").checked() is True
 
-        assert page.find(css="#box").box() == {"x": 10, "y": 20, "width": 30, "height": 40}
+        box = page.find(css="#box").box()
+        assert dict(box) == {"x": 10, "y": 20, "width": 30, "height": 40}
 
         assert page.find(css="li").nth(1).text() == "two"
 
         assert page.find(css="ul").find(text="three").text() == "three"
 
-        with pytest.raises(driver_browser.BrowserError, match=re.escape("3 elements match css=li")) as excinfo:
+        with pytest.raises(Exception, match="^" + re.escape("3 elements match css=li") + "$") as excinfo:
             page.find(css="li").text()
-        assert str(excinfo.value) == "3 elements match css=li"
+        assert isinstance(excinfo.value, driver_browser.BrowserError)
     finally:
         session.close()

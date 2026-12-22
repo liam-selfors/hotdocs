@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:4f5813659085406495936794a06601e78d808e73d2e2b9efb0ebd6d10bedb1b2
+# hotdocs-criterion: sha256:9cadd489d169ac07e07a8705827a27f7df1b65ed8ca3f61876db368fe835f2fe
+"""AC-PROVCHECK-004: an llm-judge criterion in the matching manifest, with
+VAR-TRUST-JUDGE-PROVENANCE false, makes check_provenance report a miss."""
+
 import hashlib
 import json
 import os
@@ -7,21 +10,23 @@ from pathlib import Path
 import provenance_checker
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 H = "sha256:" + "1" * 64
 PK = "sha256:" + "a" * 64
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def _sha256_file(path):
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
 def _write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-
-
-def _sha(path):
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    return path
 
 
 def _plant_python_adapter(repo_root):
@@ -33,7 +38,7 @@ def _plant_python_adapter(repo_root):
         "interpreter": "/fake/python",
     }
     source = (
-        "KIND = " + repr("python") + "\n"
+        'KIND = "python"\n'
         "\n"
         "\n"
         "def guidance():\n"
@@ -43,9 +48,7 @@ def _plant_python_adapter(repo_root):
         "def provision(repo_root):\n"
         "    return " + repr(provision_result) + "\n"
     )
-    path = repo_root / "gen" / "kind-python" / "kind_python.py"
-    _write(path, source)
-    return path
+    return _write(repo_root / "gen" / "kind-python" / "kind_python.py", source)
 
 
 def _plant_component(repo_root):
@@ -59,15 +62,11 @@ def _plant_component(repo_root):
         "---\n"
         "\n"
         "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component.\n"
     )
     _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
 
-def _plant_manifest(repo_root, python_asset):
+def _plant_manifest(repo_root, python_entry):
     manifest = {
         "spec_bundle_hash": H,
         "spec_bundle_parts": None,
@@ -90,6 +89,7 @@ def _plant_manifest(repo_root, python_asset):
         "generated_at": "2026-01-01T00:00:00Z",
         "verification_run_id": "foo-attempt-1",
         "verification_report": {
+            "component_id": "comp-foo",
             "criteria": [
                 {
                     "id": "AC-FOO-001",
@@ -98,46 +98,49 @@ def _plant_manifest(repo_root, python_asset):
                     "result": "pass",
                     "rationale": "looks right",
                 }
-            ]
+            ],
+            "requirement_results": {"R-FOO-001": "pass"},
+            "overall": "pass",
         },
         "license_scan": {},
         "secret_scan": {},
-        "assets": [python_asset],
+        "assets": [python_entry],
         "drivers": [],
     }
-    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest, indent=2))
+    _write(
+        repo_root / "gen" / "foo" / ".provenance.json",
+        json.dumps(manifest, indent=2),
+    )
 
 
-def test_llm_judge_criterion_with_untrusted_judge_provenance_is_a_miss(tmp_path):
+def test_ac_provcheck_004_llm_judge_untrusted_is_miss(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
     adapter_path = _plant_python_adapter(repo_root)
     _plant_component(repo_root)
-    python_asset = {
+    python_entry = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": _sha(adapter_path),
+        "adapter_sha256": _sha256_file(adapter_path),
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-    _plant_manifest(repo_root, python_asset)
+    _plant_manifest(repo_root, python_entry)
 
-    name = "VAR_TRUST_JUDGE_PROVENANCE"
-    had_previous = name in os.environ
-    previous = os.environ.get(name)
-    os.environ[name] = "false"
+    had_previous = "VAR_TRUST_JUDGE_PROVENANCE" in os.environ
+    previous = os.environ.get("VAR_TRUST_JUDGE_PROVENANCE")
+    os.environ["VAR_TRUST_JUDGE_PROVENANCE"] = "false"
     try:
         result = provenance_checker.check_provenance("comp-foo", H, {}, repo_root)
     finally:
+        os.environ.pop("VAR_TRUST_JUDGE_PROVENANCE", None)
         if had_previous:
-            os.environ[name] = previous
-        else:
-            os.environ.pop(name, None)
+            os.environ["VAR_TRUST_JUDGE_PROVENANCE"] = previous
 
     assert field(result, "hit") is False
-    # A miss is definitive: no manifest field is trusted or passed through.
+    # A definitive miss carries none of the manifest's fields (R-PROVCHECK-003).
     assert field(result, "verification_report") is None
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None

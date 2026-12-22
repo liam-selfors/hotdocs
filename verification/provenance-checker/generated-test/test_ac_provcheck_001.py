@@ -1,32 +1,34 @@
-# hotdocs-criterion: sha256:3ed6bb4fdbb2dfb310297960d6da109c043614d0d45a685fa0c7282004f51b59
+# hotdocs-criterion: sha256:503e8a4cb7858b5e0fc94e754aee976aabfd99e88b45699ed1fd4cebc8063b50
+import copy
 import hashlib
 import json
 from pathlib import Path
-
-import pytest
 
 import provenance_checker
 
 
 PK = "sha256:" + "a" * 64
+H = "sha256:" + "1" * 64
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _sha256_file(path):
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def _as_plain(value):
+    if value is None or isinstance(value, (dict, list, str, int, float, bool)):
+        return value
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    return value
 
 
 def _write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    return path
 
 
-def _fake_python_adapter_source():
+def _plant_python_adapter(repo_root):
     provision_result = {
         "ok": True,
         "reason": "",
@@ -34,7 +36,7 @@ def _fake_python_adapter_source():
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    return (
+    source = (
         "KIND = " + repr("python") + "\n"
         "\n"
         "\n"
@@ -54,23 +56,26 @@ def _fake_python_adapter_source():
         "    return {" + repr("names") + ": []}\n"
         "\n"
         "\n"
+        "def asset_runner(asset_file):\n"
+        "    def run(entry, args):\n"
+        "        return None\n"
+        "    return run\n"
+        "\n"
+        "\n"
         "def strength_sites(asset_file):\n"
         "    return []\n"
         "\n"
         "\n"
         "def apply_site(asset_file, site):\n"
         "    return None\n"
-        "\n"
-        "\n"
-        "def asset_runner(asset_file):\n"
-        "    def run(entry, args):\n"
-        "        return None\n"
-        "    return run\n"
     )
+    path = repo_root / "gen" / "kind-python" / "kind_python.py"
+    _write(path, source)
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _component_md():
-    return (
+def _plant_component_md(repo_root):
+    text = (
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -85,20 +90,25 @@ def _component_md():
         "\n"
         "A fixture component.\n"
     )
+    _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
 
-def _build_repo(repo_root, spec_bundle_hash, gate_versions):
-    adapter = _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        _fake_python_adapter_source(),
-    )
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", _component_md())
+def test_ac_provcheck_001_hash_match_without_llm_judge_is_verbatim_hit(tmp_path, monkeypatch):
+    # Even with judge provenance distrusted, a component without llm-judge
+    # criteria is honored unconditionally.
+    monkeypatch.setenv("VAR_TRUST_JUDGE_PROVENANCE", "false")
 
-    python_entry = {
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    pa = _plant_python_adapter(repo_root)
+    _plant_component_md(repo_root)
+
+    p_entry = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": _sha256_file(adapter),
+        "adapter_sha256": pa,
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
@@ -107,48 +117,49 @@ def _build_repo(repo_root, spec_bundle_hash, gate_versions):
         "component_id": "comp-foo",
         "criteria": [
             {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {
-                "id": "AC-FOO-002",
-                "covers": "R-FOO-002",
-                "kind": "generated-test",
-                "result": "pass",
-                "test_authoring": {
-                    "model": "gpt-5",
-                    "seed": 0,
-                    "prompt_version": "v1",
-                    "cache_hit": False,
-                },
-            },
+            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "generated-test", "result": "pass",
+             "test_authoring": {"model": "gpt-5", "seed": 0, "prompt_version": "v1",
+                                "cache_hit": False}},
         ],
         "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "pass"},
         "interface_drift": False,
-        "mutation_score": 0.87,
+        "interface_drift_findings": [],
+        "mutation_score": 0.92,
         "mutation_error": None,
-        "assets": [python_entry],
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 25,
+        "mutation_killed": 23,
+        "mutation_survivors": ["foo.py:12: a < b -> a >= b", "foo.py:30: x + 1 -> x - 1"],
+        "assets": [copy.deepcopy(p_entry)],
         "drivers": [],
         "overall": "pass",
+        "extra_marker_field": {"nested": [1, 2, 3], "note": "kept verbatim"},
     }
     license_scan = {
         "component_id": "comp-foo",
-        "gate_version": gate_versions["license_scanner"],
+        "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
         "evaluated": True,
         "reason": None,
-        "similarity_score": 0.12,
+        "similarity_score": 0.55,
         "block_threshold": 0.7,
         "blocked": False,
-        "matches": [],
-        "notified": False,
+        "matches": [
+            {"reference_id": "ref-123", "license_family": "gpl-3.0",
+             "risk_tier": "high", "score": 0.55}
+        ],
+        "notified": True,
         "notification_delivery_error": None,
         "cache_hit": False,
     }
     secret_scan = {
         "scope": "full",
-        "gate_version": gate_versions["secret_scanner"],
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [
             {"rule_id": "AWS Access Key", "file": "verification/foo/test_x.py", "line": 3}
         ],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -156,80 +167,38 @@ def _build_repo(repo_root, spec_bundle_hash, gate_versions):
     }
 
     manifest = {
-        "spec_bundle_hash": spec_bundle_hash,
+        "spec_bundle_hash": H,
         "spec_bundle_parts": None,
         "model_pin": "claude-sonnet-5",
-        "prompt_version": "v11",
+        "prompt_version": "v1",
         "retry_feedback": None,
-        "generation": {
-            "mode": "single",
-            "generator_version": gate_versions["generator"],
-            "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
-            "isolation": None,
-        },
+        "generation": {"mode": "single", "generator_version": None,
+                       "transcript_sha256": None, "turns": 1, "tool_calls": 0,
+                       "isolation": None},
         "attempts": 1,
-        "attempt_history": [
-            {
-                "number": 1,
-                "outcome": "passed",
-                "retry_feedback": [],
-                "error_category": None,
-                "failed_requirements": [],
-                "transcript_sha256": None,
-            }
-        ],
+        "attempt_history": [],
         "pipeline_version": "v1",
-        "gate_versions": dict(gate_versions),
+        "gate_versions": {},
         "provenance_hit": False,
-        "generated_at": "2026-11-02T00:00:00Z",
+        "generated_at": "2026-01-01T00:00:00Z",
         "verification_run_id": "foo-attempt-1",
         "verification_report": verification_report,
         "license_scan": license_scan,
         "secret_scan": secret_scan,
-        "assets": [python_entry],
+        "assets": [copy.deepcopy(p_entry)],
         "drivers": [],
     }
-    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest, indent=2))
-    return manifest
+    manifest_path = repo_root / "gen" / "foo" / ".provenance.json"
+    _write(manifest_path, json.dumps(manifest, indent=2))
 
+    committed = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-@pytest.mark.parametrize("trust_judge", [None, "false", "true"])
-def test_ac_provcheck_001_hash_match_without_llm_judge_is_verbatim_hit(
-    tmp_path, monkeypatch, trust_judge
-):
-    if trust_judge is None:
-        monkeypatch.delenv("VAR_TRUST_JUDGE_PROVENANCE", raising=False)
-    else:
-        monkeypatch.setenv("VAR_TRUST_JUDGE_PROVENANCE", trust_judge)
+    result = provenance_checker.check_provenance("comp-foo", H, {}, repo_root)
 
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    spec_bundle_hash = "sha256:" + hashlib.sha256(b"foo-bundle").hexdigest()
-    gate_versions = {
-        "compiler": "criterion-compiler@1.0.0",
-        "generated_test": "generated_test@3.0.0",
-        "verifier": "verifier-orchestrator@4.0.0",
-        "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
-        "secret_scanner": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-        "generator": "generator@3.2.0+v12",
-    }
-    manifest = _build_repo(repo_root, spec_bundle_hash, gate_versions)
-
-    # Precondition: the committed report holds no llm-judge-kind criterion.
-    assert all(c["kind"] != "llm-judge" for c in manifest["verification_report"]["criteria"])
-
-    result = provenance_checker.check_provenance(
-        "comp-foo", spec_bundle_hash, dict(gate_versions), repo_root
+    assert field(result, "hit") is True, (
+        "expected hit, got reason " + repr(field(result, "reason"))
     )
-
-    assert field(result, "hit") is True, field(result, "reason")
     assert field(result, "reason") is None
-
-    committed = json.loads(
-        (repo_root / "gen" / "foo" / ".provenance.json").read_text(encoding="utf-8")
-    )
-    assert field(result, "verification_report") == committed["verification_report"]
-    assert field(result, "license_scan") == committed["license_scan"]
-    assert field(result, "secret_scan") == committed["secret_scan"]
+    assert _as_plain(field(result, "verification_report")) == committed["verification_report"]
+    assert _as_plain(field(result, "license_scan")) == committed["license_scan"]
+    assert _as_plain(field(result, "secret_scan")) == committed["secret_scan"]

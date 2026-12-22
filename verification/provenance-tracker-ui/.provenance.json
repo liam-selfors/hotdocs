@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8e59bbcac3d5f86bf290301428338b7581cc6cd88f7dc8448a4954f73f3b84cb",
+  "spec_bundle_hash": "sha256:d102b22cf1e1d4fc924848a447a4c8c9e182ae6d5c3952f7bf5a9fcb3054a7ab",
   "spec_bundle_parts": {
-    "spec": "sha256:4b46513f727d1695e4c8f57c45c436c287c552d5626ec287865fa8ebce4a4d9f",
-    "dependency_code": "sha256:6d9fcbb01eea32a8c8f78969a6de174594d6009daeff8793ef706671e66d94ff"
+    "spec": "sha256:fff321d783ae8b4db10c176caeb2f6101aab43ea2118fc91ef59bd159dd5392f",
+    "dependency_code": "sha256:e5f7876d689192364d4825f0c8f36f2e4ecc543016e2978416a1b2a027ca8f63"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T10:55:24Z",
+  "generated_at": "2026-12-22T15:32:00Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -36,25 +36,13 @@
         "id": "AC-UI-001",
         "covers": "R-UI-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-002",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-003",
@@ -66,37 +54,19 @@
         "id": "AC-UI-004",
         "covers": "R-UI-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-005",
         "covers": "R-UI-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-006",
         "covers": "R-UI-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-007",
@@ -120,13 +90,7 @@
         "id": "AC-UI-010",
         "covers": "R-UI-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-011",
@@ -144,13 +108,7 @@
         "id": "AC-UI-013",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-014",
@@ -225,8 +183,8 @@
     "drivers": [
       {
         "name": "browser",
-        "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-        "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+        "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+        "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
         "versions": {
           "playwright": "1.64.1",
           "chromium": "156.0.8078.4"
@@ -247,7 +205,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -392,6 +350,11 @@
       },
       {
         "rule_id": "Hex High Entropy String",
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "line": 14
+      },
+      {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
         "line": 28
       },
@@ -454,10 +417,6 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
-        "type": "Hex High Entropy String"
-      },
-      {
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -602,8 +561,8 @@
   "drivers": [
     {
       "name": "browser",
-      "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-      "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+      "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+      "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
       "versions": {
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4"

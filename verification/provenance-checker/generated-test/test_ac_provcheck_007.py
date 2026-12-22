@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6db7f4519cca4d2bdbccecda37bc59b94d23826d8cf45132bef3fb5c51e66add
+# hotdocs-criterion: sha256:24670d181ab116790fa8bf428d03138eb2dfa9127bae73ee2974ab51569212b7
 import hashlib
 import json
 from pathlib import Path
@@ -6,70 +6,83 @@ from pathlib import Path
 import provenance_checker
 
 
-H = "sha256:" + "1" * 64
-OTHER = "sha256:" + "2" * 64
-PK = "sha256:" + "a" * 64
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _sha(path):
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+H = "sha256:" + "1" * 64
+H_OTHER = "sha256:" + "2" * 64
+PK = "sha256:" + "a" * 64
 
 
-PYTHON_ADAPTER_SRC = (
-    "KIND = 'python'\n"
-    "\n"
-    "def guidance():\n"
-    "    return {'generator': '', 'test_author': ''}\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {'ok': True, 'reason': '', 'versions': {'python': '3.12.4', 'packages': "
-    + repr(PK)
-    + "}, 'lockfile_sha256': None, 'interpreter': '/fake/python'}\n"
-)
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
-def _assembler_src(log_path, returned_hash):
+def _kind_python_source():
     return (
-        "import json\n"
+        "KIND = " + repr("python") + "\n"
         "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
+        "def guidance():\n"
+        "    return {" + repr("generator") + ": " + repr("") + ", "
+        + repr("test_author") + ": " + repr("") + "}\n"
         "\n"
-        "def assemble(component_id, repo_root=None, mode='cold'):\n"
-        "    with open(LOG, 'a') as f:\n"
-        "        f.write(json.dumps([component_id, str(repo_root), mode]) + '\\n')\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'spec_bundle_hash': " + repr(returned_hash) + ",\n"
-        "        'spec': '',\n"
-        "        'interface': '',\n"
-        "        'constraints': '',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'dependency_context': {},\n"
-        "        'dependency_usage': {},\n"
-        "        'vars': {},\n"
-        "        'glossary': '',\n"
-        "        'hint_code': None,\n"
-        "        'spec_bundle_parts': {'spec': 'sha256:" + "3" * 64 + "', 'dependency_code': 'sha256:" + "4" * 64 + "'},\n"
-        "    }\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    raise RuntimeError('not used')\n"
+        "def provision(repo_root):\n"
+        "    return {" + repr("ok") + ": True, "
+        + repr("reason") + ": " + repr("") + ", "
+        + repr("versions") + ": {" + repr("python") + ": " + repr("3.12.4") + ", "
+        + repr("packages") + ": " + repr(PK) + "}, "
+        + repr("lockfile_sha256") + ": None, "
+        + repr("interpreter") + ": " + repr("/fake/python") + "}\n"
     )
 
 
-def _build_repo(tmp_path, assembler_hash):
-    repo = tmp_path / "repo"
-    logs = tmp_path / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    log_path = logs / "assemble.log"
+def _assembler_source(log_path, returned_hash):
+    return (
+        "class _Bundle:\n"
+        "    def __init__(self, **kw):\n"
+        "        self.__dict__.update(kw)\n"
+        "    def __getitem__(self, key):\n"
+        "        return self.__dict__[key]\n"
+        "    def get(self, key, default=None):\n"
+        "        return self.__dict__.get(key, default)\n"
+        "\n"
+        "def assemble(component_id, repo_root, mode=" + repr("cold") + "):\n"
+        "    with open(" + repr(str(log_path)) + ", " + repr("a") + ") as f:\n"
+        "        f.write(" + repr("assemble ") + " + str(component_id) + " + repr("\n") + ")\n"
+        "    return _Bundle(\n"
+        "        component_id=component_id,\n"
+        "        spec_bundle_hash=" + repr(returned_hash) + ",\n"
+        "        spec=" + repr("") + ",\n"
+        "        interface=" + repr("") + ",\n"
+        "        constraints=" + repr("") + ",\n"
+        "        dependency_interfaces={},\n"
+        "        dependency_context={},\n"
+        "        dependency_usage={},\n"
+        "        vars={},\n"
+        "        glossary=" + repr("") + ",\n"
+        "        hint_code=None,\n"
+        "        spec_bundle_parts={},\n"
+        "    )\n"
+        "\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+    )
 
-    comp_dir = repo / "specs" / "components" / "foo"
-    comp_dir.mkdir(parents=True, exist_ok=True)
-    (comp_dir / "component.md").write_text(
+
+def _build_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "assemble.log"
+    log_path.write_text("", encoding="utf-8")
+
+    kind_python = repo_root / "gen" / "kind-python" / "kind_python.py"
+    _write(kind_python, _kind_python_source())
+    pa = "sha256:" + hashlib.sha256(kind_python.read_bytes()).hexdigest()
+
+    _write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -78,17 +91,8 @@ def _build_repo(tmp_path, assembler_hash):
         "depends_on: []\n"
         "---\n"
         "\n"
-        "# Foo\n"
+        "# Foo\n",
     )
-
-    kind_dir = repo / "gen" / "kind-python"
-    kind_dir.mkdir(parents=True, exist_ok=True)
-    (kind_dir / "kind_python.py").write_text(PYTHON_ADAPTER_SRC)
-    pa = _sha(kind_dir / "kind_python.py")
-
-    asm_dir = repo / "gen" / "spec-bundle-assembler"
-    asm_dir.mkdir(parents=True, exist_ok=True)
-    (asm_dir / "spec_bundle_assembler.py").write_text(_assembler_src(log_path, assembler_hash))
 
     p_entry = {
         "kind": "python",
@@ -107,39 +111,39 @@ def _build_repo(tmp_path, assembler_hash):
         "assets": [p_entry],
         "drivers": [],
     }
-    gen_foo = repo / "gen" / "foo"
-    gen_foo.mkdir(parents=True, exist_ok=True)
-    (gen_foo / ".provenance.json").write_text(json.dumps(manifest))
-    return repo, log_path
+    _write(repo_root / "gen" / "foo" / ".provenance.json", json.dumps(manifest))
+    return repo_root, log_path, manifest
 
 
-def _assemble_calls(log_path):
-    if not log_path.exists():
-        return []
-    return [line for line in log_path.read_text().splitlines() if line.strip()]
+def test_comparison_uses_exactly_the_caller_supplied_hash(tmp_path):
+    repo_root, log_path, manifest = _build_repo(tmp_path)
+    assembler = repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py"
 
-
-def test_caller_supplied_hash_matching_manifest_hits_even_if_bundle_would_differ(tmp_path):
-    # The assembler would report a different hash; the checker must not consult it.
-    repo, log_path = _build_repo(tmp_path, assembler_hash=OTHER)
-
-    result = provenance_checker.check_provenance("comp-foo", H, {}, repo)
-
-    assert field(result, "hit") is True
+    # A stand-in assembler that would compute a hash DIFFERENT from the
+    # manifest's: the caller-supplied H must still produce a hit.
+    _write(assembler, _assembler_source(log_path, H_OTHER))
+    result = provenance_checker.check_provenance("comp-foo", H, {}, repo_root)
+    assert field(result, "hit") is True, field(result, "reason")
     assert field(result, "reason") is None
-    assert _assemble_calls(log_path) == []
+    assert field(result, "verification_report") == manifest["verification_report"]
 
-
-def test_caller_supplied_hash_differing_from_manifest_misses_even_if_bundle_matches(tmp_path):
-    # The assembler would report the manifest's own hash; the checker must still
-    # compare against the caller-supplied one and miss.
-    repo, log_path = _build_repo(tmp_path, assembler_hash=H)
-
-    result = provenance_checker.check_provenance("comp-foo", OTHER, {}, repo)
-
+    # A stand-in assembler that would compute a hash MATCHING the manifest's:
+    # a different caller-supplied hash must still produce a miss.
+    _write(assembler, _assembler_source(log_path, H))
+    result = provenance_checker.check_provenance("comp-foo", H_OTHER, {}, repo_root)
     assert field(result, "hit") is False
-    assert field(result, "reason") in ("spec_bundle_hash differs", "hash formula differs")
+    assert field(result, "reason") in (
+        "spec_bundle_hash differs",
+        "hash formula differs",
+        "dependency code differs",
+    )
     assert field(result, "verification_report") is None
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None
-    assert _assemble_calls(log_path) == []
+
+    # check_provenance never computes a spec_bundle_hash of its own.
+    assert log_path.read_text(encoding="utf-8") == ""
+
+    # The manifest itself was only read, never rewritten.
+    on_disk = json.loads((repo_root / "gen" / "foo" / ".provenance.json").read_text(encoding="utf-8"))
+    assert on_disk["spec_bundle_hash"] == H

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:081ab9224cae03eb69177dab4dd879d4a2c002e4f86ebf534fb91397104420bc",
+  "spec_bundle_hash": "sha256:47fd383338bd6fabe120eac057666be306c47022b90499fe9511536143f76dc0",
   "spec_bundle_parts": {
-    "spec": "sha256:081ab9224cae03eb69177dab4dd879d4a2c002e4f86ebf534fb91397104420bc",
+    "spec": "sha256:47fd383338bd6fabe120eac057666be306c47022b90499fe9511536143f76dc0",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T04:23:59Z",
+  "generated_at": "2026-12-22T14:15:22Z",
   "verification_run_id": "driver-browser-attempt-1",
   "verification_report": {
     "component_id": "comp-driver-browser",
@@ -127,34 +136,36 @@
         "covers": "R-DRV-002",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-DRV-017",
+        "covers": "R-DRV-005",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
       "R-DRV-001": "pass",
       "R-DRV-002": "pass",
       "R-DRV-003": "pass",
-      "R-DRV-004": "pass"
+      "R-DRV-004": "pass",
+      "R-DRV-005": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8311688311688312,
+    "interface_drift_findings": [],
+    "mutation_score": 0.9146341463414634,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 77,
-    "mutation_killed": 64,
+    "mutation_mutants": 82,
+    "mutation_killed": 75,
     "mutation_survivors": [
-      "driver_browser.py:183: done.returncode != 0 -> done.returncode == 0",
-      "driver_browser.py:293: kind == 'role' and name is not None -> kind == 'role' or name is not None",
-      "driver_browser.py:200: playwright != PLAYWRIGHT_VERSION -> playwright == PLAYWRIGHT_VERSION",
-      "driver_browser.py:204: chromium.returncode != 0 -> chromium.returncode == 0",
-      "driver_browser.py:209: False -> True",
-      "driver_browser.py:251: True -> False",
-      "driver_browser_helper.py:38: parts.scheme == 'file' and folder is not None -> parts.scheme == 'file' or folder is not None",
-      "driver_browser_helper.py:137: False -> True",
-      "driver_browser_helper.py:138: False -> True",
-      "driver_browser_helper.py:35: True -> False",
-      "driver_browser_helper.py:136: locator.is_visible() and locator.is_enabled() -> locator.is_visible() or locator.is_enabled()",
-      "driver_browser_helper.py:68: True -> False",
-      "driver_browser_helper.py:68: True -> False"
+      "driver_browser.py:201: result.stdout.strip() != f'Version {PLAYWRIGHT_VERSION}' -> result.stdout.strip() == f'Version {PLAYWRIGHT_VERSION}'",
+      "driver_browser.py:171: True -> False",
+      "driver_browser.py:277: True -> False",
+      "driver_browser_helper.py:54: parts.scheme == 'file' and base_dir is not None -> parts.scheme == 'file' or base_dir is not None",
+      "driver_browser_helper.py:51: True -> False",
+      "driver_browser_helper.py:146: loc.is_visible() and loc.is_enabled() -> loc.is_visible() or loc.is_enabled()",
+      "driver_browser_helper.py:265: True -> False"
     ],
     "assets": [
       {
@@ -339,7 +350,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",
