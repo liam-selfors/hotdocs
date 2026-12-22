@@ -63,6 +63,27 @@ For `current_provenance_key`, also plant the dependency stand-ins
 A kind named in no `specs/asset-kinds/` file and no `gen/kind-<kind>/`
 directory, here or in the tool, is unknown (`nokind`).
 
+## Code and record copies
+
+No criterion plants a file under `gen/foo/` or
+`verification/foo/generated-test/` but the ones it names. So every
+manifest a criterion writes to `gen/foo/.provenance.json` has
+`code_files` `{}` unless the scenario says otherwise, and the same bytes
+are written to `verification/foo/.provenance.json` (`D449`), whenever
+the scenario writes or rewrites the `gen/` copy.
+
+`AC-PROVCHECK-021` plants no stand-in for `provenance-writer`, so the
+checker uses the tool root's. The test loads that same module by path,
+`gen/provenance-writer/provenance_writer.py` under the directory that
+holds the `gen/` directory of the imported `provenance_checker`
+module's `__file__`, and takes its `code_files("comp-foo", repo_root)`
+after planting the scenario's files. Its manifest's
+`spec_bundle_parts` is `null` and `check_provenance` is called with
+none, so `dependency code differs` and `hash formula differs`
+(`R-PROVCHECK-011`, `R-PROVCHECK-012`) never come from the spec hash:
+another `spec_bundle_hash` is `spec_bundle_hash differs`, and
+`code_changes` is listed with it.
+
 ## Stand-ins
 
 Every dependency is loaded afresh on each call, so a stand-in that

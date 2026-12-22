@@ -65,8 +65,9 @@ component, or when the call raised. With `block_reason`
 `model_call_error` are `null` and `attempts` is `[]`.
 
 `removed_tests` holds, as `str` with `/` separators, the paths relative
-to `repo_root` of the generated tests
-deleted because no criterion asks for them any more (`R-GATE-015`),
+to `repo_root` of the generated tests deleted on this run: those no
+criterion asks for any more (`R-GATE-015`) and those `check_provenance`
+reported changed since they were verified (`R-GATE-016`), together
 sorted as strings, `[]` when none, on every path.
 
 Returned as a dict with exactly these keys.

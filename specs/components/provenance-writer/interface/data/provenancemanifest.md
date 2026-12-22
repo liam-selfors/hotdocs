@@ -27,12 +27,15 @@ The manifest's definition: its top-level keys are exactly these
   "assets": [{"kind": "javascript", "path": "static/app.js", "definition_sha256": "sha256:...",
               "adapter_sha256": "sha256:...", "versions": {"node": "24.1.0"},
               "lockfile_sha256": null}],
-  "drivers": []
+  "drivers": [],
+  "code_files": {"gen/x/x.py": "sha256:...",
+                 "verification/x/generated-test/test_ac_x_001.py": "sha256:..."}
 }
 ```
 
 `assets` and `drivers` are the `verification_report`'s, verbatim
-(`R-PROV-022`).
+(`R-PROV-022`). `code_files` is `code_files(component_id, repo_root)`
+as the manifest is written (`R-PROV-025`, `D449`).
 
 **Shape.** Every key shown is always present, in every object, and no
 other key appears in the manifest, `spec_bundle_parts`, `generation`, an
@@ -46,8 +49,8 @@ strings), `retry_feedback` (a list of strings), `verification_report`
 is ever `null`: `generation.mode`, `pipeline_version`, `generated_at`
 (`YYYY-MM-DDTHH:MM:SSZ`) and `verification_run_id`
 (`<slug>-attempt-<attempts>`) are strings; `attempts` an integer;
-`provenance_hit` a boolean; `gate_versions` an object whose values are
-strings; `license_scan` and `secret_scan` objects, their content their
+`provenance_hit` a boolean; `gate_versions` and `code_files` objects
+whose values are strings; `license_scan` and `secret_scan` objects, their content their
 producers'. An `attempt_history` entry has `number` (integer), `outcome`
 (string), `retry_feedback` and `failed_requirements` (lists of strings),
 `error_category` and `transcript_sha256` (string or `null`). An `assets`

@@ -20,7 +20,7 @@ received, never resolved or converted. `run_component_gates` validates
 nothing itself, reads no file but the committed manifest
 (`R-GATE-011`) and, for `R-GATE-015`, the component's criteria and the
 file names in its `generated-test/` directory, and changes files only as
-`R-GATE-012` and `R-GATE-015` (test files) and `R-GATE-013` (keeping the
+`R-GATE-012`, `R-GATE-015` and `R-GATE-016` (test files) and `R-GATE-013` (keeping the
 last verified files) say: every other fact
 about the component comes from its dependencies.
 
@@ -38,14 +38,18 @@ are, in this order:
 1. `provenance-checker`'s `current_provenance_key(component_id,
    repo_root)`, then `check_provenance(component_id,
    key.spec_bundle_hash, key.gate_versions, repo_root,
-   key.spec_bundle_parts)`, then `R-GATE-015`'s removals — on a
+   key.spec_bundle_parts)`, then `R-GATE-015`'s removals, then on a
+   miss `R-GATE-016`'s (each path of `check_provenance`'s
+   `code_changes`, absent read as `[]`, that starts with
+   `verification/<slug>/generated-test/` and exists) — on a
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
    nothing below is called, unless `reauthor` is a non-empty list: the
    run then goes on as a miss whose `reason` `R-GATE-011` lists
    (`R-GATE-012`); on a miss, `R-GATE-012`'s deletions come next,
    then `spec-reviewer`'s `open_contradictions(component_id, repo_root)`
    (`R-GATE-014`), which may end the run
-1a. only on a miss whose `reason` is one `R-GATE-011` lists, or a hit `R-GATE-012` sends on: `make_closures` and `verify` as a sealed component's
+1a. only on a miss whose `reason` is one `R-GATE-011` lists and none of
+   whose `code_changes` starts with `gen/<slug>/` (`R-GATE-016`), or a hit `R-GATE-012` sends on: `make_closures` and `verify` as a sealed component's
    steps 1 and 2 below, then both scans as in 4. If they pass (`R-GATE-011`), read
    `<repo_root>/gen/<slug>/.provenance.json` as JSON (`<slug>` is
    `component_id` without `comp-`), call `write_provenance` as in 5

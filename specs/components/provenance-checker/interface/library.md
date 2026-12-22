@@ -46,6 +46,15 @@ and drivers values from `run-environment`'s `prepare`, loaded from
 `environment differs` (`R-PROVCHECK-010`, `D345`). Such a miss also lists what
 changed in `environment_changes` (`R-PROVCHECK-014`, `D412`).
 
+## Code and records (`D449`)
+
+`check_provenance` takes the current files' hashes from
+`provenance-writer`'s `code_files`, loaded from
+`<repo_root>/gen/provenance-writer/`, else the tool root's, as the
+other dependencies are (`R-PROVCHECK-015`). It reads both copies of the
+manifest, `gen/<slug>/.provenance.json` and
+`verification/<slug>/.provenance.json`.
+
 ## Sealed components (`D170`)
 
 `current_sealed_key` is also the one test of whether a component is

@@ -3,7 +3,12 @@
 ```
 write_provenance(component_id: str, inputs: ProvenanceInputs, repo_root: Path) -> None
 write_sealed_provenance(component_id: str, inputs: SealedProvenanceInputs, repo_root: Path) -> None
+code_files(component_id: str, repo_root: Path) -> dict[str, str]
 ```
+
+`code_files` is the one definition of the code and tests a manifest
+records (`R-PROV-025`, `D449`): `provenance-checker` calls it to compare
+a manifest with the files beside it.
 
 `ProvenanceInputs` (see `interface/data/`) bundles the other components'
 already-produced results (`GenerationResult`, `VerificationReport` or
