@@ -1,7 +1,9 @@
-# hotdocs-criterion: sha256:0da04e71fcf78d47426db9fc258ca58555976b1d6cc6c4b05768ffa3ad4d8465
+# hotdocs-criterion: sha256:8cce5fae2d3d208ba18af875df990ff3746975bf68223f1f63aae3ac38a3a605
 import hashlib
 import json
 from pathlib import Path
+
+import pytest
 
 import provenance_checker
 
@@ -21,44 +23,60 @@ def sha(path):
 def write(path, text):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def log_lines(path):
-    path = Path(path)
-    if not path.exists():
-        return []
-    return [line for line in path.read_text().splitlines() if line.strip()]
+def call_count(log_path):
+    log_path = Path(log_path)
+    if not log_path.exists():
+        return 0
+    return len([line for line in log_path.read_text().splitlines() if line.strip()])
 
 
-def adapter_source(kind, base_result, guidance, log_path, ctrl_path):
+def python_adapter_source(log_path, ok=True, reason=""):
+    result = {
+        "ok": ok,
+        "reason": reason,
+        "versions": {"python": "3.12.4", "packages": PK},
+        "lockfile_sha256": None,
+        "interpreter": "/fake/python" if ok else None,
+    }
     return (
-        "import json\n"
-        "import os\n"
-        "\n"
-        "KIND = " + repr(kind) + "\n"
-        "_LOG = " + repr(str(log_path)) + "\n"
-        "_CTRL = " + repr(str(ctrl_path)) + "\n"
-        "_BASE = " + repr(base_result) + "\n"
-        "_GUIDANCE = " + repr(guidance) + "\n"
-        "\n"
-        "\n"
-        "def guidance():\n"
-        "    return dict(_GUIDANCE)\n"
-        "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    with open(_LOG, 'a') as f:\n"
-        "        f.write('provision\\n')\n"
-        "    result = json.loads(json.dumps(_BASE))\n"
-        "    if os.path.exists(_CTRL):\n"
-        "        with open(_CTRL) as f:\n"
-        "            result.update(json.load(f))\n"
-        "    return result\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        + "KIND = " + repr("python") + "\n"
+        + "\n"
+        + "def guidance():\n"
+        + "    return " + repr({"generator": "", "test_author": ""}) + "\n"
+        + "\n"
+        + "def provision(repo_root):\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write('provision\\n')\n"
+        + "    return " + repr(result) + "\n"
     )
 
 
-def component_md(assets_line, sealed):
+def fake_adapter_source(log_path, ok=True, reason=""):
+    result = {
+        "ok": ok,
+        "reason": reason,
+        "versions": {"fakec": "2.0.0"},
+        "lockfile_sha256": None,
+    }
+    return (
+        "LOG = " + repr(str(log_path)) + "\n"
+        + "KIND = " + repr("fake") + "\n"
+        + "\n"
+        + "def guidance():\n"
+        + "    return " + repr({"generator": "G.", "test_author": "T."}) + "\n"
+        + "\n"
+        + "def provision(repo_root):\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write('provision\\n')\n"
+        + "    return " + repr(result) + "\n"
+    )
+
+
+def component_md_text(assets_line="[fake:static/a.fake]", sealed=False):
     lines = [
         "---",
         "id: comp-foo",
@@ -66,11 +84,11 @@ def component_md(assets_line, sealed):
         "status: draft",
         "owners: [pipeline-team]",
     ]
-    if assets_line is not None:
-        lines.append(assets_line)
     if sealed:
         lines.append("sealed: true")
         lines.append("source_path: legacy/foo/")
+    if assets_line is not None:
+        lines.append("assets: " + assets_line)
     lines.append("---")
     lines.append("")
     lines.append("# Foo")
@@ -78,334 +96,257 @@ def component_md(assets_line, sealed):
     return "\n".join(lines)
 
 
-class Ctx:
-    pass
+def plant_stand_ins(repo, log_dir):
+    calls_log = str(log_dir / "dep_calls.log")
 
-
-def make_repo(tmp_path, name, assets_line="assets: [fake:static/a.fake]", sealed=False):
-    ctx = Ctx()
-    base = tmp_path / name
-    ctx.root = base / "repo"
-    side = base / "side"
-    side.mkdir(parents=True)
-    ctx.root.mkdir(parents=True)
-    ctx.py_log = side / "python.log"
-    ctx.fake_log = side / "fake.log"
-    ctx.py_ctrl = side / "python_ctrl.json"
-    ctx.fake_ctrl = side / "fake_ctrl.json"
-    ctx.dep_log = side / "deps.log"
-
-    ctx.py_adapter = ctx.root / "gen" / "kind-python" / "kind_python.py"
-    write(
-        ctx.py_adapter,
-        adapter_source(
-            "python",
-            {
-                "ok": True,
-                "reason": "",
-                "versions": {"python": "3.12.4", "packages": PK},
-                "lockfile_sha256": None,
-                "interpreter": "/fake/python",
-            },
-            {"generator": "", "test_author": ""},
-            ctx.py_log,
-            ctx.py_ctrl,
-        ),
+    assembler = (
+        "LOG = " + repr(calls_log) + "\n"
+        + "\n"
+        + "class PreconditionFailure(Exception):\n"
+        + "    pass\n"
+        + "\n"
+        + "class _Bundle:\n"
+        + "    def __init__(self, **kw):\n"
+        + "        self.__dict__.update(kw)\n"
+        + "    def __getitem__(self, key):\n"
+        + "        return self.__dict__[key]\n"
+        + "    def get(self, key, default=None):\n"
+        + "        return self.__dict__.get(key, default)\n"
+        + "    def keys(self):\n"
+        + "        return self.__dict__.keys()\n"
+        + "\n"
+        + "def assemble(component_id, repo_root=None, mode='cold'):\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write('assemble\\n')\n"
+        + "    return _Bundle(\n"
+        + "        component_id=component_id,\n"
+        + "        spec_bundle_hash=" + repr("sha256:abc") + ",\n"
+        + "        spec='', interface='', constraints='',\n"
+        + "        dependency_interfaces={}, dependency_context={}, dependency_usage={},\n"
+        + "        vars={}, glossary='', hint_code=None,\n"
+        + "        spec_bundle_parts=" + repr({"spec": "sha256:abc", "dependency_code": "sha256:abc"}) + ",\n"
+        + "    )\n"
+        + "\n"
+        + "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        + "    raise PreconditionFailure('not used')\n"
     )
+    write(repo / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler)
 
-    ctx.fake_def = ctx.root / "specs" / "architecture" / "asset-kind-fake.md"
-    write(ctx.fake_def, "# Asset kind fake\n\nA fixed definition text.\n")
-
-    ctx.fake_adapter = ctx.root / "gen" / "kind-fake" / "kind_fake.py"
     write(
-        ctx.fake_adapter,
-        adapter_source(
-            "fake",
-            {
-                "ok": True,
-                "reason": "",
-                "versions": {"fakec": "2.0.0"},
-                "lockfile_sha256": None,
-            },
-            {"generator": "G.", "test_author": "T."},
-            ctx.fake_log,
-            ctx.fake_ctrl,
-        ),
-    )
-
-    ctx.component_md = ctx.root / "specs" / "components" / "foo" / "component.md"
-    write(ctx.component_md, component_md(assets_line, sealed))
-
-    plant_stand_ins(ctx)
-    return ctx
-
-
-def plant_stand_ins(ctx):
-    root = ctx.root
-    log = repr(str(ctx.dep_log))
-    write(
-        root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "_LOG = " + log + "\n"
-        "\n"
-        "\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "class SpecBundle:\n"
-        "    def __init__(self, component_id):\n"
-        "        self.component_id = component_id\n"
-        "        self.spec_bundle_hash = 'sha256:abc'\n"
-        "        self.spec = ''\n"
-        "        self.interface = ''\n"
-        "        self.constraints = ''\n"
-        "        self.dependency_interfaces = {}\n"
-        "        self.dependency_context = {}\n"
-        "        self.dependency_usage = {}\n"
-        "        self.vars = {}\n"
-        "        self.glossary = ''\n"
-        "        self.hint_code = None\n"
-        "        self.spec_bundle_parts = {'spec': 'sha256:s', 'dependency_code': 'sha256:d'}\n"
-        "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
-        "\n"
-        "    def get(self, key, default=None):\n"
-        "        return getattr(self, key, default)\n"
-        "\n"
-        "\n"
-        "def assemble(component_id, repo_root, mode='cold'):\n"
-        "    with open(_LOG, 'a') as f:\n"
-        "        f.write('assemble ' + str(component_id) + ' ' + str(mode) + '\\n')\n"
-        "    return SpecBundle(component_id)\n",
+        repo / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
+        "GATE_VERSION = " + repr("cc@1") + "\n",
     )
     write(
-        root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
-        "GATE_VERSION = 'cc@1'\n",
-    )
-    write(root / "gen" / "test-author" / "test_author.py", "GATE_VERSION = 'ta@1'\n")
-    write(
-        root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py",
-        "GATE_VERSION = 'vo@1'\n",
+        repo / "gen" / "test-author" / "test_author.py",
+        "GATE_VERSION = " + repr("ta@1") + "\n",
     )
     write(
-        root / "gen" / "license-scanner" / "license_scanner.py",
-        "_LOG = " + log + "\n"
-        "\n"
-        "\n"
-        "def gate_version(repo_root):\n"
-        "    return 'ls@1'\n"
-        "\n"
-        "\n"
-        "def scan(component_id, repo_root):\n"
-        "    with open(_LOG, 'a') as f:\n"
-        "        f.write('license scan\\n')\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'gate_version': 'ls@1',\n"
-        "        'evaluated': False,\n"
-        "        'reason': 'no-reference-corpus',\n"
-        "        'similarity_score': None,\n"
-        "        'block_threshold': None,\n"
-        "        'blocked': False,\n"
-        "        'matches': [],\n"
-        "        'notified': False,\n"
-        "        'notification_delivery_error': None,\n"
-        "        'cache_hit': False,\n"
-        "    }\n",
+        repo / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py",
+        "GATE_VERSION = " + repr("vo@1") + "\n"
+        + "DEFAULT_TEST_TIMEOUT = 300.0\n",
     )
     write(
-        root / "gen" / "secret-scanner" / "secret_scanner.py",
-        "_LOG = " + log + "\n"
-        "\n"
-        "\n"
-        "class SecretScanResult:\n"
-        "    def __init__(self):\n"
-        "        self.scope = 'full'\n"
-        "        self.gate_version = 'ss@1'\n"
-        "        self.flagged = False\n"
-        "        self.matches = []\n"
-        "        self.allowed = []\n"
-        "        self.digests = []\n"
-        "        self.unused_allowlist_entries = []\n"
-        "        self.notified = False\n"
-        "        self.notification_delivery_error = None\n"
-        "        self.cache_hit = False\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return dict(self.__dict__)\n"
-        "\n"
-        "\n"
-        "def gate_version(repo_root):\n"
-        "    return 'ss@1'\n"
-        "\n"
-        "\n"
-        "def scan(repo_root):\n"
-        "    with open(_LOG, 'a') as f:\n"
-        "        f.write('secret scan\\n')\n"
-        "    return SecretScanResult()\n",
+        repo / "gen" / "license-scanner" / "license_scanner.py",
+        "LOG = " + repr(calls_log) + "\n"
+        + "\n"
+        + "def gate_version(repo_root):\n"
+        + "    return " + repr("ls@1") + "\n"
+        + "\n"
+        + "def scan(component_id, repo_root):\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write('license scan\\n')\n"
+        + "    return " + repr({
+            "component_id": "comp-foo", "gate_version": "ls@1", "evaluated": False,
+            "reason": "no-reference-corpus", "similarity_score": None,
+            "block_threshold": None, "blocked": False, "matches": [],
+            "notified": False, "notification_delivery_error": None, "cache_hit": False,
+        }) + "\n",
     )
     write(
-        root / "gen" / "generator" / "generator.py",
-        "GATE_VERSION = 'gen@3'\nPROMPT_VERSION = 'v11'\n",
+        repo / "gen" / "secret-scanner" / "secret_scanner.py",
+        "LOG = " + repr(calls_log) + "\n"
+        + "\n"
+        + "def gate_version(repo_root):\n"
+        + "    return " + repr("ss@1") + "\n"
+        + "\n"
+        + "def scan(repo_root):\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write('secret scan\\n')\n"
+        + "    return " + repr({
+            "scope": "full", "gate_version": "ss@1", "flagged": False, "matches": [],
+            "allowed": [], "digests": [], "unused_allowlist_entries": [],
+            "notified": False, "notification_delivery_error": None, "cache_hit": False,
+        }) + "\n",
+    )
+    write(
+        repo / "gen" / "generator" / "generator.py",
+        "GATE_VERSION = " + repr("gen@3") + "\n"
+        + "PROMPT_VERSION = " + repr("v11") + "\n",
     )
 
 
-def expected_p(ctx):
+def build(tmp_path, assets_line="[fake:static/a.fake]", sealed=False):
+    repo = tmp_path / "repo"
+    log_dir = tmp_path / "logs"
+    repo.mkdir()
+    log_dir.mkdir()
+    logs = {"python": log_dir / "python.log", "fake": log_dir / "fake.log"}
+
+    write(repo / "gen" / "kind-python" / "kind_python.py", python_adapter_source(logs["python"]))
+    write(repo / "specs" / "architecture" / "asset-kind-fake.md", "# Asset kind fake\n\nFixed definition text.\n")
+    write(repo / "gen" / "kind-fake" / "kind_fake.py", fake_adapter_source(logs["fake"]))
+    write(
+        repo / "specs" / "components" / "foo" / "component.md",
+        component_md_text(assets_line=assets_line, sealed=sealed),
+    )
+    plant_stand_ins(repo, log_dir)
+    return repo, logs
+
+
+def expected_p(repo):
     return {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": sha(ctx.py_adapter),
+        "adapter_sha256": sha(repo / "gen" / "kind-python" / "kind_python.py"),
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
 
 
-def expected_e(ctx):
+def expected_e(repo):
     return [
-        expected_p(ctx),
+        expected_p(repo),
         {
             "kind": "fake",
             "path": "static/a.fake",
-            "definition_sha256": sha(ctx.fake_def),
-            "adapter_sha256": sha(ctx.fake_adapter),
+            "definition_sha256": sha(repo / "specs" / "architecture" / "asset-kind-fake.md"),
+            "adapter_sha256": sha(repo / "gen" / "kind-fake" / "kind_fake.py"),
             "versions": {"fakec": "2.0.0"},
             "lockfile_sha256": None,
         },
     ]
 
 
-def write_manifest(ctx, spec_bundle_hash="H", assets=_MISSING):
-    manifest = {
+def write_manifest(repo, spec_bundle_hash, assets=_MISSING):
+    data = {
         "spec_bundle_hash": spec_bundle_hash,
+        "spec_bundle_parts": None,
         "gate_versions": {},
         "verification_report": {"criteria": []},
         "license_scan": {},
         "secret_scan": {},
+        "drivers": [],
+        "code_files": {},
     }
     if assets is not _MISSING:
-        manifest["assets"] = assets
-    write(ctx.root / "gen" / "foo" / ".provenance.json", json.dumps(manifest, indent=2))
+        data["assets"] = assets
+    text = json.dumps(data, indent=2)
+    write(repo / "gen" / "foo" / ".provenance.json", text)
+    write(repo / "verification" / "foo" / ".provenance.json", text)
 
 
-def check(ctx):
-    return provenance_checker.check_provenance("comp-foo", "H", {}, ctx.root)
+def check(repo):
+    return provenance_checker.check_provenance("comp-foo", "H", {}, repo)
 
 
-def test_current_key_assets_are_exactly_e(tmp_path):
-    ctx = make_repo(tmp_path, "key")
-    key = provenance_checker.current_provenance_key("comp-foo", ctx.root)
-    assert field(key, "assets") == expected_e(ctx)
+def test_current_provenance_key_assets_is_exactly_e(tmp_path):
+    repo, logs = build(tmp_path)
+    key = provenance_checker.current_provenance_key("comp-foo", repo)
+    assert field(key, "assets") == expected_e(repo)
 
 
 def test_manifest_with_e_is_a_hit(tmp_path):
-    ctx = make_repo(tmp_path, "hit")
-    write_manifest(ctx, assets=expected_e(ctx))
-    result = check(ctx)
+    repo, logs = build(tmp_path)
+    write_manifest(repo, "H", expected_e(repo))
+    result = check(repo)
     assert field(result, "hit") is True
     assert field(result, "reason") is None
 
 
-def test_changed_definition_misses_with_assets_differ(tmp_path):
-    ctx = make_repo(tmp_path, "defchange")
-    write_manifest(ctx, assets=expected_e(ctx))
-    ctx.fake_def.write_text("# Asset kind fake\n\nA different definition text.\n")
-    result = check(ctx)
+def test_definition_changed_after_manifest_misses_assets_differ(tmp_path):
+    repo, logs = build(tmp_path)
+    write_manifest(repo, "H", expected_e(repo))
+    write(repo / "specs" / "architecture" / "asset-kind-fake.md", "# Asset kind fake\n\nChanged definition text.\n")
+    result = check(repo)
     assert field(result, "hit") is False
     assert field(result, "reason") == "assets differ"
 
 
-def test_fake_provision_failure_is_environment_unavailable(tmp_path):
-    ctx = make_repo(tmp_path, "fakefail")
-    write_manifest(ctx, assets=expected_e(ctx))
-    ctx.fake_ctrl.write_text(json.dumps({"ok": False, "reason": "fake needs fakec >= 2"}))
-    result = check(ctx)
+def test_fake_provision_not_ok_is_environment_unavailable(tmp_path):
+    repo, logs = build(tmp_path)
+    write(
+        repo / "gen" / "kind-fake" / "kind_fake.py",
+        fake_adapter_source(logs["fake"], ok=False, reason="fake needs fakec >= 2"),
+    )
+    write_manifest(repo, "H", expected_e(repo))
+    result = check(repo)
     assert field(result, "hit") is False
     assert field(result, "reason") == "environment unavailable"
     assert field(result, "environment_error") == "fake needs fakec >= 2"
 
 
 def test_unknown_kind_is_environment_error(tmp_path):
-    ctx = make_repo(tmp_path, "nokind", assets_line="assets: [nokind:static/b.x]")
-    write_manifest(ctx, assets=expected_e(ctx))
-    result = check(ctx)
+    repo, logs = build(tmp_path, assets_line="[nokind:static/b.x]")
+    write_manifest(repo, "H", [expected_p(repo)])
+    result = check(repo)
     assert field(result, "hit") is False
-    assert field(result, "reason") == "environment unavailable"
     assert field(result, "environment_error") == "unknown asset kind: nokind"
 
 
-def test_python_provision_failure_stops_before_fake(tmp_path):
-    ctx = make_repo(tmp_path, "pyfail")
-    write_manifest(ctx, assets=expected_e(ctx))
+def test_python_provision_not_ok_stops_before_fake(tmp_path):
+    repo, logs = build(tmp_path)
     reason = "python environment: requirements.lock does not pin pytest"
-    ctx.py_ctrl.write_text(json.dumps({"ok": False, "reason": reason}))
-    result = check(ctx)
+    write(
+        repo / "gen" / "kind-python" / "kind_python.py",
+        python_adapter_source(logs["python"], ok=False, reason=reason),
+    )
+    write_manifest(repo, "H", expected_e(repo))
+    result = check(repo)
     assert field(result, "hit") is False
     assert field(result, "reason") == "environment unavailable"
     assert field(result, "environment_error") == reason
-    assert log_lines(ctx.fake_log) == []
+    assert call_count(logs["fake"]) == 0
 
 
-def test_component_md_removed_assets_are_python_only(tmp_path):
-    ctx = make_repo(tmp_path, "nocomp")
-    ctx.component_md.unlink()
-    key = provenance_checker.current_provenance_key("comp-foo", ctx.root)
-    p = expected_p(ctx)
+def test_component_md_removed_assets_is_p_only(tmp_path):
+    repo, logs = build(tmp_path)
+    (repo / "specs" / "components" / "foo" / "component.md").unlink()
+    p = expected_p(repo)
+    key = provenance_checker.current_provenance_key("comp-foo", repo)
     assert field(key, "assets") == [p]
-    write_manifest(ctx, assets=[p])
-    result = check(ctx)
+
+    write_manifest(repo, "H", [p])
+    result = check(repo)
     assert field(result, "hit") is True
     assert field(result, "reason") is None
 
 
-def test_sealed_component_has_no_assets_and_calls_no_adapter(tmp_path):
-    ctx = make_repo(tmp_path, "sealed", sealed=True)
-    key = provenance_checker.current_provenance_key("comp-foo", ctx.root)
+def test_sealed_component_assets_empty_and_no_provision(tmp_path):
+    repo, logs = build(tmp_path, sealed=True)
+    key = provenance_checker.current_provenance_key("comp-foo", repo)
     assert field(key, "assets") == []
-    assert log_lines(ctx.py_log) == []
-    assert log_lines(ctx.fake_log) == []
+    assert call_count(logs["python"]) == 0
+    assert call_count(logs["fake"]) == 0
 
 
-def test_manifest_without_assets_field_misses(tmp_path):
-    ctx = make_repo(tmp_path, "noassets")
-    write_manifest(ctx)
-    result = check(ctx)
+@pytest.mark.parametrize("assets", [_MISSING, None], ids=["no-assets-field", "assets-null"])
+@pytest.mark.parametrize("remove_component", [False, True], ids=["with-component", "component-removed"])
+def test_manifest_without_assets_misses_assets_differ(tmp_path, assets, remove_component):
+    repo, logs = build(tmp_path)
+    if remove_component:
+        (repo / "specs" / "components" / "foo" / "component.md").unlink()
+    write_manifest(repo, "H", assets)
+    result = check(repo)
     assert field(result, "hit") is False
     assert field(result, "reason") == "assets differ"
 
 
-def test_manifest_with_null_assets_misses(tmp_path):
-    ctx = make_repo(tmp_path, "nullassets")
-    write_manifest(ctx, assets=None)
-    result = check(ctx)
-    assert field(result, "hit") is False
-    assert field(result, "reason") == "assets differ"
-
-
-def test_manifest_without_assets_field_misses_with_component_md_removed(tmp_path):
-    ctx = make_repo(tmp_path, "noassets_nocomp")
-    ctx.component_md.unlink()
-    write_manifest(ctx)
-    result = check(ctx)
-    assert field(result, "hit") is False
-    assert field(result, "reason") == "assets differ"
-
-
-def test_manifest_with_null_assets_misses_with_component_md_removed(tmp_path):
-    ctx = make_repo(tmp_path, "nullassets_nocomp")
-    ctx.component_md.unlink()
-    write_manifest(ctx, assets=None)
-    result = check(ctx)
-    assert field(result, "hit") is False
-    assert field(result, "reason") == "assets differ"
-
-
-def test_other_hash_misses_without_calling_adapters(tmp_path):
-    ctx = make_repo(tmp_path, "otherhash")
-    write_manifest(ctx, spec_bundle_hash="OTHER", assets=expected_e(ctx))
-    result = check(ctx)
+def test_other_spec_bundle_hash_calls_no_provision(tmp_path):
+    repo, logs = build(tmp_path)
+    write_manifest(repo, "OTHER", expected_e(repo))
+    result = check(repo)
     assert field(result, "hit") is False
     assert field(result, "reason") == "spec_bundle_hash differs"
-    assert log_lines(ctx.py_log) == []
-    assert log_lines(ctx.fake_log) == []
+    assert call_count(logs["python"]) == 0
+    assert call_count(logs["fake"]) == 0

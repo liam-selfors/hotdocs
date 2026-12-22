@@ -1,7 +1,7 @@
-"""Provenance checker: decides whether a committed provenance manifest still
-proves a component verified against the current spec state."""
+"""Decide whether a component's committed provenance manifest still proves it verified."""
 
-import dataclasses
+from __future__ import annotations
+
 import hashlib
 import importlib.util
 import json
@@ -9,52 +9,34 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-_USAGE = (
+USAGE = (
     "usage: hotdocs provenance check <component-id> --spec-bundle-hash=<h> "
     "--gate-versions=<json> [--repo-root=<dir>] [--format=json|text]"
 )
-_FLAGS = ("--spec-bundle-hash", "--gate-versions", "--repo-root", "--format")
-_ID_RE = re.compile(r"(comp-)?[a-z0-9]+(-[a-z0-9]+)*")
-_HASH_RE = re.compile(r"sha256:[0-9a-f]+")
 
-_COMPONENT_ID_RE = re.compile(r"comp-[a-z0-9]+(-[a-z0-9]+)*")
-_OWNER_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-_SOURCE_PATH_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/?")
-_SOURCE_HASH_RE = re.compile(r"sha256:[0-9a-f]{64}")
-_VERIFIER_RE = re.compile(r"verifier-orchestrator@[0-9]+\.[0-9]+\.[0-9]+")
-_WRITTEN_AT_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
-_SEALED_KEYS = {
+_MISSING = object()
+_ENVIRONMENT_KEYS = frozenset({"versions", "lockfile_sha256", "adapter_sha256"})
+
+_CLI_COMPONENT_ID = re.compile(r"(comp-)?[a-z0-9]+(-[a-z0-9]+)*")
+_CLI_HASH = re.compile(r"sha256:[0-9a-f]+")
+
+_SEALED_KEYS = frozenset({
     "kind", "version", "component_id", "owners", "source_path", "source_hash",
     "verifier_version", "characterization", "written_at",
-}
-_CHARACTERIZATION_KEYS = {"overall", "criteria_passed", "criteria_total"}
-_ENV_KEYS = ("versions", "lockfile_sha256", "adapter_sha256")
-_MISSING = object()
+})
+_CHARACTERIZATION_KEYS = frozenset({"overall", "criteria_passed", "criteria_total"})
+_COMPONENT_ID = re.compile(r"^comp-[a-z0-9]+(-[a-z0-9]+)*$")
+_OWNER = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_SOURCE_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/?$")
+_SOURCE_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")
+_VERIFIER_VERSION = re.compile(r"^verifier-orchestrator@[0-9]+\.[0-9]+\.[0-9]+$")
+_WRITTEN_AT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
-@dataclasses.dataclass
-class ProvenanceCheckResult:
-    hit: bool
-    reason: str | None
-    verification_report: object
-    license_scan: object
-    secret_scan: object
-    environment_changes: list
-    environment_error: str | None
-
-    def __getitem__(self, key):
-        return getattr(self, key)
-
-    def get(self, key, default=None):
-        return getattr(self, key, default)
-
-    def to_dict(self):
-        return dataclasses.asdict(self)
-
-
-@dataclasses.dataclass
+@dataclass
 class ProvenanceKey:
     spec_bundle_hash: str
     spec_bundle_parts: dict
@@ -63,7 +45,7 @@ class ProvenanceKey:
     drivers: list
 
 
-@dataclasses.dataclass
+@dataclass
 class SealedKey:
     owners: list
     source_path: str
@@ -71,192 +53,194 @@ class SealedKey:
     verifier_version: str
 
 
+class ProvenanceCheckResult(dict):
+    """The check's result: a dict whose keys also read as attributes."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
 # ---------------------------------------------------------------- helpers
 
 
-def _get(obj, name, default=None):
-    if isinstance(obj, dict):
-        return obj.get(name, default)
-    return getattr(obj, name, default)
-
-
 def _slug(component_id):
-    return component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
+    return component_id.removeprefix("comp-")
+
+
+def _get(obj, name):
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
 
 
 def _tool_root():
     return next(p.parent for p in Path(__file__).resolve().parents if p.name == "gen")
 
 
-def _dep_dir(slug, repo_root):
-    rel = Path("pipeline", "criterion-compiler") if slug == "criterion-compiler" else Path("gen", slug)
-    directory = repo_root / rel
-    if directory.is_dir():
-        return directory
-    return _tool_root() / rel
-
-
-def _load_dep(slug, repo_root):
-    module = slug.replace("-", "_")
-    directory = _dep_dir(slug, repo_root)
-    path = directory / f"{module}.py"
-    locations = None
+def _load(rel_dir, module_name, repo_root):
+    directory = Path(repo_root) / rel_dir
+    if not directory.exists():
+        directory = _tool_root() / rel_dir
+    path = directory / f"{module_name}.py"
+    search = None
     if not path.is_file():
-        path = directory / module / "__init__.py"
-        locations = [str(path.parent)]
-    name = f"_provenance_checker_dep_{module}"
-    spec = importlib.util.spec_from_file_location(name, path, submodule_search_locations=locations)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
+        path = directory / module_name / "__init__.py"
+        search = [str(path.parent)]
+    spec = importlib.util.spec_from_file_location(
+        module_name, path, submodule_search_locations=search
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
     previous = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
-        spec.loader.exec_module(mod)
+        spec.loader.exec_module(module)
     finally:
         sys.dont_write_bytecode = previous
-    return mod
+    return module
 
 
-def _frontmatter(repo_root, slug):
-    path = repo_root / "specs" / "components" / slug / "component.md"
+def _frontmatter(slug, repo_root):
+    path = Path(repo_root) / "specs" / "components" / slug / "component.md"
     if not path.is_file():
-        return None
+        return {}
     lines = path.read_text(encoding="utf-8").splitlines()
-    fm = []
+    fields = {}
     if lines and lines[0].strip() == "---":
         for line in lines[1:]:
             if line.strip() == "---":
                 break
-            fm.append(line)
-    return fm
+            key, _, value = line.partition(":")
+            fields[key.strip()] = value.strip()
+    return fields
 
 
-def _field(fm, key):
-    for line in fm:
-        if line.startswith(key + ":"):
-            return line[len(key) + 1:].strip()
-    return None
+def _parse_list(text):
+    if text is None or not (text.startswith("[") and text.endswith("]")):
+        return None
+    return [item.strip() for item in text[1:-1].split(",") if item.strip()]
 
 
-def _is_sealed(repo_root, slug):
-    fm = _frontmatter(repo_root, slug)
-    return fm is not None and any(line.strip() == "sealed: true" for line in fm)
+def _is_sealed(slug, repo_root):
+    return _frontmatter(slug, repo_root).get("sealed") == "true"
 
 
-def _current_env(component_id, repo_root):
-    """Return (ok, failure_message, assets, drivers) per R-PROVCHECK-009."""
-    if _is_sealed(repo_root, _slug(component_id)):
+def _current_environment(component_id, slug, repo_root):
+    """Return (ok, failure_message, assets, drivers) for the component (R-PROVCHECK-009)."""
+    if _is_sealed(slug, repo_root):
         return True, None, [], []
-    run_environment = _load_dep("run-environment", repo_root)
-    env = run_environment.prepare(component_id, repo_root)
-    ok = _get(env, "ok")
-    message = _get(env, "failure_message")
-    assets = list(_get(env, "assets") or [])
-    drivers = list(_get(env, "drivers") or [])
+    module = _load("gen/run-environment", "run_environment", repo_root)
+    env = module.prepare(component_id, repo_root)
     close = _get(env, "close")
-    if callable(close):
+    if close:
         close()
-    return ok, message, assets, drivers
+    return (
+        _get(env, "ok"),
+        _get(env, "failure_message"),
+        list(_get(env, "assets") or []),
+        list(_get(env, "drivers") or []),
+    )
 
 
-# ------------------------------------------------------- provenance key
+# ------------------------------------------------------- current key
 
 
 def current_provenance_key(component_id, repo_root):
     repo_root = Path(repo_root)
-    assembler = _load_dep("spec-bundle-assembler", repo_root)
+    assembler = _load("gen/spec-bundle-assembler", "spec_bundle_assembler", repo_root)
     bundle = assembler.assemble(component_id, repo_root=repo_root, mode="cold")
     spec_bundle_hash = _get(bundle, "spec_bundle_hash")
-    spec_bundle_parts = dict(_get(bundle, "spec_bundle_parts") or {})
-    compiler = _load_dep("criterion-compiler", repo_root).GATE_VERSION
-    generated_test = _load_dep("test-author", repo_root).GATE_VERSION
-    verifier = _load_dep("verifier-orchestrator", repo_root).GATE_VERSION
-    license_scanner = _load_dep("license-scanner", repo_root).gate_version(repo_root)
-    secret_scanner = _load_dep("secret-scanner", repo_root).gate_version(repo_root)
-    generator = _load_dep("generator", repo_root)
-    gate_versions = {
-        "compiler": compiler,
-        "generated_test": generated_test,
-        "verifier": verifier,
-        "license_scanner": license_scanner,
-        "secret_scanner": secret_scanner,
-        "generator": f"{generator.GATE_VERSION}+{generator.PROMPT_VERSION}",
-    }
-    _ok, _message, assets, drivers = _current_env(component_id, repo_root)
+    spec_bundle_parts = dict(_get(bundle, "spec_bundle_parts"))
+
+    compiler = _load("pipeline/criterion-compiler", "criterion_compiler", repo_root)
+    compiler_version = _get(compiler, "GATE_VERSION")
+    author = _load("gen/test-author", "test_author", repo_root)
+    author_version = _get(author, "GATE_VERSION")
+    verifier = _load("gen/verifier-orchestrator", "verifier_orchestrator", repo_root)
+    verifier_version = _get(verifier, "GATE_VERSION")
+    license_scanner = _load("gen/license-scanner", "license_scanner", repo_root)
+    license_version = license_scanner.gate_version(repo_root)
+    secret_scanner = _load("gen/secret-scanner", "secret_scanner", repo_root)
+    secret_version = secret_scanner.gate_version(repo_root)
+    generator = _load("gen/generator", "generator", repo_root)
+    generator_version = f"{_get(generator, 'GATE_VERSION')}+{_get(generator, 'PROMPT_VERSION')}"
+
+    _, _, assets, drivers = _current_environment(component_id, _slug(component_id), repo_root)
     return ProvenanceKey(
         spec_bundle_hash=spec_bundle_hash,
         spec_bundle_parts=spec_bundle_parts,
-        gate_versions=gate_versions,
+        gate_versions={
+            "compiler": compiler_version,
+            "generated_test": author_version,
+            "verifier": verifier_version,
+            "license_scanner": license_version,
+            "secret_scanner": secret_version,
+            "generator": generator_version,
+        },
         assets=assets,
         drivers=drivers,
     )
 
 
-# ------------------------------------------------------ provenance check
+# ------------------------------------------------------- check
 
 
-def _miss(reason, environment_changes=None, environment_error=None):
+def _miss(reason, code_changes, environment_changes=(), environment_error=None):
     return ProvenanceCheckResult(
         hit=False,
         reason=reason,
         verification_report=None,
         license_scan=None,
         secret_scan=None,
-        environment_changes=environment_changes or [],
+        environment_changes=list(environment_changes),
         environment_error=environment_error,
+        code_changes=code_changes,
     )
 
 
-def _env_only(manifest_list, current_list):
-    if len(manifest_list) != len(current_list):
-        return False
-    for m, c in zip(manifest_list, current_list):
-        if not isinstance(m, dict) or set(m) != set(c):
-            return False
-        for key in c:
-            if key not in _ENV_KEYS and m[key] != c[key]:
-                return False
-    return True
-
-
-def _env_reason(manifest, assets, drivers):
-    m_assets = manifest.get("assets") or []
-    m_drivers = manifest.get("drivers") or []
-    env_only = _env_only(m_assets, assets) and _env_only(m_drivers, drivers)
-    if m_assets != assets:
-        return "environment differs" if env_only else "assets differ"
-    if m_drivers != drivers:
-        return "environment differs" if env_only else "drivers differ"
-    return None
+def _environment_only(recorded, current):
+    return len(recorded) == len(current) and all(
+        isinstance(m, dict)
+        and set(m) == set(c)
+        and all(m[k] == c[k] for k in c if k not in _ENVIRONMENT_KEYS)
+        for m, c in zip(recorded, current)
+    )
 
 
 def _show(value):
     return value if isinstance(value, str) else json.dumps(value)
 
 
-def _pair_changes(label, m, c):
+def _entry_changes(label, recorded, current):
     lines = []
-    if m.get("adapter_sha256") != c.get("adapter_sha256"):
+    if recorded.get("adapter_sha256") != current.get("adapter_sha256"):
         lines.append(f"{label}: adapter changed")
-    if m.get("lockfile_sha256") != c.get("lockfile_sha256"):
+    if recorded.get("lockfile_sha256") != current.get("lockfile_sha256"):
         lines.append(f"{label}: lockfile changed")
-    mv = m.get("versions")
-    cv = c.get("versions")
-    mv = mv if isinstance(mv, dict) else {}
-    cv = cv if isinstance(cv, dict) else {}
-    for key in sorted(set(mv) | set(cv)):
-        old = mv.get(key, _MISSING)
-        new = cv.get(key, _MISSING)
+    old_versions = recorded.get("versions")
+    new_versions = current.get("versions")
+    old_versions = old_versions if isinstance(old_versions, dict) else {}
+    new_versions = new_versions if isinstance(new_versions, dict) else {}
+    for key in sorted(set(old_versions) | set(new_versions)):
+        old = old_versions.get(key, _MISSING)
+        new = new_versions.get(key, _MISSING)
         if old == new:
             continue
         if isinstance(old, dict) and isinstance(new, dict):
             for name in sorted(set(old) | set(new)):
-                if name not in old:
-                    lines.append(f"{label}: {name} added ({_show(new[name])})")
-                elif name not in new:
-                    lines.append(f"{label}: {name} removed ({_show(old[name])})")
-                elif old[name] != new[name]:
-                    lines.append(f"{label}: {name} {_show(old[name])} -> {_show(new[name])}")
+                o = old.get(name, _MISSING)
+                n = new.get(name, _MISSING)
+                if o == n:
+                    continue
+                if o is _MISSING:
+                    lines.append(f"{label}: {name} added ({_show(n)})")
+                elif n is _MISSING:
+                    lines.append(f"{label}: {name} removed ({_show(o)})")
+                else:
+                    lines.append(f"{label}: {name} {_show(o)} -> {_show(n)}")
         elif isinstance(old, str) and isinstance(new, str):
             lines.append(f"{label}: {key} {old} -> {new}")
         else:
@@ -264,62 +248,102 @@ def _pair_changes(label, m, c):
     return lines
 
 
-def _environment_changes(manifest, assets, drivers):
+def _environment_changes(recorded_assets, assets, recorded_drivers, drivers):
     lines = []
-    for m, c in zip(manifest.get("assets") or [], assets):
+    for m, c in zip(recorded_assets, assets):
         label = c["kind"] if c["path"] == "." else c["path"]
-        lines.extend(_pair_changes(label, m, c))
-    for m, c in zip(manifest.get("drivers") or [], drivers):
-        lines.extend(_pair_changes(c["name"], m, c))
+        lines += _entry_changes(label, m, c)
+    for m, c in zip(recorded_drivers, drivers):
+        lines += _entry_changes(c["name"], m, c)
     return lines
 
 
-def _parts_apply(manifest, spec_bundle_parts):
-    if spec_bundle_parts is None:
-        return False
-    parts = manifest.get("spec_bundle_parts")
-    return (
-        isinstance(parts, dict)
-        and parts.get("spec") == spec_bundle_parts.get("spec")
-        and parts.get("dependency_code") != spec_bundle_parts.get("dependency_code")
-    )
+def _environment_check(component_id, slug, repo_root, manifest):
+    """Return (reason, environment_error, environment_changes); reason None on a match."""
+    ok, failure_message, assets, drivers = _current_environment(component_id, slug, repo_root)
+    if not ok:
+        return "environment unavailable", failure_message, []
+    recorded_assets = manifest.get("assets") or []
+    recorded_drivers = manifest.get("drivers") or []
+    if recorded_assets != assets:
+        reason = "assets differ"
+    elif recorded_drivers != drivers:
+        reason = "drivers differ"
+    else:
+        return None, None, []
+    if _environment_only(recorded_assets, assets) and _environment_only(recorded_drivers, drivers):
+        return (
+            "environment differs",
+            None,
+            _environment_changes(recorded_assets, assets, recorded_drivers, drivers),
+        )
+    return reason, None, []
 
 
 def _git(repo_root, *args):
-    """Run git at repo_root; return the completed process on exit 0, else None."""
-    try:
-        proc = subprocess.run(
-            ["git", *args],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-            env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
-        )
-    except OSError:
-        return None
-    return proc if proc.returncode == 0 else None
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+    return subprocess.run(
+        ["git", *args], cwd=repo_root, capture_output=True, text=True, env=env
+    )
 
 
 def _spec_inputs_unchanged(slug, repo_root):
     rel = f"gen/{slug}/.provenance.json"
-    if _git(repo_root, "ls-files", "--error-unmatch", "--", rel) is None:
+    if _git(repo_root, "ls-files", "--error-unmatch", "--", rel).returncode != 0:
         return False
-    if _git(repo_root, "diff", "--quiet", "HEAD", "--", rel) is None:
+    if _git(repo_root, "diff", "--quiet", "HEAD", "--", rel).returncode != 0:
         return False
-    log = _git(repo_root, "log", "-1", "--format=%H", "--", rel)
-    if log is None:
-        return False
-    commit = log.stdout.strip()
-    fm = _frontmatter(repo_root, slug) or []
-    deps_text = _field(fm, "depends_on") or "[]"
-    deps = [d.strip() for d in deps_text.strip("[]").split(",") if d.strip()]
+    commit = _git(repo_root, "log", "-1", "--format=%H", "--", rel).stdout.strip()
+    dependencies = _parse_list(_frontmatter(slug, repo_root).get("depends_on")) or []
     paths = [
         f"specs/components/{slug}/",
         "specs/architecture/",
         "specs/asset-kinds/",
         "specs/glossary.md",
-    ] + [f"specs/components/{_slug(dep)}/interface/" for dep in deps]
-    return _git(repo_root, "diff", "--quiet", commit, "--", *paths) is not None
+        *(f"specs/components/{_slug(dep)}/interface/" for dep in dependencies),
+    ]
+    return _git(repo_root, "diff", "--quiet", commit, "--", *paths).returncode == 0
+
+
+def _spec_miss_reason(component_id, slug, repo_root, manifest, spec_bundle_parts, producer_same):
+    if not producer_same:
+        return "spec_bundle_hash differs"
+    recorded_parts = manifest.get("spec_bundle_parts")
+    parts_test = (
+        spec_bundle_parts is not None
+        and isinstance(recorded_parts, dict)
+        and recorded_parts.get("spec") == spec_bundle_parts.get("spec")
+        and recorded_parts.get("dependency_code") != spec_bundle_parts.get("dependency_code")
+    )
+    unchanged = None if parts_test else _spec_inputs_unchanged(slug, repo_root)
+    if not (parts_test or unchanged):
+        return "spec_bundle_hash differs"
+    environment_reason = _environment_check(component_id, slug, repo_root, manifest)[0]
+    if parts_test and environment_reason is None:
+        return "dependency code differs"
+    if environment_reason in (None, "environment differs") and (
+        unchanged or _spec_inputs_unchanged(slug, repo_root)
+    ):
+        return "hash formula differs"
+    return "spec_bundle_hash differs"
+
+
+def _record_reason(slug, repo_root, recorded_code, code_changes, manifest_bytes):
+    if not isinstance(recorded_code, dict):
+        return "hash formula differs"
+    if any(path.startswith("gen/") for path in code_changes):
+        return "code differs"
+    if code_changes:
+        return "tests differ"
+    copy = repo_root / "verification" / slug / ".provenance.json"
+    if not copy.exists() or copy.read_bytes() != manifest_bytes:
+        return "records differ"
+    return None
+
+
+def _has_judge_criterion(manifest):
+    report = manifest.get("verification_report") or {}
+    return any(_get(c, "kind") == "llm-judge" for c in report.get("criteria") or [])
 
 
 def _trust_judge():
@@ -329,53 +353,51 @@ def _trust_judge():
 def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):
     repo_root = Path(repo_root)
     slug = _slug(component_id)
-    path = repo_root / "gen" / slug / ".provenance.json"
-    if not path.is_file():
-        return _miss("no manifest")
-    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest_path = repo_root / "gen" / slug / ".provenance.json"
+    if not manifest_path.exists():
+        return _miss("no manifest", [])
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
 
-    m_gates = manifest.get("gate_versions") or {}
+    recorded_code = manifest.get("code_files")
+    code_changes = []
+    if isinstance(recorded_code, dict):
+        writer = _load("gen/provenance-writer", "provenance_writer", repo_root)
+        current_code = writer.code_files(component_id, repo_root)
+        code_changes = sorted(
+            path
+            for path in set(recorded_code) | set(current_code)
+            if recorded_code.get(path, _MISSING) != current_code.get(path, _MISSING)
+        )
+
+    recorded_gates = manifest.get("gate_versions") or {}
     differing = {
-        key for key in set(m_gates) | set(gate_versions)
-        if m_gates.get(key) != gate_versions.get(key)
+        key
+        for key in set(recorded_gates) | set(gate_versions)
+        if recorded_gates.get(key, _MISSING) != gate_versions.get(key, _MISSING)
     }
     producer_same = "generator" not in differing
 
-    cache = []
-
-    def env():
-        if not cache:
-            ok, message, assets, drivers = _current_env(component_id, repo_root)
-            reason = _env_reason(manifest, assets, drivers) if ok else None
-            cache.append((ok, message, assets, drivers, reason))
-        return cache[0]
-
     if manifest.get("spec_bundle_hash") != spec_bundle_hash:
-        if producer_same and _parts_apply(manifest, spec_bundle_parts):
-            ok, _message, _assets, _drivers, reason = env()
-            if ok and reason is None:
-                return _miss("dependency code differs")
-        if producer_same and _spec_inputs_unchanged(slug, repo_root):
-            ok, _message, _assets, _drivers, reason = env()
-            if ok and reason in (None, "environment differs"):
-                return _miss("hash formula differs")
-        return _miss("spec_bundle_hash differs")
-
+        reason = _spec_miss_reason(
+            component_id, slug, repo_root, manifest, spec_bundle_parts, producer_same
+        )
+        return _miss(reason, code_changes)
     if differing:
-        return _miss("gates differ" if producer_same else "gate_versions differ")
+        return _miss("gates differ" if producer_same else "gate_versions differ", code_changes)
 
-    ok, message, assets, drivers, reason = env()
-    if not ok:
-        return _miss("environment unavailable", environment_error=message)
-    if reason == "environment differs":
-        return _miss(reason, environment_changes=_environment_changes(manifest, assets, drivers))
+    reason, environment_error, environment_changes = _environment_check(
+        component_id, slug, repo_root, manifest
+    )
     if reason is not None:
-        return _miss(reason)
+        return _miss(reason, code_changes, environment_changes, environment_error)
 
-    report = manifest.get("verification_report") or {}
-    criteria = report.get("criteria") or []
-    if any(c.get("kind") == "llm-judge" for c in criteria) and not _trust_judge():
-        return _miss("llm-judge results not trusted")
+    reason = _record_reason(slug, repo_root, recorded_code, code_changes, manifest_bytes)
+    if reason is not None:
+        return _miss(reason, code_changes)
+
+    if _has_judge_criterion(manifest) and not _trust_judge():
+        return _miss("llm-judge results not trusted", code_changes)
 
     return ProvenanceCheckResult(
         hit=True,
@@ -385,33 +407,34 @@ def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, s
         secret_scan=manifest.get("secret_scan"),
         environment_changes=[],
         environment_error=None,
+        code_changes=code_changes,
     )
 
 
-# ------------------------------------------------------------ sealed
+# ------------------------------------------------------- sealed
 
 
-def _valid_owners(owners):
-    return (
-        isinstance(owners, list)
-        and len(owners) > 0
-        and all(isinstance(o, str) and _OWNER_RE.fullmatch(o) for o in owners)
-    )
-
-
-def _valid_source_path(source_path):
-    return (
-        isinstance(source_path, str)
-        and _SOURCE_PATH_RE.fullmatch(source_path) is not None
-        and source_path.split("/")[0] != "gen"
-    )
+def _matches(pattern, value):
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
 
 
 def _is_int(value):
     return type(value) is int
 
 
-def _valid_sealed(doc):
+def _valid_owners(owners):
+    return (
+        isinstance(owners, list)
+        and bool(owners)
+        and all(_matches(_OWNER, owner) for owner in owners)
+    )
+
+
+def _valid_source_path(source_path):
+    return _matches(_SOURCE_PATH, source_path) and source_path.split("/")[0] != "gen"
+
+
+def _valid_sealed_manifest(doc):
     if not isinstance(doc, dict) or set(doc) != _SEALED_KEYS:
         return False
     characterization = doc["characterization"]
@@ -420,76 +443,61 @@ def _valid_sealed(doc):
     overall = characterization["overall"]
     passed = characterization["criteria_passed"]
     total = characterization["criteria_total"]
-    if overall not in ("pass", "fail") or not _is_int(passed) or not _is_int(total):
-        return False
-    if not 0 <= passed <= total:
-        return False
-    if overall == "pass" and (total < 1 or passed != total):
+    if not (_is_int(passed) and _is_int(total) and 0 <= passed <= total):
         return False
     return (
-        doc["kind"] == "sealed-provenance"
-        and _is_int(doc["version"]) and doc["version"] == 1
-        and isinstance(doc["component_id"], str)
-        and _COMPONENT_ID_RE.fullmatch(doc["component_id"]) is not None
+        overall in ("pass", "fail")
+        and (overall != "pass" or (total >= 1 and passed == total))
+        and doc["kind"] == "sealed-provenance"
+        and _is_int(doc["version"])
+        and doc["version"] == 1
+        and _matches(_COMPONENT_ID, doc["component_id"])
         and _valid_owners(doc["owners"])
         and _valid_source_path(doc["source_path"])
-        and isinstance(doc["source_hash"], str)
-        and _SOURCE_HASH_RE.fullmatch(doc["source_hash"]) is not None
-        and isinstance(doc["verifier_version"], str)
-        and _VERIFIER_RE.fullmatch(doc["verifier_version"]) is not None
-        and isinstance(doc["written_at"], str)
-        and _WRITTEN_AT_RE.fullmatch(doc["written_at"]) is not None
+        and _matches(_SOURCE_HASH, doc["source_hash"])
+        and _matches(_VERIFIER_VERSION, doc["verifier_version"])
+        and _matches(_WRITTEN_AT, doc["written_at"])
     )
 
 
-def _source_hash(base):
+def _source_hash(root):
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        for name in filenames:
+            if name != ".sealed-provenance.json":
+                path = Path(dirpath) / name
+                entries.append((path.relative_to(root).as_posix(), path))
     digest = hashlib.sha256()
-    if base.is_dir():
-        files = []
-        for path in base.rglob("*"):
-            rel = path.relative_to(base)
-            if (
-                path.is_file()
-                and "__pycache__" not in rel.parts[:-1]
-                and path.name != ".sealed-provenance.json"
-            ):
-                files.append((rel.as_posix(), path))
-        for rel, path in sorted(files):
-            digest.update(rel.encode("utf-8"))
-            digest.update(b"\0")
-            digest.update(path.read_bytes())
-            digest.update(b"\0")
+    for rel, path in sorted(entries):
+        digest.update(rel.encode("utf-8") + b"\0" + path.read_bytes() + b"\0")
     return "sha256:" + digest.hexdigest()
 
 
 def current_sealed_key(component_id, repo_root):
     repo_root = Path(repo_root)
-    slug = _slug(component_id)
-    if not _is_sealed(repo_root, slug):
+    fields = _frontmatter(_slug(component_id), repo_root)
+    if fields.get("sealed") != "true":
         return None
-    fm = _frontmatter(repo_root, slug)
-    owners_text = _field(fm, "owners")
-    if owners_text is None or not (owners_text.startswith("[") and owners_text.endswith("]")):
-        raise ValueError(f"{component_id}: component.md has no valid owners line")
-    owners = [o.strip() for o in owners_text[1:-1].split(",")]
+    owners = _parse_list(fields.get("owners"))
     if not _valid_owners(owners):
-        raise ValueError(f"{component_id}: component.md owners are invalid")
-    source_path = _field(fm, "source_path")
-    if source_path is None or not _valid_source_path(source_path):
-        raise ValueError(f"{component_id}: component.md has no valid source_path line")
-    verifier_version = _load_dep("verifier-orchestrator", repo_root).GATE_VERSION
+        raise ValueError(f"{component_id}: component.md owners missing or invalid")
+    source_path = fields.get("source_path")
+    if not _valid_source_path(source_path):
+        raise ValueError(f"{component_id}: component.md source_path missing or invalid")
+    verifier = _load("gen/verifier-orchestrator", "verifier_orchestrator", repo_root)
     return SealedKey(
         owners=owners,
         source_path=source_path,
         source_hash=_source_hash(repo_root / source_path),
-        verifier_version=verifier_version,
+        verifier_version=_get(verifier, "GATE_VERSION"),
     )
 
 
-def _sealed_miss(reason):
+def _sealed_result(reason, sealed=True):
     return {
-        "hit": False,
-        "sealed": reason != "not_sealed",
+        "hit": reason is None,
+        "sealed": sealed,
         "reason": reason,
         "verification_report": None,
         "license_scan": None,
@@ -504,59 +512,60 @@ def check_sealed_provenance(component_id, repo_root):
     repo_root = Path(repo_root)
     key = current_sealed_key(component_id, repo_root)
     if key is None:
-        return _sealed_miss("not_sealed")
+        return _sealed_result("not_sealed", sealed=False)
     path = repo_root / key.source_path / ".sealed-provenance.json"
     if not path.exists():
-        return _sealed_miss("manifest_missing")
+        return _sealed_result("manifest_missing")
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return _sealed_miss("manifest_invalid")
-    if not _valid_sealed(doc):
-        return _sealed_miss("manifest_invalid")
-    if doc["component_id"] != "comp-" + _slug(component_id) or doc["source_path"] != key.source_path:
-        return _sealed_miss("component_mismatch")
-    if doc["source_hash"] != key.source_hash:
-        return _sealed_miss("source_changed")
-    if doc["owners"] != key.owners:
-        return _sealed_miss("owners_changed")
-    if doc["verifier_version"] != key.verifier_version:
-        return _sealed_miss("verifier_changed")
-    if doc["characterization"]["overall"] != "pass":
-        return _sealed_miss("characterization_failed")
-    return {
-        "hit": True,
-        "sealed": True,
-        "reason": None,
-        "verification_report": {"overall": doc["characterization"]["overall"]},
-        "license_scan": None,
-        "secret_scan": None,
-        "owners": doc["owners"],
-        "source_hash": doc["source_hash"],
-        "written_at": doc["written_at"],
-    }
+        doc = None
+    if not _valid_sealed_manifest(doc):
+        return _sealed_result("manifest_invalid")
+    checks = [
+        ("component_mismatch",
+         doc["component_id"] != "comp-" + _slug(component_id)
+         or doc["source_path"] != key.source_path),
+        ("source_changed", doc["source_hash"] != key.source_hash),
+        ("owners_changed", doc["owners"] != key.owners),
+        ("verifier_changed", doc["verifier_version"] != key.verifier_version),
+        ("characterization_failed", doc["characterization"]["overall"] != "pass"),
+    ]
+    reason = next((name for name, differs in checks if differs), None)
+    result = _sealed_result(reason)
+    if reason is None:
+        result["verification_report"] = {"overall": doc["characterization"]["overall"]}
+        result["owners"] = doc["owners"]
+        result["source_hash"] = doc["source_hash"]
+        result["written_at"] = doc["written_at"]
+    return result
 
 
-# ---------------------------------------------------------------- CLI
+# ------------------------------------------------------- CLI
 
 
 def _usage_error(cause):
     print(f"usage error: {cause}", file=sys.stderr)
-    print(_USAGE, file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 2
 
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
-    if not args or args[0] != "check":
-        return _usage_error("expected subcommand 'check'")
-    values = {}
+    if args[:1] != ["check"]:
+        return _usage_error("expected the subcommand 'check'")
+    values = {
+        "--spec-bundle-hash": None,
+        "--gate-versions": None,
+        "--repo-root": ".",
+        "--format": "text",
+    }
     positional = []
     i = 1
     while i < len(args):
         token = args[i]
         name, eq, value = token.partition("=")
-        if name in _FLAGS:
+        if name in values:
             if not eq:
                 if i + 1 >= len(args):
                     return _usage_error(f"{name} needs a value")
@@ -572,30 +581,34 @@ def main(argv=None):
     if not positional:
         return _usage_error("missing <component-id>")
     component_id = positional[0]
-    if _ID_RE.fullmatch(component_id) is None:
+    if not _CLI_COMPONENT_ID.fullmatch(component_id):
         return _usage_error(f"invalid component id: {component_id}")
-    spec_bundle_hash = values.get("--spec-bundle-hash")
+    spec_bundle_hash = values["--spec-bundle-hash"]
     if spec_bundle_hash is None:
         return _usage_error("missing --spec-bundle-hash")
-    if _HASH_RE.fullmatch(spec_bundle_hash) is None:
+    if not _CLI_HASH.fullmatch(spec_bundle_hash):
         return _usage_error(f"invalid --spec-bundle-hash: {spec_bundle_hash}")
-    gate_text = values.get("--gate-versions")
+    gate_text = values["--gate-versions"]
     if gate_text is None:
         return _usage_error("missing --gate-versions")
     try:
         gate_versions = json.loads(gate_text)
     except ValueError:
         gate_versions = None
-    if not isinstance(gate_versions, dict) or not all(isinstance(v, str) for v in gate_versions.values()):
+    if not (
+        isinstance(gate_versions, dict)
+        and all(isinstance(v, str) for v in gate_versions.values())
+    ):
         return _usage_error("--gate-versions must be a JSON object of strings")
-    fmt = values.get("--format", "text")
-    if fmt not in ("json", "text"):
-        return _usage_error(f"invalid --format: {fmt}")
-    repo_root = Path(values.get("--repo-root", "."))
+    output_format = values["--format"]
+    if output_format not in ("json", "text"):
+        return _usage_error(f"invalid --format: {output_format}")
 
-    result = check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root)
-    if fmt == "json":
-        print(json.dumps(result.to_dict()))
+    result = check_provenance(
+        component_id, spec_bundle_hash, gate_versions, Path(values["--repo-root"])
+    )
+    if output_format == "json":
+        print(json.dumps(result))
     else:
-        print(f"{'hit' if result.hit else 'miss'} {component_id}")
+        print(f"{'hit' if result['hit'] else 'miss'} {component_id}")
     return 0

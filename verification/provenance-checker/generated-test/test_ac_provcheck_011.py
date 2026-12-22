@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:91fe99c1d76fb84bcb50d0ac7a9c05812eeef9a6a35aad9b45f893cebf7a62b4
+# hotdocs-criterion: sha256:3df08ce513521b048ebef4b150528aede064ce8fdb8eb3c46a045aa49c44b634
 import hashlib
 from pathlib import Path
 
@@ -11,77 +11,100 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-PYTHON_ADAPTER_SRC = (
-    "KIND = 'python'\n"
-    "\n"
-    "def guidance():\n"
-    "    return {'generator': '', 'test_author': ''}\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {'ok': True, 'reason': '', 'versions': {'python': '3.12.4', 'packages': "
-    + repr("sha256:" + "a" * 64)
-    + "}, 'lockfile_sha256': None, 'interpreter': '/fake/python'}\n"
-)
+PK = "sha256:" + "a" * 64
 
 
-def write(path, text):
+def _write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    path.write_bytes(data)
 
 
-def write_component(repo_root, slug, frontmatter_lines):
-    lines = ["---"] + list(frontmatter_lines) + ["---", "", "# " + slug, "", "Body.", ""]
-    write(
-        repo_root / "specs" / "components" / slug / "component.md",
-        "\n".join(lines),
+def _component_md(lines):
+    return "---\n" + "".join(line + "\n" for line in lines) + "---\n\n# Component\n\nA fixture component.\n"
+
+
+def _plant_python_adapter(repo_root):
+    src = (
+        "KIND = " + repr("python") + "\n"
+        "\n"
+        "def guidance():\n"
+        "    return " + repr({"generator": "", "test_author": ""}) + "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return " + repr({
+            "ok": True,
+            "reason": "",
+            "versions": {"python": "3.12.4", "packages": PK},
+            "lockfile_sha256": None,
+            "interpreter": "/fake/python",
+        }) + "\n"
     )
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", src)
 
 
-def base_lines(slug, extra):
-    return [
-        "id: comp-" + slug,
-        "title: " + slug.capitalize() + " Component",
-        "status: draft",
-    ] + list(extra)
-
-
-def build_repo(repo_root):
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", PYTHON_ADAPTER_SRC)
-    write(
-        repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py",
-        "GATE_VERSION = " + repr("verifier-orchestrator@2.0.0") + "\n",
+def _plant_verifier_orchestrator(repo_root):
+    report = {
+        "component_id": "comp-foo",
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": None,
+        "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "overall": "pass",
+    }
+    src = (
+        "GATE_VERSION = " + repr("verifier-orchestrator@2.0.0") + "\n"
+        "DEFAULT_TEST_TIMEOUT = 300.0\n"
+        "\n"
+        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
+        "    report = dict(" + repr(report) + ")\n"
+        "    report['component_id'] = component_id\n"
+        "    return report\n"
     )
-    write_component(
-        repo_root,
-        "foo",
-        base_lines(
-            "foo",
-            [
-                "owners: [pipeline-team, alice]",
-                "sealed: true",
-                "source_path: pipeline/foo/",
-            ],
-        ),
+    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", src)
+
+
+def _build_repo(repo_root):
+    _plant_python_adapter(repo_root)
+    _plant_verifier_orchestrator(repo_root)
+    _write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
+        _component_md([
+            "id: comp-foo",
+            "title: Foo",
+            "status: draft",
+            "owners: [pipeline-team, alice]",
+            "sealed: true",
+            "source_path: pipeline/foo/",
+        ]),
     )
-    (repo_root / "pipeline" / "foo" / "sub").mkdir(parents=True, exist_ok=True)
-    (repo_root / "pipeline" / "foo" / "a.py").write_bytes(b"A=1\n")
-    (repo_root / "pipeline" / "foo" / "sub" / "b.py").write_bytes(b"B=2\n")
+    _write(repo_root / "pipeline" / "foo" / "a.py", b"A=1\n")
+    _write(repo_root / "pipeline" / "foo" / "sub" / "b.py", b"B=2\n")
 
 
-def expected_hash(entries):
+def _expected_hash(entries):
     h = hashlib.sha256()
-    for rel, data in entries:
+    for rel, content in entries:
         h.update(rel.encode("utf-8"))
-        h.update(b"\x00")
-        h.update(data)
-        h.update(b"\x00")
+        h.update(b"\0")
+        h.update(content)
+        h.update(b"\0")
     return "sha256:" + h.hexdigest()
 
 
 def test_current_sealed_key_fields_and_hash(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_repo(repo_root)
+    _build_repo(repo_root)
 
     key = provenance_checker.current_sealed_key("comp-foo", repo_root)
     assert key is not None
@@ -89,58 +112,87 @@ def test_current_sealed_key_fields_and_hash(tmp_path):
     assert field(key, "source_path") == "pipeline/foo/"
     assert field(key, "verifier_version") == "verifier-orchestrator@2.0.0"
 
-    want = expected_hash([("a.py", b"A=1\n"), ("sub/b.py", b"B=2\n")])
-    first = field(key, "source_hash")
-    assert first == want
+    expected = _expected_hash([("a.py", b"A=1\n"), ("sub/b.py", b"B=2\n")])
+    first_hash = field(key, "source_hash")
+    assert first_hash == expected
 
     # Excluded files do not change the hash.
-    (repo_root / "pipeline" / "foo" / "__pycache__").mkdir()
-    (repo_root / "pipeline" / "foo" / "__pycache__" / "x.pyc").write_bytes(b"\x00junk bytes")
-    (repo_root / "pipeline" / "foo" / ".sealed-provenance.json").write_text(
-        '{"anything": true}', encoding="utf-8"
-    )
+    _write(repo_root / "pipeline" / "foo" / "__pycache__" / "x.pyc", b"\x00\x01junk bytes")
+    _write(repo_root / "pipeline" / "foo" / ".sealed-provenance.json", b'{"anything": true}\n')
     key2 = provenance_checker.current_sealed_key("comp-foo", repo_root)
-    assert field(key2, "source_hash") == first
+    assert key2 is not None
+    assert field(key2, "source_hash") == first_hash
 
-    # Changing a source file changes the hash.
-    (repo_root / "pipeline" / "foo" / "a.py").write_bytes(b"A=2\n")
+    # A changed source file changes the hash.
+    _write(repo_root / "pipeline" / "foo" / "a.py", b"A=2\n")
     key3 = provenance_checker.current_sealed_key("comp-foo", repo_root)
-    assert field(key3, "source_hash") != first
-    assert field(key3, "source_hash") == expected_hash(
-        [("a.py", b"A=2\n"), ("sub/b.py", b"B=2\n")]
-    )
+    assert key3 is not None
+    assert field(key3, "source_hash") != first_hash
 
 
-def test_not_sealed_or_missing_returns_none(tmp_path):
+def test_current_sealed_key_returns_none_when_not_sealed(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_repo(repo_root)
-    write_component(
-        repo_root,
-        "bar",
-        base_lines(
-            "bar",
-            ["owners: [pipeline-team]", "sealed: false", "source_path: pipeline/bar/"],
-        ),
+    _build_repo(repo_root)
+
+    _write(
+        repo_root / "specs" / "components" / "bar" / "component.md",
+        _component_md([
+            "id: comp-bar",
+            "title: Bar",
+            "status: draft",
+            "owners: [pipeline-team]",
+            "sealed: false",
+            "source_path: pipeline/foo/",
+        ]),
     )
+
     assert provenance_checker.current_sealed_key("comp-bar", repo_root) is None
     assert not (repo_root / "specs" / "components" / "baz" / "component.md").exists()
     assert provenance_checker.current_sealed_key("comp-baz", repo_root) is None
 
 
 @pytest.mark.parametrize(
-    "extra",
+    "slug,lines",
     [
-        ["sealed: true", "source_path: pipeline/foo/"],
-        ["owners: [Alice]", "sealed: true", "source_path: pipeline/foo/"],
-        ["owners: [pipeline-team, alice]", "sealed: true"],
+        (
+            "noowners",
+            [
+                "id: comp-noowners",
+                "title: No Owners",
+                "status: draft",
+                "sealed: true",
+                "source_path: pipeline/foo/",
+            ],
+        ),
+        (
+            "badowners",
+            [
+                "id: comp-badowners",
+                "title: Bad Owners",
+                "status: draft",
+                "owners: [Alice]",
+                "sealed: true",
+                "source_path: pipeline/foo/",
+            ],
+        ),
+        (
+            "nosrc",
+            [
+                "id: comp-nosrc",
+                "title: No Source Path",
+                "status: draft",
+                "owners: [pipeline-team, alice]",
+                "sealed: true",
+            ],
+        ),
     ],
-    ids=["no-owners", "bad-owner", "no-source-path"],
 )
-def test_sealed_with_bad_frontmatter_raises(tmp_path, extra):
+def test_current_sealed_key_invalid_frontmatter_raises(tmp_path, slug, lines):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_repo(repo_root)
-    write_component(repo_root, "foo", base_lines("foo", extra))
+    _build_repo(repo_root)
+    _write(repo_root / "specs" / "components" / slug / "component.md", _component_md(lines))
+
     with pytest.raises(ValueError):
-        provenance_checker.current_sealed_key("comp-foo", repo_root)
+        provenance_checker.current_sealed_key("comp-" + slug, repo_root)
