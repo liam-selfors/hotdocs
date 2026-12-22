@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3ab83a8ba095f33a8f6dcf0406ca511f25c648ce66de98136327215b957b779e
+# hotdocs-criterion: sha256:e0f8dced53fccdaac0da000d34417ff040ca4a6e146dbf3dd2775aed61b25b35
 import importlib.util
 import sys
 from pathlib import Path
@@ -74,57 +74,41 @@ def lint_fixture(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-PURPOSE_MARKER = "Foo doubles a number via PURPOSEMARKERFOO."
-REQ_MARKER = "REQMARKERFOO"
-CONSTRAINT_MARKER = "CONSTRAINTMARKERFOO"
-IFACE_MARKER = "IFACEMARKERFOO"
-
-
-def test_dependency_interfaces_holds_only_interface_content(tmp_path):
-    repo_root = tmp_path
-    foo = component_files("foo", purpose=PURPOSE_MARKER)
-    req_path = "specs/components/foo/requirements/R-FOO-001.md"
-    foo[req_path] = foo[req_path] + "\n" + REQ_MARKER + " is extra requirement prose.\n"
-    foo["specs/components/foo/constraints.md"] = (
-        "# Constraints\n\n" + CONSTRAINT_MARKER + " applies here.\n"
-    )
-    foo_interface = (
-        "# Library\n\n```\nfoo(x: int) -> int\n```\n\n" + IFACE_MARKER + " describes foo.\n"
-    )
-    foo["specs/components/foo/interface/library.md"] = foo_interface
-
-    baz = component_files("baz", depends_on="[comp-foo]")
+def test_ac_assemble_002_dependency_interfaces_holds_interface_only(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     files = {}
-    files.update(foo)
-    files.update(baz)
+    files.update(component_files("foo"))
+    files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
 
     lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-baz", repo_root)
 
-    dep_ifaces = field(bundle, "dependency_interfaces")
-    assert set(dep_ifaces.keys()) == {"comp-foo"}
-    text = dep_ifaces["comp-foo"]
+    dep = field(bundle, "dependency_interfaces")
+    assert set(dep.keys()) == {"comp-foo"}
+    text = dep["comp-foo"]
     assert isinstance(text, str)
 
     # The dependency's interface/ content is present.
-    assert IFACE_MARKER in text
     assert "foo(x: int) -> int" in text
 
-    # Never its component.md (frontmatter or body).
-    assert "PURPOSEMARKERFOO" not in text
-    assert "## Purpose" not in text
-    assert "id: comp-foo" not in text
-    assert "owners: [team-a]" not in text
-    assert "source_path: legacy/foo/" not in text
-    assert "# Foo\n" not in text
-
-    # Never its requirements/.
-    assert REQ_MARKER not in text
+    # Never its requirements/ content.
     assert "R-FOO-001" not in text
     assert "MUST return" not in text
+    assert "2 * x" not in text
 
-    # Never its constraints.md.
-    assert CONSTRAINT_MARKER not in text
+    # Never its constraints.md content.
     assert "# Constraints" not in text
+    assert "None." not in text
+
+    # Never any part of its component.md (frontmatter, heading, Purpose).
+    assert "id: comp-foo" not in text
+    assert "source_path" not in text
+    assert "sealed" not in text
+    assert "owners" not in text
+    assert "depends_on" not in text
+    assert "## Purpose" not in text
+    assert "Foo doubles a number." not in text
+    assert "# Foo" not in text

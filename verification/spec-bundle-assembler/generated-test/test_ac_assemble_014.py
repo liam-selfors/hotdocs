@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8c63e02325de8029f2f2b23d869af8c86937e446f729f747a7de85a9f75b7f10
+# hotdocs-criterion: sha256:4dddbeafa746aeef5988039c8e727745942f9f50d1aa8a2a7dd6483386de2ca6
 import ast
 from pathlib import Path
 
@@ -14,25 +14,25 @@ def _module_files():
         files = sorted(p for p in module_file.parent.rglob("*.py") if p.is_file())
     else:
         files = [module_file]
-    assert files, "no .py files found for spec_bundle_assembler"
+    assert files, "no .py files found for the module under test"
     return files
 
 
-def _parse(path):
-    source = path.read_text(encoding="utf-8")
-    return ast.parse(source, filename=str(path))
+def _top(name):
+    return (name or "").split(".")[0]
 
 
-def _imported_top_names(tree):
-    names = []
+def _forbidden_imports(tree):
+    found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                names.append((alias.name.split(".")[0], node.lineno))
+                if _top(alias.name) in FORBIDDEN:
+                    found.append(alias.name)
         elif isinstance(node, ast.ImportFrom):
-            if node.level == 0 and node.module:
-                names.append((node.module.split(".")[0], node.lineno))
-    return names
+            if node.level == 0 and _top(node.module) in FORBIDDEN:
+                found.append(node.module)
+    return found
 
 
 def _has_load_corpus_attribute_call(tree):
@@ -44,18 +44,21 @@ def _has_load_corpus_attribute_call(tree):
     return False
 
 
-def test_no_forbidden_parser_imports_and_load_corpus_attribute_call():
+def test_no_parser_dependencies_and_reads_corpus_through_load_corpus():
     files = _module_files()
-    trees = {path: _parse(path) for path in files}
+    offenders = {}
+    calls_load_corpus = False
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(path))
+        bad = _forbidden_imports(tree)
+        if bad:
+            offenders[str(path)] = bad
+        if _has_load_corpus_attribute_call(tree):
+            calls_load_corpus = True
 
-    offenders = []
-    for path, tree in trees.items():
-        for name, lineno in _imported_top_names(tree):
-            if name in FORBIDDEN:
-                offenders.append(str(path) + ":" + str(lineno) + " imports " + name)
-    assert not offenders, "forbidden third-party parser imports found: " + repr(offenders)
-
-    assert any(_has_load_corpus_attribute_call(tree) for tree in trees.values()), (
-        "no call whose function is an attribute named load_corpus found in "
+    assert offenders == {}, "forbidden third-party imports found: " + repr(offenders)
+    assert calls_load_corpus, (
+        "no .py file of the module calls an attribute named load_corpus: "
         + repr([str(p) for p in files])
     )

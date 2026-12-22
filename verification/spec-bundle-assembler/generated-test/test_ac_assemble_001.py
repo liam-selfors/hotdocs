@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:98a6c7c59152a661cafb8ae7f516927f5febff54006acf98a63b9b257736c7ef
+# hotdocs-criterion: sha256:c06c76bf79410894f8ae128b568ff1a0f6c747a8a9791534c16a23210c4d00d8
 import dataclasses
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -80,77 +81,57 @@ def _field_names(bundle):
         return list(bundle.keys())
     if dataclasses.is_dataclass(bundle):
         return [f.name for f in dataclasses.fields(bundle)]
-    return list(bundle.keys())
-
-
-def _all_strings(value):
-    out = []
-    if value is None:
-        return out
-    if isinstance(value, str):
-        out.append(value)
-    elif isinstance(value, dict):
-        for k, v in value.items():
-            out.extend(_all_strings(k))
-            out.extend(_all_strings(v))
-    elif isinstance(value, (list, tuple, set)):
-        for v in value:
-            out.extend(_all_strings(v))
-    else:
-        out.append(str(value))
-    return out
+    return [n for n in dir(bundle) if not n.startswith("_")]
 
 
 def test_ac_assemble_001_cold_bundle_has_spec_interface_constraints_and_no_acceptance(tmp_path):
-    repo_root = tmp_path
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     write_fixture(repo_root, component_files("foo"))
+
+    # The component has every part the criterion names.
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    assert (comp_dir / "component.md").is_file()
+    assert (comp_dir / "requirements").is_dir()
+    assert (comp_dir / "interface").is_dir()
+    assert (comp_dir / "constraints.md").is_file()
+    assert (comp_dir / "acceptance").is_dir()
+
     _lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
 
-    assert field(bundle, "component_id") == "comp-foo"
-
+    # Spec: component.md body plus requirements/ content.
     spec_text = field(bundle, "spec")
-    interface_text = field(bundle, "interface")
-    constraints_text = field(bundle, "constraints")
-
     assert isinstance(spec_text, str)
-    assert isinstance(interface_text, str)
-    assert isinstance(constraints_text, str)
-
-    # component.md body and requirements/ content are in spec
     assert "Foo doubles a number." in spec_text
-    assert "## Purpose" in spec_text
     assert "`foo(x)` MUST return `2 * x`." in spec_text
-    assert "R-FOO-001" in spec_text
 
-    # interface/ content
+    # Interface content.
+    interface_text = field(bundle, "interface")
+    assert isinstance(interface_text, str)
     assert "foo(x: int) -> int" in interface_text
 
-    # constraints.md body
+    # Constraints content.
+    constraints_text = field(bundle, "constraints")
+    assert isinstance(constraints_text, str)
     assert "None." in constraints_text
-    assert "# Constraints" in constraints_text
 
-    # cold mode: no hint code
+    # No field derived from acceptance/: no field named for it ...
+    for name in _field_names(bundle):
+        assert "acceptance" not in name.lower(), name
+        assert "criterion" not in name.lower(), name
+
+    # ... and no acceptance content anywhere in the bundle.
+    values = {name: field(bundle, name) for name in [
+        "component_id", "spec_bundle_hash", "spec", "interface", "constraints",
+        "dependency_interfaces", "dependency_context", "dependency_usage",
+        "vars", "glossary", "hint_code", "spec_bundle_parts",
+    ]}
+    dumped = json.dumps(values, default=str, ensure_ascii=False)
+    for marker in ("AC-FOO-001", "Then it returns 4", "Given x = 2",
+                   "When foo(x) is called", "Kind: generated-test", "Covers: R-FOO-001"):
+        assert marker not in dumped, marker
+
+    # Cold mode carries no hint code.
     assert field(bundle, "hint_code") is None
-
-    # No field derived from acceptance/
-    names = _field_names(bundle)
-    for name in names:
-        lowered = name.lower()
-        assert "acceptance" not in lowered, name
-        assert "criterion" not in lowered, name
-        assert "criteria" not in lowered, name
-
-    acceptance_markers = [
-        "AC-FOO-001",
-        "Kind: generated-test",
-        "Given x = 2",
-        "When foo(x) is called",
-        "Then it returns 4",
-        "```gherkin",
-    ]
-    for name in names:
-        for text in _all_strings(field(bundle, name)):
-            for marker in acceptance_markers:
-                assert marker not in text, (name, marker)

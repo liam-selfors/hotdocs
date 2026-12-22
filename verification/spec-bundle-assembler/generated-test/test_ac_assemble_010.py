@@ -1,14 +1,10 @@
-# hotdocs-criterion: sha256:992e9cdbac9bdd5735183170c046f2b7910a980aa7c08d5e049143cc4dd5c017
+# hotdocs-criterion: sha256:2b3a08abb7663c73c8269b6cfbf527ef87d705cc973e935a0e8ea93e7e6b5211
 import importlib.util
 import json
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -64,21 +60,11 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def _lint_clean(repo_root):
-    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    report = spec_linter.lint(None, repo_root)
-    assert report.hard_failures == 0, [
-        (f.rule_id, f.file, f.message) for f in report.findings if f.severity == "fail"
-    ]
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-RATIONALE_SENTENCE = "Chosen per `D13` because recomputation is slow."
+RATIONALE_SENTENCE = "Chosen for speed per `D13`."
 
 BUNDLE_FIELDS = [
     "component_id",
@@ -96,42 +82,61 @@ BUNDLE_FIELDS = [
 ]
 
 
+def _lint_clean(repo_root):
+    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
+    base = gen / "spec-linter"
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures == 0, [
+        (f.rule_id, f.file, f.message) for f in report.findings if f.severity == "fail"
+    ]
+
+
 def test_ac_assemble_010_dependency_context_is_purpose_only(tmp_path):
-    repo_root = tmp_path
+    repo_root = tmp_path / "repo"
     files = {}
-    files.update(
-        component_files(
-            "bar",
-            purpose="Caches results.\n\n## Rationale\n\n" + RATIONALE_SENTENCE,
-        )
+    files.update(component_files("bar", purpose="Caches results."))
+    files.update(component_files("foo", depends_on="[comp-bar]"))
+    write_fixture(repo_root, files)
+
+    bar_md = repo_root / "specs" / "components" / "bar" / "component.md"
+    bar_md.write_text(
+        bar_md.read_text(encoding="utf-8") + "\n## Rationale\n\n" + RATIONALE_SENTENCE + "\n",
+        encoding="utf-8",
     )
-    files.update(component_files("baz", depends_on="[comp-bar]"))
-    files["specs/decisions/D13.md"] = (
+
+    decision = repo_root / "specs" / "decisions" / "D13.md"
+    decision.parent.mkdir(parents=True, exist_ok=True)
+    decision.write_text(
         "---\n"
         "id: D13\n"
-        "title: Cache results\n"
+        "title: Cache choice\n"
         "status: draft\n"
         "owners: [team-a]\n"
         "---\n"
         "\n"
         "# D13\n"
         "\n"
-        "Results are cached.\n"
+        "A cache is used.\n",
+        encoding="utf-8",
     )
-    write_fixture(repo_root, files)
 
     _lint_clean(repo_root)
 
-    bundle = spec_bundle_assembler.assemble("comp-baz", repo_root)
+    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
 
     dependency_context = field(bundle, "dependency_context")
     assert dependency_context["comp-bar"] == "Caches results."
 
-    whole = json.dumps(
-        {name: field(bundle, name) for name in BUNDLE_FIELDS},
-        default=str,
-        ensure_ascii=False,
-    )
-    assert "D13" not in whole
-    assert "Rationale" not in whole
-    assert "recomputation is slow" not in whole
+    everything = {}
+    for name in BUNDLE_FIELDS:
+        everything[name] = field(bundle, name)
+    dumped = json.dumps(everything, default=str, ensure_ascii=False)
+
+    assert "D13" not in dumped
+    assert "Chosen for speed" not in dumped
+    assert "Rationale" not in dumped

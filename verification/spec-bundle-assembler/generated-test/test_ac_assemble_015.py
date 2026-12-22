@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7c44f7b5828c80be924edd261dd43b5065b654d78fa9ed2a1630289b3ea1e968
+# hotdocs-criterion: sha256:b1140cbbdd3c34fe3093d5bff7bd0fbd22e6e67a08975757ded5667591d302c5
 import importlib.util
 import sys
 from pathlib import Path
@@ -74,98 +74,78 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def heading_lines(text):
-    return [line.strip() for line in text.splitlines() if line.lstrip().startswith("#")]
-
-
-def build_and_assemble(repo_root, bar_library, extra_files):
+def build(repo_root, bar_library, owners):
+    """foo depends on bar; each (slug, type_name, body) in owners owns that data type."""
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar]"))
     bar = component_files("bar")
     bar["specs/components/bar/interface/library.md"] = bar_library
     files.update(bar)
-    files.update(extra_files)
+    for slug, type_name, body in owners:
+        comp = component_files(slug)
+        comp["specs/components/" + slug + "/interface/data/" + type_name + ".md"] = body
+        files.update(comp)
     write_fixture(repo_root, files)
     assert_lint_clean(repo_root)
+
+
+def bar_entry(repo_root):
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     deps = field(bundle, "dependency_interfaces")
     assert "comp-bar" in deps
     return deps["comp-bar"]
 
 
-BAR_SIGNATURE_WIDGET = "bar(w: Widget) -> int"
-WIDGET_BODY = "Widget marker sentence: a widget carries a size integer."
+def test_type_owned_elsewhere_is_appended_under_labeled_heading(tmp_path):
+    repo_root = tmp_path
+    bar_library = "# Library\n\n```\nbar_make() -> Widget\n```\n"
+    widget_body = "# `Widget`\n\nwidget_body_marker: a widget has a size.\n"
+    build(repo_root, bar_library, [("baz", "Widget", widget_body)])
 
+    entry = bar_entry(repo_root)
 
-def test_type_owned_elsewhere_is_appended_with_owner_label(tmp_path):
-    bar_library = "# Library\n\n```\n" + BAR_SIGNATURE_WIDGET + "\n```\n"
-    extra = {}
-    extra.update(component_files("baz"))
-    extra["specs/components/baz/interface/data/Widget.md"] = "# `Widget`\n\n" + WIDGET_BODY + "\n"
+    own = bar_library.strip()
+    assert own in entry
+    assert "widget_body_marker: a widget has a size." in entry
 
-    entry = build_and_assemble(tmp_path, bar_library, extra)
+    own_index = entry.index(own)
+    body_index = entry.index("widget_body_marker")
+    assert own_index < body_index
 
-    # comp-bar's own interface content is present
-    assert BAR_SIGNATURE_WIDGET in entry
-    # Widget's own documented content is present
-    assert WIDGET_BODY in entry
-    own_pos = entry.index(BAR_SIGNATURE_WIDGET)
-    widget_pos = entry.index(WIDGET_BODY)
-    assert own_pos < widget_pos
-
-    # Clearly labeled as owned by comp-baz: a heading naming Widget and comp-baz,
-    # after bar's own content and before Widget's content.
-    lines = entry.splitlines()
-    label_found = False
+    heading_positions = []
     offset = 0
-    for line in lines:
-        start = offset
+    for line in entry.split("\n"):
+        if line.lstrip().startswith("#") and "Widget" in line and "comp-baz" in line:
+            heading_positions.append(offset)
         offset += len(line) + 1
-        stripped = line.strip()
-        if stripped.startswith("#") and "Widget" in stripped and "comp-baz" in stripped:
-            if own_pos < start < widget_pos:
-                label_found = True
-                break
-    assert label_found, entry
-
-    # Never presented as owned by comp-bar
-    for h in heading_lines(entry):
-        if "Widget" in h and "comp-bar" in h:
-            assert "comp-baz" in h, h
+    assert heading_positions, "no heading naming Widget and its owner comp-baz in: " + repr(entry)
+    assert any(own_index + len(own) <= pos < body_index for pos in heading_positions)
 
 
-def test_unresolved_name_gets_no_section(tmp_path):
-    signature = "bar(g: Gadget) -> int"
-    bar_library = "# Library\n\n```\n" + signature + "\n```\n"
+def test_unresolved_type_name_is_skipped(tmp_path):
+    repo_root = tmp_path
+    bar_library = "# Library\n\n```\nbar_make() -> Gadget\n```\n"
+    build(repo_root, bar_library, [])
 
-    entry = build_and_assemble(tmp_path, bar_library, {})
+    entry = bar_entry(repo_root)
 
-    assert signature in entry
-    assert entry.count("Gadget") == 1
-    own_headings = heading_lines(bar_library)
-    for h in heading_lines(entry):
-        assert h in own_headings, entry
+    assert entry.strip() == bar_library.strip()
 
 
-def test_ambiguous_name_gets_no_section(tmp_path):
-    signature = "bar(z: Gizmo) -> int"
-    bar_library = "# Library\n\n```\n" + signature + "\n```\n"
-    baz_body = "Gizmo from baz marker sentence."
-    qux_body = "Gizmo from qux marker sentence."
-    extra = {}
-    extra.update(component_files("baz"))
-    extra.update(component_files("qux"))
-    extra["specs/components/baz/interface/data/Gizmo.md"] = "# `Gizmo`\n\n" + baz_body + "\n"
-    extra["specs/components/qux/interface/data/Gizmo.md"] = "# `Gizmo`\n\n" + qux_body + "\n"
+def test_ambiguous_type_name_is_skipped(tmp_path):
+    repo_root = tmp_path
+    bar_library = "# Library\n\n```\nbar_make() -> Gizmo\n```\n"
+    build(
+        repo_root,
+        bar_library,
+        [
+            ("baz", "Gizmo", "# `Gizmo`\n\ngizmo_from_baz_marker: one gizmo.\n"),
+            ("qux", "Gizmo", "# `Gizmo`\n\ngizmo_from_qux_marker: another gizmo.\n"),
+        ],
+    )
 
-    entry = build_and_assemble(tmp_path, bar_library, extra)
+    entry = bar_entry(repo_root)
 
-    assert signature in entry
-    assert baz_body not in entry
-    assert qux_body not in entry
-    assert entry.count("Gizmo") == 1
-    assert "comp-baz" not in entry
-    assert "comp-qux" not in entry
-    own_headings = heading_lines(bar_library)
-    for h in heading_lines(entry):
-        assert h in own_headings, entry
+    assert entry.strip() == bar_library.strip()
+    assert "gizmo_from_baz_marker" not in entry
+    assert "gizmo_from_qux_marker" not in entry

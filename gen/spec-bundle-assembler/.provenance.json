@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:71372374475c4c4baa70961611af25f6ea19a1efe01812e55c821ad3f5822c9d",
+  "spec_bundle_hash": "sha256:29c1d40e5dd1bd88bd16579b772db4036dba56dd4d86392641f3dc1cf39e18ae",
   "spec_bundle_parts": {
-    "spec": "sha256:3c39a71d5d35f4ba5efd4b0348eae952b7d082c21027d4cf57f114b76ccedb96",
-    "dependency_code": "sha256:b1cc7a9f4f1fa199146e29400bb88998a2026bfde70838e5983268147d7ae01b"
+    "spec": "sha256:9451867d0eda3f5cae048c903edef53b1a42a90b557050fe3f20fa2cc6ee6cc4",
+    "dependency_code": "sha256:780187663ec642b07b354a90fcf01e9dcaba1b12558ca07d3fd77ee2cc2d6a5e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T02:28:58Z",
+  "generated_at": "2026-12-22T01:22:13Z",
   "verification_run_id": "spec-bundle-assembler-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -208,6 +208,24 @@
         "covers": "R-ASSEMBLE-013",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-029",
+        "covers": "R-ASSEMBLE-019",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-030",
+        "covers": "R-ASSEMBLE-019",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-031",
+        "covers": "R-ASSEMBLE-019",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -228,32 +246,36 @@
       "R-ASSEMBLE-015": "pass",
       "R-ASSEMBLE-016": "pass",
       "R-ASSEMBLE-017": "pass",
-      "R-ASSEMBLE-018": "pass"
+      "R-ASSEMBLE-018": "pass",
+      "R-ASSEMBLE-019": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9056603773584906,
+    "mutation_score": 0.8898305084745762,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 106,
-    "mutation_killed": 96,
+    "mutation_mutants": 118,
+    "mutation_killed": 105,
     "mutation_survivors": [
-      "spec_bundle_assembler.py:274: _get(component, 'interface_data') or {} -> _get(component, 'interface_data') and {}",
-      "spec_bundle_assembler.py:565: options['--format'] == 'json' -> options['--format'] != 'json'",
-      "spec_bundle_assembler.py:241: len(blocking) > 1 -> len(blocking) <= 1",
-      "spec_bundle_assembler.py:249: _get(component, key) or {} -> _get(component, key) and {}",
-      "spec_bundle_assembler.py:305: attr.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) -> attr.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj)))",
-      "spec_bundle_assembler.py:541: token.startswith('-') or positional -> token.startswith('-') and positional",
-      "spec_bundle_assembler.py:546: i >= len(args) -> i < len(args)",
-      "spec_bundle_assembler.py:242: len(blocking) - 1 -> len(blocking) + 1",
-      "spec_bundle_assembler.py:308: module.__name__ + '.' -> module.__name__ - '.'",
-      "spec_bundle_assembler.py:566: False -> True"
+      "spec_bundle_assembler.py:106: package_dir is not None -> package_dir is None",
+      "spec_bundle_assembler.py:402: True -> False",
+      "spec_bundle_assembler.py:32: key not in self.__dataclass_fields__ -> key in self.__dataclass_fields__",
+      "spec_bundle_assembler.py:258: len(hits) > 1 -> len(hits) <= 1",
+      "spec_bundle_assembler.py:101: directory / module -> directory * module",
+      "spec_bundle_assembler.py:378: name.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) -> name.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj)))",
+      "spec_bundle_assembler.py:404: file or directory / f'{module_name}.py' -> file and directory / f'{module_name}.py'",
+      "spec_bundle_assembler.py:404: directory / f'{module_name}.py' -> directory * f'{module_name}.py'",
+      "spec_bundle_assembler.py:583: i + 1 >= len(args) -> i + 1 < len(args)",
+      "spec_bundle_assembler.py:259: len(hits) - 1 -> len(hits) + 1",
+      "spec_bundle_assembler.py:583: i + 1 -> i - 1",
+      "spec_bundle_assembler.py:610: False -> True",
+      "spec_bundle_assembler.py:381: module.__name__ + '.' -> module.__name__ - '.'"
     ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -609,7 +631,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

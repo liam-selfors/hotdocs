@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ba65f7fd6448dd2c8d2328dbd370d417231e29e95c1fac88b820207be469cc2e
+# hotdocs-criterion: sha256:8a6bdaacf479c20ddab8ff23d89dc22122cb990305d376b1ba84f69430acb2ad
 import importlib.util
 import sys
 from pathlib import Path
@@ -61,23 +61,19 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    return load_module(path, "spec_linter")
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    return spec_linter
 
 
 def build_corpus(repo_root):
@@ -86,9 +82,6 @@ def build_corpus(repo_root):
     files.update(component_files("bar", depends_on="[comp-foo]"))
     files.update(component_files("other"))
     write_fixture(repo_root, files)
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
-    return spec_linter
 
 
 def add_citing_line(repo_root, slug):
@@ -96,39 +89,53 @@ def add_citing_line(repo_root, slug):
     text = path.read_text(encoding="utf-8")
     if not text.endswith("\n"):
         text += "\n"
-    text += "See `D1`.\n"
+    text += "This follows `D1`.\n"
     path.write_text(text, encoding="utf-8")
 
 
-def hard_fail_files(report):
+def fail_findings_under(report, prefix):
     out = []
     for finding in field(report, "findings"):
-        if field(finding, "severity") == "fail":
-            out.append(field(finding, "file"))
+        if field(finding, "severity") != "fail":
+            continue
+        file = field(finding, "file") or ""
+        if file.startswith(prefix):
+            out.append(finding)
     return out
 
 
 def test_hard_fail_in_unrelated_component_does_not_stop_assembly(tmp_path):
-    repo_root = tmp_path
-    spec_linter = build_corpus(repo_root)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root)
+
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
     add_citing_line(repo_root, "other")
 
     report = spec_linter.lint(None, repo_root)
-    assert report.hard_failures >= 1
-    assert "specs/components/other/component.md" in hard_fail_files(report)
+    assert report.hard_failures > 0
+    assert fail_findings_under(report, "specs/components/other/")
 
     bundle = spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
     assert bundle is not None
     assert field(bundle, "component_id") == "comp-bar"
 
 
-def test_hard_fail_in_dependency_component_refuses_assembly(tmp_path):
-    repo_root = tmp_path
-    spec_linter = build_corpus(repo_root)
+def test_hard_fail_in_dependency_stops_assembly(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root)
+
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
     add_citing_line(repo_root, "foo")
 
     report = spec_linter.lint(None, repo_root)
-    assert report.hard_failures >= 1
+    assert report.hard_failures > 0
+    assert fail_findings_under(report, "specs/components/foo/")
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
