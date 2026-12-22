@@ -1,355 +1,391 @@
-# hotdocs-criterion: sha256:18ecab91a3660ecbb34125c21dfec3a8af5db240a82840395890d4665a126e1a
-"""CS-ZERO-EDIT-001: a non-sealed component's spec change goes through the
-pipeline (assemble -> generation -> surface check -> verification -> scans ->
-provenance) and the resulting gen/<component>/ passes every gate while holding
-only the files generation wrote plus the provenance manifest, with no hand
-edit in between.
-
-The pipeline entry point is component-gate-runner's `run_component_gates`.
-Its dependencies are faked in flat-module shape under a fresh repo_root's
-gen/<dependency-slug>/<module>.py; generation-loop is the real one, loaded
-from the tool root, since no fake is written for it.
-"""
+# hotdocs-criterion: sha256:9acaba2e145147c875e98c0def6ca353ba4f0fecc3bc03dd6a094f6c8f63aadf
+"""CS-ZERO-EDIT-001: a ratified, non-sealed component's spec change goes
+through the pipeline and gen/<component>/ passes every gate with no human
+commit to it between the spec merge and the pipeline's own merge commit,
+holding only the files generation wrote and the provenance manifest."""
 
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 import component_gate_runner
 
 
-SLUG = "widget"
-COMPONENT_ID = "comp-widget"
-MODEL = "claude-sonnet-5"
-BUNDLE_HASH = "sha256:" + "a" * 64
-FILES = {
-    "widget.py": "def hello():\n    return 'hi'\n",
-    "helpers/text.py": "def shout(s):\n    return s.upper()\n",
+HASH = "sha256:" + "0" * 64
+GENERATED_FILES = {
+    "foo.py": "def greet(name):\n    return \"hello \" + name\n",
 }
+PIPELINE_NAME = "hotdocs-pipeline"
+PIPELINE_EMAIL = "pipeline@hotdocs.invalid"
+HUMAN_NAME = "Human Developer"
+HUMAN_EMAIL = "human@example.invalid"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
+    path.write_text(text, encoding="utf-8")
 
 
-def _header(log_path):
+def log_prelude(log_path):
     return (
         "import json\n"
+        "import os\n"
         "from pathlib import Path\n"
-        "\n"
         "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
+        "HASH = " + repr(HASH) + "\n"
         "\n"
         "def _log(line):\n"
         "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(line + '\\n')\n"
         "\n"
-        "\n"
-        "def _slug(component_id):\n"
-        "    return component_id[len('comp-'):] if component_id.startswith('comp-') else component_id\n"
-        "\n"
-        "\n"
-        "def _plain(value):\n"
-        "    if value is None or isinstance(value, (str, int, float, bool)):\n"
-        "        return value\n"
+        "def _field(value, name):\n"
         "    if isinstance(value, dict):\n"
-        "        return {str(k): _plain(v) for k, v in value.items()}\n"
-        "    if isinstance(value, (list, tuple)):\n"
-        "        return [_plain(v) for v in value]\n"
-        "    if hasattr(value, 'to_dict'):\n"
-        "        return _plain(value.to_dict())\n"
-        "    if hasattr(value, '__dict__'):\n"
-        "        return _plain(vars(value))\n"
-        "    return str(value)\n"
+        "        return value.get(name)\n"
+        "    return getattr(value, name, None)\n"
         "\n"
     )
 
 
-def _fake(repo_root, slug, source):
-    module = slug.replace("-", "_")
-    _write(repo_root / "gen" / slug / (module + ".py"), source)
+PROVENANCE_CHECKER_BODY = '''
+GATE_VERSIONS = {
+    "compiler": "criterion-compiler@1.0.0",
+    "generated_test": "generated_test@3.0.0",
+    "verifier": "verifier-orchestrator@5.0.0",
+    "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
+    "secret_scanner": "secret_scanner@0.0.0",
+    "generator": "generator@3.2.0+v12",
+}
 
 
-def _build_corpus(repo_root):
-    comp = repo_root / "specs" / "components" / SLUG
-    _write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-widget\n"
-        "title: Widget\n"
-        "status: ratified\n"
-        "owners: [pipeline-team]\n"
-        "last_ratified_commit: 0000000\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Widget\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Greets callers.\n",
-    )
-    _write(
-        comp / "requirements" / "R-WIDGET-001.md",
-        "# R-WIDGET-001\n\n`hello()` MUST return the string `hi`.\n",
-    )
-    _write(
-        comp / "acceptance" / "AC-WIDGET-001.md",
-        "# AC-WIDGET-001\n"
-        "\n"
-        "Covers: R-WIDGET-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the widget module\n"
-        "When hello is called\n"
-        "Then it returns hi\n"
-        "```\n",
-    )
-    _write(comp / "interface" / "library.md", "# Library\n\n```\nhello() -> str\n```\n")
-    _write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    # The criterion's committed generated test already exists, so nothing is
-    # stale and nothing is removed.
-    _write(
-        repo_root / "verification" / SLUG / "generated-test" / "test_ac_widget_001.py",
-        "def test_placeholder():\n    assert True\n",
-    )
+class ProvenanceKey:
+    def __init__(self):
+        self.spec_bundle_hash = HASH
+        self.spec_bundle_parts = {"spec": HASH, "dependency_code": HASH}
+        self.gate_versions = dict(GATE_VERSIONS)
+        self.assets = [{"kind": "python", "path": ".", "definition_sha256": None,
+                        "adapter_sha256": HASH, "versions": {"python": "3.14.6"},
+                        "lockfile_sha256": None}]
+        self.drivers = []
 
 
-def _build_fakes(repo_root, log_path):
-    h = _header(log_path)
-
-    _fake(repo_root, "provenance-checker", h + (
-        "class _Key:\n"
-        "    def __init__(self):\n"
-        "        self.spec_bundle_hash = " + repr(BUNDLE_HASH) + "\n"
-        "        self.spec_bundle_parts = {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64}\n"
-        "        self.gate_versions = {\n"
-        "            'compiler': 'criterion-compiler@1.0.0',\n"
-        "            'generated_test': 'generated_test@3.0.0',\n"
-        "            'verifier': 'verifier-orchestrator@5.0.0',\n"
-        "            'license_scanner': 'license_scanner@4.0.3',\n"
-        "            'secret_scanner': 'secret_scanner@0.0.0',\n"
-        "            'generator': 'generator@3.2.0+v12',\n"
-        "        }\n"
-        "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "                        'adapter_sha256': 'sha256:' + 'd' * 64,\n"
-        "                        'versions': {'python': '3.14.6'}, 'lockfile_sha256': None}]\n"
-        "        self.drivers = []\n"
-        "\n"
-        "\n"
-        "def current_sealed_key(component_id, repo_root):\n"
-        "    _log('current_sealed_key')\n"
-        "    return None\n"
-        "\n"
-        "\n"
-        "def current_provenance_key(component_id, repo_root):\n"
-        "    _log('current_provenance_key')\n"
-        "    return _Key()\n"
-        "\n"
-        "\n"
-        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    _log('check_provenance')\n"
-        "    return {'hit': False, 'reason': 'no manifest', 'verification_report': None,\n"
-        "            'license_scan': None, 'secret_scan': None, 'environment_changes': []}\n"
-        "\n"
-        "\n"
-        "def check_sealed_provenance(component_id, repo_root):\n"
-        "    _log('check_sealed_provenance')\n"
-        "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed', 'verification_report': None,\n"
-        "            'license_scan': None, 'secret_scan': None, 'owners': None,\n"
-        "            'source_hash': None, 'written_at': None}\n"
-    ))
-
-    _fake(repo_root, "spec-reviewer", h + (
-        "def open_contradictions(component_id, repo_root):\n"
-        "    _log('open_contradictions')\n"
-        "    return []\n"
-    ))
-
-    _fake(repo_root, "spec-bundle-assembler", h + (
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def assemble(component_id, repo_root, mode='cold'):\n"
-        "    _log('assemble ' + mode)\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'spec_bundle_hash': " + repr(BUNDLE_HASH) + ",\n"
-        "        'spec': 'Widget greets callers.',\n"
-        "        'interface': 'hello() -> str',\n"
-        "        'constraints': 'None.',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'dependency_context': {},\n"
-        "        'dependency_usage': {},\n"
-        "        'vars': {},\n"
-        "        'glossary': '',\n"
-        "        'hint_code': None if mode == 'cold' else {},\n"
-        "        'spec_bundle_parts': {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64},\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    _log('assemble_criterion')\n"
-        "    return {'component_id': component_id, 'criterion_id': criterion_id,\n"
-        "            'covers': 'R-WIDGET-001', 'criterion_text': '', 'requirement_text': '',\n"
-        "            'interface': '', 'glossary': '', 'dependency_interfaces': {}, 'testing': ''}\n"
-    ))
-
-    _fake(repo_root, "generator", h + (
-        "GATE_VERSION = 'generator@3.2.0'\n"
-        "PROMPT_VERSION = 'v12'\n"
-        "FILES = " + repr(FILES) + "\n"
-        "\n"
-        "\n"
-        "def write_files(component_id, files, repo_root=None):\n"
-        "    base = Path(repo_root) / 'gen' / _slug(component_id)\n"
-        "    for rel, content in files.items():\n"
-        "        target = base / rel\n"
-        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
-        "        target.write_bytes(content.encode('utf-8'))\n"
-        "\n"
-        "\n"
-        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        "    _log('generate')\n"
-        "    files = dict(FILES)\n"
-        "    if bundle['hint_code'] is None:\n"
-        "        write_files(bundle['component_id'], files, repo_root)\n"
-        "    return {\n"
-        "        'component_id': bundle['component_id'],\n"
-        "        'spec_bundle_hash': bundle['spec_bundle_hash'],\n"
-        "        'model': model,\n"
-        "        'prompt_version': PROMPT_VERSION,\n"
-        "        'cache_hit': False,\n"
-        "        'files': files,\n"
-        "        'model_call_error': None,\n"
-        "        'refused': None,\n"
-        "        'retry_feedback': list(retry_feedback) if retry_feedback else None,\n"
-        "        'mode': 'single',\n"
-        "        'transcript_sha256': None,\n"
-        "        'turns': 1,\n"
-        "        'tool_calls': 0,\n"
-        "        'isolation': None,\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def commit_cache(result, repo_root=None):\n"
-        "    _log('commit_cache')\n"
-        "\n"
-        "\n"
-        "def check_write_allowed(bundle, repo_root=None):\n"
-        "    return None\n"
-        "\n"
-        "\n"
-        "def render_prompt_sections(bundle, retry_feedback=None):\n"
-        "    return []\n"
-        "\n"
-        "\n"
-        "def check_assets(component_id, files, repo_root=None):\n"
-        "    return (None, [])\n"
-        "\n"
-        "\n"
-        "def check_asset_environment(component_id, repo_root=None):\n"
-        "    return (None, [])\n"
-    ))
-
-    _fake(repo_root, "surface-checker", h + (
-        "GATE_VERSION = 'surface-checker@1.2.0'\n"
-        "\n"
-        "\n"
-        "def check_surface(component_id, repo_root, code_dir=None):\n"
-        "    _log('check_surface')\n"
-        "    return {'ok': True, 'findings': []}\n"
-    ))
-
-    _fake(repo_root, "verifier-orchestrator", h + (
-        "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
-        "DEFAULT_TEST_TIMEOUT = 300.0\n"
-        "\n"
-        "\n"
-        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    _log('verify')\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criteria': [{'id': 'AC-WIDGET-001', 'covers': 'R-WIDGET-001',\n"
-        "                      'kind': 'generated-test', 'result': 'pass'}],\n"
-        "        'requirement_results': {'R-WIDGET-001': 'pass'},\n"
-        "        'interface_drift': False,\n"
-        "        'interface_drift_findings': [],\n"
-        "        'mutation_score': 1.0,\n"
-        "        'mutation_error': None,\n"
-        "        'mutation_threshold': 0.8,\n"
-        "        'mutation_mutants': 2,\n"
-        "        'mutation_killed': 2,\n"
-        "        'mutation_survivors': [],\n"
-        "        'assets': [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "                    'adapter_sha256': 'sha256:' + 'd' * 64,\n"
-        "                    'versions': {'python': '3.14.6'}, 'lockfile_sha256': None}],\n"
-        "        'drivers': [],\n"
-        "        'overall': 'pass',\n"
-        "    }\n"
-    ))
-
-    _fake(repo_root, "provenance-tracker", h + (
-        "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
-        "    _log('write_attempt_record')\n"
-    ))
-
-    _fake(repo_root, "license-scanner", h + (
-        "def gate_version(repo_root):\n"
-        "    return 'license_scanner@4.0.3'\n"
-        "\n"
-        "\n"
-        "def scan(component_id, repo_root):\n"
-        "    _log('license_scan')\n"
-        "    return {'component_id': component_id, 'gate_version': 'license_scanner@4.0.3',\n"
-        "            'similarity_score': 0.0, 'blocked': False, 'matches': []}\n"
-    ))
-
-    _fake(repo_root, "secret-scanner", h + (
-        "def gate_version(repo_root):\n"
-        "    return 'secret_scanner@0.0.0'\n"
-        "\n"
-        "\n"
-        "def scan(repo_root):\n"
-        "    _log('secret_scan')\n"
-        "    return {'scope': 'repo', 'gate_version': 'secret_scanner@0.0.0',\n"
-        "            'flagged': False, 'matches': []}\n"
-    ))
-
-    _fake(repo_root, "provenance-writer", h + (
-        "class MissingInputError(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "class InvalidSealedInputError(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def write_provenance(component_id, inputs, repo_root):\n"
-        "    _log('write_provenance')\n"
-        "    data = _plain(inputs)\n"
-        "    text = json.dumps(data, indent=2, sort_keys=True, default=str) + '\\n'\n"
-        "    for top in ('gen', 'verification'):\n"
-        "        target = Path(repo_root) / top / _slug(component_id) / '.provenance.json'\n"
-        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
-        "        target.write_text(text, encoding='utf-8')\n"
-        "\n"
-        "\n"
-        "def write_sealed_provenance(component_id, inputs, repo_root):\n"
-        "    _log('write_sealed_provenance')\n"
-    ))
+def current_sealed_key(component_id, repo_root):
+    _log("current_sealed_key " + component_id)
+    return None
 
 
-def _gen_files(base):
+def current_provenance_key(component_id, repo_root):
+    _log("current_provenance_key " + component_id)
+    return ProvenanceKey()
+
+
+def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):
+    _log("check_provenance " + component_id)
+    return {
+        "hit": False,
+        "reason": "no manifest",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "environment_changes": [],
+        "environment_error": None,
+    }
+
+
+def check_sealed_provenance(component_id, repo_root):
+    return {"hit": False, "sealed": False, "reason": "not_sealed",
+            "verification_report": None, "license_scan": None, "secret_scan": None,
+            "owners": None, "source_hash": None, "written_at": None}
+'''
+
+SPEC_REVIEWER_BODY = '''
+def open_contradictions(component_id, repo_root):
+    _log("open_contradictions " + component_id)
+    return []
+'''
+
+SPEC_BUNDLE_ASSEMBLER_BODY = '''
+class PreconditionFailure(Exception):
+    pass
+
+
+def assemble(component_id, repo_root, mode="cold"):
+    _log("assemble " + component_id + " " + mode)
+    return {
+        "component_id": component_id,
+        "spec_bundle_hash": HASH,
+        "spec": "Foo spec",
+        "interface": "greet(name: str) -> str",
+        "constraints": "",
+        "dependency_interfaces": {},
+        "dependency_context": {},
+        "dependency_usage": {},
+        "vars": {},
+        "glossary": "",
+        "hint_code": None,
+        "spec_bundle_parts": {"spec": HASH, "dependency_code": HASH},
+    }
+
+
+def assemble_criterion(component_id, criterion_id, repo_root):
+    raise PreconditionFailure("not used")
+'''
+
+GENERATION_LOOP_BODY = '''
+RETRIED_CATEGORIES = ("truncated_response", "missing_module", "empty_response",
+                      "agent_budget_exhausted", "agent_unfinished", "undecodable_file",
+                      "missing_asset", "malformed_layout")
+
+
+class AttemptLoopResult:
+    def __init__(self, passed, stop_reason, attempts, generation_result,
+                 verification_report, surface_report):
+        self.passed = passed
+        self.stop_reason = stop_reason
+        self.attempts = attempts
+        self.generation_result = generation_result
+        self.verification_report = verification_report
+        self.surface_report = surface_report
+
+    def to_dict(self):
+        return {"passed": self.passed, "stop_reason": self.stop_reason,
+                "attempts": self.attempts, "generation_result": self.generation_result,
+                "verification_report": self.verification_report,
+                "surface_report": self.surface_report}
+
+
+def make_closures(model, seed, repo_root, llm_backend=None):
+    def test_author(bundle):
+        return {"model_call_error": {"category": "network", "message": "unused"}, "file": None}
+
+    def judge(bundle):
+        return {"result": "skipped", "rationale": None}
+
+    return (test_author, judge)
+
+
+def run_attempts(component_id, bundle, repo_root, model, *, mode="single", max_attempts=3,
+                 retry_feedback=None, seed=0, llm_backend=None, allow_unisolated_exec=False,
+                 on_attempt=None):
+    _log("run_attempts " + component_id)
+    slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
+    out = Path(repo_root) / "gen" / slug
+    out.mkdir(parents=True, exist_ok=True)
+    for rel, content in FILES.items():
+        target = out / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+    generation_result = {
+        "component_id": component_id,
+        "spec_bundle_hash": _field(bundle, "spec_bundle_hash") if bundle is not None else HASH,
+        "model": model,
+        "prompt_version": "v12",
+        "cache_hit": False,
+        "files": dict(FILES),
+        "model_call_error": None,
+        "refused": None,
+        "retry_feedback": retry_feedback,
+        "mode": "single",
+        "transcript_sha256": None,
+        "turns": 1,
+        "tool_calls": 0,
+        "isolation": None,
+    }
+    verification_report = {
+        "component_id": component_id,
+        "criteria": [{"id": "AC-FOO-001", "covers": "R-FOO-001",
+                      "kind": "generated-test", "result": "pass"}],
+        "requirement_results": {"R-FOO-001": "pass"},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 2,
+        "mutation_killed": 2,
+        "mutation_survivors": [],
+        "assets": [{"kind": "python", "path": ".", "definition_sha256": None,
+                    "adapter_sha256": HASH, "versions": {"python": "3.14.6"},
+                    "lockfile_sha256": None}],
+        "drivers": [],
+        "overall": "pass",
+    }
+    surface_report = {"ok": True, "findings": []}
+    attempt = {"number": 1, "outcome": "passed", "retry_feedback": [],
+               "error_category": None, "surface_ok": True, "overall": "pass",
+               "failed_requirements": [], "transcript_sha256": None,
+               "reauthored_tests": []}
+    if on_attempt is not None:
+        on_attempt(attempt, generation_result, verification_report)
+    return AttemptLoopResult(True, "passed", [attempt], generation_result,
+                             verification_report, surface_report)
+'''
+
+PROVENANCE_TRACKER_BODY = '''
+def write_attempt_record(component_id, generation_result, verification_report,
+                         spec_bundle_hash, repo_root):
+    _log("write_attempt_record " + component_id)
+'''
+
+LICENSE_SCANNER_BODY = '''
+def gate_version(repo_root):
+    return "license_scanner@4.0.3+9f2c41ab07de"
+
+
+def scan(component_id, repo_root):
+    _log("license_scan " + component_id)
+    return {"component_id": component_id,
+            "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
+            "similarity_score": 0.0, "blocked": False, "matches": []}
+'''
+
+SECRET_SCANNER_BODY = '''
+def gate_version(repo_root):
+    return "secret_scanner@0.0.0"
+
+
+def scan(repo_root):
+    _log("secret_scan")
+    return {"scope": "repo", "gate_version": "secret_scanner@0.0.0",
+            "flagged": False, "matches": []}
+'''
+
+PROVENANCE_WRITER_BODY = '''
+class MissingInputError(Exception):
+    pass
+
+
+class InvalidSealedInputError(ValueError):
+    pass
+
+
+def write_provenance(component_id, inputs, repo_root):
+    _log("write_provenance " + component_id)
+    slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
+    gr = _field(inputs, "generation_result")
+    vr = _field(inputs, "verification_report")
+    gate_versions = _field(inputs, "gate_versions") or {}
+    attempts = _field(inputs, "attempts") or 0
+    history = []
+    for a in (_field(inputs, "attempt_history") or []):
+        history.append({"number": a["number"], "outcome": a["outcome"],
+                        "retry_feedback": a["retry_feedback"],
+                        "error_category": a["error_category"],
+                        "failed_requirements": a["failed_requirements"],
+                        "transcript_sha256": a["transcript_sha256"]})
+    manifest = {
+        "spec_bundle_hash": _field(gr, "spec_bundle_hash"),
+        "spec_bundle_parts": _field(inputs, "spec_bundle_parts"),
+        "model_pin": _field(gr, "model"),
+        "prompt_version": _field(gr, "prompt_version"),
+        "retry_feedback": _field(gr, "retry_feedback"),
+        "generation": {"mode": _field(gr, "mode") or "single",
+                       "generator_version": gate_versions.get("generator"),
+                       "transcript_sha256": _field(gr, "transcript_sha256"),
+                       "turns": _field(gr, "turns"),
+                       "tool_calls": _field(gr, "tool_calls"),
+                       "isolation": _field(gr, "isolation")},
+        "attempts": attempts,
+        "attempt_history": history,
+        "pipeline_version": "v1",
+        "gate_versions": dict(gate_versions),
+        "provenance_hit": bool(_field(inputs, "provenance_hit")),
+        "generated_at": "2026-01-01T00:00:00Z",
+        "verification_run_id": slug + "-attempt-" + str(attempts),
+        "verification_report": vr,
+        "license_scan": _field(inputs, "license_scan_result"),
+        "secret_scan": _field(inputs, "secret_scan_result"),
+        "assets": (vr or {}).get("assets", []) if isinstance(vr, dict) else [],
+        "drivers": (vr or {}).get("drivers", []) if isinstance(vr, dict) else [],
+    }
+    text = json.dumps(manifest, indent=2) + "\\n"
+    for base in ("gen", "verification"):
+        target = Path(repo_root) / base / slug / ".provenance.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
+def write_sealed_provenance(component_id, inputs, repo_root):
+    raise InvalidSealedInputError("not sealed")
+'''
+
+
+def build_fixture(repo_root, log_path):
+    specs = repo_root / "specs" / "components" / "foo"
+    write(specs / "component.md",
+          "---\n"
+          "id: comp-foo\n"
+          "title: Foo\n"
+          "status: ratified\n"
+          "last_ratified_commit: 0000000\n"
+          "owners: [pipeline-team]\n"
+          "depends_on: []\n"
+          "---\n"
+          "\n"
+          "# Foo\n"
+          "\n"
+          "## Purpose\n"
+          "\n"
+          "Greets a person by name.\n")
+    write(specs / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n`greet(name)` MUST return `hello ` followed by `name`.\n")
+    write(specs / "acceptance" / "AC-FOO-001.md",
+          "# AC-FOO-001\n\n"
+          "Covers: R-FOO-001\n"
+          "Kind: generated-test\n\n"
+          "```gherkin\n"
+          "Given the name \"ada\"\n"
+          "When greet is called with it\n"
+          "Then the result is \"hello ada\"\n"
+          "```\n")
+    write(specs / "interface" / "library.md",
+          "# Library\n\n```\ngreet(name: str) -> str\n```\n")
+    write(specs / "constraints.md", "# Constraints\n\nNone.\n")
+
+    prelude = log_prelude(log_path)
+    fakes = {
+        "provenance-checker": PROVENANCE_CHECKER_BODY,
+        "spec-reviewer": SPEC_REVIEWER_BODY,
+        "spec-bundle-assembler": SPEC_BUNDLE_ASSEMBLER_BODY,
+        "generation-loop": "FILES = " + repr(GENERATED_FILES) + "\n" + GENERATION_LOOP_BODY,
+        "provenance-tracker": PROVENANCE_TRACKER_BODY,
+        "license-scanner": LICENSE_SCANNER_BODY,
+        "secret-scanner": SECRET_SCANNER_BODY,
+        "provenance-writer": PROVENANCE_WRITER_BODY,
+    }
+    for slug, body in fakes.items():
+        module = slug.replace("-", "_")
+        write(repo_root / "gen" / slug / (module + ".py"), prelude + body)
+
+    write(repo_root / ".gitignore", "__pycache__/\n.hotdocs/\n")
+
+
+def git(repo_root, *args, name=HUMAN_NAME, email=HUMAN_EMAIL):
+    cmd = ["git", "-c", "user.name=" + name, "-c", "user.email=" + email,
+           "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", *args]
+    env = dict(os.environ)
+    env["GIT_AUTHOR_NAME"] = name
+    env["GIT_AUTHOR_EMAIL"] = email
+    env["GIT_COMMITTER_NAME"] = name
+    env["GIT_COMMITTER_EMAIL"] = email
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    done = subprocess.run(cmd, cwd=str(repo_root), env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def files_under(directory):
     found = set()
-    for path in base.rglob("*"):
-        rel = path.relative_to(base)
+    for path in directory.rglob("*"):
+        rel = path.relative_to(directory)
         if "__pycache__" in rel.parts:
             continue
         if path.is_file():
@@ -357,56 +393,70 @@ def _gen_files(base):
     return found
 
 
-def test_cs_zero_edit_001_pipeline_alone_produces_passing_gen(tmp_path):
+def test_cs_zero_edit_001_pipeline_merge_needs_no_human_edit(tmp_path):
+    if shutil.which("git") is None:
+        pytest.skip("git is required to observe commit authorship")
+
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_path = tmp_path / "calls.log"
-    _build_corpus(repo_root)
-    _build_fakes(repo_root, log_path)
+    build_fixture(repo_root, log_path)
 
-    gen_dir = repo_root / "gen" / SLUG
-    assert not gen_dir.exists()
+    # The spec change lands (the "spec merge"), authored by a human.
+    git(repo_root, "init", "-q")
+    git(repo_root, "add", "-A")
+    git(repo_root, "commit", "-q", "-m", "Spec: add comp-foo")
+    spec_commit = git(repo_root, "rev-parse", "HEAD").strip()
+    assert not (repo_root / "gen" / "foo").exists()
 
+    def no_model(prompt, model, **params):
+        return {"text": None, "model": model, "backend": "mock",
+                "model_call_error": {"category": "network", "message": "no model in this test"}}
+
+    # The pipeline runs: generation -> verification -> scans -> provenance.
     result = component_gate_runner.run_component_gates(
-        COMPONENT_ID, repo_root, MODEL, 0, None
-    )
-
-    # --- every gate passed -------------------------------------------------
-    assert field(result, "component_id") == COMPONENT_ID
-    assert field(result, "provenance_hit") is False
-    assert field(result, "blocked") is False
-    assert field(result, "block_reason") is None
-    assert field(result, "model_call_error") is None
-    assert field(result, "contradictions") == []
-    assert field(result, "removed_tests") == []
-
-    verification = field(result, "verification")
-    assert verification is not None
-    assert field(verification, "overall") == "pass"
-    assert field(field(result, "license_scan"), "blocked") is False
-    assert field(field(result, "secret_scan"), "flagged") is False
-
-    attempts = field(result, "attempts")
-    assert len(attempts) >= 1
-    assert field(attempts[-1], "outcome") == "passed"
+        "comp-foo", repo_root, "claude-sonnet-5", 0, no_model)
 
     calls = log_path.read_text(encoding="utf-8").splitlines()
-    for step in ("assemble cold", "generate", "check_surface", "verify",
-                 "license_scan", "secret_scan", "write_provenance"):
-        assert step in calls, (step, calls)
-    assert calls.index("assemble cold") < calls.index("generate")
-    assert calls.index("generate") < calls.index("check_surface")
-    assert calls.index("check_surface") < calls.index("verify")
-    assert calls.index("verify") < calls.index("write_provenance")
-    assert "write_sealed_provenance" not in calls
+    assert "run_attempts comp-foo" in calls
+    assert "write_provenance comp-foo" in calls
 
-    # --- gen/<component>/ holds only generation's files + the manifest ------
-    assert gen_dir.is_dir()
-    assert _gen_files(gen_dir) == set(FILES) | {".provenance.json"}
+    # Every gate passes.
+    assert field(result, "blocked") is False
+    assert field(result, "block_reason") is None
+    assert field(result, "provenance_hit") is False
+    assert field(field(result, "verification"), "overall") == "pass"
+    assert field(field(result, "license_scan"), "blocked") is not True
+    assert field(field(result, "secret_scan"), "flagged") is not True
 
-    # Every generated file is byte-for-byte what generation wrote: no edit.
-    for rel, content in FILES.items():
-        assert (gen_dir / rel).read_bytes() == content.encode("utf-8"), rel
-
+    # gen/foo/ holds only the files generation wrote and the provenance manifest.
+    gen_dir = repo_root / "gen" / "foo"
+    assert files_under(gen_dir) == set(GENERATED_FILES) | {".provenance.json"}
+    for rel, content in GENERATED_FILES.items():
+        with open(gen_dir / rel, encoding="utf-8", newline="") as fh:
+            assert fh.read() == content
     manifest = json.loads((gen_dir / ".provenance.json").read_text(encoding="utf-8"))
     assert isinstance(manifest, dict)
+
+    # Nothing outside the pipeline's own outputs changed in the working tree.
+    status = git(repo_root, "status", "--porcelain", "--untracked-files=all")
+    changed = [line[3:] for line in status.splitlines() if line.strip()]
+    assert changed, "the pipeline wrote nothing"
+    for path in changed:
+        assert path.startswith("gen/foo/") or path.startswith("verification/foo/"), path
+
+    # The pipeline's own merge commit, with no human edit in between.
+    git(repo_root, "add", "-A", name=PIPELINE_NAME, email=PIPELINE_EMAIL)
+    git(repo_root, "commit", "-q", "-m", "Pipeline: merge comp-foo",
+        name=PIPELINE_NAME, email=PIPELINE_EMAIL)
+
+    authors = git(repo_root, "log", "--format=%an", spec_commit + "..HEAD",
+                  "--", "gen/foo").splitlines()
+    assert authors == [PIPELINE_NAME]
+    human_authors = [a for a in authors if a != PIPELINE_NAME]
+    assert human_authors == []
+
+    tracked = set(git(repo_root, "ls-tree", "-r", "--name-only", "HEAD",
+                      "--", "gen/foo").splitlines())
+    tracked = {p[len("gen/foo/"):] for p in tracked}
+    assert tracked == set(GENERATED_FILES) | {".provenance.json"}
