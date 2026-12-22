@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:1c19542200941c254323fc84fa9c00c2dc90b121fe049baeac451e8a8f8dd4ee",
+  "spec_bundle_hash": "sha256:df3deea216e294acf355238399f122d5322505fb96054d106edda1021cc7d1a6",
   "spec_bundle_parts": {
-    "spec": "sha256:af06622eb32caa477633e5d8e88711ff59b388941b3362e85afb68ceb4ade33f",
-    "dependency_code": "sha256:6828aa8a11e439756667fe6efbf2ed92783c45e4af9efc43ebf51f2bd63a3979"
+    "spec": "sha256:44d0c2d1723e3aa4fa3026ec0023cb8ed12615eb9043e5d6b2cc73cf341537b5",
+    "dependency_code": "sha256:05410a97d00ebbf73c20379ffd46ca938da8bb8633838c995912c0b1b896a9f6"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:10:29Z",
+  "generated_at": "2026-12-22T08:18:07Z",
   "verification_run_id": "provenance-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-checker",
@@ -170,6 +170,7 @@
       "R-PROVCHECK-014": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9375,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -370,7 +371,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",
