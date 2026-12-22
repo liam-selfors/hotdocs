@@ -1,5 +1,9 @@
-# hotdocs-criterion: sha256:92cc4b0bf9aa26f388b1d28ae119be20991fc01a4e412b4a883e486a0eb38617
+# hotdocs-criterion: sha256:b28be7734baafb8eee4ba29889cd28e67388a13ca49fe58b4945921d16d81285
+"""AC-LINT-016: a unit file carrying a YAML frontmatter block fails lint (R-LINT-016)."""
+
 import json
+
+import pytest
 
 import spec_linter
 
@@ -131,28 +135,28 @@ def field(value, name):
 
 REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
 
-REQ_WITH_FRONTMATTER = (
+FRONTMATTER = (
     '---\n'
     'id: R-FOO-001\n'
-    'title: Foo is made\n'
+    'title: Foo returns foo\n'
     'status: draft\n'
     '---\n'
     '\n'
-    '# R-FOO-001\n'
-    '\n'
-    '**R-FOO-001** — `make_foo()` MUST return the string `"foo"`.\n'
 )
+
+
+def _norm(p):
+    return str(p).replace("\\", "/")
 
 
 def _lint016_fails(report):
     return [
         f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-016"
-        and field(f, "severity") == "fail"
+        if field(f, "rule_id") == "R-LINT-016" and field(f, "severity") == "fail"
     ]
 
 
-def test_clean_requirement_has_no_r_lint_016(tmp_path):
+def test_clean_corpus_has_no_r_lint_016_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
     assert [
@@ -162,27 +166,39 @@ def test_clean_requirement_has_no_r_lint_016(tmp_path):
 
 
 def test_requirement_with_frontmatter_fails_r_lint_016(tmp_path):
-    write_corpus(tmp_path, {REQ_PATH: REQ_WITH_FRONTMATTER})
+    write_corpus(tmp_path, {REQ_PATH: FRONTMATTER + CLEAN_CORPUS[REQ_PATH]})
     report = spec_linter.lint(None, tmp_path)
-    fails = _lint016_fails(report)
-    assert fails, "expected a fail-severity R-LINT-016 finding"
-    files = [str(field(f, "file")).replace("\\", "/") for f in fails]
-    assert any(p.endswith("requirements/R-FOO-001.md") for p in files)
+
+    hits = _lint016_fails(report)
+    assert hits, "expected a fail-severity R-LINT-016 finding, got: %r" % (
+        [(field(f, "rule_id"), field(f, "severity"), field(f, "file"))
+         for f in field(report, "findings")],
+    )
+    assert any(_norm(field(f, "file")).endswith(REQ_PATH) for f in hits)
     assert field(report, "hard_failures") >= 1
 
 
-def test_cli_reports_r_lint_016_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {REQ_PATH: REQ_WITH_FRONTMATTER})
+def test_requirement_with_frontmatter_fails_via_cli(tmp_path, capsys):
+    write_corpus(tmp_path, {REQ_PATH: FRONTMATTER + CLEAN_CORPUS[REQ_PATH]})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out)
-    matching = [
-        f for f in doc["findings"]
+    data = json.loads(out)
+    hits = [
+        f for f in data["findings"]
         if f["rule_id"] == "R-LINT-016" and f["severity"] == "fail"
     ]
-    assert matching
-    assert any(
-        str(f["file"]).replace("\\", "/").endswith("requirements/R-FOO-001.md")
-        for f in matching
-    )
+    assert any(_norm(f["file"]).endswith(REQ_PATH) for f in hits)
+    assert data["summary"]["hard_failures"] >= 1
+
+
+@pytest.mark.parametrize("rel", [
+    'specs/components/foo/interface/library.md',
+    'specs/components/foo/acceptance/AC-FOO-001.md',
+    'specs/components/foo/constraints.md',
+])
+def test_other_unit_files_with_frontmatter_fail_r_lint_016(tmp_path, rel):
+    write_corpus(tmp_path, {rel: FRONTMATTER + CLEAN_CORPUS[rel]})
+    report = spec_linter.lint(None, tmp_path)
+    hits = _lint016_fails(report)
+    assert any(_norm(field(f, "file")).endswith(rel) for f in hits)

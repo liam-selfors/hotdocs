@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:6e60befd52fcf25ad26023f2877a4812912be1c9916d8b8d90e4a18c1fbe14e5
-"""AC-LINT-014: two glossary-like files under specs/ with no architecture/
-bounded-context split decision give a fail-severity R-LINT-014 finding."""
-
+# hotdocs-criterion: sha256:2215f21b0ee3e6f85cd7c901e8501bf49bee96fd3e811c4135f5e11fab9fff72
 import json
 
 import spec_linter
@@ -137,21 +134,23 @@ MAIN_GLOSSARY = (
     '\n'
     'Canonical vocabulary for this spec corpus.\n'
     '\n'
-    '- **Foo** — a thing that `make_foo()` makes.\n'
+    '- **Foo** — a thing that is made.\n'
 )
 
 SECOND_GLOSSARY = (
-    '# Glossary — billing\n'
+    '# Glossary\n'
     '\n'
-    'Canonical vocabulary for this spec corpus, billing terms.\n'
+    'Canonical vocabulary for this spec corpus, too.\n'
     '\n'
-    '- **Invoice** — a request for payment.\n'
+    '- **Invoice** — a bill sent to a customer.\n'
 )
 
-TWO_GLOSSARIES = {
-    'specs/glossary.md': MAIN_GLOSSARY,
-    'specs/glossary-billing.md': SECOND_GLOSSARY,
-}
+
+def two_glossaries():
+    return {
+        'specs/glossary.md': MAIN_GLOSSARY,
+        'specs/glossary-billing.md': SECOND_GLOSSARY,
+    }
 
 
 def lint014(report):
@@ -159,34 +158,62 @@ def lint014(report):
             if field(f, "rule_id") == "R-LINT-014"]
 
 
-def test_two_glossaries_without_split_decision_fail_r_lint_014(tmp_path):
-    write_corpus(tmp_path, TWO_GLOSSARIES)
+def test_two_glossaries_without_split_decision_fail(tmp_path):
+    write_corpus(tmp_path, two_glossaries())
 
     report = spec_linter.lint(None, tmp_path)
 
     found = lint014(report)
-    assert any(field(f, "severity") == "fail" for f in found), found
-    # Only the glossary other than specs/glossary.md gets a finding.
     assert len(found) == 1, found
-    assert field(found[0], "severity") == "fail"
-    assert field(found[0], "file") == "specs/glossary-billing.md"
+    finding = found[0]
+    assert field(finding, "severity") == "fail"
+    assert field(finding, "file") == "specs/glossary-billing.md"
     assert field(report, "hard_failures") >= 1
 
+    as_json = report.to_json()
+    assert isinstance(as_json, dict)
+    assert any(f["rule_id"] == "R-LINT-014" and f["severity"] == "fail"
+               for f in as_json["findings"])
 
-def test_cli_reports_r_lint_014_fail_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, TWO_GLOSSARIES)
+
+def test_two_glossaries_cli_exits_1_with_finding(tmp_path, capsys):
+    write_corpus(tmp_path, two_glossaries())
 
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-
     out = capsys.readouterr().out
-    data = json.loads(out)
-    found = [f for f in data["findings"] if f["rule_id"] == "R-LINT-014"]
-    assert any(f["severity"] == "fail" for f in found), data
+
     assert code == 1
+    doc = json.loads(out)
+    hits = [f for f in doc["findings"] if f["rule_id"] == "R-LINT-014"]
+    assert len(hits) == 1
+    assert hits[0]["severity"] == "fail"
+    assert hits[0]["file"] == "specs/glossary-billing.md"
 
 
-def test_single_glossary_gives_no_r_lint_014(tmp_path):
+def test_single_glossary_has_no_r_lint_014(tmp_path):
     write_corpus(tmp_path, {'specs/glossary.md': MAIN_GLOSSARY})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert lint014(report) == []
+
+
+def test_split_decision_in_architecture_suppresses_finding(tmp_path):
+    changes = two_glossaries()
+    changes['specs/architecture/billing-split.md'] = (
+        '---\n'
+        'id: arch-billing-split\n'
+        'title: Billing Split\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: []\n'
+        '---\n'
+        '\n'
+        '# Billing Split\n'
+        '\n'
+        'Billing is its own Bounded Context, with its own glossary.\n'
+    )
+    write_corpus(tmp_path, changes)
 
     report = spec_linter.lint(None, tmp_path)
 

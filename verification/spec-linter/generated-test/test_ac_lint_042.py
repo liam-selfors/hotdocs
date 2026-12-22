@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:aebd5d8b24e91a30bc3d6a8a63942634289e2248a8b68007cf1c700ef970932b
+# hotdocs-criterion: sha256:b9e3d9022ec41d1219e8f072568b0d1b306f74b4017ecb3cd776152b9425e87d
+"""AC-LINT-042 (covers R-LINT-036): drivers frontmatter items are checked."""
+
 import pytest
 
 import spec_linter
@@ -125,92 +127,105 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 COMPONENT = 'specs/components/foo/component.md'
-# '---'(1) id(2) title(3) status(4) owners(5) depends_on(6) drivers(7)
-DRIVERS_LINE = 7
-
-
-def component_with_drivers(drivers_text):
-    text = CLEAN_CORPUS[COMPONENT]
-    old = 'depends_on: []\n'
-    assert text.count(old) == 1
-    new_text = text.replace(old, old + 'drivers: ' + drivers_text + '\n')
-    lines = new_text.splitlines()
-    assert lines[DRIVERS_LINE - 1] == 'drivers: ' + drivers_text
-    return new_text
-
 
 MINE_DEFINITION = (
     '---\n'
     'id: arch-test-driver-mine\n'
-    'title: Test Driver mine\n'
+    'title: Test Driver Mine\n'
     'status: draft\n'
     'owners: [team-a]\n'
     'depends_on: []\n'
     '---\n'
     '\n'
-    '# Test Driver mine\n'
+    '# Test Driver Mine\n'
     '\n'
     '## Purpose\n'
     '\n'
-    'Drives the mine test driver.\n'
+    'Drives the mine criteria.\n'
 )
 
 
-def findings_on_drivers_line(report):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def component_with_drivers(drivers_line):
+    text = CLEAN_CORPUS[COMPONENT]
+    marker = 'sealed: false\n'
+    assert marker in text
+    return text.replace(marker, marker + drivers_line + '\n', 1)
+
+
+def drivers_line_number(text):
+    for i, line in enumerate(text.splitlines(), start=1):
+        if line.startswith('drivers:'):
+            return i
+    raise AssertionError('no drivers line')
+
+
+def norm(path):
+    return str(path).replace('\\', '/')
+
+
+def findings_on_line(report, line):
     out = []
-    for f in field(report, "findings"):
-        if (str(field(f, "file")).replace("\\", "/") == COMPONENT
-                and field(f, "line") == DRIVERS_LINE):
+    for f in field(report, 'findings'):
+        if norm(field(f, 'file')) == COMPONENT and field(f, 'line') == line:
             out.append(f)
     return out
 
 
+def test_clean_corpus_has_no_findings(tmp_path):
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    assert field(report, 'hard_failures') == 0
+
+
 @pytest.mark.parametrize(
-    "drivers_text, extra, expected_message",
+    'item, extra, expected',
     [
-        ("[Bad_Name]", {}, "driver 'Bad_Name' is not a driver name"),
-        ("[nodrv]", {}, "test driver 'nodrv' has no definition or adapter"),
+        ('Bad_Name', {}, "driver 'Bad_Name' is not a driver name"),
+        ('nodrv', {}, "test driver 'nodrv' has no definition or adapter"),
         (
-            "[mine]",
-            {"specs/architecture/test-driver-mine.md": MINE_DEFINITION},
+            'mine',
+            {'specs/architecture/test-driver-mine.md': MINE_DEFINITION},
             "test driver 'mine' is defined in this repository; "
             "depends_on must list comp-driver-mine",
         ),
     ],
 )
-def test_bad_drivers_item_gives_exactly_one_fail(tmp_path, drivers_text, extra,
-                                                  expected_message):
-    changes = {COMPONENT: component_with_drivers(drivers_text)}
+def test_bad_driver_item_gives_one_fail_on_drivers_line(tmp_path, item, extra, expected):
+    text = component_with_drivers('drivers: [' + item + ']')
+    changes = {COMPONENT: text}
     changes.update(extra)
     write_corpus(tmp_path, changes)
+    line = drivers_line_number(text)
 
     report = spec_linter.lint(None, tmp_path)
+    on_line = findings_on_line(report, line)
 
-    on_line = findings_on_drivers_line(report)
     assert len(on_line) == 1, [
-        (field(f, "severity"), field(f, "message")) for f in on_line
+        (field(f, 'rule_id'), field(f, 'message')) for f in on_line
     ]
     finding = on_line[0]
-    assert field(finding, "severity") == "fail"
-    assert field(finding, "message") == expected_message
-    assert field(report, "hard_failures") >= 1
+    assert field(finding, 'severity') == 'fail'
+    assert field(finding, 'message') == expected
+    assert field(report, 'hard_failures') >= 1
 
 
-def test_drivers_item_with_planted_adapter_gives_no_finding(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: component_with_drivers("[fake]")})
-    adapter = tmp_path / "gen" / "driver-fake" / "driver_fake.py"
+def test_adapter_only_driver_gives_no_finding(tmp_path):
+    text = component_with_drivers('drivers: [fake]')
+    write_corpus(tmp_path, {COMPONENT: text})
+    adapter = tmp_path / 'gen' / 'driver-fake' / 'driver_fake.py'
     adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text("X = 1\n", encoding="utf-8")
-    assert not (tmp_path / "specs" / "architecture" / "test-driver-fake.md").exists()
+    adapter.write_text('VALUE = ' + repr('fake driver') + '\n', encoding='utf-8')
+    assert not (tmp_path / 'specs' / 'architecture' / 'test-driver-fake.md').exists()
+    line = drivers_line_number(text)
 
     report = spec_linter.lint(None, tmp_path)
+    on_line = findings_on_line(report, line)
 
-    on_line = findings_on_drivers_line(report)
     assert on_line == [], [
-        (field(f, "severity"), field(f, "message")) for f in on_line
+        (field(f, 'rule_id'), field(f, 'message')) for f in on_line
     ]

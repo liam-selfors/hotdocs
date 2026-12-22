@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:a20e93306e8853d54637d948043bb6bb18f9692b818749ff4ab62d1e28de968c",
+  "spec_bundle_hash": "sha256:8ef2c14ada3a7e5111fa4eba95ad4258e42ee4f1ff5099d6e6cba09499df096c",
   "spec_bundle_parts": {
-    "spec": "sha256:a26d9f0a47269fc0fe7be3b431ca2f94036a696937130da8652c8070fbe9c91a",
-    "dependency_code": "sha256:56ca091ca2ba1f287911023bd084e49a71266f68cde11004654a3f047abf5908"
+    "spec": "sha256:4cecd050f41c99529453dfecda171f5b06d40997c07d0de564347991294ce497",
+    "dependency_code": "sha256:73835cc1e08170f01155915a1556bc634d3c726443b9d1a1892ebb7603cc7f95"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T05:35:59Z",
+  "generated_at": "2026-12-21T21:53:32Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -121,14 +130,14 @@
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "The implementation meets the criterion through the library entry point `lint(paths, repo_root, strict, judge)`. That is the only way the interface lets a caller configure a model: `lint` itself makes no model calls, and the judge is called as `judge(term, local_text, glossary_text)` and returns `(conflicts, rationale)`. In `_r011_015`, each Definitions entry of each component root whose term (lowercased) is in `glossary_defs` is first checked for token overlap against the glossary definition. A ratio of 0.8 or more emits R-LINT-011 and skips the judge. An entry with substantially different wording falls below that threshold, which is exactly the criterion's setup. Such an entry goes to `c.judge(term, local, gloss)`. When the judge returns `conflicts` true, the linter adds `Finding('R-LINT-015', 'fail', <component.md>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale)`. That finding has fail severity, so it counts in `hard_failures` and gives exit code 1 semantics. The judge's rationale is carried through unchanged: `to_json()` emits it because it is set, and the text output prints it on a `rationale:` line. Two related paths are also correct: with no judge, and when the judge returns None, the linter emits a visible `skipped` finding instead of passing silently or crashing. One caveat does not fail the criterion: the CLI `main` always calls `lint` without a judge, so `hotdocs lint` on the command line can only report R-LINT-015 as skipped. The CLI interface defines no flag or variable for configuring a model, so this matches the spec as written, and 'with a model configured' can only mean supplying `judge` to the library. If the spec intends a CLI path to a model, that belongs in the interface, not in this implementation."
+        "rationale": "The criterion's case is a component Definitions entry that names a glossary term, is worded too differently to trip R-LINT-011, and contradicts the glossary. `_rule_011_015` handles it as R-LINT-015 requires.\n\n1. For each component root (`c.roots()`), it finds the `## Definitions` section with `_section`. `_entries` parses every `- **<Term>**` item, joining continuation lines, into (line, term, local text).\n2. It looks the term up in the corpus's `glossary_defs` by its lowercased name. An entry naming no glossary term is skipped.\n3. `_overlap` gives the share of the glossary definition's tokens that also appear in the local text. At 0.8 or more it reports R-LINT-011 and never calls the judge. A substantially reworded entry falls below 0.8, so only entries R-LINT-011 does not catch reach the model-backed branch.\n4. With a judge supplied, it calls `c.judge(term, local, glossary)`, the `judge(term, local_text, glossary_text)` signature in the library interface. A `None` verdict is reported as `skipped`. Otherwise it unpacks `(conflicts, rationale)`.\n5. When `conflicts` is true, it adds `Finding('R-LINT-015', 'fail', <component.md rel path>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale=rationale)`. `_f`'s default severity is `fail`.\n6. The finding counts in `hard_failures`, so the report has a hard failure and the CLI convention gives exit 1. The judge's rationale is kept on the finding: `Finding.to_json()` includes `rationale` whenever it is set, and the text format prints `    rationale: <rationale>` after the finding line. That is the structured rationale `specs/architecture/acceptance-criteria.md` requires for an llm-judge evaluation.\n7. The finding is filed against the component's `component.md`, so `_keep` retains it whenever the linted paths include that component or the whole corpus.\n\nAdjacent behavior is also consistent with the requirement. With no judge, the entry yields a visible `skipped` R-LINT-015 finding, neither a pass nor a crash. A non-conflicting verdict yields no finding.\n\nOne caveat does not fail the criterion. `main` always calls `lint(...)` without a `judge`, so `hotdocs lint` on the command line can only report R-LINT-015 as skipped. But the CLI interface defines no flag or variable for configuring a model. The only means the spec gives for supplying one is the library's `lint(..., judge=...)` parameter, so 'with a model configured' can only mean supplying `judge`. If a command-line path to a model is intended, that gap belongs in the interface spec, not in this implementation."
       },
       {
         "id": "AC-LINT-015b",
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "In `_r011_015`, a Definitions entry that names a glossary term and is not near-verbatim (token overlap < 0.8, so R-LINT-011 does not fire) reaches the `c.judge is None` branch. That branch emits a Finding with rule_id 'R-LINT-015', severity 'skipped', the component's file and the entry's line, and the message \"R-LINT-015 skipped for '<term>': no model configured\". It does not call anything, so there is no crash. The notice is visible on both surfaces: text format prints every finding as `<file>:<line>: skipped R-LINT-015: ...` and the summary line ends with '<n> skipped'; JSON format includes the finding and counts it in `summary.skipped`. It is not treated as passing: it appears as an explicit 'skipped' finding rather than being silently absent. It is also not a failure: `hard_failures` counts only 'fail' (or 'warn' under --strict), consistent with the interface rule that 'skipped' never fails. The CLI `main` calls `lint(...)` without a judge, so `hotdocs lint` with no model configured always takes this path. A judge returning None is likewise reported as skipped, which is consistent with the interface."
+        "rationale": "With no model configured, `_rule_011_015` handles the criterion's case (a Definitions entry whose term, lowercased, matches a key in `glossary_defs` and whose token overlap with the glossary definition is below 0.8, so R-LINT-011 does not catch it) in the `elif c.judge is None` branch. That branch adds `Finding('R-LINT-015', 'skipped', <component.md rel path>, <entry line>, \"Definitions entry '<term>': no model configured; consistency with the glossary not checked\")`. The judge is never called, so this path cannot crash on a missing model. `main` always calls `lint(..., strict=strict)` without `judge`, so `hotdocs lint` takes this branch.\n\nThe notice is visible, not silent:\n- Text format prints `<file>:<line>: skipped R-LINT-015: Definitions entry '<term>': no model configured; ...`, and the summary line counts it in `<s> skipped` via `LintReport.skipped`, which counts severity 'skipped'.\n- JSON format includes it in `findings` and in `summary.skipped`.\n\nIt is not treated as passing, because it appears as an explicit skipped finding rather than being absent. It is also not a failure: `hard_failures` counts only 'fail' (and 'warn' under --strict), never 'skipped', so it contributes nothing to exit code 1, as the interface's 'skipped never fails' rule requires.\n\nThe finding is attached to the component's `component.md` at the entry's line, so `_keep` retains it whenever the linted paths include that component. Separately, a judge returning None also yields a skipped finding, which is consistent with the interface."
       },
       {
         "id": "AC-LINT-016",
@@ -309,6 +318,30 @@
         "covers": "R-LINT-040",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LINT-053",
+        "covers": "R-LINT-041",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-LINT-054",
+        "covers": "R-LINT-003",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-LINT-055",
+        "covers": "R-LINT-007",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-LINT-056",
+        "covers": "R-LINT-035",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -342,47 +375,49 @@
       "R-LINT-037": "pass",
       "R-LINT-038": "pass",
       "R-LINT-039": "pass",
-      "R-LINT-040": "pass"
+      "R-LINT-040": "pass",
+      "R-LINT-041": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8878923766816144,
+    "mutation_score": 0.8879310344827587,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 223,
-    "mutation_killed": 198,
+    "mutation_mutants": 232,
+    "mutation_killed": 206,
     "mutation_survivors": [
-      "spec_linter.py:77: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
-      "spec_linter.py:169: False -> True",
-      "spec_linter.py:55: base / name / '__init__.py' -> base / name * '__init__.py'",
-      "spec_linter.py:394: c.type(doc) == 'product' -> c.type(doc) != 'product'",
-      "spec_linter.py:647: c.fm(doc).get('depends_on') or [] -> c.fm(doc).get('depends_on') and []",
-      "spec_linter.py:55: base / name -> base * name",
-      "spec_linter.py:108: value.startswith('[') and value.endswith(']') -> value.startswith('[') or value.endswith(']')",
-      "spec_linter.py:266: 'status' in fm -> 'status' not in fm",
-      "spec_linter.py:686: m and close < len(lines) -> m or close < len(lines)",
-      "spec_linter.py:689: close + 1 -> close - 1",
-      "spec_linter.py:815: repo_root / p -> repo_root * p",
-      "spec_linter.py:824: f.rationale is not None -> f.rationale is None",
-      "spec_linter.py:779: p / '.git' -> p * '.git'",
-      "spec_linter.py:178: f.severity == 'warn' -> f.severity != 'warn'",
-      "spec_linter.py:182: f.severity == 'skipped' -> f.severity != 'skipped'",
-      "spec_linter.py:396: '###\\\\s+`?' + re.escape(source) + '(?![A-Za-z0-9_-])' -> '###\\\\s+`?' + re.escape(source) - '(?![A-Za-z0-9_-])'",
-      "spec_linter.py:700: t.strip().startswith('Implements:') and rel in t -> t.strip().startswith('Implements:') or rel in t",
-      "spec_linter.py:794: i + 1 >= len(args) -> i + 1 < len(args)",
-      "spec_linter.py:392: i + 1 -> i - 1",
-      "spec_linter.py:396: '###\\\\s+`?' + re.escape(source) -> '###\\\\s+`?' - re.escape(source)",
-      "spec_linter.py:687: close + 1 -> close - 1",
-      "spec_linter.py:794: i + 1 -> i - 1",
-      "spec_linter.py:398: i + 1 -> i - 1",
-      "spec_linter.py:397: k + 1 -> k - 1",
-      "spec_linter.py:397: i + 1 -> i - 1"
+      "spec_linter.py:133: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+      "spec_linter.py:338: sec and any((l.strip() for _, l in sec[1])) -> sec or any((l.strip() for _, l in sec[1]))",
+      "spec_linter.py:739: False -> True",
+      "spec_linter.py:900: proc.returncode != 0 -> proc.returncode == 0",
+      "spec_linter.py:95: False -> True",
+      "spec_linter.py:95: False -> True",
+      "spec_linter.py:316: 'status' in fm -> 'status' not in fm",
+      "spec_linter.py:700: False -> True",
+      "spec_linter.py:742: l.strip().startswith('Implements:') and rel in re.findall('[^\\\\s`,]+', l) -> l.strip().startswith('Implements:') or rel in re.findall('[^\\\\s`,]+', l)",
+      "spec_linter.py:762: close + 1 -> close - 1",
+      "spec_linter.py:104: f.severity == 'warn' -> f.severity != 'warn'",
+      "spec_linter.py:108: f.severity == 'skipped' -> f.severity != 'skipped'",
+      "spec_linter.py:157: i + 1 -> i - 1",
+      "spec_linter.py:227: name in self.active and _get(comp, 'root') is not None -> name in self.active or _get(comp, 'root') is not None",
+      "spec_linter.py:296: m and m.group(1) == src -> m or m.group(1) == src",
+      "spec_linter.py:899: True -> False",
+      "spec_linter.py:899: True -> False",
+      "spec_linter.py:296: m.group(1) == src -> m.group(1) != src",
+      "spec_linter.py:880: i + 1 -> i - 1",
+      "spec_linter.py:907: root / p -> root * p",
+      "spec_linter.py:156: j + 1 -> j - 1",
+      "spec_linter.py:187: a == s -> a != s",
+      "spec_linter.py:290: 'Covers:' in l -> 'Covers:' not in l",
+      "spec_linter.py:298: j + 1 -> j - 1",
+      "spec_linter.py:758: i + 1 -> i - 1",
+      "spec_linter.py:297: i + 1 -> i - 1"
     ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -748,7 +783,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

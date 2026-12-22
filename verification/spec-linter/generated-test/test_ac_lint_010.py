@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bfdf643382f6ae9fccaeadbd55600490937799587fd56feb3183e48784440b30
+# hotdocs-criterion: sha256:a64a2d2d0ec7a65526c666776eb6b428bce4708f53b1bd1b822c73bf75befa65
 import json
 
 import spec_linter
@@ -130,54 +130,65 @@ def field(value, name):
 
 
 AC_PATH = 'specs/components/foo/acceptance/AC-FOO-001.md'
-NO_KIND_TEXT = CLEAN_CORPUS[AC_PATH].replace('Kind: generated-test\n', '')
-EXPECTED_MESSAGE = 'AC-FOO-001 has no Kind: line (compiled, generated-test or llm-judge)'
+
+AC_WITHOUT_KIND = (
+    '# AC-FOO-001\n'
+    '\n'
+    'Covers: R-FOO-001\n'
+    '\n'
+    '```gherkin\n'
+    'Given nothing\n'
+    'When make_foo() is called\n'
+    'Then the result is "foo"\n'
+    '```\n'
+)
+
+EXPECTED_MESSAGE = (
+    'AC-FOO-001 has no Kind: line (compiled, generated-test or llm-judge)'
+)
 
 
-def _lint010(findings):
-    return [f for f in findings if field(f, "rule_id") == "R-LINT-010"]
+def _fail_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "severity") == "fail"]
 
 
-def test_clean_corpus_has_no_r_lint_010_finding(tmp_path):
+def test_clean_corpus_has_no_hard_failures(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert _lint010(field(report, "findings")) == []
     assert field(report, "hard_failures") == 0
 
 
-def test_missing_kind_gives_one_fail_finding_for_r_lint_010(tmp_path):
-    assert 'Kind:' not in NO_KIND_TEXT
-    write_corpus(tmp_path, {AC_PATH: NO_KIND_TEXT})
-
+def test_missing_kind_reports_one_fail_for_r_lint_010(tmp_path):
+    write_corpus(tmp_path, {AC_PATH: AC_WITHOUT_KIND})
     report = spec_linter.lint(None, tmp_path)
-    findings = field(report, "findings")
 
-    hits = _lint010(findings)
-    assert len(hits) == 1
-    finding = hits[0]
+    fails = _fail_findings(report)
+    lint010 = [f for f in fails if field(f, "rule_id") == "R-LINT-010"]
+    assert len(lint010) == 1, [
+        (field(f, "rule_id"), field(f, "message")) for f in fails
+    ]
+    finding = lint010[0]
     assert field(finding, "severity") == "fail"
     assert field(finding, "file") == AC_PATH
     assert field(finding, "line") == 1
     assert field(finding, "message") == EXPECTED_MESSAGE
 
-    # The deleted Kind: line is the only defect: exactly one fail overall.
-    fails = [f for f in findings if field(f, "severity") == "fail"]
+    # Exactly one fail finding overall: the criterion still has its block.
     assert len(fails) == 1
     assert field(report, "hard_failures") == 1
 
 
-def test_missing_kind_reported_by_cli_json_with_exit_1(tmp_path, capsys):
-    write_corpus(tmp_path, {AC_PATH: NO_KIND_TEXT})
-
+def test_missing_kind_cli_json_exit_1(tmp_path, capsys):
+    write_corpus(tmp_path, {AC_PATH: AC_WITHOUT_KIND})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
-
     assert code == 1
     doc = json.loads(out)
-    hits = [f for f in doc["findings"] if f["rule_id"] == "R-LINT-010"]
-    assert len(hits) == 1
-    assert hits[0]["severity"] == "fail"
-    assert hits[0]["file"] == AC_PATH
-    assert hits[0]["line"] == 1
-    assert hits[0]["message"] == EXPECTED_MESSAGE
+    lint010 = [f for f in doc["findings"]
+               if f["rule_id"] == "R-LINT-010" and f["severity"] == "fail"]
+    assert len(lint010) == 1
+    assert lint010[0]["file"] == AC_PATH
+    assert lint010[0]["line"] == 1
+    assert lint010[0]["message"] == EXPECTED_MESSAGE
     assert doc["summary"]["hard_failures"] == 1

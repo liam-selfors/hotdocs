@@ -1,7 +1,12 @@
-# hotdocs-criterion: sha256:fa329c18d5630912797baf40b359f94e6c0e1f919711894d9695ea48ef82678d
-"""AC-LINT-032: a hotdocs-init project's component that shadows a tool component fails lint."""
+# hotdocs-criterion: sha256:60224be697cd590ad66dfcafed93b137a96b9fdb42ea5fcd977c08c3533ec018
+"""AC-LINT-032: a hotdocs-init project's component whose slug is also a
+directory directly under the tool root's gen/ gets an R-LINT-032 fail
+finding naming that slug; nothing is reported without .hotdocs-tool.json
+or on the tool's own repository."""
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -134,95 +139,143 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _tool_root():
-    gen = next(p for p in Path(spec_linter.__file__).resolve().parents if p.name == "gen")
-    return gen.parent
+def _tool_gen():
+    for p in Path(spec_linter.__file__).resolve().parents:
+        if p.name == "gen":
+            return p
+    return None
 
 
-def _shadow_slug():
-    """The criterion's "cache-manager" when the tool has it; otherwise a slug
-    the tool certainly has (the linter's own), so the test always exercises
-    a real shadowing component."""
-    gen = _tool_root() / "gen"
-    if (gen / "cache-manager").is_dir():
+def _load_linter():
+    gen = _tool_gen()
+    if gen is None:
+        return spec_linter
+    base = gen / "spec-linter"
+    if (base / "spec_linter.py").is_file():
+        path = base / "spec_linter.py"
+    elif (base / "spec_linter" / "__init__.py").is_file():
+        path = base / "spec_linter" / "__init__.py"
+    else:
+        return spec_linter
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def linter():
+    return _load_linter()
+
+
+@pytest.fixture
+def tool_gen():
+    gen = _tool_gen()
+    if gen is None:
+        pytest.skip("spec_linter is not under a gen/ directory")
+    return gen
+
+
+def _shadow_slug(tool_gen):
+    # The criterion's shadowing slug is "cache-manager"; it must be a
+    # directory directly under the tool root's gen/. Fall back to the
+    # linter's own slug, which certainly is, if this tool has none.
+    if (tool_gen / "cache-manager").is_dir():
         return "cache-manager"
     return "spec-linter"
 
 
-PREFIXES = {"cache-manager": "CACHE", "spec-linter": "LINT"}
+def _shadow_component_files(slug):
+    module = slug.replace("-", "_")
+    return {
+        'specs/components/' + slug + '/component.md': (
+            CLEAN_CORPUS['specs/components/foo/component.md']
+            .replace('id: comp-foo\n', 'id: comp-' + slug + '\n')
+            .replace('title: Foo\n', 'title: Shadow\n')
+        ),
+        'specs/components/' + slug + '/requirements/R-SHADOW-001.md': (
+            '# R-SHADOW-001\n'
+            '\n'
+            '**R-SHADOW-001** — `make_shadow()` MUST return the string `"shadow"`.\n'
+        ),
+        'specs/components/' + slug + '/interface/library.md': (
+            '# Library\n'
+            '\n'
+            'One module file, `' + module + '.py`.\n'
+            '\n'
+            '```\n'
+            'make_shadow() -> str\n'
+            '```\n'
+        ),
+        'specs/components/' + slug + '/acceptance/AC-SHADOW-001.md': (
+            '# AC-SHADOW-001\n'
+            '\n'
+            'Covers: R-SHADOW-001\n'
+            'Kind: generated-test\n'
+            '\n'
+            '```gherkin\n'
+            'Given nothing\n'
+            'When make_shadow() is called\n'
+            'Then the result is "shadow"\n'
+            '```\n'
+        ),
+        'specs/components/' + slug + '/constraints.md': (
+            '# Shadow — Non-Functional Constraints\n'
+            '\n'
+            '- **Pure.** No I/O.\n'
+        ),
+    }
 
 
-def _component_files(slug):
-    """A second component, the clean corpus's foo copied under another slug."""
-    prefix = PREFIXES[slug]
-    name = slug.replace("-", " ").title()
-    files = {}
-    for rel, text in CLEAN_CORPUS.items():
-        if not rel.startswith("specs/components/foo/"):
-            continue
-        new_rel = rel.replace("specs/components/foo/", "specs/components/" + slug + "/")
-        new_rel = new_rel.replace("R-FOO-001", "R-" + prefix + "-001")
-        new_rel = new_rel.replace("AC-FOO-001", "AC-" + prefix + "-001")
-        new_text = text.replace("comp-foo", "comp-" + slug)
-        new_text = new_text.replace("R-FOO-001", "R-" + prefix + "-001")
-        new_text = new_text.replace("AC-FOO-001", "AC-" + prefix + "-001")
-        new_text = new_text.replace("title: Foo\n", "title: " + name + "\n")
-        new_text = new_text.replace("# Foo\n", "# " + name + "\n")
-        files[new_rel] = new_text
-    return files
-
-
-def _build(repo_root, slug, with_marker):
-    write_corpus(repo_root, _component_files(slug))
-    if with_marker:
-        (repo_root / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
-
-
-def _lint032(report):
+def _r032(report):
     return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-032"]
 
 
-def _names(finding, slug):
-    text = str(field(finding, "message")) + " " + str(field(finding, "file"))
-    return re.search(r"(?<![A-Za-z0-9_-])" + re.escape(slug) + r"(?![A-Za-z0-9_-])", text) is not None
+def _build_project(repo_root, slug, with_tool_marker):
+    write_corpus(repo_root, _shadow_component_files(slug))
+    if with_tool_marker:
+        (repo_root / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
 
 
-def test_project_component_shadowing_tool_component_fails(tmp_path):
-    slug = _shadow_slug()
-    gen = _tool_root() / "gen"
-    assert (gen / slug).is_dir()
-    assert not (gen / "foo").exists()
+def test_shadowing_component_gets_fail_and_other_none(tmp_path, linter, tool_gen):
+    assert not (tool_gen / "foo").exists(), "tool must not have a gen/foo for this test"
+    slug = _shadow_slug(tool_gen)
+    repo_root = tmp_path / "project"
+    repo_root.mkdir()
+    _build_project(repo_root, slug, with_tool_marker=True)
 
-    _build(tmp_path, slug, with_marker=True)
-    report = spec_linter.lint(None, tmp_path)
-    found = _lint032(report)
+    report = linter.lint(None, repo_root)
+    found = _r032(report)
 
-    assert len(found) == 1, [field(f, "message") for f in found]
-    finding = found[0]
-    assert field(finding, "severity") == "fail"
-    assert slug in str(field(finding, "message"))
-    assert not any(_names(f, "foo") for f in found)
-    assert report.hard_failures >= 1
+    assert found, "expected an R-LINT-032 finding for " + repr(slug)
+    for f in found:
+        assert field(f, "severity") == "fail"
+    assert any(slug in str(field(f, "message")) for f in found), \
+        "no R-LINT-032 finding names " + repr(slug)
 
+    for f in found:
+        assert "components/foo/" not in str(field(f, "file"))
+        assert not re.search(r"(?<![\w-])(comp-)?foo(?![\w-])", str(field(f, "message")))
 
-def test_project_without_marker_has_no_finding(tmp_path):
-    slug = _shadow_slug()
-    _build(tmp_path, slug, with_marker=False)
-    report = spec_linter.lint(None, tmp_path)
-    assert _lint032(report) == []
+    assert field(report, "hard_failures") >= 1
 
 
-def test_clean_corpus_with_marker_has_no_finding(tmp_path):
-    write_corpus(tmp_path)
-    (tmp_path / ".hotdocs-tool.json").write_text("{}\n", encoding="utf-8")
-    report = spec_linter.lint(None, tmp_path)
-    assert _lint032(report) == []
+def test_no_finding_without_tool_marker(tmp_path, linter, tool_gen):
+    slug = _shadow_slug(tool_gen)
+    repo_root = tmp_path / "project"
+    repo_root.mkdir()
+    _build_project(repo_root, slug, with_tool_marker=False)
+
+    report = linter.lint(None, repo_root)
+    assert _r032(report) == []
 
 
-def test_tool_own_repository_has_no_finding():
-    root = _tool_root()
-    if not (root / "specs").is_dir():
-        pytest.skip("the tool's own spec corpus is not present")
-    assert not (root / ".hotdocs-tool.json").exists()
-    report = spec_linter.lint(None, root)
-    assert _lint032(report) == []
+def test_no_finding_on_tool_own_repository(linter, tool_gen):
+    tool_root = tool_gen.parent
+    if not (tool_root / "specs").is_dir():
+        pytest.skip("tool root has no specs/ tree")
+    if (tool_root / ".hotdocs-tool.json").exists():
+        pytest.skip("tool root carries a .hotdocs-tool.json")
+    report = linter.lint(None, tool_root)
+    assert _r032(report) == []

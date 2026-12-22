@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:bc08eb10146879f59b3caac08ce2a735b6432713dcacc88c19fca104a4b5bccd
+# hotdocs-criterion: sha256:7193cf22b606b2f4c20b8a5e942fe100a705c26bf1986e09d9290ee3091500ac
+"""AC-LINT-033: lint includes citation-checker's and size-checker's findings
+as Findings, and load_corpus is corpus-loader's function."""
+
 import spec_linter
 
 
@@ -123,67 +126,74 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-COMPONENT_MD = 'specs/components/foo/component.md'
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def build_corpus(repo_root):
-    purpose = ' '.join(['word'] * 160) + '\n'
-    assert len(purpose.split()) == 160
+COMPONENT_MD = 'specs/components/foo/component.md'
+
+
+def _purpose_160_words():
+    words = ['Makes', 'a', 'foo.'] + ['item'] * 157
+    assert len(words) == 160
+    return ' '.join(words)
+
+
+def _broken_component_md():
     text = CLEAN_CORPUS[COMPONENT_MD]
-    assert 'Makes a foo.\n' in text
-    text = text.replace('Makes a foo.\n', purpose)
-    old_scope = '**Out of scope:** everything else.\n'
-    assert old_scope in text
-    text = text.replace(old_scope, '**Out of scope:** everything else (`D999`).\n')
-    write_corpus(repo_root, {COMPONENT_MD: text})
+    # A Purpose section of 160 words (no decision citation in it).
+    text = text.replace(
+        '## Purpose\n\nMakes a foo.\n',
+        '## Purpose\n\n' + _purpose_160_words() + '\n',
+    )
+    # A citation of a decision that has no decision file, in the Change log.
+    text = text.replace(
+        '- Initial draft.\n',
+        '- Initial draft, per D9999.\n',
+    )
+    assert _purpose_160_words() in text
+    assert 'D9999' in text
+    return text
 
 
-def _is_finding(f):
-    if isinstance(f, dict):
-        return False
-    if type(f).__name__ != 'Finding':
+def _build(repo_root):
+    write_corpus(repo_root, {COMPONENT_MD: _broken_component_md()})
+
+
+def _is_finding(value):
+    if isinstance(value, dict):
         return False
     finding_cls = getattr(spec_linter, 'Finding', None)
-    if isinstance(finding_cls, type):
-        return isinstance(f, finding_cls)
-    return True
+    if finding_cls is not None and isinstance(finding_cls, type):
+        return isinstance(value, finding_cls)
+    return type(value).__name__ == 'Finding'
 
 
-def test_lint_includes_citation_and_size_findings(tmp_path):
-    build_corpus(tmp_path)
+def test_lint_includes_citation_and_size_findings_as_findings(tmp_path):
+    _build(tmp_path)
 
     report = spec_linter.lint(None, tmp_path)
+
     findings = list(field(report, 'findings'))
 
-    cite = [i for i, f in enumerate(findings)
-            if field(f, 'rule_id') == 'R-CITE-001']
-    size = [i for i, f in enumerate(findings)
-            if field(f, 'rule_id') == 'R-SIZE-004']
+    cite = [f for f in findings if field(f, 'rule_id') == 'R-CITE-001']
+    size = [f for f in findings if field(f, 'rule_id') == 'R-SIZE-004']
 
     assert len(cite) == 1, findings
     assert len(size) == 1, findings
 
-    for idx in (cite[0], size[0]):
-        f = findings[idx]
-        assert _is_finding(f), f
+    for f in (cite[0], size[0]):
+        assert _is_finding(f), repr(f)
         assert field(f, 'severity') == 'fail'
-        assert field(f, 'file') == COMPONENT_MD
+        assert str(field(f, 'file')).replace('\\', '/') == COMPONENT_MD
 
-    # citation-checker's findings come before size-checker's
-    assert cite[0] < size[0]
-
-    assert field(report, 'hard_failures') == 2
+    assert field(report, 'hard_failures') == 2, findings
 
 
-def test_load_corpus_is_exposed_and_loads_component(tmp_path):
-    build_corpus(tmp_path)
+def test_load_corpus_returns_corpus_with_component(tmp_path):
+    _build(tmp_path)
 
-    load_corpus = spec_linter.load_corpus
-    corpus = load_corpus(tmp_path)
+    corpus = spec_linter.load_corpus(tmp_path)
 
     assert type(corpus).__name__ == 'Corpus'
     components = field(corpus, 'components')

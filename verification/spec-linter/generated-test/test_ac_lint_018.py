@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:2ee9457289c0b731b1b160fd54e76b55f430ea2cdee6e5a6213e2083decb9e73
-import io
+# hotdocs-criterion: sha256:d1fc396afb2a9b1086300faef946869cbfec21bd3b2b7d7fa2ecb2e00266904f
 import json
-import contextlib
 
 import spec_linter
 
@@ -131,58 +129,22 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def foo_component(depends_on):
+    original = CLEAN_CORPUS['specs/components/foo/component.md']
+    return original.replace(
+        'depends_on: []\n',
+        'depends_on: ' + depends_on + '\n'
+        'depends_on_guarantees: [G-BAR-001]\n',
+    )
+
+
 BAR_COMPONENT = (
-    '---\n'
-    'id: comp-bar\n'
-    'title: Bar\n'
-    'status: draft\n'
-    'owners: [team-a]\n'
-    'depends_on: []\n'
-    'sealed: true\n'
-    'source_path: legacy/bar/\n'
-    '---\n'
-    '\n'
-    '# Bar\n'
-    '\n'
-    '## Purpose\n'
-    '\n'
-    'Makes a bar.\n'
-    '\n'
-    '## Scope\n'
-    '\n'
-    '**In scope:** making a bar. **Out of scope:** everything else.\n'
-    '\n'
-    '## Definitions\n'
-    '\n'
-    'No deltas from `specs/glossary.md`.\n'
-    '\n'
-    '## Behavior\n'
-    '\n'
-    'See `requirements/`.\n'
-    '\n'
-    '## Interfaces\n'
-    '\n'
-    'See `interface/`.\n'
-    '\n'
-    '## Data\n'
-    '\n'
-    'None.\n'
-    '\n'
-    '## Acceptance criteria\n'
-    '\n'
-    'See `acceptance/`.\n'
-    '\n'
-    '## Non-functional constraints\n'
-    '\n'
-    'See `constraints.md`.\n'
-    '\n'
-    '## Open questions\n'
-    '\n'
-    'None.\n'
-    '\n'
-    '## Change log\n'
-    '\n'
-    '- Initial draft.\n'
+    CLEAN_CORPUS['specs/components/foo/component.md']
+    .replace('id: comp-foo\n', 'id: comp-bar\n')
+    .replace('title: Foo\n', 'title: Bar\n')
+    .replace('# Foo\n', '# Bar\n')
+    .replace('Makes a foo.\n', 'Makes a bar.\n')
+    .replace('making a foo.', 'making a bar.')
 )
 
 BAR_FILES = {
@@ -226,56 +188,49 @@ BAR_FILES = {
 }
 
 
-def foo_component(depends_on):
-    text = CLEAN_CORPUS['specs/components/foo/component.md']
-    new = 'depends_on: ' + depends_on + '\ndepends_on_guarantees: [G-BAR-001]\n'
-    assert 'depends_on: []\n' in text
-    return text.replace('depends_on: []\n', new, 1)
-
-
 def build(repo_root, depends_on):
     changes = dict(BAR_FILES)
     changes['specs/components/foo/component.md'] = foo_component(depends_on)
     write_corpus(repo_root, changes)
 
 
-def lint_018(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-018"]
+def lint018(findings):
+    return [f for f in findings if field(f, "rule_id") == "R-LINT-018"]
 
 
 def test_guarantee_owner_missing_from_depends_on_fails(tmp_path):
     build(tmp_path, '[]')
     report = spec_linter.lint(None, tmp_path)
-    found = lint_018(report)
-    matching = [f for f in found
-                if field(f, "severity") == "fail"
-                and "comp-bar" in field(f, "message")]
-    assert matching, (
-        "expected a fail R-LINT-018 finding naming comp-bar, got: "
-        + repr([(field(f, "rule_id"), field(f, "severity"),
-                 field(f, "message")) for f in field(report, "findings")])
-    )
+    found = lint018(field(report, "findings"))
+    matching = [
+        f for f in found
+        if field(f, "severity") == "fail" and "comp-bar" in field(f, "message")
+    ]
+    assert matching, [
+        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+        for f in field(report, "findings")
+    ]
     assert field(report, "hard_failures") >= 1
 
 
-def test_owner_listed_in_depends_on_gives_no_018_finding(tmp_path):
+def test_guarantee_owner_listed_gives_no_finding(tmp_path):
     build(tmp_path, '[comp-bar]')
     report = spec_linter.lint(None, tmp_path)
-    assert lint_018(report) == []
+    found = lint018(field(report, "findings"))
+    assert [f for f in found if field(f, "severity") == "fail"] == []
 
 
-def test_cli_reports_018_and_exits_1(tmp_path):
+def test_cli_reports_finding_and_exits_1(tmp_path, capsys):
     build(tmp_path, '[]')
-    out = io.StringIO()
-    err = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out.getvalue())
-    matching = [f for f in doc["findings"]
-                if f["rule_id"] == "R-LINT-018"
-                and f["severity"] == "fail"
-                and "comp-bar" in f["message"]]
+    doc = json.loads(out)
+    matching = [
+        f for f in doc["findings"]
+        if f["rule_id"] == "R-LINT-018"
+        and f["severity"] == "fail"
+        and "comp-bar" in f["message"]
+    ]
     assert matching
     assert doc["summary"]["hard_failures"] >= 1

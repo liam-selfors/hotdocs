@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:47dc1b1bd7630ea02de6b73444bebeaf0c790fdc59184bef3b989b51b7b1a7f2",
+  "spec_bundle_hash": "sha256:51759e861c2381f15522873602a193cb943ce23b2ea7086111afffea5b17acc6",
   "spec_bundle_parts": {
-    "spec": "sha256:1adab77ffb00606fb33edfb1fdc2907c41719db48152e2039a1e607f39a083cf",
-    "dependency_code": "sha256:0844aedf109e306279d2d6d8299c00007ec1f371ed6dddce377f3537fbfd9a1e"
+    "spec": "sha256:6b515066a3645df7874f1e7f8a88200b9870a88c01dd49cc98b037c8d7fe5596",
+    "dependency_code": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T05:50:37Z",
+  "generated_at": "2026-12-22T00:18:07Z",
   "verification_run_id": "impact-analyzer-attempt-1",
   "verification_report": {
     "component_id": "comp-impact-analyzer",
@@ -139,6 +148,12 @@
         "covers": "R-IMPACT-012",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-IMPACT-017",
+        "covers": "R-IMPACT-013",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -153,24 +168,29 @@
       "R-IMPACT-009": "pass",
       "R-IMPACT-010": "pass",
       "R-IMPACT-011": "pass",
-      "R-IMPACT-012": "pass"
+      "R-IMPACT-012": "pass",
+      "R-IMPACT-013": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9714285714285714,
+    "mutation_score": 0.9354838709677419,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 70,
-    "mutation_killed": 68,
+    "mutation_mutants": 93,
+    "mutation_killed": 87,
     "mutation_survivors": [
-      "impact_analyzer.py:92: ref.returncode == 0 -> ref.returncode != 0",
-      "impact_analyzer.py:140: True -> False"
+      "impact_analyzer.py:94: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "impact_analyzer.py:103: value.startswith('[') and value.endswith(']') -> value.startswith('[') or value.endswith(']')",
+      "impact_analyzer.py:124: fm.get('id') or f'comp-{d.name}' -> fm.get('id') and f'comp-{d.name}'",
+      "impact_analyzer.py:166: _git(root, 'rev-parse', '--verify', '-q', 'refs/heads/master') is not None -> _git(root, 'rev-parse', '--verify', '-q', 'refs/heads/master') is None",
+      "impact_analyzer.py:336: tok == '--changed' -> tok != '--changed'",
+      "impact_analyzer.py:336: i + 1 -> i - 1"
     ],
     "assets": [
       {
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -526,7 +546,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

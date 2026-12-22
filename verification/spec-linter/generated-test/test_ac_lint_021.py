@@ -1,7 +1,13 @@
-# hotdocs-criterion: sha256:b5413ecabf098970be37a4accc61b200161525153bf94b88cc1126d6c378f248
-import importlib.util
-import sys
-from pathlib import Path
+# hotdocs-criterion: sha256:b38d320dbe4f75e2803eeaf98d4627d04b93a1a034a435fe422c511ac0a1f25b
+"""AC-LINT-021: R-LINT-008 / R-LINT-009 are the named queries
+`uncovered_requirements` and `dangling_covers` over nodes/edges.
+
+Given comp-foo has R-FOO-001 with no covering criterion, and comp-bar has
+R-BAR-001 covered by AC-BAR-001 plus AC-BAR-002 covering the nonexistent
+R-BAR-999, the linter's only R-LINT-008/009 findings are a fail R-LINT-008
+for R-FOO-001 and a fail R-LINT-009 for AC-BAR-002, and the rules' SQL
+queries over nodes/edges yield exactly those rows.
+"""
 
 import spec_linter
 
@@ -154,96 +160,101 @@ BAR_COMPONENT = (
     .replace('making a foo.', 'making a bar.')
 )
 
-
-def changes():
-    return {
-        # comp-foo: R-FOO-001 with no acceptance file covering it.
-        'specs/components/foo/acceptance/AC-FOO-001.md': None,
-        # comp-bar: exactly one requirement, covered by AC-BAR-001;
-        # AC-BAR-002 covers the nonexistent R-BAR-999.
-        'specs/components/bar/component.md': BAR_COMPONENT,
-        'specs/components/bar/requirements/R-BAR-001.md': (
-            '# R-BAR-001\n'
-            '\n'
-            '**R-BAR-001** — `make_bar()` MUST return the string `"bar"`.\n'
-        ),
-        'specs/components/bar/interface/library.md': (
-            '# Library\n'
-            '\n'
-            'One module file, `bar.py`.\n'
-            '\n'
-            '```\n'
-            'make_bar() -> str\n'
-            '```\n'
-        ),
-        'specs/components/bar/acceptance/AC-BAR-001.md': (
-            '# AC-BAR-001\n'
-            '\n'
-            'Covers: R-BAR-001\n'
-            'Kind: generated-test\n'
-            '\n'
-            '```gherkin\n'
-            'Given nothing\n'
-            'When make_bar() is called\n'
-            'Then the result is "bar"\n'
-            '```\n'
-        ),
-        'specs/components/bar/acceptance/AC-BAR-002.md': (
-            '# AC-BAR-002\n'
-            '\n'
-            'Covers: R-BAR-999\n'
-            'Kind: generated-test\n'
-            '\n'
-            '```gherkin\n'
-            'Given nothing\n'
-            'When make_bar() is called twice\n'
-            'Then both results are "bar"\n'
-            '```\n'
-        ),
-        'specs/components/bar/constraints.md': (
-            '# Bar — Non-Functional Constraints\n'
-            '\n'
-            '- **Pure.** No I/O.\n'
-        ),
-    }
+CHANGES = {
+    # comp-foo: R-FOO-001 stays, but no acceptance file covers it.
+    'specs/components/foo/acceptance/AC-FOO-001.md': None,
+    # comp-bar: exactly one requirement, covered once, plus a dangling criterion.
+    'specs/components/bar/component.md': BAR_COMPONENT,
+    'specs/components/bar/requirements/R-BAR-001.md': (
+        '# R-BAR-001\n'
+        '\n'
+        '**R-BAR-001** — `make_bar()` MUST return the string `"bar"`.\n'
+    ),
+    'specs/components/bar/interface/library.md': (
+        '# Library\n'
+        '\n'
+        'One module file, `bar.py`.\n'
+        '\n'
+        '```\n'
+        'make_bar() -> str\n'
+        '```\n'
+    ),
+    'specs/components/bar/acceptance/AC-BAR-001.md': (
+        '# AC-BAR-001\n'
+        '\n'
+        'Covers: R-BAR-001\n'
+        'Kind: generated-test\n'
+        '\n'
+        '```gherkin\n'
+        'Given nothing\n'
+        'When make_bar() is called\n'
+        'Then the result is "bar"\n'
+        '```\n'
+    ),
+    'specs/components/bar/acceptance/AC-BAR-002.md': (
+        '# AC-BAR-002\n'
+        '\n'
+        'Covers: R-BAR-999\n'
+        'Kind: generated-test\n'
+        '\n'
+        '```gherkin\n'
+        'Given nothing\n'
+        'When make_bar() is called twice\n'
+        'Then both results are "bar"\n'
+        '```\n'
+    ),
+    'specs/components/bar/constraints.md': (
+        '# Bar — Non-Functional Constraints\n'
+        '\n'
+        '- **Pure.** No I/O.\n'
+    ),
+}
 
 
-def test_traceability_findings_are_exactly_uncovered_and_dangling(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, changes())
+def _traceability_findings(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")
+    ]
 
-    report = spec_linter.lint(None, repo_root)
-    findings = list(field(report, "findings"))
 
-    trace = [f for f in findings
-             if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")]
-    lint008 = [f for f in trace if field(f, "rule_id") == "R-LINT-008"]
-    lint009 = [f for f in trace if field(f, "rule_id") == "R-LINT-009"]
+def _mentions(finding, text):
+    return text in str(field(finding, "message")) or text in str(field(finding, "file"))
 
-    assert len(trace) == 2, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message")) for f in trace]
-    assert len(lint008) == 1
-    assert len(lint009) == 1
 
-    f8 = lint008[0]
-    assert field(f8, "severity") == "fail"
-    text8 = str(field(f8, "file")) + " " + str(field(f8, "message"))
-    assert "R-FOO-001" in text8
-    assert "R-BAR-001" not in text8
+def test_lint_reports_only_expected_traceability_findings(tmp_path):
+    write_corpus(tmp_path, CHANGES)
 
-    f9 = lint009[0]
-    assert field(f9, "severity") == "fail"
-    text9 = str(field(f9, "file")) + " " + str(field(f9, "message"))
-    assert "AC-BAR-002" in text9
-    assert "AC-BAR-001" not in text9
-    assert "R-BAR-999" in str(field(f9, "message"))
+    report = spec_linter.lint(None, tmp_path)
+    found = _traceability_findings(report)
 
+    summary = [
+        (field(f, "rule_id"), field(f, "severity"), field(f, "file"), field(f, "message"))
+        for f in found
+    ]
+    assert len(found) == 2, summary
+
+    forward = [f for f in found if field(f, "rule_id") == "R-LINT-008"]
+    backward = [f for f in found if field(f, "rule_id") == "R-LINT-009"]
+    assert len(forward) == 1, summary
+    assert len(backward) == 1, summary
+
+    f008 = forward[0]
+    assert field(f008, "severity") == "fail"
+    assert _mentions(f008, "R-FOO-001"), summary
+    assert not _mentions(f008, "R-BAR-001"), summary
+
+    f009 = backward[0]
+    assert field(f009, "severity") == "fail"
+    assert _mentions(f009, "AC-BAR-002"), summary
+    assert not _mentions(f009, "AC-BAR-001"), summary
+
+    # Both are fail-severity, so the run has hard failures.
     assert field(report, "hard_failures") >= 2
 
 
-def test_named_queries_over_nodes_and_edges(asset_runner):
-    run = asset_runner("sql/rules.sql")
-    tables = {
+def _scenario_tables():
+    return {
         "nodes": nodes(
             ("P-FOO", "Foo works", "draft", "capability", None),
             ("CS-FOO-001", None, None, "capability_scenario", None),
@@ -263,10 +274,17 @@ def test_named_queries_over_nodes_and_edges(asset_runner):
         ),
     }
 
-    assert run("uncovered_requirements", [{}, tables]) == [
-        {"id": "R-FOO-001", "owner_component_id": "comp-foo"},
-    ]
-    assert run("dangling_covers", [{}, tables]) == [
+
+def test_uncovered_requirements_query_yields_only_r_foo_001(asset_runner):
+    run = asset_runner("sql/rules.sql")
+    rows = run("uncovered_requirements", [{}, _scenario_tables()])
+    assert rows == [{"id": "R-FOO-001", "owner_component_id": "comp-foo"}]
+
+
+def test_dangling_covers_query_yields_only_ac_bar_002(asset_runner):
+    run = asset_runner("sql/rules.sql")
+    rows = run("dangling_covers", [{}, _scenario_tables()])
+    assert rows == [
         {"source_id": "AC-BAR-002", "target_id": "R-BAR-999",
          "owner_component_id": "comp-bar"},
     ]

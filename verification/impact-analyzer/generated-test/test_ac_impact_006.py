@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:bf65a69c3ece0820a773eaac63754e7b153c2e4adfbd5efa27efae746ff19b75
-"""AC-IMPACT-006: two consecutive runs of `hotdocs impact` over an unchanged
-corpus with the same --changed argument produce byte-identical output."""
-
+# hotdocs-criterion: sha256:1415d9492aecae056a8c6a635f813b68d8bfdbca999b810697225f5a1a3212b7
 import importlib.util
 import json
 import subprocess
@@ -27,13 +24,21 @@ def field(value, name):
 
 
 def git(repo, *args):
-    subprocess.run(
-        GIT_PREFIX + list(args),
-        cwd=str(repo),
-        check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    subprocess.run(GIT_PREFIX + list(args), cwd=str(repo), check=True,
+                   capture_output=True)
+
+
+def load_spec_linter():
+    gen = next(p for p in Path(impact_analyzer.__file__).resolve().parents
+               if p.name == "gen")
+    base = gen / "spec-linter"
+    path = (base / "spec_linter.py" if (base / "spec_linter.py").is_file()
+            else base / "spec_linter" / "__init__.py")
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    return spec_linter
 
 
 def write(path, text):
@@ -41,8 +46,14 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def component_md(slug, depends_on=None):
+def library_text(signature):
+    return "# Library\n\n```\n" + signature + "\n```\n"
+
+
+def write_component(repo, slug, depends_on=None):
+    upper = slug.upper()
     title = slug.title()
+    root = repo / "specs" / "components" / slug
     lines = [
         "---",
         "id: comp-" + slug,
@@ -57,72 +68,32 @@ def component_md(slug, depends_on=None):
     lines.append("---")
     lines.append("")
     lines.append("# " + title)
-    for section in [
-        "Purpose",
-        "Scope",
-        "Definitions",
-        "Behavior",
-        "Interfaces",
-        "Acceptance criteria",
-        "Open questions",
-        "Change log",
-    ]:
+    for section in ["Purpose", "Scope", "Definitions", "Behavior",
+                    "Interfaces", "Acceptance criteria", "Open questions",
+                    "Change log"]:
         lines.append("")
         lines.append("## " + section)
         lines.append("")
-        lines.append("Fixture text for " + section.lower() + ".")
-    return "\n".join(lines) + "\n"
+        lines.append("Text for " + section.lower() + ".")
+    write(root / "component.md", "\n".join(lines) + "\n")
 
-
-def library_md(signature):
-    return "# Library\n\n```\n" + signature + "\n```\n"
-
-
-def write_component(repo, slug, depends_on=None, signature="run(x: int) -> int"):
-    upper = slug.upper()
-    root = repo / "specs" / "components" / slug
-    write(root / "component.md", component_md(slug, depends_on))
-    write(
-        root / "requirements" / ("R-" + upper + "-001.md"),
-        "# R-" + upper + "-001\n\nThe component MUST return its input unchanged.\n",
-    )
-    write(
-        root / "acceptance" / ("AC-" + upper + "-001.md"),
-        "# AC-"
-        + upper
-        + "-001\n\nCovers: R-"
-        + upper
-        + "-001\nKind: generated-test\n\n```gherkin\nGiven 1\nWhen it runs\nThen it returns 1\n```\n",
-    )
-    write(
-        root / "constraints.md",
-        "# Constraints\n\n- The component MUST finish within 1 second.\n",
-    )
-    write(root / "interface" / "library.md", library_md(signature))
-
-
-def load_spec_linter():
-    gen = next(
-        p for p in Path(impact_analyzer.__file__).resolve().parents if p.name == "gen"
-    )
-    base = gen / "spec-linter"
-    path = (
-        base / "spec_linter.py"
-        if (base / "spec_linter.py").is_file()
-        else base / "spec_linter" / "__init__.py"
-    )
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    return spec_linter
+    req_id = "R-" + upper + "-001"
+    ac_id = "AC-" + upper + "-001"
+    write(root / "requirements" / (req_id + ".md"),
+          "# " + req_id + "\n\nThe component MUST return its input unchanged.\n")
+    write(root / "acceptance" / (ac_id + ".md"),
+          "# " + ac_id + "\n\n"
+          + "Covers: " + req_id + "\n"
+          + "Kind: generated-test\n\n"
+          + "```gherkin\nGiven 1\nWhen it runs\nThen it returns 1\n```\n")
+    write(root / "constraints.md",
+          "# Constraints\n\n- The component MUST finish within 1 second.\n")
+    write(root / "interface" / "library.md", library_text("run(x: int) -> int"))
 
 
 def build_repo(repo):
-    write(
-        repo / "specs" / "glossary.md",
-        "# Glossary\n\n- **Fixture** — a test component.\n",
-    )
+    write(repo / "specs" / "glossary.md",
+          "# Glossary\n\n- **Fixture** — a test component.\n")
     write_component(repo, "alpha")
     write_component(repo, "beta", depends_on=["comp-alpha"])
     write_component(repo, "gamma")
@@ -132,59 +103,46 @@ def build_repo(repo):
     git(repo, "commit", "-q", "-m", "A")
     git(repo, "switch", "-q", "-c", "feature")
 
-    # Changed state: alpha's interface signature changes (left uncommitted).
-    write(
-        repo / "specs" / "components" / "alpha" / "interface" / "library.md",
-        library_md("run(x: int, y: int) -> int"),
-    )
+    # Changed state: alpha's interface signature differs from commit A.
+    write(repo / "specs" / "components" / "alpha" / "interface" / "library.md",
+          library_text("run(x: int, y: int) -> int"))
 
 
-def run_twice(capsys, argv):
+def run_cli(capsys, argv):
     capsys.readouterr()
-    code1 = impact_analyzer.main(list(argv))
-    out1 = capsys.readouterr()
-    code2 = impact_analyzer.main(list(argv))
-    out2 = capsys.readouterr()
-    return code1, out1, code2, out2
+    code = impact_analyzer.main(list(argv))
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
 
 
-def test_ac_impact_006_two_runs_byte_identical(tmp_path, capsys, monkeypatch):
+def test_ac_impact_006_two_runs_byte_identical(tmp_path, capsys):
     repo = tmp_path
     build_repo(repo)
-    monkeypatch.chdir(repo)
 
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo).hard_failures == 0
 
-    # JSON format
-    argv_json = ["--changed", "comp-alpha", "--repo-root", str(repo), "--format=json"]
-    code1, out1, code2, out2 = run_twice(capsys, argv_json)
-    assert code1 == 0, out1.err
-    assert code2 == 0, out2.err
-    assert out1.out != ""
-    assert out1.out.encode("utf-8") == out2.out.encode("utf-8")
+    json_argv = ["--changed", "comp-alpha", "--repo-root", str(repo),
+                 "--format=json"]
+    code1, out1, _ = run_cli(capsys, json_argv)
+    code2, out2, _ = run_cli(capsys, json_argv)
 
-    report = json.loads(out1.out)
-    impacted = field(report, "impacted")
+    assert code1 == 0, out1
+    assert code2 == 0, out2
+    assert out1.encode("utf-8") == out2.encode("utf-8")
+
+    # Sanity: the output is a real, successful BlastRadiusReport.
+    report = json.loads(out1)
     assert field(report, "precondition_error") is None
+    impacted = field(report, "impacted")
     ids = [field(e, "component_id") for e in impacted]
     assert "comp-alpha" in ids
-    alpha = next(e for e in impacted if field(e, "component_id") == "comp-alpha")
-    assert field(alpha, "reason") == "direct"
 
-    # Text format
-    argv_text = ["--changed", "comp-alpha", "--repo-root", str(repo), "--format=text"]
-    code1, out1, code2, out2 = run_twice(capsys, argv_text)
-    assert code1 == 0, out1.err
-    assert code2 == 0, out2.err
-    assert out1.out != ""
-    assert out1.out.encode("utf-8") == out2.out.encode("utf-8")
-
-    # Library: two consecutive calls yield identical serialized reports.
-    r1 = impact_analyzer.compute_blast_radius(["comp-alpha"], repo)
-    r2 = impact_analyzer.compute_blast_radius(["comp-alpha"], repo)
-    d1 = r1.to_dict() if hasattr(r1, "to_dict") else r1
-    d2 = r2.to_dict() if hasattr(r2, "to_dict") else r2
-    assert json.dumps(d1, sort_keys=False).encode("utf-8") == json.dumps(
-        d2, sort_keys=False
-    ).encode("utf-8")
+    text_argv = ["--changed", "comp-alpha", "--repo-root", str(repo),
+                 "--format", "text"]
+    tcode1, tout1, _ = run_cli(capsys, text_argv)
+    tcode2, tout2, _ = run_cli(capsys, text_argv)
+    assert tcode1 == 0
+    assert tcode2 == 0
+    assert tout1.encode("utf-8") == tout2.encode("utf-8")
+    assert tout1.strip() != ""

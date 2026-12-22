@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:3b47fc8545ce83c0e183385c634b2820d43f4ce270c25985136a04a7691f4bef
+# hotdocs-criterion: sha256:b22a6b4d1bd4935cec686291f407e960e6aba6abf5b0fbc0d755f3324eb9c999
+"""AC-LINT-013: a secret var declaration carrying a default field fails lint (R-LINT-013)."""
+
 import json
 
 import spec_linter
@@ -129,70 +131,71 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-VAR_PATH = 'specs/vars/api-token.md'
+VAR_REL = "specs/vars/VAR-FOO-TOKEN.md"
 
 
-def var_text(extra_bullets):
+def var_text(sensitivity, extra_lines):
     return (
         '---\n'
-        'id: VAR-API-TOKEN\n'
-        'title: API token\n'
+        'id: VAR-FOO-TOKEN\n'
+        'title: Foo token\n'
         'status: draft\n'
         'owners: [team-a]\n'
         '---\n'
         '\n'
-        '# API token\n'
+        '# Foo token\n'
         '\n'
-        '- name: API_TOKEN\n'
-        '- required: true\n'
+        '- name: VAR-FOO-TOKEN\n'
+        '- required\n'
         '- type: secret-ref\n'
-        '- description: The token used to call the API.\n'
-        '- sensitivity: secret\n'
-        + extra_bullets
+        '- description: The token foo uses to authenticate.\n'
+        '- sensitivity: ' + sensitivity + '\n'
+        + ''.join(line + '\n' for line in extra_lines)
     )
 
 
-SECRET_WITH_DEFAULT = var_text('- default: abc123\n')
-SECRET_WITHOUT_DEFAULT = var_text('')
+def lint013_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-013"]
 
 
-def lint013_fails(report):
-    return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-013" and field(f, "severity") == "fail"
-    ]
+def test_secret_var_with_default_fails_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_text("secret", ["- default: abc123"])})
 
-
-def test_secret_var_with_default_has_fail_finding(tmp_path):
-    write_corpus(tmp_path, {VAR_PATH: SECRET_WITH_DEFAULT})
     report = spec_linter.lint(None, tmp_path)
-    found = lint013_fails(report)
-    assert found, [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
-        for f in field(report, "findings")
-    ]
-    assert any(field(f, "file") == VAR_PATH for f in found)
+
+    found = lint013_findings(report)
+    assert found, "expected an R-LINT-013 finding, got: " + repr(field(report, "findings"))
+    fails = [f for f in found if field(f, "severity") == "fail"]
+    assert fails, "R-LINT-013 finding is not fail-severity: " + repr(found)
+    assert any(str(field(f, "file")).replace("\\", "/").endswith(VAR_REL) for f in fails)
     assert field(report, "hard_failures") >= 1
 
 
-def test_secret_var_without_default_has_no_lint013_finding(tmp_path):
-    write_corpus(tmp_path, {VAR_PATH: SECRET_WITHOUT_DEFAULT})
-    report = spec_linter.lint(None, tmp_path)
-    assert not [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-013"
-    ]
+def test_secret_var_with_default_fails_via_cli_json(tmp_path, capsys):
+    write_corpus(tmp_path, {VAR_REL: var_text("secret", ["- default: abc123"])})
 
-
-def test_cli_reports_fail_for_secret_var_with_default(tmp_path, capsys):
-    write_corpus(tmp_path, {VAR_PATH: SECRET_WITH_DEFAULT})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+
     out = capsys.readouterr().out
     assert code == 1
-    data = json.loads(out)
-    assert any(
-        f["rule_id"] == "R-LINT-013" and f["severity"] == "fail"
-        and f["file"] == VAR_PATH
-        for f in data["findings"]
-    )
-    assert data["summary"]["hard_failures"] >= 1
+    doc = json.loads(out)
+    assert any(f["rule_id"] == "R-LINT-013" and f["severity"] == "fail"
+               for f in doc["findings"])
+    assert doc["summary"]["hard_failures"] >= 1
+
+
+def test_secret_var_without_default_or_example_has_no_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_text("secret", [])})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert lint013_findings(report) == []
+
+
+def test_non_secret_var_with_default_has_no_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_text("non-secret", ["- default: abc123"])})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert lint013_findings(report) == []

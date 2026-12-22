@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:513d217318e09885d9f19924fb7aef23e5dc53d7f34fe27d525b576d1517d91c
+# hotdocs-criterion: sha256:d357758ae1470921f1d2eacdd9c782c1ccc4005d31ba161cbc834f48fb001f90
+"""AC-LINT-004: a depends_on cycle (A -> B -> A) yields a fail-severity
+R-LINT-004 finding naming both components by their comp-<slug> ids."""
+
 import json
 
 import spec_linter
@@ -129,74 +132,97 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _to_bar(text):
-    out = text.replace("foo", "bar").replace("FOO", "BAR").replace("Foo", "Bar")
-    # bar still realizes the one existing capability, P-FOO
-    return out.replace("P-BAR", "P-FOO")
-
-
-def _bar_component_files():
-    files = {}
-    for rel, text in CLEAN_CORPUS.items():
-        if rel.startswith("specs/components/foo/"):
-            files[_to_bar(rel)] = _to_bar(text)
-    return files
-
-
-def _corpus_changes(foo_deps, bar_deps):
-    changes = _bar_component_files()
-    foo_root = CLEAN_CORPUS["specs/components/foo/component.md"]
-    changes["specs/components/foo/component.md"] = foo_root.replace(
-        "depends_on: []\n", "depends_on: " + foo_deps + "\n"
+def _cycle_changes():
+    foo_root = CLEAN_CORPUS['specs/components/foo/component.md']
+    foo_cyclic = foo_root.replace('depends_on: []\n', 'depends_on: [comp-bar]\n')
+    bar_root = (
+        foo_root
+        .replace('id: comp-foo\n', 'id: comp-bar\n')
+        .replace('title: Foo\n', 'title: Bar\n')
+        .replace('depends_on: []\n', 'depends_on: [comp-foo]\n')
+        .replace('# Foo\n', '# Bar\n')
+        .replace('Makes a foo.', 'Makes a bar.')
+        .replace('making a foo.', 'making a bar.')
     )
-    bar_root = changes["specs/components/bar/component.md"]
-    changes["specs/components/bar/component.md"] = bar_root.replace(
-        "depends_on: []\n", "depends_on: " + bar_deps + "\n"
+    assert 'depends_on: [comp-bar]\n' in foo_cyclic
+    assert 'id: comp-bar\n' in bar_root
+    assert 'depends_on: [comp-foo]\n' in bar_root
+    return {
+        'specs/components/foo/component.md': foo_cyclic,
+        'specs/components/bar/component.md': bar_root,
+        'specs/components/bar/requirements/R-BAR-001.md': (
+            '# R-BAR-001\n'
+            '\n'
+            '**R-BAR-001** — `make_bar()` MUST return the string `"bar"`.\n'
+        ),
+        'specs/components/bar/interface/library.md': (
+            '# Library\n'
+            '\n'
+            'One module file, `bar.py`.\n'
+            '\n'
+            '```\n'
+            'make_bar() -> str\n'
+            '```\n'
+        ),
+        'specs/components/bar/acceptance/AC-BAR-001.md': (
+            '# AC-BAR-001\n'
+            '\n'
+            'Covers: R-BAR-001\n'
+            'Kind: generated-test\n'
+            '\n'
+            '```gherkin\n'
+            'Given nothing\n'
+            'When make_bar() is called\n'
+            'Then the result is "bar"\n'
+            '```\n'
+        ),
+        'specs/components/bar/constraints.md': (
+            '# Bar — Non-Functional Constraints\n'
+            '\n'
+            '- **Pure.** No I/O.\n'
+        ),
+    }
+
+
+def _cycle_findings(findings):
+    out = []
+    for f in findings:
+        if field(f, "rule_id") != "R-LINT-004":
+            continue
+        if field(f, "severity") != "fail":
+            continue
+        message = field(f, "message")
+        if "comp-foo" in message and "comp-bar" in message:
+            out.append(f)
+    return out
+
+
+def test_clean_corpus_has_no_cycle_finding(tmp_path):
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    rules = [field(f, "rule_id") for f in field(report, "findings")]
+    assert "R-LINT-004" not in rules
+
+
+def test_lint_reports_cycle_naming_both_components(tmp_path):
+    write_corpus(tmp_path, _cycle_changes())
+    report = spec_linter.lint(None, tmp_path)
+    findings = field(report, "findings")
+    matching = _cycle_findings(findings)
+    assert matching, (
+        "expected a fail R-LINT-004 finding naming comp-foo and comp-bar, got: "
+        + repr([(field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+                for f in findings])
     )
-    return changes
-
-
-def _cycle_findings(report):
-    return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-004"
-    ]
-
-
-def test_acyclic_two_components_have_no_cycle_finding(tmp_path):
-    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[]"))
-    report = spec_linter.lint(None, tmp_path)
-    assert _cycle_findings(report) == []
-    assert field(report, "hard_failures") == 0
-
-
-def test_mutual_depends_on_cycle_is_a_fail_naming_both(tmp_path):
-    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[comp-foo]"))
-    report = spec_linter.lint(None, tmp_path)
-    cycle = _cycle_findings(report)
-    assert cycle, "expected an R-LINT-004 finding, got: " + repr(field(report, "findings"))
-    naming_both = [
-        f for f in cycle
-        if field(f, "severity") == "fail"
-        and "comp-foo" in field(f, "message")
-        and "comp-bar" in field(f, "message")
-    ]
-    assert naming_both, "no fail R-LINT-004 finding names both: " + repr(cycle)
     assert field(report, "hard_failures") >= 1
 
 
 def test_cli_json_reports_cycle_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, _corpus_changes("[comp-bar]", "[comp-foo]"))
+    write_corpus(tmp_path, _cycle_changes())
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
-    assert code == 1
     doc = json.loads(out)
-    matches = [
-        f for f in doc["findings"]
-        if f["rule_id"] == "R-LINT-004"
-        and f["severity"] == "fail"
-        and "comp-foo" in f["message"]
-        and "comp-bar" in f["message"]
-    ]
-    assert matches
+    matching = _cycle_findings(doc["findings"])
+    assert matching, "no fail R-LINT-004 finding naming both components: " + out
     assert doc["summary"]["hard_failures"] >= 1
+    assert code == 1

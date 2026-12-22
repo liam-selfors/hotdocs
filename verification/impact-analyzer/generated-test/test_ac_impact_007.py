@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:89b78f6b1f6cf26844bf76aa397f660c3e055bc6b431ade40cbe44ea2bf14ab2
+# hotdocs-criterion: sha256:de66718c00154d3ba4905ceee2f9439ed96a836fe66ee8acc88c32e8bbb05cd7
 import importlib.util
 import json
 import subprocess
@@ -6,6 +6,19 @@ import sys
 from pathlib import Path
 
 import impact_analyzer
+
+
+GIT_PREFIX = [
+    "git",
+    "-c", "user.name=hotdocs-test",
+    "-c", "user.email=test@example.com",
+    "-c", "commit.gpgsign=false",
+]
+
+
+def git(repo, *args):
+    subprocess.run(GIT_PREFIX + list(args), cwd=str(repo), check=True,
+                   capture_output=True)
 
 
 def field(value, name):
@@ -21,25 +34,12 @@ def load_module(path, module_name):
 
 
 def load_spec_linter():
-    gen = next(p for p in Path(impact_analyzer.__file__).resolve().parents if p.name == "gen")
+    gen = next(p for p in Path(impact_analyzer.__file__).resolve().parents
+               if p.name == "gen")
     base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    path = (base / "spec_linter.py" if (base / "spec_linter.py").is_file()
+            else base / "spec_linter" / "__init__.py")
     return load_module(path, "spec_linter")
-
-
-def git(repo, *args):
-    subprocess.run(
-        [
-            "git",
-            "-c", "user.name=hotdocs-test",
-            "-c", "user.email=test@example.com",
-            "-c", "commit.gpgsign=false",
-        ]
-        + list(args),
-        cwd=str(repo),
-        check=True,
-        capture_output=True,
-    )
 
 
 def write(path, text):
@@ -47,27 +47,11 @@ def write(path, text):
     path.write_text(text)
 
 
-SECTIONS = [
-    "Purpose",
-    "Scope",
-    "Definitions",
-    "Behavior",
-    "Interfaces",
-    "Acceptance criteria",
-    "Open questions",
-    "Change log",
-]
-
-
-def library_text(signature):
-    return "# Library\n\n```\n" + signature + "\n```\n"
-
-
-def write_component(repo, slug, depends_on=None):
+def write_component(repo, slug, depends_on=None, signature="run(x: int) -> int"):
     upper = slug.upper()
     title = slug.title()
     root = repo / "specs" / "components" / slug
-    lines = [
+    fm = [
         "---",
         "id: comp-" + slug,
         "title: " + title,
@@ -77,92 +61,57 @@ def write_component(repo, slug, depends_on=None):
         "source_path: legacy/" + slug + "/",
     ]
     if depends_on is not None:
-        lines.append("depends_on: [" + ", ".join(depends_on) + "]")
-    lines.append("---")
-    lines.append("")
-    lines.append("# " + title)
-    for section in SECTIONS:
-        lines.append("")
-        lines.append("## " + section)
-        lines.append("")
-        lines.append("Fixture text for " + section.lower() + ".")
-    write(root / "component.md", "\n".join(lines) + "\n")
-
-    req_id = "R-" + upper + "-001"
-    ac_id = "AC-" + upper + "-001"
-    write(
-        root / "requirements" / (req_id + ".md"),
-        "# " + req_id + "\n\nThe component MUST return its input unchanged.\n",
-    )
-    write(
-        root / "acceptance" / (ac_id + ".md"),
-        "# " + ac_id + "\n\n"
-        + "Covers: " + req_id + "\n"
-        + "Kind: generated-test\n\n"
-        + "```gherkin\nGiven 1\nWhen it runs\nThen it returns 1\n```\n",
-    )
-    write(
-        root / "constraints.md",
-        "# Constraints\n\n- The component MUST finish within 1 second.\n",
-    )
-    write(root / "interface" / "library.md", library_text("run(x: int) -> int"))
+        fm.append("depends_on: [" + ", ".join(depends_on) + "]")
+    fm.append("---")
+    body = ["", "# " + title]
+    for section in ["Purpose", "Scope", "Definitions", "Behavior",
+                    "Interfaces", "Acceptance criteria", "Open questions",
+                    "Change log"]:
+        body.extend(["", "## " + section, "", "Text for " + section.lower() + "."])
+    write(root / "component.md", "\n".join(fm + body) + "\n")
+    rid = "R-" + upper + "-001"
+    write(root / "requirements" / (rid + ".md"),
+          "# " + rid + "\n\nThe component MUST return its input unchanged.\n")
+    acid = "AC-" + upper + "-001"
+    write(root / "acceptance" / (acid + ".md"),
+          "# " + acid + "\n\nCovers: " + rid + "\nKind: generated-test\n\n"
+          "```gherkin\nGiven 1\nWhen it runs\nThen it returns 1\n```\n")
+    write(root / "constraints.md",
+          "# Constraints\n\n- The component MUST finish within 1 second.\n")
+    write(root / "interface" / "library.md",
+          "# Library\n\n```\n" + signature + "\n```\n")
 
 
-def build_repo(repo, dangling):
-    write(
-        repo / "specs" / "glossary.md",
-        "# Glossary\n\n- **Fixture** — a test component.\n",
-    )
+def build_repo(repo):
+    write(repo / "specs" / "glossary.md",
+          "# Glossary\n\n- **Fixture** \u2014 a test component.\n")
     write_component(repo, "foo")
-    write_component(repo, "bar", depends_on=["comp-missing"] if dangling else None)
-
+    # Dangling depends_on, unrelated to the changed id comp-foo.
+    write_component(repo, "bar", depends_on=["comp-missing"])
     git(repo, "init", "-q", "-b", "main")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "A")
     git(repo, "switch", "-q", "-c", "feature")
-
-    # Changed state: comp-foo's interface signature changes in the working tree.
-    write(
-        repo / "specs" / "components" / "foo" / "interface" / "library.md",
-        library_text("run(x: int, y: int) -> int"),
-    )
+    # Changed state: comp-foo's interface changes in the working tree.
+    write_component(repo, "foo", signature="run(x: int, y: int) -> int")
 
 
-def test_ac_impact_007_dangling_reference_elsewhere_fails_closed(tmp_path, capsys):
+def test_ac_impact_007_dangling_reference_fails_closed(tmp_path, capsys):
     repo = tmp_path
-    build_repo(repo, dangling=True)
+    build_repo(repo)
 
-    # The fixture really is not lint-clean, and only because of comp-bar's
-    # dangling reference, which is unrelated to the changed id comp-foo.
+    # The fixture must really fail lint, so the precondition is meaningful.
     spec_linter = load_spec_linter()
-    report = spec_linter.lint(None, repo)
-    assert report.hard_failures > 0
+    assert spec_linter.lint(None, repo).hard_failures >= 1
 
     capsys.readouterr()
     code = impact_analyzer.main(
-        ["--changed", "comp-foo", "--repo-root", str(repo), "--format=json"]
+        ["--changed", "comp-foo", "--repo-root", str(repo), "--format", "json"]
     )
-    captured = capsys.readouterr()
+    out = capsys.readouterr().out
 
-    assert code == 1, "stdout=" + repr(captured.out) + " stderr=" + repr(captured.err)
-    data = json.loads(captured.out)
-    assert field(data, "precondition_error") is not None
-    assert field(data, "impacted") == []
-
-
-def test_ac_impact_007_control_clean_corpus_is_not_a_precondition_error(tmp_path, capsys):
-    repo = tmp_path
-    build_repo(repo, dangling=False)
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo).hard_failures == 0
-
-    capsys.readouterr()
-    code = impact_analyzer.main(
-        ["--changed", "comp-foo", "--repo-root", str(repo), "--format=json"]
-    )
-    captured = capsys.readouterr()
-
-    assert code == 0, "stdout=" + repr(captured.out) + " stderr=" + repr(captured.err)
-    data = json.loads(captured.out)
-    assert field(data, "precondition_error") is None
+    assert code == 1
+    report = json.loads(out)
+    assert field(report, "precondition_error") is not None
+    assert field(report, "precondition_error") != ""
+    assert field(report, "impacted") == []

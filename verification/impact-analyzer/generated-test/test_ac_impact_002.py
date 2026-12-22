@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:407156b0cea547749009d2df2dd73629ca1fefaece829b2f53f2d3d4e5650523
+# hotdocs-criterion: sha256:d503639cdbedc428d138d4d798fc6b2a78ce9805ba728b1f3e7e0ed8f6fd1981
 import importlib.util
 import json
 import subprocess
@@ -8,21 +8,26 @@ from pathlib import Path
 import impact_analyzer
 
 
-GIT_PREFIX = [
-    "git",
-    "-c", "user.name=hotdocs-test",
-    "-c", "user.email=test@example.com",
-    "-c", "commit.gpgsign=false",
-]
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def git(repo, *args):
-    subprocess.run(GIT_PREFIX + list(args), cwd=str(repo), check=True,
-                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+    cmd = [
+        "git",
+        "-c", "user.name=hotdocs-test",
+        "-c", "user.email=test@example.com",
+        "-c", "commit.gpgsign=false",
+    ] + list(args)
+    subprocess.run(cmd, cwd=str(repo), check=True, capture_output=True)
 
 
 def write(path, text):
@@ -30,8 +35,8 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def component_md(slug, depends_on=None, purpose_text="This is a fixture component."):
-    title = slug.title()
+def component_md(slug, depends_on=None, purpose_text="This component is a test fixture."):
+    title = slug.capitalize()
     lines = [
         "---",
         "id: comp-" + slug,
@@ -44,42 +49,55 @@ def component_md(slug, depends_on=None, purpose_text="This is a fixture componen
     if depends_on:
         lines.append("depends_on: [" + ", ".join(depends_on) + "]")
     lines.append("---")
-    text = "\n".join(lines) + "\n\n# " + title + "\n\n"
+    lines.append("")
+    lines.append("# " + title)
     sections = [
         ("Purpose", purpose_text),
-        ("Scope", "Fixture scope."),
+        ("Scope", "Only the fixture behavior."),
         ("Definitions", "None."),
-        ("Behavior", "Returns its input."),
-        ("Interfaces", "See interface."),
-        ("Acceptance criteria", "See acceptance."),
+        ("Behavior", "It returns its input."),
+        ("Interfaces", "See the interface directory."),
+        ("Acceptance criteria", "See the acceptance directory."),
         ("Open questions", "None."),
-        ("Change log", "Initial."),
+        ("Change log", "Initial version."),
     ]
-    parts = []
-    for name, body in sections:
-        parts.append("## " + name + "\n\n" + body + "\n")
-    return text + "\n".join(parts)
+    for name, text in sections:
+        lines.append("")
+        lines.append("## " + name)
+        lines.append("")
+        lines.append(text)
+    return "\n".join(lines) + "\n"
 
 
-def write_component(repo, slug, depends_on=None, purpose_text="This is a fixture component."):
+def write_component(repo, slug, depends_on=None):
     upper = slug.upper()
     root = repo / "specs" / "components" / slug
-    write(root / "component.md", component_md(slug, depends_on, purpose_text))
-    write(root / "requirements" / ("R-" + upper + "-001.md"),
-          "# R-" + upper + "-001\n\nThe component MUST return its input unchanged.\n")
-    write(root / "acceptance" / ("AC-" + upper + "-001.md"),
-          "# AC-" + upper + "-001\n\n"
-          + "Covers: R-" + upper + "-001\n"
-          + "Kind: generated-test\n\n"
-          + "```gherkin\n"
-          + "Given 1\n"
-          + "When it runs\n"
-          + "Then it returns 1\n"
-          + "```\n")
-    write(root / "constraints.md",
-          "# Constraints\n\n- The component MUST finish within 1 second.\n")
-    write(root / "interface" / "library.md",
-          "# Library\n\n```\nrun(x: int) -> int\n```\n")
+    write(root / "component.md", component_md(slug, depends_on))
+    rid = "R-" + upper + "-001"
+    acid = "AC-" + upper + "-001"
+    write(
+        root / "requirements" / (rid + ".md"),
+        "# " + rid + "\n\nThe component MUST return its input unchanged.\n",
+    )
+    write(
+        root / "acceptance" / (acid + ".md"),
+        "# " + acid + "\n\n"
+        + "Covers: " + rid + "\n"
+        + "Kind: generated-test\n\n"
+        + "```gherkin\n"
+        + "Given 1\n"
+        + "When it runs\n"
+        + "Then it returns 1\n"
+        + "```\n",
+    )
+    write(
+        root / "constraints.md",
+        "# Constraints\n\n- The component MUST finish within 1 second.\n",
+    )
+    write(
+        root / "interface" / "library.md",
+        "# Library\n\n```\nrun(x: int) -> int\n```\n",
+    )
 
 
 def assert_lint_clean(repo_root):
@@ -93,10 +111,11 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def build_repo(tmp_path):
+def test_ac_impact_002_internal_change_does_not_propagate(tmp_path, capsys):
     repo = tmp_path
-    write(repo / "specs" / "glossary.md",
-          "# Glossary\n\n- **Fixture** — a test component.\n")
+
+    # "Before" corpus.
+    write(repo / "specs" / "glossary.md", "# Glossary\n\n- **Fixture** — a test component.\n")
     write_component(repo, "foo")
     write_component(repo, "bar", depends_on=["comp-foo"])
 
@@ -105,28 +124,27 @@ def build_repo(tmp_path):
     git(repo, "commit", "-q", "-m", "A")
     git(repo, "switch", "-q", "-c", "feature")
 
-    foo_iface = repo / "specs" / "components" / "foo" / "interface" / "library.md"
-    iface_before = foo_iface.read_bytes()
+    foo_root = repo / "specs" / "components" / "foo"
+    interface_before = {
+        p.relative_to(foo_root).as_posix(): p.read_bytes()
+        for p in sorted((foo_root / "interface").rglob("*"))
+        if p.is_file()
+    }
 
-    # Change only comp-foo's component.md (Purpose), leaving interface/ untouched.
-    write(repo / "specs" / "components" / "foo" / "component.md",
-          component_md("foo", None, "This fixture component has an edited purpose."))
+    # Changed state: only comp-foo's component.md (Purpose text) changes.
+    original = (foo_root / "component.md").read_text(encoding="utf-8")
+    changed = component_md("foo", purpose_text="This component is a revised test fixture.")
+    assert changed != original
+    write(foo_root / "component.md", changed)
 
-    assert foo_iface.read_bytes() == iface_before
-    return repo
+    # Every interface file of comp-foo is byte-identical to commit A.
+    interface_after = {
+        p.relative_to(foo_root).as_posix(): p.read_bytes()
+        for p in sorted((foo_root / "interface").rglob("*"))
+        if p.is_file()
+    }
+    assert interface_after == interface_before
 
-
-def assert_report(impacted):
-    ids = [field(e, "component_id") for e in impacted]
-    assert "comp-foo" in ids
-    foo = [e for e in impacted if field(e, "component_id") == "comp-foo"]
-    assert len(foo) == 1
-    assert field(foo[0], "reason") == "direct"
-    assert "comp-bar" not in ids
-
-
-def test_ac_impact_002_internal_change_does_not_propagate_cli(tmp_path, capsys):
-    repo = build_repo(tmp_path)
     assert_lint_clean(repo)
     capsys.readouterr()
 
@@ -134,16 +152,17 @@ def test_ac_impact_002_internal_change_does_not_propagate_cli(tmp_path, capsys):
         ["--changed", "comp-foo", "--repo-root", str(repo), "--format=json"]
     )
     out = capsys.readouterr().out
-    assert code == 0
+    assert code == 0, out
+
     report = json.loads(out)
-    assert report["precondition_error"] is None
-    assert_report(report["impacted"])
-
-
-def test_ac_impact_002_internal_change_does_not_propagate_library(tmp_path):
-    repo = build_repo(tmp_path)
-    assert_lint_clean(repo)
-
-    report = impact_analyzer.compute_blast_radius(["comp-foo"], repo)
     assert field(report, "precondition_error") is None
-    assert_report(field(report, "impacted"))
+    impacted = field(report, "impacted")
+
+    by_id = {}
+    for entry in impacted:
+        by_id[field(entry, "component_id")] = entry
+
+    assert "comp-foo" in by_id
+    assert field(by_id["comp-foo"], "reason") == "direct"
+    assert "comp-bar" not in by_id
+    assert "bar" not in by_id

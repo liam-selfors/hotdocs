@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d1d7ac9328bb3de04c849e6943dce7e8d01b74b46d50a3af95e29e161a4be43d
+# hotdocs-criterion: sha256:c71cc19371d99f7114d38805a571bf2740fd8d4f72de368e7c384d7a74fa3d00
 import json
 
 import spec_linter
@@ -125,95 +125,70 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-COMPONENT = 'specs/components/foo/component.md'
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def ratified_component(open_questions_body):
+COMPONENT = 'specs/components/foo/component.md'
+OPEN_QUESTION = '## Open questions\n\n- Should a foo be blue or green?\n'
+
+
+def component_text(ratified, open_question):
     text = CLEAN_CORPUS[COMPONENT]
-    text = text.replace(
-        'status: draft\n',
-        'status: ratified\nlast_ratified_commit: 0000000\n',
-        1,
-    )
-    text = text.replace(
-        '## Open questions\n\nNone.\n\n',
-        '## Open questions\n\n' + open_questions_body,
-        1,
-    )
-    assert 'status: ratified' in text
+    if ratified:
+        text = text.replace(
+            'status: draft\n',
+            'status: ratified\nlast_ratified_commit: 0000000\n',
+            1,
+        )
+        assert 'status: ratified\n' in text
+    if open_question:
+        text = text.replace('## Open questions\n\nNone.\n', OPEN_QUESTION, 1)
+        assert OPEN_QUESTION in text
     return text
 
 
-NON_EMPTY_OPEN_QUESTIONS = (
-    '- Should a foo ever be made twice in one call?\n'
-    '- What happens when the foo supply runs out?\n'
-    '\n'
-)
+def lint_002_fails(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-002" and field(f, "severity") == "fail"
+    ]
 
 
-def r_lint_002_findings(report):
-    return [f for f in field(report, 'findings')
-            if field(f, 'rule_id') == 'R-LINT-002']
-
-
-def test_ratified_with_open_questions_reports_fail_r_lint_002(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: ratified_component(NON_EMPTY_OPEN_QUESTIONS)})
+def test_ratified_with_open_questions_reports_fail_for_r_lint_002(tmp_path):
+    write_corpus(tmp_path, {COMPONENT: component_text(True, True)})
 
     report = spec_linter.lint(None, tmp_path)
 
-    found = r_lint_002_findings(report)
-    assert found, 'expected an R-LINT-002 finding'
-    fails = [f for f in found if field(f, 'severity') == 'fail']
-    assert fails, 'expected R-LINT-002 at fail severity'
-    assert any(field(f, 'file') == COMPONENT for f in fails)
-    assert field(report, 'hard_failures') >= 1
+    assert lint_002_fails(report), [
+        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+        for f in field(report, "findings")
+    ]
+    assert field(report, "hard_failures") >= 1
 
 
-def test_ratified_with_open_questions_in_json_report(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: ratified_component(NON_EMPTY_OPEN_QUESTIONS)})
+def test_draft_with_open_questions_has_no_r_lint_002_finding(tmp_path):
+    write_corpus(tmp_path, {COMPONENT: component_text(False, True)})
 
     report = spec_linter.lint(None, tmp_path)
-    data = report.to_json()
-    if isinstance(data, str):
-        data = json.loads(data)
 
-    assert any(f['rule_id'] == 'R-LINT-002' and f['severity'] == 'fail'
-               for f in data['findings'])
-    assert data['summary']['hard_failures'] >= 1
+    assert not [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-002"
+    ]
 
 
-def test_cli_ratified_with_open_questions_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {COMPONENT: ratified_component(NON_EMPTY_OPEN_QUESTIONS)})
+def test_cli_json_reports_fail_for_r_lint_002_and_exits_1(tmp_path, capsys):
+    write_corpus(tmp_path, {COMPONENT: component_text(True, True)})
 
-    code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    out = capsys.readouterr().out
 
     assert code == 1
-    out = capsys.readouterr().out
-    data = json.loads(out)
-    assert any(f['rule_id'] == 'R-LINT-002' and f['severity'] == 'fail'
-               for f in data['findings'])
-
-
-def test_ratified_with_empty_open_questions_has_no_r_lint_002(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: ratified_component('')})
-
-    report = spec_linter.lint(None, tmp_path)
-
-    assert r_lint_002_findings(report) == []
-
-
-def test_draft_with_open_questions_has_no_r_lint_002(tmp_path):
-    text = CLEAN_CORPUS[COMPONENT].replace(
-        '## Open questions\n\nNone.\n\n',
-        '## Open questions\n\n' + NON_EMPTY_OPEN_QUESTIONS,
-        1,
-    )
-    write_corpus(tmp_path, {COMPONENT: text})
-
-    report = spec_linter.lint(None, tmp_path)
-
-    assert r_lint_002_findings(report) == []
+    doc = json.loads(out)
+    matches = [
+        f for f in doc["findings"]
+        if f["rule_id"] == "R-LINT-002" and f["severity"] == "fail"
+    ]
+    assert matches, doc
+    assert doc["summary"]["hard_failures"] >= 1

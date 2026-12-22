@@ -1,7 +1,9 @@
-# hotdocs-criterion: sha256:fedcb2b804ad87b7a3c2d7531777ce6ae9b9a72d0b3ad13d8abd3e4a9cbb26c8
+# hotdocs-criterion: sha256:a8c379e5021fd25ad966f0180255f96501253f437559c21ebef8af4054408597
+import re
+
 import pytest
 
-import spec_linter
+import spec_linter  # noqa: F401  (component under test; its asset is run via asset_runner)
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
@@ -30,13 +32,13 @@ QUERY_NAMES = [
 
 
 @pytest.mark.parametrize("name", QUERY_NAMES)
-def test_each_named_query_returns_empty_on_empty_tables(asset_runner, name):
+def test_each_named_query_returns_empty_on_empty_graph(asset_runner, name):
     run = asset_runner("sql/rules.sql")
     result = run(name, [{}, {"nodes": nodes(), "edges": edges()}])
     assert result == []
 
 
-def test_all_seven_queries_return_empty_on_empty_tables(asset_runner):
+def test_all_named_queries_return_empty_together(asset_runner):
     run = asset_runner("sql/rules.sql")
     results = {
         name: run(name, [{}, {"nodes": nodes(), "edges": edges()}])
@@ -47,5 +49,5 @@ def test_all_seven_queries_return_empty_on_empty_tables(asset_runner):
 
 def test_unknown_query_name_raises(asset_runner):
     run = asset_runner("sql/rules.sql")
-    with pytest.raises(Exception, match="no entry no_such_query"):
+    with pytest.raises(Exception, match=re.escape("no entry no_such_query")):
         run("no_such_query", [{}, {"nodes": nodes(), "edges": edges()}])
