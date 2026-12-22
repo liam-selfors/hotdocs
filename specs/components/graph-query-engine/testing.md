@@ -1,11 +1,11 @@
 # Testing graph-query-engine
 
 Tests import the module as `import graph_query_engine` and reach the
-views only through `load_views`, on a `duckdb.connect()` connection
-after `INSTALL yaml FROM community` and `LOAD yaml`. Never call
-`asset_runner("sql/views.sql")`: `nodes`, statement 1, calls
-`read_yaml_frontmatter`, and the `sql` environment has no `yaml`
-extension, so every view run that way fails. Every corpus is written
+views only through `load_views`, on a plain `duckdb.connect()`
+connection, installing and loading no extension (`D414`). Never call
+`asset_runner("sql/views.sql")`: only `load_views` supplies the
+frontmatter that `read_yaml_frontmatter` stands for, so every view run
+that way fails. Every corpus is written
 under `tmp_path`, never read from the repository
 (`specs/architecture/graph-query-engine-fixture.md`).
 

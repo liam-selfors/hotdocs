@@ -27,16 +27,19 @@ SELECT
   regexp_extract(filename, '(G-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'guarantee',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/interface/guarantees/', 1)
 FROM read_text('{repo_root}/specs/components/*/interface/guarantees/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT
   regexp_extract(filename, '(R-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'requirement',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/requirements/', 1)
 FROM read_text('{repo_root}/specs/components/*/requirements/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT
   regexp_extract(filename, '(AC-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'acceptance',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/acceptance/', 1)
 FROM read_text('{repo_root}/specs/components/*/acceptance/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT UNNEST(regexp_extract_all(content, '### (CS-[A-Za-z0-9-]+)', 1)), NULL, NULL, 'capability_scenario', NULL
 FROM read_text('{repo_root}/specs/product/*.md');
@@ -47,4 +50,5 @@ FROM read_text('{repo_root}/specs/product/*.md');
   its own. `read_text` MUST NOT be called with `filename:=true` — it
   has no such parameter and errors if given one; it already
   returns `filename` unconditionally. `owner_component_id` MUST be
-  `NULL` for `capability_scenario` rows.
+  `NULL` for `capability_scenario` rows. A README has no row; another file with no id in its name
+  has id `""` (`D446`).
