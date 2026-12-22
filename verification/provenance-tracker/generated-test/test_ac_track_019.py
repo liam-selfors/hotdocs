@@ -1,11 +1,12 @@
-# hotdocs-criterion: sha256:ff6ca72c2d570df8691244dc7ed54677b04389663cf38f92a2c30a8908d2da79
+# hotdocs-criterion: sha256:ee077da7cfbe7ae42bbc0e1bd1356c8ede93d663c29c995030461d4e52bf5790
 import json
 from pathlib import Path
 
 import provenance_tracker
 
 
-ENV_CHANGES = ["python: python 3.13.18 -> 3.13.20"]
+DASH = "\u2014"
+CHANGES = ["python: python 3.13.18 -> 3.13.20"]
 
 
 def field(value, name):
@@ -13,7 +14,9 @@ def field(value, name):
 
 
 def plain(value):
-    if value is not None and not isinstance(value, dict) and callable(getattr(value, "to_dict", None)):
+    if value is None or isinstance(value, (dict, list, str, int, float, bool)):
+        return value
+    if callable(getattr(value, "to_dict", None)):
         return value.to_dict()
     return value
 
@@ -23,136 +26,117 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_corpus(repo):
+def build_repo(tmp_path, reason, environment_changes, verify_result, scan_result):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    call_log = tmp_path / "calls.log"
+    secret_log = tmp_path / "secret.log"
+
     write(
-        repo / "specs" / "components" / "foo" / "component.md",
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "depends_on: []\n"
         "---\n"
         "\n"
-        "# Foo\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    write(
-        repo / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
-        "\n"
-        "**R-FOO-001** — Foo MUST do foo.\n",
-    )
-    write(
-        repo / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
-        "\n"
-        "Covers: R-FOO-001\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "Foo does foo.\n",
+        "# Foo\n",
     )
 
-
-def build_fakes(repo, call_log, secret_log, verify_result, scan_result, reason, changes):
-    provenance_checker_src = (
-        "import types\n"
-        "REASON = " + repr(reason) + "\n"
-        "CHANGES = " + repr(changes) + "\n"
+    zero = "sha256:" + "0" * 64
+    checker_src = (
+        "class _Key:\n"
+        "    def __init__(self):\n"
+        "        self.spec_bundle_hash = " + repr(zero) + "\n"
+        "        self.spec_bundle_parts = " + repr({"spec": zero, "dependency_code": zero}) + "\n"
+        "        self.gate_versions = " + repr({
+            "compiler": "criterion-compiler@1.0.0",
+            "generated_test": "generated_test@1.0.0",
+            "verifier": "verifier-orchestrator@5.0.0",
+            "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+            "secret_scanner": "secret_scanner@0.0.0",
+            "generator": "generator@3.0.0+v11",
+        }) + "\n"
+        "        self.assets = " + repr([{
+            "kind": "python", "path": ".", "definition_sha256": None,
+            "adapter_sha256": zero, "versions": {"python": "3.13.20"},
+            "lockfile_sha256": None,
+        }]) + "\n"
+        "        self.drivers = []\n"
+        "\n"
+        "\n"
         "def current_sealed_key(component_id, repo_root):\n"
         "    return None\n"
+        "\n"
+        "\n"
         "def current_provenance_key(component_id, repo_root):\n"
-        "    return types.SimpleNamespace(\n"
-        "        spec_bundle_hash='sha256:' + '0' * 64,\n"
-        "        spec_bundle_parts={'spec': 'sha256:' + '1' * 64, 'dependency_code': 'sha256:' + '2' * 64},\n"
-        "        gate_versions={\n"
-        "            'compiler': 'criterion-compiler@1.0.0',\n"
-        "            'generated_test': 'generated_test@1.0.0',\n"
-        "            'verifier': 'verifier-orchestrator@5.0.0',\n"
-        "            'license_scanner': 'license_scanner@4.0.0-no-reference-corpus',\n"
-        "            'secret_scanner': 'secret_scanner@0.0.0',\n"
-        "            'generator': 'generator@3.0.0+v11',\n"
-        "        },\n"
-        "        assets=[{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        "                 'adapter_sha256': 'sha256:' + '3' * 64,\n"
-        "                 'versions': {'python': '3.13.20'}, 'lockfile_sha256': None}],\n"
-        "        drivers=[],\n"
-        "    )\n"
+        "    return _Key()\n"
+        "\n"
+        "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
         "    return {\n"
         "        'hit': False,\n"
-        "        'reason': REASON,\n"
+        "        'reason': " + repr(reason) + ",\n"
         "        'verification_report': None,\n"
         "        'license_scan': None,\n"
         "        'secret_scan': None,\n"
-        "        'environment_changes': list(CHANGES),\n"
+        "        'environment_changes': " + repr(list(environment_changes)) + ",\n"
         "    }\n"
+        "\n"
+        "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
         "    return {\n"
-        "        'hit': False,\n"
-        "        'sealed': False,\n"
-        "        'reason': 'not_sealed',\n"
-        "        'verification_report': None,\n"
-        "        'license_scan': None,\n"
-        "        'secret_scan': None,\n"
-        "        'owners': None,\n"
-        "        'source_hash': None,\n"
-        "        'written_at': None,\n"
+        "        'hit': False, 'sealed': False, 'reason': 'not_sealed',\n"
+        "        'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
+        "        'owners': None, 'source_hash': None, 'written_at': None,\n"
         "    }\n"
     )
-    write(repo / "gen" / "provenance-checker" / "provenance_checker.py", provenance_checker_src)
+    write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", checker_src)
 
     verifier_src = (
         "import json\n"
-        "LOG = " + repr(str(call_log)) + "\n"
-        "RESULT = " + repr(verify_result) + "\n"
+        "\n"
         "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
         "DEFAULT_TEST_TIMEOUT = 300.0\n"
+        "\n"
+        "\n"
         "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(['verify', component_id, str(repo_root), judge is None, test_author is None]) + '\\n')\n"
-        "    return json.loads(json.dumps(RESULT))\n"
+        "    with open(" + repr(str(call_log)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(['verify', component_id, str(repo_root),\n"
+        "                             judge is None, test_author is None]) + '\\n')\n"
+        "    return " + repr(verify_result) + "\n"
     )
-    write(repo / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
+    write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
 
     license_src = (
         "import json\n"
-        "LOG = " + repr(str(call_log)) + "\n"
-        "RESULT = " + repr(scan_result) + "\n"
+        "\n"
+        "\n"
         "def gate_version(repo_root):\n"
         "    return 'license_scanner@4.0.0-no-reference-corpus'\n"
+        "\n"
+        "\n"
         "def scan(component_id, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(['scan', component_id, str(repo_root)]) + '\\n')\n"
-        "    return json.loads(json.dumps(RESULT))\n"
+        "    with open(" + repr(str(call_log)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(['scan', component_id, str(repo_root)]) + '\\n')\n"
+        "    return " + repr(scan_result) + "\n"
     )
-    write(repo / "gen" / "license-scanner" / "license_scanner.py", license_src)
+    write(repo_root / "gen" / "license-scanner" / "license_scanner.py", license_src)
 
     secret_src = (
-        "LOG = " + repr(str(secret_log)) + "\n"
         "def gate_version(repo_root):\n"
         "    return 'secret_scanner@0.0.0'\n"
+        "\n"
+        "\n"
         "def scan(repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(str(repo_root) + '\\n')\n"
+        "    with open(" + repr(str(secret_log)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(str(repo_root) + '\\n')\n"
         "    return {'flagged': False, 'matches': []}\n"
     )
-    write(repo / "gen" / "secret-scanner" / "secret_scanner.py", secret_src)
+    write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", secret_src)
 
-
-def setup(base, verify_result, scan_result, reason="environment differs", changes=None):
-    if changes is None:
-        changes = list(ENV_CHANGES)
-    repo = base / "repo"
-    logs = base / "logs"
-    repo.mkdir(parents=True)
-    logs.mkdir(parents=True)
-    call_log = logs / "calls.log"
-    secret_log = logs / "secret.log"
-    build_corpus(repo)
-    build_fakes(repo, call_log, secret_log, verify_result, scan_result, reason, changes)
-    return repo, call_log
+    return repo_root, call_log
 
 
 def read_calls(call_log):
@@ -161,22 +145,26 @@ def read_calls(call_log):
     return [json.loads(line) for line in call_log.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+PASS_REPORT = {"overall": "pass", "requirement_results": {}}
+ENV_PREFIX = "comp-foo: environment differs (python: python 3.13.18 -> 3.13.20) " + DASH + " "
+
+
 def test_rerun_passes_makes_component_ready(tmp_path):
-    verify_result = {"overall": "pass", "requirement_results": {}}
-    scan_result = {"blocked": False}
-    repo, call_log = setup(tmp_path / "s1", verify_result, scan_result)
+    repo_root, call_log = build_repo(
+        tmp_path, "environment differs", CHANGES, PASS_REPORT, {"blocked": False}
+    )
+    result = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
 
-    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
-
-    assert field(report, "ready") is True
-    assert list(field(report, "not_ready_reasons")) == []
+    assert field(result, "ready") is True
+    assert list(field(result, "not_ready_reasons")) == []
 
     calls = read_calls(call_log)
-    assert len(calls) == 2, calls
-    assert calls[0] == ["verify", "comp-foo", str(repo), True, True]
-    assert calls[1] == ["scan", "comp-foo", str(repo)]
+    assert calls == [
+        ["verify", "comp-foo", str(repo_root), True, True],
+        ["scan", "comp-foo", str(repo_root)],
+    ]
 
-    entry = field(report, "components")["comp-foo"]
+    entry = field(result, "components")["comp-foo"]
     assert field(entry, "hit") is False
     assert field(entry, "reason") == "environment differs"
     rerun = field(entry, "rerun")
@@ -184,75 +172,67 @@ def test_rerun_passes_makes_component_ready(tmp_path):
     assert plain(field(rerun, "license_scan")) == {"blocked": False}
 
 
-def test_without_flag_nothing_is_rerun(tmp_path):
-    verify_result = {"overall": "pass", "requirement_results": {}}
-    scan_result = {"blocked": False}
-    repo, call_log = setup(tmp_path / "s2", verify_result, scan_result)
+def test_without_flag_no_rerun(tmp_path):
+    repo_root, call_log = build_repo(
+        tmp_path, "environment differs", CHANGES, PASS_REPORT, {"blocked": False}
+    )
+    result = provenance_tracker.check_readiness(repo_root)
 
-    report = provenance_tracker.check_readiness(repo)
-
-    assert field(report, "ready") is False
+    assert field(result, "ready") is False
     assert read_calls(call_log) == []
-    assert list(field(report, "not_ready_reasons")) == [
-        "comp-foo: environment differs (python: python 3.13.18 -> 3.13.20)"
-        " — hotdocs generate comp-foo re-verifies the committed code"
+    assert list(field(result, "not_ready_reasons")) == [
+        ENV_PREFIX + "hotdocs generate comp-foo re-verifies the committed code"
     ]
 
 
-def test_rerun_verification_fails_with_requirement_ids(tmp_path):
-    verify_result = {
+def test_rerun_verification_fails_with_rids(tmp_path):
+    report = {
         "overall": "fail",
         "requirement_results": {"R-FOO-002": "fail", "R-FOO-001": "fail", "R-FOO-003": "pass"},
     }
-    scan_result = {"blocked": False}
-    repo, call_log = setup(tmp_path / "s3", verify_result, scan_result)
+    repo_root, call_log = build_repo(
+        tmp_path, "environment differs", CHANGES, report, {"blocked": False}
+    )
+    result = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
 
-    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
-
-    assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == [
-        "comp-foo: environment differs (python: python 3.13.18 -> 3.13.20)"
-        " — failed when run again here: verification (R-FOO-001, R-FOO-002)"
+    assert field(result, "ready") is False
+    assert list(field(result, "not_ready_reasons")) == [
+        ENV_PREFIX + "failed when run again here: verification (R-FOO-001, R-FOO-002)"
     ]
 
 
-def test_rerun_verification_fails_without_requirement_ids(tmp_path):
-    verify_result = {"overall": "fail", "requirement_results": {}}
-    scan_result = {"blocked": False}
-    repo, call_log = setup(tmp_path / "s4", verify_result, scan_result)
+def test_rerun_verification_fails_without_rids(tmp_path):
+    report = {"overall": "fail", "requirement_results": {}}
+    repo_root, call_log = build_repo(
+        tmp_path, "environment differs", CHANGES, report, {"blocked": False}
+    )
+    result = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
 
-    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
-
-    assert field(report, "ready") is False
-    reasons = list(field(report, "not_ready_reasons"))
-    comp_reasons = [r for r in reasons if r.startswith("comp-foo:")]
-    assert len(comp_reasons) == 1, reasons
-    assert comp_reasons[0].endswith("— failed when run again here: verification")
+    assert field(result, "ready") is False
+    reasons = list(field(result, "not_ready_reasons"))
+    assert len(reasons) == 1
+    assert reasons[0].endswith(DASH + " failed when run again here: verification")
 
 
 def test_rerun_license_scan_blocked(tmp_path):
-    verify_result = {"overall": "pass", "requirement_results": {}}
-    scan_result = {"blocked": True}
-    repo, call_log = setup(tmp_path / "s5", verify_result, scan_result)
+    repo_root, call_log = build_repo(
+        tmp_path, "environment differs", CHANGES, PASS_REPORT, {"blocked": True}
+    )
+    result = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
 
-    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
-
-    assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == [
-        "comp-foo: environment differs (python: python 3.13.18 -> 3.13.20)"
-        " — failed when run again here: license_scan"
+    assert field(result, "ready") is False
+    assert list(field(result, "not_ready_reasons")) == [
+        ENV_PREFIX + "failed when run again here: license_scan"
     ]
 
 
 def test_other_reason_is_not_rerun(tmp_path):
-    verify_result = {"overall": "pass", "requirement_results": {}}
-    scan_result = {"blocked": False}
-    repo, call_log = setup(tmp_path / "s6", verify_result, scan_result, reason="no manifest", changes=[])
-
-    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
+    repo_root, call_log = build_repo(
+        tmp_path, "no manifest", [], PASS_REPORT, {"blocked": False}
+    )
+    result = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
 
     assert read_calls(call_log) == []
-    assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == [
-        "comp-foo: no provenance for current spec state (no manifest) — run hotdocs generate comp-foo"
+    assert list(field(result, "not_ready_reasons")) == [
+        "comp-foo: no provenance for current spec state (no manifest) " + DASH + " run hotdocs generate comp-foo"
     ]
