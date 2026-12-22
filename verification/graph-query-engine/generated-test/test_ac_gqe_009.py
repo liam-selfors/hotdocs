@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6a66a03f4a6604decdcc4423c8c0632ba75fda54f60020826eab6da258ef54db
+# hotdocs-criterion: sha256:4ed327e94708e863d25189073b65848779bf0bc1bbbde811a7511d66254e1d84
 """AC-GQE-009: a scalar `supersedes: D2` line yields exactly one supersedes edge,
 and both decisions (one deprecated) appear as `decision` nodes."""
 
@@ -9,26 +9,26 @@ import duckdb
 import graph_query_engine
 
 
-def _write(repo_root, rel, text):
-    path = Path(repo_root) / rel
+def _write(root: Path, rel: str, text: str) -> None:
+    path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
 
 
-def _build_corpus(repo_root):
+def _build_corpus(repo_root: Path) -> None:
     _write(
         repo_root,
-        "specs/components/solo/component.md",
+        "specs/components/foo/component.md",
         "---\n"
-        "id: comp-solo\n"
-        "title: Solo\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
         "status: draft\n"
         "owners: [team]\n"
         "sealed: true\n"
-        "source_path: legacy/solo/\n"
+        "source_path: legacy/foo/\n"
         "---\n"
         "\n"
-        "# Solo\n",
+        "# Foo\n",
     )
     _write(
         repo_root,
@@ -57,7 +57,7 @@ def _build_corpus(repo_root):
     )
 
 
-def test_ac_gqe_009_scalar_supersedes_gives_one_edge_and_two_decision_nodes(tmp_path):
+def test_ac_gqe_009_scalar_supersedes_edge_and_decision_nodes(tmp_path):
     repo_root = tmp_path.resolve()
     _build_corpus(repo_root)
 
@@ -70,10 +70,10 @@ def test_ac_gqe_009_scalar_supersedes_gives_one_edge_and_two_decision_nodes(tmp_
         ).fetchall()
         assert sorted(decision_rows) == [("D1", "decision"), ("D2", "decision")]
 
-        all_decisions = con.execute(
+        kinds_of_decisions = con.execute(
             "SELECT id FROM nodes WHERE kind = 'decision'"
         ).fetchall()
-        assert sorted(r[0] for r in all_decisions) == ["D1", "D2"]
+        assert sorted(r[0] for r in kinds_of_decisions) == ["D1", "D2"]
 
         edges = con.execute(
             "SELECT source_id, target_id, edge_type FROM edges"

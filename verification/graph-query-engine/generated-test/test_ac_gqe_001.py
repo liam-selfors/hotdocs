@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:704e565776277ad075636b21fdf81058a78e570b3dcc19c1261687bd63f240ba
+# hotdocs-criterion: sha256:51792fd9acf1a6a0a8234f80230574c4c54c97ab45550f2b72f97267b2a55e83
+"""AC-GQE-001: nodes view row counts per kind over the fixture corpus.
+
+Covers: R-GQE-001
+"""
+
 from pathlib import Path
 
 import duckdb
@@ -6,89 +11,72 @@ import duckdb
 import graph_query_engine
 
 
+def _fm(lines):
+    return "---\n" + "".join(line + "\n" for line in lines) + "---\n"
+
+
 FIXTURE = {
-    "specs/components/foo/component.md": (
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "depends_on: [comp-bar]\n"
-        "realizes: [P-X]\n"
-        "uses_var: [VAR-X]\n"
-        "depends_on_guarantees: [G-BAR-001]\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "one two three\n"
-    ),
-    "specs/components/bar/component.md": (
-        "---\n"
-        "id: comp-bar\n"
-        "title: Bar\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "realizes: [P-X]\n"
-        "---\n"
-        "\n"
-        "# Bar\n"
-    ),
+    "specs/components/foo/component.md": _fm(
+        [
+            "id: comp-foo",
+            "title: Foo",
+            "status: draft",
+            "owners: [team]",
+            "depends_on: [comp-bar]",
+            "realizes: [P-X]",
+            "uses_var: [VAR-X]",
+            "depends_on_guarantees: [G-BAR-001]",
+        ]
+    )
+    + "\n# Foo\n\none two three\n",
+    "specs/components/bar/component.md": _fm(
+        [
+            "id: comp-bar",
+            "title: Bar",
+            "status: draft",
+            "owners: [team]",
+            "realizes: [P-X]",
+        ]
+    )
+    + "\n# Bar\n",
     "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
     "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
     "specs/components/foo/acceptance/AC-FOO-001.md": (
         "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
     ),
-    "specs/components/foo/interface/guarantees/G-FOO-001.md": "# G-FOO-001\n\nfoo never fails.\n",
-    "specs/product/x.md": (
-        "---\n"
-        "id: P-X\n"
-        "title: X\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "# X\n"
-        "### CS-X-001\n"
-        "Covers: P-X\n"
-        "### CS-X-002\n"
-        "Covers: P-X\n"
+    "specs/components/foo/interface/guarantees/G-FOO-001.md": (
+        "# G-FOO-001\n\nfoo never fails.\n"
     ),
-    "specs/vars/x.md": (
-        "---\n"
-        "id: VAR-X\n"
-        "title: V\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "# V\n"
-    ),
-    "specs/decisions/D1.md": (
-        "---\n"
-        "id: D1\n"
-        "title: One\n"
-        "status: ratified\n"
-        "owners: [team]\n"
-        "---\n"
-        "# D1\n"
-    ),
-    "specs/decisions/D2.md": (
-        "---\n"
-        "id: D2\n"
-        "title: Two\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "supersedes: D1\n"
-        "builds_on: [D1]\n"
-        "---\n"
-        "# D2\n"
-    ),
+    "specs/product/x.md": _fm(
+        ["id: P-X", "title: X", "status: draft", "owners: [team]"]
+    )
+    + "\n# X\n\n### CS-X-001\nCovers: P-X\n\n### CS-X-002\nCovers: P-X\n",
+    "specs/vars/x.md": _fm(
+        ["id: VAR-X", "title: V", "status: draft", "owners: [team]"]
+    )
+    + "\n# V\n",
+    "specs/decisions/D1.md": _fm(
+        ["id: D1", "title: One", "status: ratified", "owners: [team]"]
+    )
+    + "\n# D1\n",
+    "specs/decisions/D2.md": _fm(
+        [
+            "id: D2",
+            "title: Two",
+            "status: draft",
+            "owners: [team]",
+            "supersedes: D1",
+            "builds_on: [D1]",
+        ]
+    )
+    + "\n# D2\n",
     "specs/product/README.md": "# Readme\n\nNotes.\n",
     "specs/vars/README.md": "# Readme\n\nNotes.\n",
     "specs/decisions/README.md": "# Readme\n\nNotes.\n",
 }
 
 
-def write_fixture(repo_root: Path) -> None:
+def _write_fixture(repo_root: Path) -> None:
     for rel, text in FIXTURE.items():
         path = repo_root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,33 +84,31 @@ def write_fixture(repo_root: Path) -> None:
             fh.write(text)
 
 
-def test_ac_gqe_001_nodes_row_count_per_kind(tmp_path):
+def test_ac_gqe_001_nodes_rows_per_kind(tmp_path):
     repo_root = tmp_path.resolve()
-    write_fixture(repo_root)
+    _write_fixture(repo_root)
 
     con = duckdb.connect()
     try:
         graph_query_engine.load_views(con, repo_root)
 
-        rows = con.execute(
-            "SELECT kind, count(*) FROM nodes GROUP BY kind"
-        ).fetchall()
-        counts = {kind: int(n) for kind, n in rows}
-
-        assert counts == {
-            "component": 2,
-            "capability": 1,
-            "var": 1,
-            "decision": 2,
-            "guarantee": 1,
-            "requirement": 2,
-            "acceptance": 1,
-            "capability_scenario": 2,
-        }
-
+        counts = dict(
+            con.execute("SELECT kind, count(*) FROM nodes GROUP BY kind").fetchall()
+        )
         null_ids = con.execute(
             "SELECT count(*) FROM nodes WHERE id IS NULL"
         ).fetchone()[0]
-        assert int(null_ids) == 0
     finally:
         con.close()
+
+    assert counts == {
+        "component": 2,
+        "capability": 1,
+        "var": 1,
+        "decision": 2,
+        "guarantee": 1,
+        "requirement": 2,
+        "acceptance": 1,
+        "capability_scenario": 2,
+    }
+    assert null_ids == 0

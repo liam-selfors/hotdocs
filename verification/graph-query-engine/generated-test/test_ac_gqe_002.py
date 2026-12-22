@@ -1,11 +1,5 @@
-# hotdocs-criterion: sha256:eeccee6baeec5df3e23f6491c23ffbfacbeee1456cb49b631bf78beddd616b0a
-"""AC-GQE-002: edges row count per edge_type on the fixture corpus.
-
-Given the fixture corpus of specs/architecture/graph-query-engine-fixture.md
-written under a temporary repo_root, when load_views runs and edges is
-queried, then the row count per edge_type is depends_on 1, realizes 2,
-uses_var 1, depends_on_guarantees 1, covers 3, supersedes 1 and builds_on 1.
-"""
+# hotdocs-criterion: sha256:af6b317988cf6acba115cebb368f5fd3e5d84f321caafbf96ad2fe6344637c17
+"""AC-GQE-002: edges row count per edge_type over the fixture corpus."""
 
 from pathlib import Path
 
@@ -42,12 +36,8 @@ FIXTURE = {
         "\n"
         "# Bar\n"
     ),
-    "specs/components/foo/requirements/R-FOO-001.md": (
-        "# R-FOO-001\n\nfoo MUST work.\n"
-    ),
-    "specs/components/foo/requirements/R-FOO-002.md": (
-        "# R-FOO-002\n\nfoo MUST stop.\n"
-    ),
+    "specs/components/foo/requirements/R-FOO-001.md": "# R-FOO-001\n\nfoo MUST work.\n",
+    "specs/components/foo/requirements/R-FOO-002.md": "# R-FOO-002\n\nfoo MUST stop.\n",
     "specs/components/foo/acceptance/AC-FOO-001.md": (
         "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
     ),
@@ -61,7 +51,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# X\n"
         "\n"
         "### CS-X-001\n"
@@ -77,7 +66,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# V\n"
     ),
     "specs/decisions/D1.md": (
@@ -87,7 +75,6 @@ FIXTURE = {
         "status: ratified\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# D1\n"
     ),
     "specs/decisions/D2.md": (
@@ -99,7 +86,6 @@ FIXTURE = {
         "supersedes: D1\n"
         "builds_on: [D1]\n"
         "---\n"
-        "\n"
         "# D2\n"
     ),
     "specs/product/README.md": "# Readme\n\nNotes.\n",
@@ -116,8 +102,9 @@ def write_fixture(repo_root: Path) -> None:
             fh.write(text)
 
 
-def test_ac_gqe_002_edges_row_count_per_edge_type(tmp_path):
-    repo_root = tmp_path
+def test_ac_gqe_002_edges_count_per_edge_type(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     write_fixture(repo_root)
 
     con = duckdb.connect()

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:fc2c499e1e4594fa1bafbd33fc03e47547b822841798c260538586f64a147c3d",
+  "spec_bundle_hash": "sha256:d9b1683f78bb8227d6eab8d6cc1dbe8829d43644dc5352890d5c5a4c81c22be1",
   "spec_bundle_parts": {
-    "spec": "sha256:5c1c693ff6c94bd5ab551b27378791f38e1c29a74d92b206a73d5c7cc3031a8d",
+    "spec": "sha256:05454e7207efe54a79c55b4b37c9a384c8d8a21b4dbea93911dca46abd73e1a5",
     "dependency_code": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:34:57Z",
+  "generated_at": "2026-12-22T02:19:48Z",
   "verification_run_id": "graph-query-engine-attempt-1",
   "verification_report": {
     "component_id": "comp-graph-query-engine",
@@ -72,65 +81,143 @@
         "id": "AC-GQE-007",
         "covers": "R-GQE-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-008",
         "covers": "R-GQE-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-009",
         "covers": "R-GQE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-010",
         "covers": "R-GQE-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-011",
         "covers": "R-GQE-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-012",
         "covers": "R-GQE-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-013",
         "covers": "R-GQE-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-014",
         "covers": "R-GQE-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-015",
         "covers": "R-GQE-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-016",
         "covers": "R-GQE-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GQE-017",
         "covers": "R-GQE-010",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-GQE-018",
+        "covers": "R-GQE-001",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-GQE-019",
+        "covers": "R-GQE-004",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-GQE-020",
+        "covers": "R-GQE-002",
         "kind": "generated-test",
         "result": "pass"
       }
@@ -148,19 +235,22 @@
       "R-GQE-010": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9496402877697842,
+    "interface_drift_findings": [],
+    "mutation_score": 0.9395973154362416,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 139,
-    "mutation_killed": 132,
+    "mutation_mutants": 149,
+    "mutation_killed": 140,
     "mutation_survivors": [
-      "graph_query_engine.py:160: False -> True",
-      "103: JOIN -> LEFT JOIN",
-      "116: true -> false",
-      "185: 0 -> 1",
-      "189: JOIN -> LEFT JOIN",
-      "201: JOIN -> LEFT JOIN",
-      "214: max -> min"
+      "graph_query_engine.py:122: t == 'NULL' -> t != 'NULL'",
+      "graph_query_engine.py:105: semi + 1 -> semi - 1",
+      "graph_query_engine.py:149: False -> True",
+      "graph_query_engine.py:155: False -> True",
+      "107: JOIN -> LEFT JOIN",
+      "189: 0 -> 1",
+      "193: JOIN -> LEFT JOIN",
+      "205: JOIN -> LEFT JOIN",
+      "218: max -> min"
     ],
     "assets": [
       {
@@ -219,8 +309,15 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/graph-query-engine/generated-test/test_ac_gqe_008.py",
+        "line": 12
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",

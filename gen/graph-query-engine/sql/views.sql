@@ -15,16 +15,19 @@ SELECT
   regexp_extract(filename, '(G-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'guarantee',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/interface/guarantees/', 1)
 FROM read_text('{repo_root}/specs/components/*/interface/guarantees/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT
   regexp_extract(filename, '(R-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'requirement',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/requirements/', 1)
 FROM read_text('{repo_root}/specs/components/*/requirements/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT
   regexp_extract(filename, '(AC-[A-Za-z0-9-]+)\.md$', 1), NULL, NULL, 'acceptance',
   'comp-' || regexp_extract(filename, 'specs/components/([^/]+)/acceptance/', 1)
 FROM read_text('{repo_root}/specs/components/*/acceptance/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT UNNEST(regexp_extract_all(content, '### (CS-[A-Za-z0-9-]+)', 1)), NULL, NULL, 'capability_scenario', NULL
 FROM read_text('{repo_root}/specs/product/*.md');
@@ -70,6 +73,7 @@ SELECT
   regexp_extract(filename, '(AC-[A-Za-z0-9-]+)\.md$', 1),
   regexp_extract(content, 'Covers:\s*(\S+)', 1), 'covers'
 FROM read_text('{repo_root}/specs/components/*/acceptance/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT m['cs_id'], m['target'], 'covers'
 FROM (
@@ -105,7 +109,7 @@ JOIN read_text('{repo_root}/specs/components/*/component.md') t USING (filename)
 CREATE OR REPLACE VIEW component_context AS
 SELECT
   id AS component_id,
-  regexp_extract(body, '##\s*Purpose\s*\n(.*?)\n##', 1, 's') AS purpose
+  regexp_extract(body, '##\s*Purpose\s*\n(.*?)(?:\n##|$)', 1, 's') AS purpose
 FROM component_docs;
 
 CREATE OR REPLACE VIEW component_provenance AS
