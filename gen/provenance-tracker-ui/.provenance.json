@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:4caed13324b8d693f3d77ab239a0eb0fd3eedf4a29c2819aa16d41ef0953f123",
+  "spec_bundle_hash": "sha256:8e59bbcac3d5f86bf290301428338b7581cc6cd88f7dc8448a4954f73f3b84cb",
   "spec_bundle_parts": {
-    "spec": "sha256:aafc7bc94bf359f356d69be186a221c1162048455fcf16cffbf56e8c56910453",
-    "dependency_code": "sha256:5095405ad1985b9813789dfc3a96d4da2faa55d9f7de4a833c9e922d54eacdef"
+    "spec": "sha256:4b46513f727d1695e4c8f57c45c436c287c552d5626ec287865fa8ebce4a4d9f",
+    "dependency_code": "sha256:6d9fcbb01eea32a8c8f78969a6de174594d6009daeff8793ef706671e66d94ff"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:17:15Z",
+  "generated_at": "2026-12-22T10:55:24Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -36,13 +36,25 @@
         "id": "AC-UI-001",
         "covers": "R-UI-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-002",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-003",
@@ -54,19 +66,37 @@
         "id": "AC-UI-004",
         "covers": "R-UI-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-005",
         "covers": "R-UI-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-006",
         "covers": "R-UI-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-007",
@@ -90,7 +120,13 @@
         "id": "AC-UI-010",
         "covers": "R-UI-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-011",
@@ -108,7 +144,13 @@
         "id": "AC-UI-013",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-UI-014",
@@ -130,6 +172,7 @@
       "R-UI-010": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9148936170212766,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -345,7 +388,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",
