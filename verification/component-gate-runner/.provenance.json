@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8399d98739465a49515615e955e3b022099322e6c8f13c035497949c79f2448b",
+  "spec_bundle_hash": "sha256:d260d4c71686c7495e2d7a917bcde368e5bca899c05b4f82460bbc3e159e9628",
   "spec_bundle_parts": {
-    "spec": "sha256:8408491105a58bb80c3c7850b91e3c08c22aea744923d58c0f18ce7cfddf179c",
-    "dependency_code": "sha256:cb450dc8a4c87f7e1c7e223410d992803947bfec7796abf27a312d9849b4594e"
+    "spec": "sha256:a633732648d90029962acfb8f9585d249738fa3137f371dd88460f555daa1292",
+    "dependency_code": "sha256:c07f59a6a8591c9601ef6809e5d0ec606a8f6cdec1f4a7f0bf1d578cadfcd98c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:17:22Z",
+  "generated_at": "2026-12-22T01:10:53Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -166,6 +166,12 @@
         "covers": "R-GATE-009",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-GATE-019",
+        "covers": "R-GATE-009",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -185,33 +191,29 @@
       "R-GATE-014": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.85,
+    "interface_drift_findings": [],
+    "mutation_score": 0.8823529411764706,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 140,
-    "mutation_killed": 119,
+    "mutation_mutants": 136,
+    "mutation_killed": 120,
     "mutation_survivors": [
-      "component_gate_runner.py:170: False -> True",
-      "component_gate_runner.py:375: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
-      "component_gate_runner.py:425: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
-      "component_gate_runner.py:79: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "component_gate_runner.py:425: lines[0].strip() == '---' -> lines[0].strip() != '---'",
-      "component_gate_runner.py:433: False -> True",
-      "component_gate_runner.py:479: type(value) is not int or value < 1 -> type(value) is not int and value < 1",
-      "component_gate_runner.py:515: '--allow-unisolated-exec' in opts -> '--allow-unisolated-exec' not in opts",
-      "component_gate_runner.py:79: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "component_gate_runner.py:427: line.partition(':')[0].strip() == 'sealed' and line.partition(':')[2].strip().lower() == 'true' -> line.partition(':')[0].strip() == 'sealed' or line.partition(':')[2].strip().lower() == 'true'",
-      "component_gate_runner.py:437: line.strip() == 'Kind: generated-test' -> line.strip() != 'Kind: generated-test'",
-      "component_gate_runner.py:579: cls.__name__ == 'PreconditionFailure' -> cls.__name__ != 'PreconditionFailure'",
-      "component_gate_runner.py:72: d.name == 'gen' -> d.name != 'gen'",
-      "component_gate_runner.py:210: True -> False",
-      "component_gate_runner.py:244: True -> False",
-      "component_gate_runner.py:379: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
-      "component_gate_runner.py:402: True -> False",
-      "component_gate_runner.py:427: line.partition(':')[0].strip() == 'sealed' -> line.partition(':')[0].strip() != 'sealed'",
-      "component_gate_runner.py:428: line.partition(':')[2].strip().lower() == 'true' -> line.partition(':')[2].strip().lower() != 'true'",
-      "component_gate_runner.py:426: line.strip() != '---' -> line.strip() == '---'",
-      "component_gate_runner.py:366: True -> False"
+      "component_gate_runner.py:107: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+      "component_gate_runner.py:207: False -> True",
+      "component_gate_runner.py:66: candidate.name == 'gen' -> candidate.name != 'gen'",
+      "component_gate_runner.py:75: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "component_gate_runner.py:533: type(table['max_attempts']) is not int or table['max_attempts'] < 1 -> type(table['max_attempts']) is not int and table['max_attempts'] < 1",
+      "component_gate_runner.py:75: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "component_gate_runner.py:405: False -> True",
+      "component_gate_runner.py:113: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+      "component_gate_runner.py:264: True -> False",
+      "component_gate_runner.py:275: True -> False",
+      "component_gate_runner.py:415: line.strip() == 'Kind: generated-test' -> line.strip() != 'Kind: generated-test'",
+      "component_gate_runner.py:495: token.startswith('-') or positionals -> token.startswith('-') and positionals",
+      "component_gate_runner.py:572: '--allow-unisolated-exec' in switches -> '--allow-unisolated-exec' not in switches",
+      "component_gate_runner.py:190: True -> False",
+      "component_gate_runner.py:254: True -> False",
+      "component_gate_runner.py:97: True -> False"
     ],
     "assets": [
       {
