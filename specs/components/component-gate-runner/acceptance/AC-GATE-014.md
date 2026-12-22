@@ -6,7 +6,8 @@ Kind: generated-test
 ```gherkin
 Given a provenance miss with reason "no manifest", <repo_root>/gen/foo/foo.py holding "old = 1"
   and <repo_root>/verification/foo/generated-test/test_ac_foo_001.py
-  holding "# old test", and a faked run_attempts that overwrites
+  holding "# old test" (specs/components/foo/acceptance/AC-FOO-001.md
+  holding the line "Kind: generated-test", so it is kept), and a faked run_attempts that overwrites
   gen/foo/foo.py with "new = 2", writes
   verification/foo/generated-test/test_ac_foo_002.py holding
   "# new test", and returns passed false with one attempt whose outcome
