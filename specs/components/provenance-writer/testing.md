@@ -31,5 +31,5 @@ last); "X with every value None" is X with each of its values `None`.
 
 A test builds every hash-shaped value in code from one repeated
 character, such as `"sha256:" + "a" * 64`, never from a literal of
-mixed hex or base64 digits such as `"0123456789abcdef" * 4`: the
+mixed hex or base64 digits: the
 repository's secret scan reads such literals as secrets.
