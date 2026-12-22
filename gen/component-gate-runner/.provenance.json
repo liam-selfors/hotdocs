@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:8e554421ec39d30eff1b9eec80c2d6d5e4723eab1b5482b8b4f0be39ac9a6b68",
+  "spec_bundle_hash": "sha256:768d45fb432deda7377074c6c4e35dec1da7757f03646dea4b480eccdf99f0ae",
   "spec_bundle_parts": {
-    "spec": "sha256:fc476235c70c91e94d4ae6a7dd3fa1e3be7856da64adabf39d21a1589d4b6f0c",
+    "spec": "sha256:d6f659e576dd5d997f80051e725db38dce638475b3286840d5413262a438068f",
     "dependency_code": "sha256:c04c4e89a658edf2aaba506e0774c592dd341e149949c59ac52ef558919f37ae"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T05:32:21Z",
+  "generated_at": "2026-12-22T05:39:41Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -141,7 +141,13 @@
         "id": "AC-GATE-014",
         "covers": "R-GATE-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GATE-015",
@@ -266,7 +272,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
