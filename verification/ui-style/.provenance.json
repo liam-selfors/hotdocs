@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8c7e1259e6a6ac2ae10fe315fcd7b66383465027f39834ab324f62b79b8c430a",
+  "spec_bundle_hash": "sha256:27f78a68660a78739dcbb68b7382eedad937b1fbb856d00e881fca88936ccfa9",
   "spec_bundle_parts": {
     "spec": "sha256:65da17a7061e58a194b161deeaa954e1f8a78fb5bdd07bfe37a26665e27b252a",
-    "dependency_code": "sha256:31ee7eaaf02b59836ce633563b3dfaa2086b020ffcd508d8d9e9ff3a1f549e49"
+    "dependency_code": "sha256:96fb3964e4387ce37230857c939252d73856722f973a35496facfb981e3ad791"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T04:17:22Z",
+  "generated_at": "2026-12-22T15:33:56Z",
   "verification_run_id": "ui-style-attempt-1",
   "verification_report": {
     "component_id": "comp-ui-style",
@@ -70,6 +70,7 @@
       "R-STYLE-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 1.0,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -115,8 +116,8 @@
     "drivers": [
       {
         "name": "browser",
-        "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-        "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+        "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+        "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
         "versions": {
           "playwright": "1.64.1",
           "chromium": "156.0.8078.4"
@@ -278,7 +279,12 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
+      },
+      {
+        "rule_id": "Hex High Entropy String",
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "line": 14
       },
       {
         "rule_id": "Hex High Entropy String",
@@ -344,10 +350,6 @@
       },
       {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_004.py",
-        "type": "Hex High Entropy String"
-      },
-      {
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -490,8 +492,8 @@
   "drivers": [
     {
       "name": "browser",
-      "definition_sha256": "sha256:3b51dc6267bd11b0071eb50e8b001199236b73d311b95d6e94fc4eaf6a9f6375",
-      "adapter_sha256": "sha256:1fe7ac1bf71a3e5dbe1bd9ba479dffa5711806501a4d906899b3dc0b1afd9c75",
+      "definition_sha256": "sha256:7249d951500a0f58e55cb3a5879f124b6756a43ce4f6353f19affb8e48053ca6",
+      "adapter_sha256": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
       "versions": {
         "playwright": "1.64.1",
         "chromium": "156.0.8078.4"
