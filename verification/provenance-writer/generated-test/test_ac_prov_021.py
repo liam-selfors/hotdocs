@@ -1,6 +1,17 @@
-# hotdocs-criterion: sha256:875af20e06208a039fe3bcdf63418cef3f34bbd16cc75f17ac5a3b2990ee953c
+# hotdocs-criterion: sha256:3cdc3cfb6aa4e57f25a6a84c2d3e176762c8af89d6d8718a8e9944ffb961c0e2
+"""AC-PROV-021 (covers R-PROV-010).
+
+Both provenance copies are overwritten with exactly the new manifest; the
+sealed manifest is overwritten in place with no second file; an empty (or
+None) files with a null report gives a manifest whose verification_report
+is null; non-empty files with a null report raises MissingInputError and
+writes nothing.
+"""
+
 import json
+import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -8,7 +19,7 @@ import pytest
 import provenance_writer
 
 
-MANIFEST_KEYS = [
+MANIFEST_KEYS = {
     "spec_bundle_hash",
     "spec_bundle_parts",
     "model_pin",
@@ -27,7 +38,8 @@ MANIFEST_KEYS = [
     "secret_scan",
     "assets",
     "drivers",
-]
+    "code_files",
+}
 
 SEALED_KEYS = {
     "kind",
@@ -44,58 +56,94 @@ SEALED_KEYS = {
 TS_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
 
-def all_files(root):
-    return sorted(
-        str(p.relative_to(root)) for p in Path(root).rglob("*") if p.is_file()
-    )
+def _now():
+    return datetime.now(timezone.utc).replace(microsecond=0)
 
 
-def generation_result(files):
+def _parse_ts(text):
+    assert isinstance(text, str) and TS_RE.match(text), text
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def _all_files(root):
+    found = set()
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for name in filenames:
+            found.add(Path(dirpath, name).relative_to(root).as_posix())
+    return found
+
+
+def _gen_path(repo_root):
+    return repo_root / "gen" / "foo" / ".provenance.json"
+
+
+def _ver_path(repo_root):
+    return repo_root / "verification" / "foo" / ".provenance.json"
+
+
+ASSET = {
+    "kind": "python",
+    "path": ".",
+    "definition_sha256": None,
+    "adapter_sha256": "sha256:" + "a" * 64,
+    "versions": {"python": "3.12.4"},
+    "lockfile_sha256": None,
+}
+
+ATTEMPT = {
+    "number": 1,
+    "outcome": "passed",
+    "retry_feedback": [],
+    "error_category": None,
+    "failed_requirements": [],
+    "transcript_sha256": None,
+}
+
+
+def _report():
     return {
         "component_id": "comp-foo",
-        "spec_bundle_hash": "sha256:" + "a" * 64,
-        "model": "claude-sonnet-5",
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+        ],
+        "requirement_results": {"R-FOO-001": "pass"},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 0.9,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 9,
+        "mutation_survivors": ["foo.py:1: a -> b"],
+        "assets": [ASSET],
+        "drivers": [],
+        "overall": "pass",
+    }
+
+
+def _generation_result(files):
+    result = {
+        "component_id": "comp-foo",
+        "spec_bundle_hash": "sha256:new-bundle-hash",
+        "model": "new-model-pin",
         "prompt_version": "v12",
         "cache_hit": False,
         "files": files,
         "model_call_error": None,
         "refused": None,
-        "retry_feedback": ["R-FOO-003"],
+        "retry_feedback": ["R-FOO-001"],
         "mode": "single",
         "transcript_sha256": None,
         "turns": 1,
         "tool_calls": 0,
         "isolation": None,
     }
+    if not files:
+        result["model_call_error"] = {"category": "timeout", "message": "no reply"}
+    return result
 
 
-def verification_report():
-    return {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "generated-test", "result": "pass"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "pass"},
-        "interface_drift": False,
-        "mutation_score": 0.92,
-        "mutation_error": None,
-        "assets": [
-            {
-                "kind": "python",
-                "path": ".",
-                "definition_sha256": None,
-                "adapter_sha256": "sha256:" + "b" * 64,
-                "versions": {"python": "3.12.4"},
-                "lockfile_sha256": None,
-            }
-        ],
-        "drivers": [],
-        "overall": "pass",
-    }
-
-
-def license_scan_result():
+def _license():
     return {
         "component_id": "comp-foo",
         "gate_version": "license_scanner@4.0.0-no-reference-corpus",
@@ -111,13 +159,14 @@ def license_scan_result():
     }
 
 
-def secret_scan_result():
+def _secret():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -125,78 +174,121 @@ def secret_scan_result():
     }
 
 
-def provenance_inputs(files, report, attempts=3):
+def _inputs(files, report):
     return {
         "component_id": "comp-foo",
-        "generation_result": generation_result(files),
+        "generation_result": _generation_result(files),
         "verification_report": report,
-        "license_scan_result": license_scan_result(),
-        "secret_scan_result": secret_scan_result(),
-        "provenance_hit": False,
-        "attempts": attempts,
-        "attempt_history": [
-            {
-                "number": 1,
-                "outcome": "passed",
-                "retry_feedback": [],
-                "error_category": None,
-                "failed_requirements": [],
-                "transcript_sha256": None,
-            }
-        ],
-        "gate_versions": {"compiler": "9.9.9", "license_scanner": "k-gram@2.0.0"},
-        "spec_bundle_parts": {"spec": "sha256:" + "c" * 64, "dependency_code": "sha256:" + "d" * 64},
+        "license_scan_result": _license(),
+        "secret_scan_result": _secret(),
+        "provenance_hit": True,
+        "attempts": 3,
+        "attempt_history": [ATTEMPT],
+        "gate_versions": {"compiler": "9.9.9-new", "license_scanner": "k-gram@9.9.9"},
+        "spec_bundle_parts": {"spec": "sha256:new-spec", "dependency_code": "sha256:new-dep"},
     }
 
 
-def stale_manifest_text():
-    stale = {key: "STALE" for key in MANIFEST_KEYS}
-    stale["stale_marker"] = "x" * 5000
-    stale["attempts"] = 99
-    stale["verification_run_id"] = "foo-attempt-99"
-    return json.dumps(stale, indent=2) + "\n" + (" " * 2000) + "\n"
+def _stale_manifest():
+    return {
+        "spec_bundle_hash": "sha256:stale",
+        "spec_bundle_parts": None,
+        "model_pin": "stale-model",
+        "prompt_version": "v0",
+        "retry_feedback": None,
+        "generation": {"mode": "stale", "generator_version": None, "transcript_sha256": None,
+                       "turns": None, "tool_calls": None, "isolation": None},
+        "attempts": 99,
+        "attempt_history": [],
+        "pipeline_version": "stale",
+        "gate_versions": {"stale": "0.0.0"},
+        "provenance_hit": False,
+        "generated_at": "2000-01-01T00:00:00Z",
+        "verification_run_id": "foo-attempt-99",
+        "verification_report": None,
+        "license_scan": {},
+        "secret_scan": {},
+        "assets": [],
+        "drivers": [],
+        "code_files": {},
+        "stale_marker": "x" * 20000,
+    }
 
 
-def test_existing_stale_provenance_files_are_replaced_with_identical_new_manifest(tmp_path):
+def test_both_copies_overwritten_with_exactly_the_new_manifest(tmp_path):
     repo_root = tmp_path / "repo"
-    gen_file = repo_root / "gen" / "foo" / ".provenance.json"
-    ver_file = repo_root / "verification" / "foo" / ".provenance.json"
+    gen_file = _gen_path(repo_root)
+    ver_file = _ver_path(repo_root)
     gen_file.parent.mkdir(parents=True)
     ver_file.parent.mkdir(parents=True)
-    stale = stale_manifest_text()
+    stale = json.dumps(_stale_manifest(), indent=4)
     gen_file.write_text(stale, encoding="utf-8")
-    ver_file.write_text(stale + "differs\n", encoding="utf-8")
+    ver_file.write_text(stale + "\n\n", encoding="utf-8")
 
-    inputs = provenance_inputs({"foo.py": "x = 1\n"}, verification_report(), attempts=3)
-    provenance_writer.write_provenance("comp-foo", inputs, repo_root)
+    report = _report()
+    before = _now()
+    provenance_writer.write_provenance("comp-foo", _inputs({"foo.py": "x = 1\n"}, report), repo_root)
+    after = _now()
 
     gen_bytes = gen_file.read_bytes()
     ver_bytes = ver_file.read_bytes()
     assert gen_bytes == ver_bytes
-    assert b"STALE" not in gen_bytes
-    assert b"stale_marker" not in gen_bytes
+    assert b"stale" not in gen_bytes
 
     for raw in (gen_bytes, ver_bytes):
         manifest = json.loads(raw.decode("utf-8"))
-        assert isinstance(manifest, dict)
-        assert set(manifest.keys()) == set(MANIFEST_KEYS)
-        assert manifest["attempts"] == 3
-        assert manifest["verification_run_id"] == "foo-attempt-3"
-        assert manifest["provenance_hit"] is False
-        assert manifest["gate_versions"] == {"compiler": "9.9.9", "license_scanner": "k-gram@2.0.0"}
-        assert manifest["verification_report"] == verification_report()
-        assert manifest["license_scan"] == license_scan_result()
-        assert manifest["secret_scan"] == secret_scan_result()
-        assert manifest["assets"] == verification_report()["assets"]
-        assert manifest["spec_bundle_hash"] == "sha256:" + "a" * 64
-        assert manifest["model_pin"] == "claude-sonnet-5"
+        assert set(manifest) == MANIFEST_KEYS
+        assert manifest["spec_bundle_hash"] == "sha256:new-bundle-hash"
+        assert manifest["spec_bundle_parts"] == {"spec": "sha256:new-spec", "dependency_code": "sha256:new-dep"}
+        assert manifest["model_pin"] == "new-model-pin"
         assert manifest["prompt_version"] == "v12"
-        assert manifest["retry_feedback"] == ["R-FOO-003"]
-        assert isinstance(manifest["generated_at"], str)
-        assert TS_RE.match(manifest["generated_at"])
+        assert manifest["retry_feedback"] == ["R-FOO-001"]
+        generation = manifest["generation"]
+        assert generation["mode"] == "single"
+        assert generation["transcript_sha256"] is None
+        assert generation["turns"] == 1
+        assert generation["tool_calls"] == 0
+        assert generation["isolation"] is None
+        assert manifest["attempts"] == 3
+        assert manifest["attempt_history"] == [ATTEMPT]
+        assert isinstance(manifest["pipeline_version"], str)
+        assert manifest["gate_versions"] == {"compiler": "9.9.9-new", "license_scanner": "k-gram@9.9.9"}
+        assert manifest["provenance_hit"] is True
+        assert before <= _parse_ts(manifest["generated_at"]) <= after
+        assert manifest["verification_run_id"] == "foo-attempt-3"
+        assert manifest["verification_report"] == report
+        assert manifest["license_scan"] == _license()
+        assert manifest["secret_scan"] == _secret()
+        assert manifest["assets"] == [ASSET]
+        assert manifest["drivers"] == []
+        assert isinstance(manifest["code_files"], dict)
+        assert all(isinstance(v, str) for v in manifest["code_files"].values())
 
 
-def test_existing_stale_sealed_provenance_is_replaced_and_no_second_file_created(tmp_path):
+def _sealed_report():
+    return {
+        "component_id": "comp-foo",
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-003", "covers": "R-FOO-003", "kind": "compiled", "result": "pass"},
+        ],
+        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "pass", "R-FOO-003": "pass"},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": None,
+        "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "overall": "pass",
+    }
+
+
+def test_sealed_manifest_overwritten_in_place_with_no_second_file(tmp_path):
     repo_root = tmp_path / "repo"
     sealed_file = repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
     sealed_file.parent.mkdir(parents=True)
@@ -204,86 +296,97 @@ def test_existing_stale_sealed_provenance_is_replaced_and_no_second_file_created
         "kind": "sealed-provenance",
         "version": 1,
         "component_id": "comp-foo",
-        "owners": ["old-team", "another-old-team"],
+        "owners": ["stale-team"],
         "source_path": "pipeline/foo/",
         "source_hash": "sha256:" + "f" * 64,
         "verifier_version": "verifier-orchestrator@1.0.0",
         "characterization": {"overall": "fail", "criteria_passed": 0, "criteria_total": 7},
-        "written_at": "2020-01-01T00:00:00Z",
-        "stale_marker": "y" * 5000,
+        "written_at": "2000-01-01T00:00:00Z",
+        "stale_marker": "x" * 20000,
     }
-    sealed_file.write_text(json.dumps(stale, indent=2) + "\n" + (" " * 2000) + "\n", encoding="utf-8")
-    (repo_root / "pipeline" / "foo" / "foo.py").write_text("x = 1\n", encoding="utf-8")
-
-    before = all_files(repo_root)
+    sealed_file.write_text(json.dumps(stale, indent=4), encoding="utf-8")
+    files_before = _all_files(repo_root)
 
     inputs = {
         "component_id": "comp-foo",
         "owners": ["pipeline-team"],
         "source_path": "pipeline/foo/",
-        "source_hash": "sha256:" + "0" * 64,
+        "source_hash": "sha256:" + "0123456789abcdef" * 4,
         "verifier_version": "verifier-orchestrator@2.0.0",
-        "verification_report": verification_report(),
+        "verification_report": _sealed_report(),
     }
+    before = _now()
     provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
+    after = _now()
 
-    after = all_files(repo_root)
-    assert after == before
+    assert _all_files(repo_root) == files_before == {"pipeline/foo/.sealed-provenance.json"}
 
     raw = sealed_file.read_bytes()
-    assert b"stale_marker" not in raw
-    assert b"old-team" not in raw
+    assert b"stale" not in raw
     manifest = json.loads(raw.decode("utf-8"))
-    assert isinstance(manifest, dict)
-    assert set(manifest.keys()) == SEALED_KEYS
-    assert manifest["kind"] == "sealed-provenance"
-    assert manifest["version"] == 1 and manifest["version"] is not True
-    assert manifest["component_id"] == "comp-foo"
-    assert manifest["owners"] == ["pipeline-team"]
-    assert manifest["source_path"] == "pipeline/foo/"
-    assert manifest["source_hash"] == "sha256:" + "0" * 64
-    assert manifest["verifier_version"] == "verifier-orchestrator@2.0.0"
-    assert manifest["characterization"] == {
-        "overall": "pass",
-        "criteria_passed": 2,
-        "criteria_total": 2,
+    assert set(manifest) == SEALED_KEYS
+    written_at = manifest.pop("written_at")
+    assert before <= _parse_ts(written_at) <= after
+    assert manifest == {
+        "kind": "sealed-provenance",
+        "version": 1,
+        "component_id": "comp-foo",
+        "owners": ["pipeline-team"],
+        "source_path": "pipeline/foo/",
+        "source_hash": "sha256:" + "0123456789abcdef" * 4,
+        "verifier_version": "verifier-orchestrator@2.0.0",
+        "characterization": {"overall": "pass", "criteria_passed": 3, "criteria_total": 3},
     }
-    assert isinstance(manifest["written_at"], str)
-    assert TS_RE.match(manifest["written_at"])
-    assert manifest["written_at"] != "2020-01-01T00:00:00Z"
 
 
 @pytest.mark.parametrize("files", [{}, None])
-def test_no_candidate_and_no_report_writes_null_verification_report(tmp_path, files):
+def test_no_candidate_and_null_report_writes_null_report(tmp_path, files):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    inputs = provenance_inputs(files, None, attempts=1)
-    provenance_writer.write_provenance("comp-foo", inputs, repo_root)
+    provenance_writer.write_provenance("comp-foo", _inputs(files, None), repo_root)
 
-    gen_file = repo_root / "gen" / "foo" / ".provenance.json"
-    ver_file = repo_root / "verification" / "foo" / ".provenance.json"
-    assert gen_file.is_file()
-    assert ver_file.is_file()
-    gen_bytes = gen_file.read_bytes()
-    assert gen_bytes == ver_file.read_bytes()
-
+    gen_bytes = _gen_path(repo_root).read_bytes()
+    ver_bytes = _ver_path(repo_root).read_bytes()
+    assert gen_bytes == ver_bytes
     manifest = json.loads(gen_bytes.decode("utf-8"))
-    assert set(manifest.keys()) == set(MANIFEST_KEYS)
+    assert set(manifest) == MANIFEST_KEYS
     assert "verification_report" in manifest
     assert manifest["verification_report"] is None
     assert manifest["assets"] == []
-    assert manifest["verification_run_id"] == "foo-attempt-1"
+    assert manifest["verification_run_id"] == "foo-attempt-3"
 
 
-def test_candidate_files_without_report_raises_and_writes_nothing(tmp_path):
+def test_candidate_with_null_report_raises_and_writes_nothing(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    inputs = provenance_inputs({"foo.py": "x = 1\n"}, None, attempts=2)
     with pytest.raises(provenance_writer.MissingInputError):
-        provenance_writer.write_provenance("comp-foo", inputs, repo_root)
+        provenance_writer.write_provenance(
+            "comp-foo", _inputs({"foo.py": "x = 1\n"}, None), repo_root
+        )
 
-    assert all_files(repo_root) == []
-    assert not (repo_root / "gen" / "foo" / ".provenance.json").exists()
-    assert not (repo_root / "verification" / "foo" / ".provenance.json").exists()
+    assert not _gen_path(repo_root).exists()
+    assert not _ver_path(repo_root).exists()
+    assert _all_files(repo_root) == set()
+
+
+def test_candidate_with_null_report_leaves_existing_copies_untouched(tmp_path):
+    repo_root = tmp_path / "repo"
+    gen_file = _gen_path(repo_root)
+    ver_file = _ver_path(repo_root)
+    gen_file.parent.mkdir(parents=True)
+    ver_file.parent.mkdir(parents=True)
+    stale = json.dumps(_stale_manifest(), indent=4).encode("utf-8")
+    gen_file.write_bytes(stale)
+    ver_file.write_bytes(stale)
+    files_before = _all_files(repo_root)
+
+    with pytest.raises(provenance_writer.MissingInputError):
+        provenance_writer.write_provenance(
+            "comp-foo", _inputs({"foo.py": "x = 1\n"}, None), repo_root
+        )
+
+    assert gen_file.read_bytes() == stale
+    assert ver_file.read_bytes() == stale
+    assert _all_files(repo_root) == files_before

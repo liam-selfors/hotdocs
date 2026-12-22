@@ -1,54 +1,24 @@
-"""Provenance writer: assembles `.provenance.json` from the gate components'
-own reported outputs and writes it to both required locations, and writes a
-sealed component's `.sealed-provenance.json`."""
+"""Provenance writer: assembles `.provenance.json` from every other gate
+component's own reported output and writes it to both required locations,
+and writes a sealed component's `.sealed-provenance.json`."""
 
+import collections.abc
 import dataclasses
 import datetime
 import enum
+import hashlib
 import json
 import math
+import os
 import pathlib
 import re
 import sys
-from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 PIPELINE_VERSION = "v1"
 
 USAGE = "usage: hotdocs provenance write <component-id> [--repo-root=<dir>]"
-
-_GENERATION_KEYS = ("transcript_sha256", "turns", "tool_calls", "isolation")
-_ATTEMPT_KEYS = (
-    "number",
-    "outcome",
-    "retry_feedback",
-    "error_category",
-    "failed_requirements",
-    "transcript_sha256",
-)
-_REQUIRED_INPUTS = (
-    "component_id",
-    "generation_result",
-    "license_scan_result",
-    "secret_scan_result",
-    "provenance_hit",
-    "attempts",
-    "gate_versions",
-)
-_SEALED_INPUTS = (
-    "component_id",
-    "owners",
-    "source_path",
-    "source_hash",
-    "verifier_version",
-    "verification_report",
-)
-
-_COMPONENT_ID_RE = r"comp-[a-z0-9]+(-[a-z0-9]+)*"
-_OWNER_RE = r"[a-z0-9]+(-[a-z0-9]+)*"
-_SOURCE_PATH_RE = r"[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/?"
-_SOURCE_HASH_RE = r"sha256:[0-9a-f]{64}"
-_VERIFIER_VERSION_RE = r"verifier-orchestrator@[0-9]+\.[0-9]+\.[0-9]+"
 
 
 class MissingInputError(Exception):
@@ -61,32 +31,76 @@ class InvalidSealedInputError(Exception):
 
 @dataclasses.dataclass
 class ProvenanceInputs:
-    component_id: str = None
-    generation_result: object = None
-    verification_report: object = None
-    license_scan_result: object = None
-    secret_scan_result: object = None
-    provenance_hit: bool = None
-    attempts: int = None
-    attempt_history: list = None
-    gate_versions: dict = None
-    spec_bundle_parts: dict = None
+    component_id: Any = None
+    generation_result: Any = None
+    verification_report: Any = None
+    license_scan_result: Any = None
+    secret_scan_result: Any = None
+    provenance_hit: Any = None
+    attempts: Any = None
+    attempt_history: Any = None
+    gate_versions: Any = None
+    spec_bundle_parts: Any = None
 
 
 @dataclasses.dataclass
 class SealedProvenanceInputs:
-    component_id: str = None
-    owners: list = None
-    source_path: str = None
-    source_hash: str = None
-    verifier_version: str = None
-    verification_report: object = None
+    component_id: Any = None
+    owners: Any = None
+    source_path: Any = None
+    source_hash: Any = None
+    verifier_version: Any = None
+    verification_report: Any = None
 
 
-def _get(obj, name):
-    if isinstance(obj, Mapping):
-        return obj.get(name)
-    return getattr(obj, name, None)
+_INPUT_FIELDS = (
+    "component_id",
+    "generation_result",
+    "verification_report",
+    "license_scan_result",
+    "secret_scan_result",
+    "provenance_hit",
+    "attempts",
+    "attempt_history",
+    "gate_versions",
+    "spec_bundle_parts",
+)
+
+_REQUIRED_FIELDS = (
+    "component_id",
+    "generation_result",
+    "license_scan_result",
+    "secret_scan_result",
+    "provenance_hit",
+    "attempts",
+    "gate_versions",
+)
+
+_ATTEMPT_KEYS = (
+    "number",
+    "outcome",
+    "retry_feedback",
+    "error_category",
+    "failed_requirements",
+    "transcript_sha256",
+)
+
+_SEALED_FIELDS = (
+    "component_id",
+    "owners",
+    "source_path",
+    "source_hash",
+    "verifier_version",
+    "verification_report",
+)
+
+_CRITERION_RESULTS = ("pass", "fail", "skipped")
+
+_COMPONENT_ID_RE = r"^comp-[a-z0-9]+(-[a-z0-9]+)*$"
+_OWNER_RE = r"^[a-z0-9]+(-[a-z0-9]+)*$"
+_SOURCE_PATH_RE = r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/?$"
+_SOURCE_HASH_RE = r"^sha256:[0-9a-f]{64}$"
+_VERIFIER_VERSION_RE = r"^verifier-orchestrator@[0-9]+\.[0-9]+\.[0-9]+$"
 
 
 def to_json(value):
@@ -95,9 +109,10 @@ def to_json(value):
         return value
     if isinstance(value, float):
         return value if math.isfinite(value) else repr(value)
-    if isinstance(value, Mapping):
+    if isinstance(value, collections.abc.Mapping):
         return {
-            (k if isinstance(k, str) else str(k)): to_json(v) for k, v in value.items()
+            (key if isinstance(key, str) else str(key)): to_json(item)
+            for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [to_json(item) for item in value]
@@ -113,71 +128,119 @@ def to_json(value):
     if callable(getattr(value, "to_dict", None)):
         return to_json(value.to_dict())
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        return {
+            field.name: to_json(getattr(value, field.name))
+            for field in dataclasses.fields(value)
+        }
     if hasattr(value, "__dict__"):
         return {
-            k: to_json(v)
-            for k, v in vars(value).items()
-            if not k.startswith("_") and not callable(v)
+            name: to_json(item)
+            for name, item in vars(value).items()
+            if not name.startswith("_") and not callable(item)
         }
     return repr(value)
 
 
-def _now():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def _get(obj, name):
+    """Dual dict-or-attribute access; absent reads as None."""
+    if isinstance(obj, collections.abc.Mapping):
+        return obj.get(name)
+    return getattr(obj, name, None)
 
 
 def _slug(component_id):
     return component_id.removeprefix("comp-")
 
 
+def _now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def code_files(component_id, repo_root):
+    """Map each code and test file of the component to its sha256."""
+    repo_root = Path(repo_root)
+    slug = _slug(component_id)
+    result = {}
+    tops = (repo_root / "gen" / slug, repo_root / "verification" / slug / "generated-test")
+    for top in tops:
+        for dirpath, dirnames, filenames in os.walk(top):
+            dirnames[:] = [
+                name for name in dirnames
+                if name != "__pycache__" and not name.startswith(".")
+            ]
+            for name in filenames:
+                if name.startswith("."):
+                    continue
+                path = Path(dirpath) / name
+                rel = path.relative_to(repo_root).as_posix()
+                result[rel] = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    return dict(sorted(result.items()))
+
+
 def write_provenance(component_id, inputs, repo_root):
-    values = {name: _get(inputs, name) for name in _REQUIRED_INPUTS}
-    for name in _REQUIRED_INPUTS:
+    """Assemble the provenance manifest from `inputs` and write both copies."""
+    repo_root = Path(repo_root)
+    values = {name: _get(inputs, name) for name in _INPUT_FIELDS}
+    for name in _REQUIRED_FIELDS:
         if values[name] is None:
             raise MissingInputError(f"missing required input: {name}")
     generation_result = values["generation_result"]
-    verification_report = _get(inputs, "verification_report")
-    if verification_report is None and _get(generation_result, "files"):
-        raise MissingInputError("missing required input: verification_report")
+    report = values["verification_report"]
+    if report is None and _get(generation_result, "files"):
+        raise MissingInputError(
+            "missing required input: verification_report "
+            "(generation_result.files is non-empty)"
+        )
 
-    gate_versions = values["gate_versions"]
-    attempts = values["attempts"]
+    gate_versions = to_json(values["gate_versions"])
     mode = _get(generation_result, "mode")
     generation = {
-        "mode": "single" if mode is None else mode,
-        "generator_version": _get(gate_versions, "generator"),
+        "mode": "single" if mode is None else to_json(mode),
+        "generator_version": to_json(_get(gate_versions, "generator")),
+        "transcript_sha256": to_json(_get(generation_result, "transcript_sha256")),
+        "turns": to_json(_get(generation_result, "turns")),
+        "tool_calls": to_json(_get(generation_result, "tool_calls")),
+        "isolation": to_json(_get(generation_result, "isolation")),
     }
-    for key in _GENERATION_KEYS:
-        generation[key] = _get(generation_result, key)
 
-    history = _get(inputs, "attempt_history") or []
-    attempt_history = [{key: _get(entry, key) for key in _ATTEMPT_KEYS} for entry in history]
+    history = values["attempt_history"]
+    attempt_history = [
+        {key: to_json(_get(entry, key)) for key in _ATTEMPT_KEYS}
+        for entry in ([] if history is None else history)
+    ]
+
+    report_json = to_json(report)
+    assets = _get(report_json, "assets")
+    drivers = _get(report_json, "drivers")
+    attempts = to_json(values["attempts"])
 
     manifest = {
-        "spec_bundle_hash": _get(generation_result, "spec_bundle_hash"),
-        "spec_bundle_parts": _get(inputs, "spec_bundle_parts"),
-        "model_pin": _get(generation_result, "model"),
-        "prompt_version": _get(generation_result, "prompt_version"),
-        "retry_feedback": _get(generation_result, "retry_feedback"),
+        "spec_bundle_hash": to_json(_get(generation_result, "spec_bundle_hash")),
+        "spec_bundle_parts": to_json(values["spec_bundle_parts"]),
+        "model_pin": to_json(_get(generation_result, "model")),
+        "prompt_version": to_json(_get(generation_result, "prompt_version")),
+        "retry_feedback": to_json(_get(generation_result, "retry_feedback")),
         "generation": generation,
         "attempts": attempts,
         "attempt_history": attempt_history,
         "pipeline_version": PIPELINE_VERSION,
         "gate_versions": gate_versions,
-        "provenance_hit": values["provenance_hit"],
+        "provenance_hit": to_json(values["provenance_hit"]),
         "generated_at": _now(),
         "verification_run_id": f"{_slug(values['component_id'])}-attempt-{attempts}",
-        "verification_report": verification_report,
-        "license_scan": values["license_scan_result"],
-        "secret_scan": values["secret_scan_result"],
-        "assets": _get(verification_report, "assets") or [],
-        "drivers": _get(verification_report, "drivers") or [],
+        "verification_report": report_json,
+        "license_scan": to_json(values["license_scan_result"]),
+        "secret_scan": to_json(values["secret_scan_result"]),
+        "assets": [] if assets is None else assets,
+        "drivers": [] if drivers is None else drivers,
     }
-    text = json.dumps(to_json(manifest), indent=2) + "\n"
+
     slug = _slug(component_id)
-    for top in ("gen", "verification"):
-        directory = Path(repo_root) / top / slug
+    gen_dir = repo_root / "gen" / slug
+    verification_dir = repo_root / "verification" / slug
+    manifest["code_files"] = code_files(component_id, repo_root)
+    text = json.dumps(manifest, indent=2) + "\n"
+    for directory in (gen_dir, verification_dir):
         directory.mkdir(parents=True, exist_ok=True)
         (directory / ".provenance.json").write_text(text, encoding="utf-8")
 
@@ -186,65 +249,74 @@ def _matches(pattern, value):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
-def write_sealed_provenance(component_id, inputs, repo_root):
-    values = {name: _get(inputs, name) for name in _SEALED_INPUTS}
-    for name in _SEALED_INPUTS:
-        if values[name] is None:
-            raise InvalidSealedInputError(f"missing input: {name}")
-    if component_id != values["component_id"]:
-        raise InvalidSealedInputError("component_id does not match inputs.component_id")
+def _sealed_error(manifest):
+    """Return why `manifest` is not a valid sealed manifest, or None."""
+    owners = manifest["owners"]
+    source_path = manifest["source_path"]
+    if not _matches(_COMPONENT_ID_RE, manifest["component_id"]):
+        return "invalid component_id"
+    if not isinstance(owners, list) or not owners:
+        return "owners must be a non-empty list"
+    if not all(_matches(_OWNER_RE, owner) for owner in owners):
+        return "invalid owners entry"
+    if not _matches(_SOURCE_PATH_RE, source_path) or source_path.split("/")[0] == "gen":
+        return "invalid source_path"
+    if not _matches(_SOURCE_HASH_RE, manifest["source_hash"]):
+        return "invalid source_hash"
+    if not _matches(_VERIFIER_VERSION_RE, manifest["verifier_version"]):
+        return "invalid verifier_version"
+    return None
 
-    report = values["verification_report"]
+
+def write_sealed_provenance(component_id, inputs, repo_root):
+    """Validate the sealed inputs and write `<source_path>/.sealed-provenance.json`."""
+    repo_root = Path(repo_root)
+    values = {name: _get(inputs, name) for name in _SEALED_FIELDS}
+    for name, value in values.items():
+        if value is None:
+            raise InvalidSealedInputError(f"missing input: {name}")
+    if values["component_id"] != component_id:
+        raise InvalidSealedInputError("component_id differs from inputs.component_id")
+
+    report = to_json(values["verification_report"])
     criteria = _get(report, "criteria")
-    if not isinstance(criteria, (list, tuple)):
+    if not isinstance(criteria, list) or not criteria:
         raise InvalidSealedInputError("verification_report has no criteria")
     results = [_get(entry, "result") for entry in criteria]
-    for result in results:
-        if result not in ("pass", "fail", "skipped"):
-            raise InvalidSealedInputError(f"invalid criterion result: {result!r}")
+    if any(result not in _CRITERION_RESULTS for result in results):
+        raise InvalidSealedInputError("criterion result is not pass, fail or skipped")
     overall = _get(report, "overall")
     if overall not in ("pass", "fail"):
-        raise InvalidSealedInputError(f"invalid overall: {overall!r}")
-    criteria_total = len(results)
-    criteria_passed = results.count("pass")
-    if overall == "pass" and (criteria_total < 1 or criteria_passed != criteria_total):
-        raise InvalidSealedInputError("overall pass needs every criterion to pass")
-
-    if not _matches(_COMPONENT_ID_RE, component_id):
-        raise InvalidSealedInputError("invalid component_id")
-    owners = values["owners"]
-    if not isinstance(owners, (list, tuple)) or not owners:
-        raise InvalidSealedInputError("owners must be a non-empty list")
-    for owner in owners:
-        if not _matches(_OWNER_RE, owner):
-            raise InvalidSealedInputError(f"invalid owner: {owner!r}")
-    source_path = values["source_path"]
-    if not _matches(_SOURCE_PATH_RE, source_path) or source_path.split("/")[0] == "gen":
-        raise InvalidSealedInputError("invalid source_path")
-    if not _matches(_SOURCE_HASH_RE, values["source_hash"]):
-        raise InvalidSealedInputError("invalid source_hash")
-    if not _matches(_VERIFIER_VERSION_RE, values["verifier_version"]):
-        raise InvalidSealedInputError("invalid verifier_version")
+        raise InvalidSealedInputError("verification_report overall is not pass or fail")
+    passed = results.count("pass")
+    total = len(results)
+    if overall == "pass" and passed != total:
+        raise InvalidSealedInputError("overall pass with criteria not all passing")
 
     manifest = {
         "kind": "sealed-provenance",
         "version": 1,
-        "component_id": component_id,
-        "owners": owners,
-        "source_path": source_path,
-        "source_hash": values["source_hash"],
-        "verifier_version": values["verifier_version"],
+        "component_id": to_json(values["component_id"]),
+        "owners": to_json(values["owners"]),
+        "source_path": to_json(values["source_path"]),
+        "source_hash": to_json(values["source_hash"]),
+        "verifier_version": to_json(values["verifier_version"]),
         "characterization": {
             "overall": overall,
-            "criteria_passed": criteria_passed,
-            "criteria_total": criteria_total,
+            "criteria_passed": passed,
+            "criteria_total": total,
         },
         "written_at": _now(),
     }
-    text = json.dumps(to_json(manifest), indent=2) + "\n"
-    directory = Path(repo_root) / source_path
+    error = _sealed_error(manifest)
+    if error is not None:
+        raise InvalidSealedInputError(error)
+
+    directory = repo_root / manifest["source_path"]
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / ".sealed-provenance.json").write_text(text, encoding="utf-8")
+    (directory / ".sealed-provenance.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
 
 
 def _usage_error(cause):
@@ -259,30 +331,32 @@ def main(argv=None):
     argv = list(argv)
     if argv[:2] != ["provenance", "write"]:
         return _usage_error("expected 'provenance write'")
+    rest = argv[2:]
     positionals = []
     repo_root = "."
-    rest = argv[2:]
-    i = 0
-    while i < len(rest):
-        token = rest[i]
+    index = 0
+    while index < len(rest):
+        token = rest[index]
         if token.startswith("--repo-root="):
             repo_root = token[len("--repo-root="):]
         elif token == "--repo-root":
-            if i + 1 >= len(rest):
+            if index + 1 >= len(rest):
                 return _usage_error("--repo-root needs a value")
-            i += 1
-            repo_root = rest[i]
+            index += 1
+            repo_root = rest[index]
         elif token.startswith("--"):
-            return _usage_error(f"unrecognized argument: {token}")
+            return _usage_error(f"unknown argument: {token}")
         else:
             positionals.append(token)
-        i += 1
-    if len(positionals) != 1:
-        return _usage_error("expected exactly one <component-id>")
+        index += 1
+    if not positionals:
+        return _usage_error("missing <component-id>")
+    if len(positionals) > 1:
+        return _usage_error(f"unexpected argument: {positionals[1]}")
     try:
         inputs = json.loads(sys.stdin.read())
-    except json.JSONDecodeError as exc:
-        return _usage_error(f"malformed JSON on stdin: {exc}")
+    except ValueError:
+        return _usage_error("stdin is not valid JSON")
     try:
         write_provenance(positionals[0], inputs, Path(repo_root))
     except MissingInputError as exc:

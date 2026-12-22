@@ -1,10 +1,5 @@
-# hotdocs-criterion: sha256:92464b476c0bbc216e5818add34085853e3b516734ceb4957f3b50ad1fe1c30d
-"""AC-PROV-008: generated_at is this component's own write time (R-PROV-008).
-
-Given a GenerationResult carrying an unrelated internal timestamp,
-when write_provenance runs, then generated_at reflects this component's
-own write time, not that internal timestamp.
-"""
+# hotdocs-criterion: sha256:ac3858658cc60ab0c772090e83cf09015bbfb483dfa0749f8bcfe29ee7ab74c5
+"""AC-PROV-008: generated_at is this component's own write time (R-PROV-008)."""
 
 import json
 import re
@@ -16,13 +11,17 @@ import pytest
 import provenance_writer
 
 
-INTERNAL_TIMESTAMP = "2001-02-03T04:05:06Z"
-GENERATED_AT_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+INTERNAL_TIMESTAMP = "1999-03-04T05:06:07Z"
+GENERATED_AT_PATTERN = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _generation_result_dict():
-    # A minimal GenerationResult (no candidate files) that also carries
-    # unrelated internal timestamps under several plausible names.
+    # A GenerationResult with no candidate files, carrying several unrelated
+    # internal timestamps under names an upstream component might use.
     return {
         "component_id": "comp-foo",
         "spec_bundle_hash": "sha256:" + "0" * 64,
@@ -30,7 +29,7 @@ def _generation_result_dict():
         "prompt_version": "v12",
         "cache_hit": False,
         "files": {},
-        "model_call_error": {"category": "network", "message": "boom"},
+        "model_call_error": {"category": "network", "message": "unreachable"},
         "refused": None,
         "retry_feedback": None,
         "mode": "single",
@@ -45,20 +44,15 @@ def _generation_result_dict():
     }
 
 
-def _generation_result_object():
-    return SimpleNamespace(**_generation_result_dict())
-
-
 def _inputs(generation_result):
     return {
         "component_id": "comp-foo",
         "generation_result": generation_result,
         "verification_report": None,
-        "license_scan_result": {"stored_at": INTERNAL_TIMESTAMP},
-        "secret_scan_result": {"stored_at": INTERNAL_TIMESTAMP},
+        "license_scan_result": {},
+        "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
-        "attempt_history": [],
         "gate_versions": {},
     }
 
@@ -67,21 +61,17 @@ def _parse(ts):
     return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-@pytest.mark.parametrize(
-    "make_generation_result",
-    [_generation_result_dict, _generation_result_object],
-    ids=["dict", "object"],
-)
-def test_generated_at_is_own_write_time_not_internal_timestamp(
-    tmp_path, make_generation_result
-):
+@pytest.mark.parametrize("shape", ["dict", "object"])
+def test_generated_at_is_own_write_time_not_upstream_timestamp(tmp_path, shape):
+    gr = _generation_result_dict()
+    if shape == "object":
+        gr = SimpleNamespace(**gr)
+
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
     before = datetime.now(timezone.utc).replace(microsecond=0)
-    provenance_writer.write_provenance(
-        "comp-foo", _inputs(make_generation_result()), repo_root
-    )
+    provenance_writer.write_provenance("comp-foo", _inputs(gr), repo_root)
     after = datetime.now(timezone.utc).replace(microsecond=0)
 
     paths = [
@@ -91,18 +81,14 @@ def test_generated_at_is_own_write_time_not_internal_timestamp(
     for path in paths:
         assert path.is_file(), "manifest not written at " + str(path)
         manifest = json.loads(path.read_text(encoding="utf-8"))
+        generated_at = field(manifest, "generated_at")
 
-        assert "generated_at" in manifest
-        generated_at = manifest["generated_at"]
         assert isinstance(generated_at, str)
-        assert re.match(GENERATED_AT_PATTERN, generated_at), generated_at
-
-        # Not copied from the upstream internal timestamp.
+        assert GENERATED_AT_PATTERN.match(generated_at), generated_at
         assert generated_at != INTERNAL_TIMESTAMP
 
-        # Reflects this component's own write time.
         written = _parse(generated_at)
         assert before <= written <= after, (
-            "generated_at " + generated_at + " outside write window ["
-            + before.isoformat() + ", " + after.isoformat() + "]"
+            "generated_at " + generated_at + " is outside the write window "
+            + before.isoformat() + " .. " + after.isoformat()
         )

@@ -1,124 +1,86 @@
-# hotdocs-criterion: sha256:9bce240030249a3fb286c8e4a8a1d48d8a92f99412a4aba60e81ce1e838b4d5f
+# hotdocs-criterion: sha256:cdfde2bcaa794ab1f6b6bbd1946f4b2d3f49829146554e8ae80d70a9c8dc8fd0
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _manifest_paths(repo_root, component_id):
+    slug = component_id[len("comp-"):]
+    return [
+        Path(repo_root) / "gen" / slug / ".provenance.json",
+        Path(repo_root) / "verification" / slug / ".provenance.json",
+    ]
 
 
-def _read_manifests(repo_root, slug):
-    gen_path = Path(repo_root) / "gen" / slug / ".provenance.json"
-    ver_path = Path(repo_root) / "verification" / slug / ".provenance.json"
-    assert gen_path.is_file(), "missing manifest at " + str(gen_path)
-    assert ver_path.is_file(), "missing manifest at " + str(ver_path)
-    return (
-        json.loads(gen_path.read_text(encoding="utf-8")),
-        json.loads(ver_path.read_text(encoding="utf-8")),
-    )
+def _read(path):
+    assert path.is_file(), "manifest not written at " + str(path)
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_ac_prov_012_pipeline_version_is_module_constant(tmp_path):
-    inputs_one = {
+    expected = getattr(provenance_writer, "PIPELINE_VERSION")
+    assert isinstance(expected, str)
+
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    repo_a.mkdir()
+    repo_b.mkdir()
+
+    inputs_a = {
         "component_id": "comp-alpha",
         "generation_result": {
-            "component_id": "comp-alpha",
-            "spec_bundle_hash": "sha256:" + "1" * 64,
-            "model": "claude-sonnet-5",
-            "prompt_version": "v12",
-            "cache_hit": False,
             "files": {},
-            "model_call_error": {"category": "network", "message": "down"},
-            "refused": None,
+            "spec_bundle_hash": "sha256:" + "a" * 64,
+            "model": "claude-sonnet-5",
+            "prompt_version": "v1",
             "retry_feedback": None,
             "mode": "single",
-            "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
-            "isolation": None,
         },
         "verification_report": None,
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
-        "attempt_history": [],
-        "gate_versions": {},
-        "spec_bundle_parts": None,
+        "gate_versions": {"compiler": "1.0.0", "pipeline": "gate-a@9.9.9"},
+        # An extra key that a wrong implementation might copy from.
+        "pipeline_version": "from-inputs-a",
     }
-
-    inputs_two = {
-        "component_id": "comp-beta-gamma",
+    inputs_b = {
+        "component_id": "comp-beta-two",
         "generation_result": {
-            "component_id": "comp-beta-gamma",
-            "spec_bundle_hash": "sha256:" + "2" * 64,
-            "model": "anthropic:other-model",
-            "prompt_version": "v99-pipeline",
-            "cache_hit": True,
-            "files": {"beta_gamma.py": "x = 1\n"},
-            "model_call_error": None,
-            "refused": None,
+            "files": {},
+            "spec_bundle_hash": "sha256:" + "b" * 64,
+            "model": "other-model",
+            "prompt_version": "v99",
             "retry_feedback": ["R-BETA-001"],
             "mode": "agentic",
-            "transcript_sha256": "sha256:" + "3" * 64,
-            "turns": 7,
-            "tool_calls": 12,
-            "isolation": "sandbox",
         },
-        "verification_report": {
-            "component_id": "comp-beta-gamma",
-            "criteria": [
-                {"id": "AC-BETA-001", "covers": "R-BETA-001",
-                 "kind": "compiled", "result": "pass"},
-            ],
-            "requirement_results": {"R-BETA-001": "pass"},
-            "interface_drift": False,
-            "mutation_score": 0.9,
-            "mutation_error": None,
-            "assets": [],
-            "drivers": [],
-            "overall": "pass",
-        },
-        "license_scan_result": {"component_id": "comp-beta-gamma", "blocked": False},
-        "secret_scan_result": {"scope": "full", "flagged": False},
+        "verification_report": None,
+        "license_scan_result": {"evaluated": False},
+        "secret_scan_result": {"flagged": False},
         "provenance_hit": True,
         "attempts": 3,
         "attempt_history": [
-            {"number": 1, "outcome": "verification_failed", "retry_feedback": [],
-             "error_category": None, "failed_requirements": ["R-BETA-001"],
+            {"number": 1, "outcome": "failed", "retry_feedback": [],
+             "error_category": "other", "failed_requirements": [],
              "transcript_sha256": None},
         ],
-        "gate_versions": {
-            "compiler": "9.9.9",
-            "pipeline": "pipeline@42.0.0",
-            "pipeline_version": "v-from-inputs",
-        },
-        "spec_bundle_parts": {"spec": "sha256:" + "4" * 64,
-                              "dependency_code": "sha256:" + "5" * 64},
+        "gate_versions": {"license_scanner": "k-gram@2.0.0", "pipeline": "gate-b@1.2.3"},
+        "spec_bundle_parts": {"spec": "sha256:s", "dependency_code": "sha256:d"},
+        "pipeline_version": "from-inputs-b",
     }
 
-    root_one = tmp_path / "one"
-    root_two = tmp_path / "two"
-    root_one.mkdir()
-    root_two.mkdir()
+    provenance_writer.write_provenance("comp-alpha", inputs_a, repo_a)
+    provenance_writer.write_provenance("comp-beta-two", inputs_b, repo_b)
 
-    provenance_writer.write_provenance("comp-alpha", inputs_one, root_one)
-    provenance_writer.write_provenance("comp-beta-gamma", inputs_two, root_two)
+    versions = []
+    for path in _manifest_paths(repo_a, "comp-alpha") + _manifest_paths(repo_b, "comp-beta-two"):
+        manifest = _read(path)
+        assert "pipeline_version" in manifest
+        versions.append(manifest["pipeline_version"])
 
-    gen_one, ver_one = _read_manifests(root_one, "alpha")
-    gen_two, ver_two = _read_manifests(root_two, "beta-gamma")
-
-    constant = provenance_writer.PIPELINE_VERSION
-    assert isinstance(constant, str)
-
-    versions = [
-        gen_one["pipeline_version"],
-        ver_one["pipeline_version"],
-        gen_two["pipeline_version"],
-        ver_two["pipeline_version"],
-    ]
-    for version in versions:
-        assert version == constant
-    assert gen_one["pipeline_version"] == gen_two["pipeline_version"]
+    assert all(isinstance(v, str) for v in versions)
+    assert len(set(versions)) == 1, versions
+    assert versions[0] == expected
+    assert versions[0] not in ("from-inputs-a", "from-inputs-b")

@@ -1,11 +1,14 @@
-# hotdocs-criterion: sha256:8aaea0f829f3355d7379bb85da7073a32ded783151cdc84261aab7e03eb05122
+# hotdocs-criterion: sha256:ffd97592dea7773321fd4f187920e9fb1057a1fc39e0bac47e48c11e83af2118
+"""AC-PROV-001: the written manifest's top-level keys exactly match
+interface/data/provenancemanifest.md's keys, no extra, none missing."""
+
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-EXPECTED_TOP_LEVEL_KEYS = {
+EXPECTED_KEYS = {
     "spec_bundle_hash",
     "spec_bundle_parts",
     "model_pin",
@@ -24,6 +27,7 @@ EXPECTED_TOP_LEVEL_KEYS = {
     "secret_scan",
     "assets",
     "drivers",
+    "code_files",
 }
 
 
@@ -34,7 +38,7 @@ def _complete_inputs():
         "model": "claude-sonnet-5",
         "prompt_version": "v12",
         "cache_hit": False,
-        "files": {"foo.py": "def f():\n    return 1\n"},
+        "files": {"foo.py": "def run():\n    return 1\n"},
         "model_call_error": None,
         "refused": None,
         "retry_feedback": ["R-FOO-003"],
@@ -43,18 +47,23 @@ def _complete_inputs():
         "turns": 1,
         "tool_calls": 0,
         "isolation": None,
-        # Extra fields a producer may hand over; never written.
+        # A field the manifest never writes.
         "transcript": "some transcript text",
     }
     verification_report = {
         "component_id": "comp-foo",
         "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
         ],
         "requirement_results": {"R-FOO-001": "pass"},
         "interface_drift": False,
+        "interface_drift_findings": [],
         "mutation_score": 0.92,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 25,
+        "mutation_killed": 23,
+        "mutation_survivors": [],
         "assets": [
             {
                 "kind": "python",
@@ -83,10 +92,11 @@ def _complete_inputs():
     }
     secret_scan_result = {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -118,18 +128,24 @@ def _complete_inputs():
                 "transcript_sha256": None,
             },
         ],
-        "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
+        "gate_versions": {
+            "compiler": "1.0.0",
+            "license_scanner": "license_scanner@4.0.0-no-reference-corpus",
+        },
         "spec_bundle_parts": {
             "spec": "sha256:" + "2" * 64,
             "dependency_code": "sha256:" + "3" * 64,
         },
-        # An extra input key; ignored, never written.
-        "unexpected_extra_input": "ignore me",
     }
 
 
-def test_ac_prov_001_manifest_top_level_keys_exactly_match(tmp_path):
-    repo_root = Path(tmp_path)
+def test_ac_prov_001_manifest_top_level_keys_exact(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    gen_dir = repo_root / "gen" / "foo"
+    gen_dir.mkdir(parents=True)
+    (gen_dir / "foo.py").write_text("def run():\n    return 1\n", encoding="utf-8")
+
     provenance_writer.write_provenance("comp-foo", _complete_inputs(), repo_root)
 
     paths = [
@@ -139,10 +155,10 @@ def test_ac_prov_001_manifest_top_level_keys_exactly_match(tmp_path):
     for path in paths:
         assert path.is_file(), "manifest not written at " + str(path)
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        assert isinstance(manifest, dict), "manifest at " + str(path) + " is not a JSON object"
+        assert isinstance(manifest, dict)
         keys = set(manifest.keys())
-        missing = sorted(EXPECTED_TOP_LEVEL_KEYS - keys)
-        extra = sorted(keys - EXPECTED_TOP_LEVEL_KEYS)
-        assert not missing, "missing top-level keys in " + str(path) + ": " + repr(missing)
-        assert not extra, "extra top-level keys in " + str(path) + ": " + repr(extra)
-        assert len(manifest) == len(EXPECTED_TOP_LEVEL_KEYS)
+        extra = keys - EXPECTED_KEYS
+        missing = EXPECTED_KEYS - keys
+        assert not extra, "unexpected top-level keys in " + str(path) + ": " + repr(sorted(extra))
+        assert not missing, "missing top-level keys in " + str(path) + ": " + repr(sorted(missing))
+        assert len(manifest) == len(EXPECTED_KEYS)

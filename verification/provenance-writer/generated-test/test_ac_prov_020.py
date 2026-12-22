@@ -1,9 +1,5 @@
-# hotdocs-criterion: sha256:eca08fcdbd010bc8e99e030c528a9b0d1a5d01da4f8f552ade4780b232e2dedc
-"""AC-PROV-020: write_sealed_provenance validates before writing, never invents.
-
-Covers: R-PROV-019
-"""
-
+# hotdocs-criterion: sha256:87c8deca8f4dbca9143652115f5fa38aac282a231b4ee809ced4c8bd6fe58851
+import copy
 import json
 from pathlib import Path
 
@@ -12,13 +8,9 @@ import pytest
 import provenance_writer
 
 
-HEX64 = "0123456789abcdef" * 4
-MANIFEST_NAME = ".sealed-provenance.json"
-SENTINEL = b'{"sentinel": "existing manifest, must stay untouched"}\n'
+EXISTING_MANIFEST = b'{"kind": "pre-existing", "untouched": true}\n'
 
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+HASH = "sha256:" + "0123456789abcdef" * 4
 
 
 def valid_report():
@@ -26,12 +18,17 @@ def valid_report():
         "component_id": "comp-foo",
         "criteria": [
             {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "generated-test", "result": "pass"},
         ],
         "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "pass"},
         "interface_drift": False,
+        "interface_drift_findings": [],
         "mutation_score": None,
         "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": "pass",
@@ -43,50 +40,46 @@ def valid_inputs():
         "component_id": "comp-foo",
         "owners": ["pipeline-team"],
         "source_path": "pipeline/foo/",
-        "source_hash": "sha256:" + HEX64,
+        "source_hash": HASH,
         "verifier_version": "verifier-orchestrator@2.0.0",
         "verification_report": valid_report(),
     }
 
 
 def snapshot(root):
-    """Every directory and file under root, with file bytes."""
-    result = {}
-    for p in sorted(Path(root).rglob("*")):
-        rel = p.relative_to(root).as_posix()
-        if p.is_dir():
-            result[rel] = None
-        else:
-            result[rel] = p.read_bytes()
-    return result
+    root = Path(root)
+    out = {}
+    for p in sorted(root.rglob("*")):
+        if p.is_file():
+            out[p.relative_to(root).as_posix()] = p.read_bytes()
+    return out
 
 
-def make_repo(tmp_path):
+def prepare_repo(tmp_path):
     repo_root = tmp_path / "repo"
-    existing = repo_root / "pipeline" / "foo"
-    existing.mkdir(parents=True)
-    (existing / MANIFEST_NAME).write_bytes(SENTINEL)
+    (repo_root / "pipeline" / "foo").mkdir(parents=True)
+    (repo_root / "pipeline" / "foo" / ".sealed-provenance.json").write_bytes(EXISTING_MANIFEST)
     return repo_root
 
 
 def assert_rejected(tmp_path, component_id, inputs):
-    repo_root = make_repo(tmp_path)
-    before = snapshot(tmp_path)
+    repo_root = prepare_repo(tmp_path)
+    before = snapshot(repo_root)
     with pytest.raises(provenance_writer.InvalidSealedInputError):
         provenance_writer.write_sealed_provenance(component_id, inputs, repo_root)
-    after = snapshot(tmp_path)
-    assert after == before, "a rejected call wrote something"
-    assert (repo_root / "pipeline" / "foo" / MANIFEST_NAME).read_bytes() == SENTINEL
+    after = snapshot(repo_root)
+    assert after == before
+    assert (repo_root / "pipeline" / "foo" / ".sealed-provenance.json").read_bytes() == EXISTING_MANIFEST
 
 
-# --- Not a mapping or object at all -------------------------------------------
+# --- Inputs that are not a mapping or object at all ---------------------------
 
-@pytest.mark.parametrize("bad", [None, [], ["comp-foo"], "comp-foo"], ids=["none", "empty-list", "list", "string"])
-def test_inputs_not_a_mapping_rejected(tmp_path, bad):
-    assert_rejected(tmp_path, "comp-foo", bad)
+@pytest.mark.parametrize("inputs", [None, [], ["comp-foo"], "comp-foo"], ids=["none", "empty-list", "list", "string"])
+def test_non_mapping_inputs_rejected(tmp_path, inputs):
+    assert_rejected(tmp_path, "comp-foo", inputs)
 
 
-# --- Each required field missing in turn --------------------------------------
+# --- Each required field missing in turn ---------------------------------------
 
 @pytest.mark.parametrize(
     "missing",
@@ -98,42 +91,70 @@ def test_missing_field_rejected(tmp_path, missing):
     assert_rejected(tmp_path, "comp-foo", inputs)
 
 
-# --- One field changed to an invalid value ------------------------------------
+# --- One field changed to a bad value ------------------------------------------
 
-BAD_VALUES = [
-    ("component_id", 5),
-    ("component_id", "Comp-foo"),
-    ("component_id", "foo"),
-    ("owners", "pipeline-team"),
-    ("owners", []),
-    ("owners", [5]),
-    ("owners", ["pipeline-team", ""]),
-    ("owners", ["Pipeline"]),
-    ("source_path", 5),
-    ("source_path", "a b/"),
-    ("source_path", "../x/"),
-    ("source_path", "gen/foo/"),
-    ("source_path", "/abs/"),
-    ("source_hash", 5),
-    ("source_hash", "sha256:" + HEX64[:63]),
-    ("source_hash", "sha256:" + HEX64.upper()),
-    ("source_hash", "sha1:" + HEX64),
-    ("verifier_version", 5),
-    ("verifier_version", "verifier-orchestrator@2"),
-    ("verifier_version", "other@2.0.0"),
-]
-
-
-@pytest.mark.parametrize("name,value", BAD_VALUES, ids=[n + "=" + repr(v) for n, v in BAD_VALUES])
-def test_invalid_field_value_rejected(tmp_path, name, value):
+@pytest.mark.parametrize("bad", [5, "Comp-foo", "foo"], ids=["int", "uppercase", "no-prefix"])
+def test_bad_component_id_rejected(tmp_path, bad):
     inputs = valid_inputs()
-    inputs[name] = value
-    # For component_id the argument matches the changed value.
-    component_id = value if name == "component_id" else "comp-foo"
-    assert_rejected(tmp_path, component_id, inputs)
+    inputs["component_id"] = bad
+    assert_rejected(tmp_path, bad, inputs)
 
 
-# --- Invalid verification reports --------------------------------------------
+def test_component_id_argument_differing_from_inputs_rejected(tmp_path):
+    inputs = valid_inputs()
+    assert_rejected(tmp_path, "comp-bar", inputs)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["pipeline-team", [], [5], ["pipeline-team", ""], ["Pipeline"]],
+    ids=["string", "empty", "int-entry", "empty-entry", "uppercase-entry"],
+)
+def test_bad_owners_rejected(tmp_path, bad):
+    inputs = valid_inputs()
+    inputs["owners"] = bad
+    assert_rejected(tmp_path, "comp-foo", inputs)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [5, "a b/", "../x/", "gen/foo/", "/abs/"],
+    ids=["int", "space", "dotdot", "gen", "absolute"],
+)
+def test_bad_source_path_rejected(tmp_path, bad):
+    inputs = valid_inputs()
+    inputs["source_path"] = bad
+    assert_rejected(tmp_path, "comp-foo", inputs)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        5,
+        "sha256:" + "a" * 63,
+        "sha256:" + "A" * 64,
+        "sha1:" + "a" * 64,
+    ],
+    ids=["int", "63-hex", "uppercase-hex", "sha1-prefix"],
+)
+def test_bad_source_hash_rejected(tmp_path, bad):
+    inputs = valid_inputs()
+    inputs["source_hash"] = bad
+    assert_rejected(tmp_path, "comp-foo", inputs)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [5, "verifier-orchestrator@2", "other@2.0.0"],
+    ids=["int", "short-version", "other-name"],
+)
+def test_bad_verifier_version_rejected(tmp_path, bad):
+    inputs = valid_inputs()
+    inputs["verifier_version"] = bad
+    assert_rejected(tmp_path, "comp-foo", inputs)
+
+
+# --- Bad verification reports --------------------------------------------------
 
 def _report_overall_ok():
     r = valid_report()
@@ -141,7 +162,7 @@ def _report_overall_ok():
     return r
 
 
-def _report_overall_5():
+def _report_overall_int():
     r = valid_report()
     r["overall"] = 5
     return r
@@ -149,51 +170,51 @@ def _report_overall_5():
 
 def _report_criteria_not_list():
     r = valid_report()
-    r["criteria"] = "AC-FOO-001"
+    r["criteria"] = {"AC-FOO-001": "pass"}
     return r
 
 
-def _report_entry_no_result():
+def _report_entry_without_result():
     r = valid_report()
-    r["criteria"] = [
-        {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-        {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled"},
-    ]
+    del r["criteria"][1]["result"]
     return r
 
 
 def _report_pass_with_skipped():
     r = valid_report()
+    r["criteria"][1]["result"] = "skipped"
     r["overall"] = "pass"
-    r["criteria"] = [
-        {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-        {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "llm-judge", "result": "skipped", "rationale": None},
-    ]
     return r
 
 
-BAD_REPORTS = [
-    ("none", lambda: None),
-    ("list", lambda: [valid_report()]),
-    ("overall-ok", _report_overall_ok),
-    ("overall-5", _report_overall_5),
-    ("criteria-not-list", _report_criteria_not_list),
-    ("entry-without-result", _report_entry_no_result),
-    ("pass-with-skipped", _report_pass_with_skipped),
-]
-
-
-@pytest.mark.parametrize("make", [m for _, m in BAD_REPORTS], ids=[i for i, _ in BAD_REPORTS])
-def test_invalid_report_rejected(tmp_path, make):
+@pytest.mark.parametrize(
+    "report_factory",
+    [
+        lambda: None,
+        lambda: [valid_report()],
+        _report_overall_ok,
+        _report_overall_int,
+        _report_criteria_not_list,
+        _report_entry_without_result,
+        _report_pass_with_skipped,
+    ],
+    ids=["none", "list", "overall-ok", "overall-int", "criteria-not-list", "entry-no-result", "pass-with-skipped"],
+)
+def test_bad_report_rejected(tmp_path, report_factory):
     inputs = valid_inputs()
-    inputs["verification_report"] = make()
+    inputs["verification_report"] = report_factory()
     assert_rejected(tmp_path, "comp-foo", inputs)
 
 
-# --- Failing reports are written, counting only "pass" entries ---------------
+# --- Valid "fail" reports are written ------------------------------------------
 
-def _read_manifest(path):
-    assert path.is_file(), "manifest not written at " + str(path)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def read_manifest(repo_root, rel_dir):
+    path = Path(repo_root) / rel_dir / ".sealed-provenance.json"
+    assert path.is_file()
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -201,59 +222,45 @@ def test_all_fail_report_written(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     inputs = valid_inputs()
-    report = valid_report()
+    report = inputs["verification_report"]
+    for c in report["criteria"]:
+        c["result"] = "fail"
     report["overall"] = "fail"
-    report["criteria"] = [
-        {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "fail"},
-        {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "fail"},
-        {"id": "AC-FOO-003", "covers": "R-FOO-003", "kind": "compiled", "result": "fail"},
-    ]
-    inputs["verification_report"] = report
-    provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
-    manifest = _read_manifest(repo_root / "pipeline" / "foo" / MANIFEST_NAME)
-    ch = manifest["characterization"]
-    assert ch["overall"] == "fail"
-    assert ch["criteria_passed"] == 0
-    assert ch["criteria_total"] == 3
+    provenance_writer.write_sealed_provenance("comp-foo", copy.deepcopy(inputs), repo_root)
+    manifest = read_manifest(repo_root, "pipeline/foo")
+    ch = field(manifest, "characterization")
+    assert ch == {"overall": "fail", "criteria_passed": 0, "criteria_total": 2}
+    assert manifest["component_id"] == "comp-foo"
+    assert manifest["source_path"] == "pipeline/foo/"
 
 
-def test_skipped_entries_report_written(tmp_path):
+def test_report_with_skipped_entries_written(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     inputs = valid_inputs()
-    report = valid_report()
-    report["overall"] = "fail"
+    report = inputs["verification_report"]
     report["criteria"] = [
         {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
         {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "llm-judge", "result": "skipped", "rationale": None},
         {"id": "AC-FOO-003", "covers": "R-FOO-003", "kind": "llm-judge", "result": "skipped", "rationale": None},
-        {"id": "AC-FOO-004", "covers": "R-FOO-004", "kind": "compiled", "result": "pass"},
+        {"id": "AC-FOO-004", "covers": "R-FOO-004", "kind": "compiled", "result": "fail"},
     ]
-    inputs["verification_report"] = report
-    provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
-    manifest = _read_manifest(repo_root / "pipeline" / "foo" / MANIFEST_NAME)
-    ch = manifest["characterization"]
-    assert ch["overall"] == "fail"
-    assert ch["criteria_passed"] == 2
-    assert ch["criteria_total"] == 4
+    report["overall"] = "fail"
+    provenance_writer.write_sealed_provenance("comp-foo", copy.deepcopy(inputs), repo_root)
+    manifest = read_manifest(repo_root, "pipeline/foo")
+    assert manifest["characterization"] == {"overall": "fail", "criteria_passed": 1, "criteria_total": 4}
 
 
-# --- source_path without a trailing slash -------------------------------------
+# --- source_path without trailing slash ---------------------------------------
 
 def test_source_path_without_trailing_slash_written_unchanged(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     inputs = valid_inputs()
     inputs["source_path"] = "pipeline/foo"
-    provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
-    manifest = _read_manifest(repo_root / "pipeline" / "foo" / MANIFEST_NAME)
+    provenance_writer.write_sealed_provenance("comp-foo", copy.deepcopy(inputs), repo_root)
+    manifest = read_manifest(repo_root, "pipeline/foo")
     assert manifest["source_path"] == "pipeline/foo"
+    assert manifest["kind"] == "sealed-provenance"
     assert manifest["component_id"] == "comp-foo"
-    assert manifest["owners"] == ["pipeline-team"]
-    assert manifest["source_hash"] == "sha256:" + HEX64
-    assert manifest["verifier_version"] == "verifier-orchestrator@2.0.0"
-    assert manifest["characterization"] == {
-        "overall": "pass",
-        "criteria_passed": 2,
-        "criteria_total": 2,
-    }
+    assert manifest["characterization"] == {"overall": "pass", "criteria_passed": 2, "criteria_total": 2}

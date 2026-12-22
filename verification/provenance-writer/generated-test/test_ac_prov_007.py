@@ -1,17 +1,30 @@
-# hotdocs-criterion: sha256:918fd9f3f2b99858a079729cecb095f0d1e223ad55c1dc4b629ccd7af436f317
+# hotdocs-criterion: sha256:b52c4e5bd13d649208eb7298d80711e5610ab4dbd686e8efb3bd03a2c664052c
+"""AC-PROV-007 (covers R-PROV-007).
+
+Given a clean LicenseScanResult and a clean SecretScanResult
+When write_provenance runs
+Then both license_scan and secret_scan are present in the manifest, even
+though neither flagged anything.
+"""
+
+import copy
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
+COMPONENT_ID = "comp-foo"
+SLUG = "foo"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _clean_license_scan():
+def clean_license_scan_result():
     return {
-        "component_id": "comp-foo",
+        "component_id": COMPONENT_ID,
         "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
         "evaluated": True,
         "reason": None,
@@ -25,13 +38,14 @@ def _clean_license_scan():
     }
 
 
-def _clean_secret_scan():
+def clean_secret_scan_result():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -39,17 +53,17 @@ def _clean_secret_scan():
     }
 
 
-def _inputs(license_scan, secret_scan):
+def make_inputs(license_scan, secret_scan):
     return {
-        "component_id": "comp-foo",
+        "component_id": COMPONENT_ID,
         "generation_result": {
-            "component_id": "comp-foo",
-            "spec_bundle_hash": None,
+            "component_id": COMPONENT_ID,
+            "spec_bundle_hash": "sha256:" + "0" * 64,
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
             "files": {},
-            "model_call_error": {"category": "network", "message": "down"},
+            "model_call_error": {"category": "network", "message": "unreachable"},
             "refused": None,
             "retry_feedback": None,
             "mode": "single",
@@ -64,46 +78,61 @@ def _inputs(license_scan, secret_scan):
         "provenance_hit": False,
         "attempts": 1,
         "attempt_history": [],
-        "gate_versions": {},
+        "gate_versions": {"license_scanner": "license_scanner@4.0.3+9f2c41ab07de"},
+        "spec_bundle_parts": None,
     }
 
 
-def test_ac_prov_007_clean_scans_are_still_recorded(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def read_manifests(repo_root):
+    gen_path = repo_root / "gen" / SLUG / ".provenance.json"
+    ver_path = repo_root / "verification" / SLUG / ".provenance.json"
+    assert gen_path.is_file(), "manifest missing at " + str(gen_path)
+    assert ver_path.is_file(), "manifest missing at " + str(ver_path)
+    return [
+        json.loads(gen_path.read_text(encoding="utf-8")),
+        json.loads(ver_path.read_text(encoding="utf-8")),
+    ]
 
-    license_scan = _clean_license_scan()
-    secret_scan = _clean_secret_scan()
-    expected_license = json.loads(json.dumps(license_scan))
-    expected_secret = json.loads(json.dumps(secret_scan))
+
+def test_clean_scans_are_present_in_both_manifests(tmp_path):
+    repo_root = Path(tmp_path)
+    license_scan = clean_license_scan_result()
+    secret_scan = clean_secret_scan_result()
+    expected_license = copy.deepcopy(license_scan)
+    expected_secret = copy.deepcopy(secret_scan)
+
+    # Sanity: the inputs really are clean.
+    assert field(license_scan, "blocked") is False
+    assert field(license_scan, "matches") == []
+    assert field(secret_scan, "flagged") is False
+    assert field(secret_scan, "matches") == []
 
     result = provenance_writer.write_provenance(
-        "comp-foo", _inputs(license_scan, secret_scan), repo_root
+        COMPONENT_ID, make_inputs(license_scan, secret_scan), repo_root
     )
     assert result is None
 
-    paths = [
-        repo_root / "gen" / "foo" / ".provenance.json",
-        repo_root / "verification" / "foo" / ".provenance.json",
-    ]
-    for path in paths:
-        assert path.is_file(), "manifest not written at " + str(path)
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+    for manifest in read_manifests(repo_root):
         assert isinstance(manifest, dict)
 
         assert "license_scan" in manifest
-        assert "secret_scan" in manifest
         assert manifest["license_scan"] is not None
-        assert manifest["secret_scan"] is not None
         assert isinstance(manifest["license_scan"], dict)
-        assert isinstance(manifest["secret_scan"], dict)
-
-        # Content is the producers': the clean results, copied as given.
         assert manifest["license_scan"] == expected_license
-        assert manifest["secret_scan"] == expected_secret
-        assert manifest["license_scan"]["blocked"] is False
-        assert manifest["license_scan"]["matches"] == []
-        assert manifest["secret_scan"]["flagged"] is False
-        assert manifest["secret_scan"]["matches"] == []
 
-    assert paths[0].read_bytes() == paths[1].read_bytes()
+        assert "secret_scan" in manifest
+        assert manifest["secret_scan"] is not None
+        assert isinstance(manifest["secret_scan"], dict)
+        assert manifest["secret_scan"] == expected_secret
+
+
+def test_clean_minimal_empty_scans_are_still_present(tmp_path):
+    repo_root = Path(tmp_path)
+
+    provenance_writer.write_provenance(COMPONENT_ID, make_inputs({}, {}), repo_root)
+
+    for manifest in read_manifests(repo_root):
+        assert "license_scan" in manifest
+        assert manifest["license_scan"] == {}
+        assert "secret_scan" in manifest
+        assert manifest["secret_scan"] == {}

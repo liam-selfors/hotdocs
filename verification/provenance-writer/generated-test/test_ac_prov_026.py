@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5589bf666a83e0af654b715d4f30380316bc49abca49b8aa580a310302b703fe
+# hotdocs-criterion: sha256:76391ab12df5d0cc090e2fcdb5731bafa8f044bb621fe5619368ce3adbe31a9f
 import json
 
 import provenance_writer
@@ -30,11 +30,11 @@ D = {
 
 
 def _read_manifest(path):
-    assert path.is_file(), "manifest not written at " + str(path)
+    assert path.is_file(), "missing manifest at " + str(path)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
+def test_minimal_manifest_validates(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",
@@ -46,14 +46,12 @@ def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
         "attempts": 1,
         "gate_versions": {},
     }
-
     provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
-
     manifest = _read_manifest(tmp_path / "gen" / "foo" / ".provenance.json")
     assert run("validate", [manifest]) == []
 
 
-def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path):
+def test_full_manifest_validates_in_both_locations(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",
@@ -78,12 +76,10 @@ def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path
         "gate_versions": {"generator": "g"},
         "spec_bundle_parts": {"spec": "sha256:s", "dependency_code": "sha256:d"},
     }
-
     provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
-
-    gen_manifest = _read_manifest(tmp_path / "gen" / "foo" / ".provenance.json")
-    ver_manifest = _read_manifest(
-        tmp_path / "verification" / "foo" / ".provenance.json"
-    )
-    assert run("validate", [gen_manifest]) == []
-    assert run("validate", [ver_manifest]) == []
+    for path in (
+        tmp_path / "gen" / "foo" / ".provenance.json",
+        tmp_path / "verification" / "foo" / ".provenance.json",
+    ):
+        manifest = _read_manifest(path)
+        assert run("validate", [manifest]) == [], str(path)

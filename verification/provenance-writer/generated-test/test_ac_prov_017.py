@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:539acee5511668a59aaa3ebf800bbd05351f2ffa575d60fbb56c87763559dc65
+# hotdocs-criterion: sha256:40819cc708ef9c91813320f52d12a202fbbfd437b7fadf1f629f2725661c6987
+"""AC-PROV-017: ProvenanceInputs is a real, importable dataclass in
+provenance_writer, constructible by keyword with every documented field,
+and write_provenance accepts an instance built that way and writes a
+manifest without raising (R-PROV-017)."""
+
 import dataclasses
 import json
 from pathlib import Path
@@ -20,48 +25,69 @@ DOCUMENTED_FIELDS = (
 )
 
 
-def _field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _documented_kwargs():
+    return {
+        "component_id": "comp-foo",
+        "generation_result": {
+            "component_id": "comp-foo",
+            "spec_bundle_hash": "sha256:" + "0" * 64,
+            "model": "claude-sonnet-5",
+            "prompt_version": "v12",
+            "cache_hit": False,
+            "files": {},
+            "model_call_error": {"category": "network", "message": "down"},
+            "refused": None,
+            "retry_feedback": None,
+            "mode": "single",
+            "transcript_sha256": None,
+            "turns": 1,
+            "tool_calls": 0,
+            "isolation": None,
+        },
+        "verification_report": None,
+        "license_scan_result": {},
+        "secret_scan_result": {},
+        "provenance_hit": False,
+        "attempts": 1,
+        "attempt_history": [
+            {
+                "number": 1,
+                "outcome": "model_call_error",
+                "retry_feedback": [],
+                "error_category": "network",
+                "failed_requirements": [],
+                "transcript_sha256": None,
+            }
+        ],
+        "gate_versions": {"generator": "generator@3.2.0"},
+        "spec_bundle_parts": {
+            "spec": "sha256:" + "1" * 64,
+            "dependency_code": "sha256:" + "2" * 64,
+        },
+    }
 
 
-def _build_inputs():
-    cls = provenance_writer.ProvenanceInputs
-    return cls(
-        component_id="comp-foo",
-        generation_result={"files": {}},
-        verification_report=None,
-        license_scan_result={},
-        secret_scan_result={},
-        provenance_hit=False,
-        attempts=1,
-        attempt_history=[],
-        gate_versions={},
-        spec_bundle_parts=None,
-    )
-
-
-def test_provenance_inputs_is_real_dataclass_with_documented_fields():
+def test_provenance_inputs_is_a_real_dataclass_constructible_by_keyword():
     assert hasattr(provenance_writer, "ProvenanceInputs")
     cls = provenance_writer.ProvenanceInputs
     assert isinstance(cls, type)
     assert dataclasses.is_dataclass(cls)
 
-    inputs = _build_inputs()
-    assert dataclasses.is_dataclass(inputs)
-    assert isinstance(inputs, cls)
-
     field_names = {f.name for f in dataclasses.fields(cls)}
     for name in DOCUMENTED_FIELDS:
         assert name in field_names, name
 
-    assert _field(inputs, "component_id") == "comp-foo"
-    assert _field(inputs, "attempts") == 1
-    assert _field(inputs, "provenance_hit") is False
+    inputs = cls(**_documented_kwargs())
+    assert dataclasses.is_dataclass(inputs)
+    assert isinstance(inputs, cls)
+    assert inputs.component_id == "comp-foo"
+    assert inputs.attempts == 1
+    assert inputs.provenance_hit is False
 
 
-def test_write_provenance_accepts_provenance_inputs_dataclass(tmp_path):
+def test_write_provenance_accepts_a_provenance_inputs_instance(tmp_path):
     repo_root = Path(tmp_path)
-    inputs = _build_inputs()
+    inputs = provenance_writer.ProvenanceInputs(**_documented_kwargs())
 
     provenance_writer.write_provenance("comp-foo", inputs, repo_root)
 
@@ -77,4 +103,5 @@ def test_write_provenance_accepts_provenance_inputs_dataclass(tmp_path):
     assert isinstance(manifest, dict)
     assert manifest["attempts"] == 1
     assert manifest["provenance_hit"] is False
+    assert manifest["verification_report"] is None
     assert manifest["verification_run_id"] == "foo-attempt-1"
