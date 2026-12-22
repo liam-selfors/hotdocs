@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:fcd951622aec70afa30c5fd6529e96988a25bb0e89626028cf3a19cfdcc15f25",
+  "spec_bundle_hash": "sha256:7253798daecc4e2e7ccfc7d584f6bfa2d04af80d4e223fe7622093dfce879e32",
   "spec_bundle_parts": {
-    "spec": "sha256:e16e6eb94f18db5899b651d99f14f897b5721f73a951bf4a8380e45fd6d2211d",
-    "dependency_code": "sha256:8657bf1b49e2df1d895024fa899f399492516f2d474c6f67f01901092f69e035"
+    "spec": "sha256:d588cc8794f00e19ab7afa8dbbe557236add3f1842164cc25a1fb51a2440ca99",
+    "dependency_code": "sha256:e6490270b89fc4246ce894365947bdf61a9a1655cc31a99c3e7f1ff64878d8c6"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T05:53:58Z",
+  "generated_at": "2026-12-22T01:26:10Z",
   "verification_run_id": "generator-attempt-1",
   "verification_report": {
     "component_id": "comp-generator",
@@ -210,7 +210,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -566,7 +566,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

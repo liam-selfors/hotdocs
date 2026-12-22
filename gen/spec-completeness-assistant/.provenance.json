@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:801821d4a4d77bd8a3086bef363dae94f7d7bd1e74b1aa299077ce01d4416abe",
+  "spec_bundle_hash": "sha256:24159e04bf8ebb7b375d6e56bda64918f6776a5318c366b0968c9d195bf768e7",
   "spec_bundle_parts": {
-    "spec": "sha256:62dcbe7b6b721b6d73ffb9bac9175c83a200b269aa2de4612bb9986b640b1354",
-    "dependency_code": "sha256:1607f51918b3b247a0852eddaaba21ed7c589eb3ca245b7b998a89d3af0ec958"
+    "spec": "sha256:5d9d1ab46a956b7babfa78f076a1672225f139b357834dafa1d85346bbdc2b59",
+    "dependency_code": "sha256:809ac6b559468b25df5055ea6fb2c87f6e2b183178aac6f9135002ae1a3059f1"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T06:16:45Z",
+  "generated_at": "2026-12-22T01:54:13Z",
   "verification_run_id": "spec-completeness-assistant-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-completeness-assistant",
@@ -131,7 +131,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -487,7 +487,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:bd65f49e69fb9c9b464ac898f081495ca74935110a1ac5d3026491b607037af7",
+  "spec_bundle_hash": "sha256:8399d98739465a49515615e955e3b022099322e6c8f13c035497949c79f2448b",
   "spec_bundle_parts": {
-    "spec": "sha256:aa4c789f46b913af6f0b2e1518023363c5c04c25497afb7b11596cd690916303",
-    "dependency_code": "sha256:6b5c209f1d834dd0ae3b69a82bbca818362abec7bb5d94bf460b5ea60e5aa20a"
+    "spec": "sha256:8408491105a58bb80c3c7850b91e3c08c22aea744923d58c0f18ce7cfddf179c",
+    "dependency_code": "sha256:cb450dc8a4c87f7e1c7e223410d992803947bfec7796abf27a312d9849b4594e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T03:59:56Z",
+  "generated_at": "2026-12-22T03:17:22Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -218,7 +218,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -574,7 +574,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {
