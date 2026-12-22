@@ -14,15 +14,16 @@
   `stop_reason` `environment` (`D343`), and a `verification_failed`
   attempt that failed only the mutation gate ends it at once with
   `stop_reason` `mutation` (`D422`): its report has no criterion whose
-  `result` is `fail`, its `mutation_error` is `null`, and its
+  `result` is `fail` and no `interface_drift_findings`, its
+  `mutation_error` is `null`, and its
   `mutation_score` is below its `mutation_threshold`, both numbers. Such
   an attempt adds no feedback (`R-LOOP-003`), so another would repeat
   it.
   A `verification_failed` attempt that follows another
   `verification_failed` attempt ends the loop at once with `stop_reason`
-  `repeated_failure` (`D433`) when both reports' failing criteria are the
-  same and each says how it failed: the list of `[id, failure_detail]`
-  of every criterion whose `result` is `fail`, in report order, is equal
-  for the two, is not empty, and holds no absent or `null`
-  `failure_detail`. Another attempt would get the same feedback and fail
+  `repeated_failure` (`D433`) when both reports failed the same way and
+  say how: the list of `[id, failure_detail]` of every criterion whose
+  `result` is `fail`, in report order, and `interface_drift_findings`
+  (`D445`) are each equal for the two, are not both empty, and no
+  `failure_detail` in the list is absent or `null`. Another attempt would get the same feedback and fail
   the same way.

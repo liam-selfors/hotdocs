@@ -9,4 +9,4 @@
   never the component's current `gen/<component>/` content from any
   other source.
 
-  `retry_feedback` (`R-GEN-012`), a bare `R-id` list, is allowed.
+  `retry_feedback` (`R-GEN-012`) is allowed.

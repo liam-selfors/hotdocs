@@ -39,7 +39,9 @@ each carrying its own `id`, `kind`, and `result` (`pass`/`fail`/
 `rationale` is present only on entries whose `kind` is `llm-judge` and
 that actually dispatched; `reason` (`R-SCENARIO-001`) only on a `fail`
 entry of another kind, saying why; `environment` (`true`) only on a
-`fail` entry the environment caused, never on another — `SPEC_GUIDELINES.md` §5's existing,
+`fail` entry the environment caused, never on another; `recorded`
+(`true`) only on an `llm-judge` entry `rerun_capability_scenarios`
+copied from the record (`R-SCENARIO-009`) — `SPEC_GUIDELINES.md` §5's existing,
 corpus-wide rule ("An `llm-judge` criterion MUST emit structured
 rationale alongside its verdict"), the same field `VerificationReport.
 criteria[]` and `Finding` already carry for the same reason. `overall`

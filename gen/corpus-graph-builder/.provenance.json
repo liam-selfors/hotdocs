@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:7932d8fe6cba002a4d15abe1a33c7ad2fc0b52ee0b5a35da7d232354349af111",
+  "spec_bundle_hash": "sha256:02c04cac3edbd7b58ceddacb3932be57550f2a65ba1b79757d16e96ed4a484f3",
   "spec_bundle_parts": {
-    "spec": "sha256:885bbc9cba8151a1f33465d8f8a730b981335ddd96a8727ea935af0b15a74573",
-    "dependency_code": "sha256:9a7f6321a2c524c90e40f61af5dadbb5106ff0dab00a037324938a6db08f7895"
+    "spec": "sha256:a384a1940659f7a8ab920b281df57f72673d605353762e24767c3dfcbc3cd9ce",
+    "dependency_code": "sha256:fe07f9b440ed34a5296264b7aff8e980d7cdf1f3a9fa62f2b36bd9bf80336103"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:08:45Z",
+  "generated_at": "2026-12-22T10:40:52Z",
   "verification_run_id": "corpus-graph-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-graph-builder",
@@ -143,6 +143,7 @@
       "R-GRAPH-011": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.983739837398374,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -343,7 +344,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",

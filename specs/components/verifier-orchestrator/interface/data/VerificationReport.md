@@ -11,6 +11,7 @@
   ],
   "requirement_results": { "R-FOO-001": "pass", "R-FOO-002": "fail", "R-FOO-003": "pass" },
   "interface_drift": false,
+  "interface_drift_findings": [],
   "mutation_score": 0.92,
   "mutation_error": null,
   "mutation_threshold": 0.8,
@@ -34,6 +35,11 @@ criterion), and `mutation_mutants` and `mutation_killed` are
 whenever `mutation_score` is. `mutation_survivors` is the scorer's
 `survivors`: one description per mutant the tests did not kill, `[]`
 when none ran.
+
+`interface_drift_findings` says what drifted, one string per documented
+callable that is missing or differs, such as
+`run(a, b) is documented, but gen/foo/foo.py defines run(a)`, and is `[]`
+exactly when `interface_drift` is `false` (`R-VERIFY-004`, `D445`).
 
 `result` is `pass`, `fail` or `skipped`. `test_authoring` appears only
 on a `generated-test` criterion that called `test_author` this run.

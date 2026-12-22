@@ -40,7 +40,8 @@ names are used, read with dual dict-or-attribute access:
   api_key_env=None, timeout_seconds=None, auth=None)` — keeps other file content,
   replaces `[llm]`, raises `ValueError` for anything invalid;
 - `load_config(config_path=None)` — `{provider, model, base_url,
-  api_key_env, timeout_seconds, auth}`, `None` when there is no `[llm]` table,
+  api_key_env, timeout_seconds, auth}`, its `model` `None` when the table
+  names none, `None` when there is no `[llm]` table,
   `ValueError` when invalid.
 
 `hotdocs.toml` is written and read only through `save_config` and

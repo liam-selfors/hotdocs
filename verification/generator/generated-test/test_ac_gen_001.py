@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:fc3b547894fa79f0ca21616d377a0f68a28178ac32a8bd5dd7336bc7adc9fc92
-import json
+# hotdocs-criterion: sha256:5bcf8c4991390c5fc98efb3c40b4494b4675bdbeebecf32802f5479c28df5aa9
 import re
 from pathlib import Path
 
@@ -20,43 +19,15 @@ PYTHON_ADAPTER = (
     "    return {\"ok\": True, \"reason\": \"\", \"versions\": {\"python\": \"3.12\"}, \"lockfile_sha256\": None, \"interpreter\": \"/fake/python\"}\n"
 )
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "sealed: false\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-)
 
+class Bundle(dict):
+    """A mapping with the SpecBundle fields that also reads by attribute."""
 
-class Bundle:
-    def __init__(self, **kwargs):
-        self._data = dict(kwargs)
-        for k, v in kwargs.items():
-            setattr(self, k, v)
-
-    def __getitem__(self, key):
-        return self._data[key]
-
-    def get(self, key, default=None):
-        return self._data.get(key, default)
-
-    def __contains__(self, key):
-        return key in self._data
-
-    def keys(self):
-        return self._data.keys()
-
-    def __iter__(self):
-        return iter(self._data)
-
-    def __len__(self):
-        return len(self._data)
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
 
 
 def section(prompt, heading):
@@ -66,35 +37,12 @@ def section(prompt, heading):
     return "\n".join(lines[start:end]).rstrip("\n")
 
 
-def test_ac_gen_001(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True)
-    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
 
-    comp = repo_root / "specs" / "components" / "foo" / "component.md"
-    comp.parent.mkdir(parents=True)
-    comp.write_text(COMPONENT_MD, encoding="utf-8")
-
-    log_path = tmp_path / "prompts.log"
-
-    def mock_backend(prompt, model, **params):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(prompt) + "\n")
-        nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        text = (
-            "-----BEGIN FILE " + nonce + ": foo.py-----\n"
-            "ok\n"
-            "-----END FILE " + nonce + "-----\n"
-            "-----END REPLY " + nonce + "-----\n"
-        )
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
-
-    bundle = Bundle(
+def make_bundle():
+    return Bundle(
         component_id="comp-foo",
         spec_bundle_hash="sha256:" + "a" * 64,
         spec="SPEC-MARK",
@@ -109,39 +57,66 @@ def test_ac_gen_001(tmp_path, monkeypatch):
         spec_bundle_parts={},
     )
 
-    generator.generate(bundle, "mock-model", repo_root=repo_root, llm_backend=mock_backend)
 
-    assert log_path.exists(), "mock model was never called"
-    lines = [l for l in log_path.read_text(encoding="utf-8").split("\n") if l]
-    assert len(lines) == 1
-    prompt = json.loads(lines[0])
+def test_ac_gen_001_cold_prompt_sections(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    repo_root = tmp_path
+
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
+
+    recorded = []
+
+    def mock_backend(prompt, model, **params):
+        recorded.append(prompt)
+        nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
+        text = (
+            "-----BEGIN FILE " + nonce + ": foo.py-----\n"
+            "x = 1\n"
+            "-----END FILE " + nonce + "-----\n"
+            "-----END REPLY " + nonce + "-----\n"
+        )
+        return {
+            "text": text,
+            "model": model,
+            "backend": "mock",
+            "model_call_error": None,
+        }
+
+    generator.generate(
+        make_bundle(),
+        "mock-model",
+        repo_root=repo_root,
+        llm_backend=mock_backend,
+    )
+
+    assert len(recorded) >= 1, "the mock model was never called"
+    prompt = recorded[0]
+    lines = prompt.split("\n")
 
     assert section(prompt, "## SPEC") == "SPEC-MARK"
     assert section(prompt, "## DEPENDENCY CONTEXT") == "### comp-bar\nDC-MARK"
 
-    headings = [
-        "## SPEC",
-        "## INTERFACE",
-        "## CONSTRAINTS",
-        "## DEPENDENCY INTERFACES",
-        "## DEPENDENCY CONTEXT",
-        "## VARS",
-        "## GLOSSARY",
-    ]
-    expected = {
-        "IFACE-MARK": "## INTERFACE",
-        "CONS-MARK": "## CONSTRAINTS",
-        "DI-MARK": "## DEPENDENCY INTERFACES",
-        "VAR-MARK": "## VARS",
-        "GLOSS-MARK": "## GLOSSARY",
+    own_sections = {
+        "## INTERFACE": "IFACE-MARK",
+        "## CONSTRAINTS": "CONS-MARK",
+        "## DEPENDENCY INTERFACES": "DI-MARK",
+        "## VARS": "VAR-MARK",
+        "## GLOSSARY": "GLOSS-MARK",
     }
-    sections = {h: section(prompt, h) for h in headings}
-    for marker, heading in expected.items():
-        assert marker in sections[heading], (marker, heading, sections[heading])
-        for other in headings:
+    all_headings = ["## SPEC", "## DEPENDENCY CONTEXT"] + list(own_sections)
+    for heading, marker in own_sections.items():
+        assert heading in lines, heading + " missing from prompt"
+        assert marker in section(prompt, heading), marker + " not in " + heading
+        for other in all_headings:
             if other != heading:
-                assert marker not in sections[other], (marker, other)
+                assert marker not in section(prompt, other), marker + " also in " + other
 
-    prompt_lines = prompt.split("\n")
-    for forbidden in ("## DEPENDENCY USAGE", "## HINT_CODE", "## RETRY_FEEDBACK"):
-        assert forbidden not in prompt_lines, forbidden
+    assert "### comp-bar" in section(prompt, "## DEPENDENCY INTERFACES")
+    assert "### VAR-X" in section(prompt, "## VARS")
+
+    assert "## DEPENDENCY USAGE" not in lines
+    assert "## HINT_CODE" not in lines
+    assert "## RETRY_FEEDBACK" not in lines

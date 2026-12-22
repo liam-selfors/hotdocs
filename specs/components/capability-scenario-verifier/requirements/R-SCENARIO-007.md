@@ -25,7 +25,8 @@
   - `testing` (`D402`): for each driver the capability's frontmatter
     `drivers` line declares (`specs/architecture/test-drivers.md`),
     sorted, `"\n## Test driver: " + name + "\n\n" +
-    guidance()["test_author"]` stripped, joined; `""` when none. The
+    guidance()["test_author"].strip()`, joined with nothing between and
+    not stripped again, so the text starts with a newline; `""` when none. The
     adapter is `<repo_root>/gen/driver-<name>/driver_<name, - as _>.py`,
     else the same path under the tool root, loaded by path; with
     neither, each `generated-test` scenario of that capability is a
@@ -42,3 +43,4 @@
   `separators=(",", ":")`. A current test is returned as
   `{"model_call_error": None, "file": {"path": <that path>, "content":
   <its text>}}`, `test-author` neither loaded nor called.
+  A test `R-SCENARIO-010` sets aside is authored, never reused.

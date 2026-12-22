@@ -1,9 +1,9 @@
-# hotdocs-criterion: sha256:671064151e7e735ed017b25439ce008d7500ddd9ef2124faba9f1afb4216a28c
-"""AC-INIT-011: the hotdocs.toml schema's [generate] table, place by place (R-INIT-009)."""
+# hotdocs-criterion: sha256:aff11788d59859cb0fb3f2b50c6156fb36f7644a7ec0b485f05742b755b54d87
+"""AC-INIT-011 (covers R-INIT-009): the declared asset
+schemas/hotdocs-toml.schema.json validates the [generate] table exactly
+as interface/data/HotdocsToml.md states it."""
 
 import pytest
-
-import hotdocs_init  # noqa: F401  (module under test; the schema is read via asset_runner)
 
 
 CASES = [
@@ -36,9 +36,15 @@ CASES = [
 @pytest.mark.parametrize(
     "instance, expected",
     CASES,
-    ids=["valid", "null-values", "max-attempts-below-1", "mode-not-allowed", "unexpected-key"],
+    ids=[
+        "valid",
+        "null-values",
+        "max-attempts-below-1",
+        "mode-not-allowed",
+        "unexpected-key",
+    ],
 )
-def test_ac_init_011_generate_table_validation(asset_runner, instance, expected):
+def test_ac_init_011_generate_table(asset_runner, instance, expected):
     run = asset_runner("schemas/hotdocs-toml.schema.json")
     result = run("validate", [instance])
     assert list(result) == expected

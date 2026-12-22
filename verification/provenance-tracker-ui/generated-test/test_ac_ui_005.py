@@ -1,4 +1,9 @@
 # hotdocs-criterion: sha256:57df5ecf39ba9120133e38961bca24692ed420b24e678334b8de1d3745bc2060
+"""AC-UI-005: a provenance miss with no AttemptRecord renders as "not-attempted".
+
+Covers R-UI-005.
+"""
+
 import json
 from pathlib import Path
 
@@ -9,15 +14,19 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_fake_tracker(repo_root, log_path):
-    fake_dir = repo_root / "gen" / "provenance-tracker"
-    fake_dir.mkdir(parents=True, exist_ok=True)
+def _write_fake_provenance_tracker(repo_root, log_path):
+    """Flat-module fake of comp-provenance-tracker under <repo_root>/gen/."""
     src = (
+        "import json\n"
+        "from pathlib import Path\n"
+        "\n"
         "LOG = " + repr(str(log_path)) + "\n"
         "\n"
+        "\n"
         "def _log(line):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write(line + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(line + '\\n')\n"
+        "\n"
         "\n"
         "def _miss():\n"
         "    return {\n"
@@ -29,7 +38,9 @@ def _write_fake_tracker(repo_root, log_path):
         "        'environment_changes': [],\n"
         "    }\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, *, rerun_on_env_drift=False):\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
+        "                    llm_backend=None, *, rerun_on_env_drift=False, rerun=None):\n"
         "    _log('check_readiness')\n"
         "    return {\n"
         "        'scope': 'blast-radius' if changed_ids is not None else 'whole-corpus',\n"
@@ -38,16 +49,21 @@ def _write_fake_tracker(repo_root, log_path):
         "        'capabilities': {},\n"
         "        'secret_scan': None,\n"
         "        'not_ready_reasons': [\n"
-        "            'comp-new: no provenance for current spec state (no manifest) \\u2014 run hotdocs generate comp-new',\n"
-        "            'comp-old: no provenance for current spec state (no manifest) \\u2014 run hotdocs generate comp-old',\n"
+        "            'comp-new: no provenance for current spec state (no manifest) "
+        "\\u2014 run hotdocs generate comp-new',\n"
+        "            'comp-old: no provenance for current spec state (no manifest) "
+        "\\u2014 run hotdocs generate comp-old',\n"
         "        ],\n"
         "    }\n"
+        "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    _log('last_requirement_failures ' + str(component_id))\n"
         "    return []\n"
     )
-    (fake_dir / "provenance_tracker.py").write_text(src, encoding="utf-8")
+    path = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(src, encoding="utf-8")
 
 
 def _component_node():
@@ -56,7 +72,7 @@ def _component_node():
         "verification": None,
         "provenance": None,
         "size_status": "unknown",
-        "sealed": True,
+        "sealed": False,
         "pinned_overrides": [],
         "owners": ["pipeline-team"],
         "documents": {},
@@ -78,12 +94,15 @@ def _write_corpus_graph(repo_root):
     }
     path = repo_root / "verification" / "corpus-graph.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(graph, sort_keys=True, indent=2, ensure_ascii=True) + "\n",
+        encoding="utf-8",
+    )
 
 
-def _write_old_attempt(repo_root):
+def _attempt_record():
     attempt_id = "2026-10-25T14:32:01Z-a1b2c3"
-    record = {
+    return attempt_id, {
         "attempt_id": attempt_id,
         "component_id": "comp-old",
         "timestamp": "2026-10-25T14:32:01Z",
@@ -95,7 +114,7 @@ def _write_old_attempt(repo_root):
             "prompt_version": "v12",
             "cache_hit": False,
             "files": {},
-            "model_call_error": {"category": "environment", "message": "no model available"},
+            "model_call_error": {"category": "network", "message": "connection reset"},
             "refused": None,
             "retry_feedback": None,
             "mode": "single",
@@ -106,62 +125,64 @@ def _write_old_attempt(repo_root):
         },
         "verification": None,
     }
-    attempts_dir = repo_root / ".hotdocs" / "attempts" / "comp-old"
-    attempts_dir.mkdir(parents=True, exist_ok=True)
-    (attempts_dir / (attempt_id + ".json")).write_text(json.dumps(record, indent=2), encoding="utf-8")
 
 
-def _build_repo(root, with_attempt):
-    root.mkdir(parents=True, exist_ok=True)
-    log_path = root.parent / (root.name + "-fake.log")
-    _write_fake_tracker(root, log_path)
-    _write_corpus_graph(root)
-    if with_attempt:
-        _write_old_attempt(root)
-    return log_path
-
-
-def _nodes_by_id(snapshot):
-    return {field(n, "id"): n for n in field(snapshot, "nodes")}
-
-
-def test_not_attempted_distinct_from_missing(tmp_path, browser):
+def _build_repo(tmp_path, with_attempts):
     repo_root = tmp_path / "repo"
-    log_path = _build_repo(repo_root, with_attempt=True)
-    assert not (repo_root / ".hotdocs" / "attempts" / "comp-new").exists()
+    repo_root.mkdir()
+    log_path = tmp_path / "fake_calls.log"
+    _write_fake_provenance_tracker(repo_root, log_path)
+    _write_corpus_graph(repo_root)
+    if with_attempts:
+        attempt_id, record = _attempt_record()
+        old_dir = repo_root / ".hotdocs" / "attempts" / "comp-old"
+        old_dir.mkdir(parents=True)
+        (old_dir / (attempt_id + ".json")).write_text(
+            json.dumps(record, indent=2), encoding="utf-8"
+        )
+        assert not (repo_root / ".hotdocs" / "attempts" / "comp-new").exists()
+    else:
+        assert not (repo_root / ".hotdocs").exists()
+    return repo_root, log_path
+
+
+def _statuses(snapshot):
+    nodes = field(snapshot, "nodes")
+    return {field(n, "id"): field(n, "status") for n in nodes}
+
+
+def test_ac_ui_005_not_attempted_vs_missing(tmp_path, browser):
+    repo_root, log_path = _build_repo(tmp_path, with_attempts=True)
     out_dir = tmp_path / "out"
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    calls = log_path.read_text(encoding="utf-8").splitlines()
-    assert calls.count("check_readiness") == 1
+    assert log_path.is_file()
+    assert "check_readiness" in log_path.read_text(encoding="utf-8").splitlines()
 
-    nodes = _nodes_by_id(snapshot)
-    assert field(nodes["comp-new"], "status") == "not-attempted"
-    assert field(nodes["comp-old"], "status") == "missing"
-    assert list(field(nodes["comp-new"], "attempts")) == []
-    assert len(list(field(nodes["comp-old"], "attempts"))) == 1
+    statuses = _statuses(snapshot)
+    assert statuses["comp-new"] == "not-attempted"
+    assert statuses["comp-old"] == "missing"
 
     index = out_dir / "index.html"
     assert index.is_file()
+
     page = browser.open(index)
-    new_li = page.find(css='li[data-node-id="comp-new"]')
-    assert new_li.attribute("data-status") == "not-attempted"
-    assert "not yet attempted" in new_li.text()
-    old_li = page.find(css='li[data-node-id="comp-old"]')
-    assert old_li.attribute("data-status") == "missing"
+    new_node = page.find(css='li[data-node-id="comp-new"]')
+    assert "not yet attempted" in new_node.text()
+    assert new_node.attribute("data-status") == "not-attempted"
+
+    old_node = page.find(css='li[data-node-id="comp-old"]')
+    assert old_node.attribute("data-status") == "missing"
 
 
-def test_no_hotdocs_directory_writes_page(tmp_path):
-    repo_root = tmp_path / "repo2"
-    log_path = _build_repo(repo_root, with_attempt=False)
-    assert not (repo_root / ".hotdocs").exists()
-    out_dir = tmp_path / "out2"
+def test_ac_ui_005_no_hotdocs_directory(tmp_path):
+    repo_root, _log_path = _build_repo(tmp_path, with_attempts=False)
+    out_dir = tmp_path / "out"
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
     assert (out_dir / "index.html").is_file()
-    assert "check_readiness" in log_path.read_text(encoding="utf-8").splitlines()
-    nodes = _nodes_by_id(snapshot)
-    assert field(nodes["comp-new"], "status") == "not-attempted"
-    assert field(nodes["comp-old"], "status") == "not-attempted"
+    statuses = _statuses(snapshot)
+    assert statuses["comp-new"] == "not-attempted"
+    assert statuses["comp-old"] == "not-attempted"

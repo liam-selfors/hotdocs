@@ -1,27 +1,29 @@
-# hotdocs-criterion: sha256:95524da8e0479be1f47d6898269d30a6a801268dd19520ca150a9aa9960db68a
-import dataclasses
+# hotdocs-criterion: sha256:9d9c8108104e4e3c13c4fea6eb2dfa5f5f92df3f191f86e32c02c6d78f81f011
+"""AC-GEN-025: the prompt names the real module and each declared asset
+path before its first `## SPEC` line (R-GEN-015)."""
+
 import re
-from collections.abc import Mapping
 from pathlib import Path
+
+import pytest
 
 import generator
 
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-widget-maker\n"
-    "title: Widget Maker\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "sealed: false\n"
-    "assets: [fake:static/app.txt]\n"
-    "---\n"
-    "\n"
-    "# Widget Maker\n"
-)
+COMPONENT_MD = """---
+id: comp-widget-maker
+title: Widget Maker
+status: draft
+owners: [pipeline-team]
+depends_on: []
+sealed: false
+assets: [fake:static/app.txt]
+---
 
-KIND_FAKE_PY = '''from pathlib import Path
+# Widget Maker
+"""
+
+FAKE_ADAPTER = '''from pathlib import Path
 
 KIND = "fake"
 
@@ -36,7 +38,7 @@ def provision(repo_root):
     return {"ok": True, "reason": "", "versions": {"fakeprog": "2.0.0"}, "lockfile_sha256": None}
 '''
 
-KIND_PYTHON_PY = '''from pathlib import Path
+PYTHON_ADAPTER = '''from pathlib import Path
 
 KIND = "python"
 
@@ -49,7 +51,7 @@ def provision(repo_root):
     return {"ok": True, "reason": "", "versions": {"python": "3.12"}, "lockfile_sha256": None, "interpreter": "/fake/python"}
 '''
 
-DEFINITION_SECTIONS = [
+SECTIONS = [
     "Layout",
     "Environment",
     "Surface",
@@ -60,120 +62,126 @@ DEFINITION_SECTIONS = [
 ]
 
 
-@dataclasses.dataclass
-class Bundle(Mapping):
-    component_id: str
-    spec_bundle_hash: str
-    spec: str
-    interface: str
-    constraints: str
-    dependency_interfaces: dict = dataclasses.field(default_factory=dict)
-    dependency_context: dict = dataclasses.field(default_factory=dict)
-    dependency_usage: dict = dataclasses.field(default_factory=dict)
-    vars: dict = dataclasses.field(default_factory=dict)
-    glossary: str = ""
-    hint_code: object = None
-    spec_bundle_parts: dict = dataclasses.field(default_factory=dict)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+class Bundle:
+    """An object with the SpecBundle fields, readable by attribute or key."""
+
+    _FIELDS = (
+        "component_id",
+        "spec_bundle_hash",
+        "spec",
+        "interface",
+        "constraints",
+        "dependency_interfaces",
+        "dependency_context",
+        "dependency_usage",
+        "vars",
+        "glossary",
+        "hint_code",
+        "spec_bundle_parts",
+    )
+
+    def __init__(self, **kwargs):
+        for name in self._FIELDS:
+            setattr(self, name, kwargs[name])
 
     def __getitem__(self, key):
-        if key not in self._keys():
+        if key not in self._FIELDS:
             raise KeyError(key)
         return getattr(self, key)
 
+    def get(self, key, default=None):
+        return getattr(self, key) if key in self._FIELDS else default
+
+    def keys(self):
+        return list(self._FIELDS)
+
     def __iter__(self):
-        return iter(self._keys())
+        return iter(self._FIELDS)
 
     def __len__(self):
-        return len(self._keys())
+        return len(self._FIELDS)
 
-    def _keys(self):
-        return [f.name for f in dataclasses.fields(self)]
+    def __contains__(self, key):
+        return key in self._FIELDS
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def plant_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "widget-maker"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(COMPONENT_MD, encoding="utf-8")
-
-    arch = repo_root / "specs" / "architecture"
-    arch.mkdir(parents=True)
+    write(repo_root / "specs" / "components" / "widget-maker" / "component.md", COMPONENT_MD)
     definition = "# Fake\n"
-    for name in DEFINITION_SECTIONS:
-        definition = definition + "\n## " + name + "\nx\n"
-    (arch / "asset-kind-fake.md").write_text(definition, encoding="utf-8")
-
-    fake_dir = repo_root / "gen" / "kind-fake"
-    fake_dir.mkdir(parents=True)
-    (fake_dir / "kind_fake.py").write_text(KIND_FAKE_PY, encoding="utf-8")
-
-    py_dir = repo_root / "gen" / "kind-python"
-    py_dir.mkdir(parents=True)
-    (py_dir / "kind_python.py").write_text(KIND_PYTHON_PY, encoding="utf-8")
+    for name in SECTIONS:
+        definition = definition + "\n## " + name + "\n\nx\n"
+    write(repo_root / "specs" / "architecture" / "asset-kind-fake.md", definition)
+    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", FAKE_ADAPTER)
+    write(repo_root / "gen" / "kind-python" / "kind_python.py", PYTHON_ADAPTER)
 
 
-def make_backend(log_path, prompt_path):
-    def backend(prompt, model, **params):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("call\n")
-        with open(prompt_path, "w", encoding="utf-8") as fh:
-            fh.write(prompt)
+def test_ac_gen_025_prompt_names_module_and_assets_before_spec(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    plant_fixture(repo_root)
+
+    bundle = Bundle(
+        component_id="comp-widget-maker",
+        spec_bundle_hash="sha256:" + "ab" * 32,
+        spec="# Widget Maker\n\nMakes widgets.",
+        interface="# Library\n\nmake() -> str",
+        constraints="# Constraints\n\nNone.",
+        dependency_interfaces={},
+        dependency_context={},
+        dependency_usage={},
+        vars={},
+        glossary="# Glossary",
+        hint_code=None,
+        spec_bundle_parts={},
+    )
+
+    prompts = []
+
+    def mock_backend(prompt, model, **params):
+        prompts.append(prompt)
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        text = (
+        reply = (
             "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
-            "def make():\n"
-            "    return 1\n"
-            "-----END FILE " + nonce + "-----\n"
-            "-----BEGIN FILE " + nonce + ": static/app.txt-----\n"
-            "ok\n"
-            "-----END FILE " + nonce + "-----\n"
-            "-----END REPLY " + nonce + "-----\n"
+            + "def make():\n"
+            + "    return 'widget'\n"
+            + "-----END FILE " + nonce + "-----\n"
+            + "-----BEGIN FILE " + nonce + ": static/app.txt-----\n"
+            + "ok\n"
+            + "-----END FILE " + nonce + "-----\n"
+            + "-----END REPLY " + nonce + "-----\n"
         )
         return {
-            "text": text,
+            "text": reply,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
         }
 
-    return backend
-
-
-def test_prompt_names_module_and_assets_before_spec(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
-    plant_fixture(repo_root)
-
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    log_path = log_dir / "calls.log"
-    prompt_path = log_dir / "prompt.txt"
-
-    bundle = Bundle(
-        component_id="comp-widget-maker",
-        spec_bundle_hash="sha256:" + "ab" * 32,
-        spec="Widget Maker makes widgets.",
-        interface="make() -> int",
-        constraints="None.",
-        glossary="Widget: a thing.",
-    )
-
-    generator.generate(
+    result = generator.generate(
         bundle,
-        "mock-model",
+        "claude-sonnet-5",
         repo_root=repo_root,
-        llm_backend=make_backend(log_path, prompt_path),
+        llm_backend=mock_backend,
     )
 
-    assert log_path.exists(), "mock model was never called"
-    assert log_path.read_text(encoding="utf-8").count("call\n") >= 1
+    assert field(result, "refused") is None
+    assert len(prompts) == 1, "the mock model was not called exactly once"
 
-    prompt = prompt_path.read_text(encoding="utf-8")
+    prompt = prompts[0]
     lines = prompt.split("\n")
     assert "## SPEC" in lines, "prompt has no '## SPEC' line"
-    spec_index = lines.index("## SPEC")
-    before = "\n".join(lines[:spec_index])
+    first_spec = lines.index("## SPEC")
+    before_spec = "\n".join(lines[:first_spec])
 
-    assert "widget_maker.py" in before
-    assert "static/app.txt" in before
+    assert "widget_maker.py" in before_spec
+    assert "static/app.txt" in before_spec

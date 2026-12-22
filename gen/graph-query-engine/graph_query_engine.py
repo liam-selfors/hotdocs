@@ -1,4 +1,4 @@
-"""Graph Query Engine: the eight shared DuckDB views over the spec corpus."""
+"""Graph Query Engine: loads the eight shared DuckDB views from sql/views.sql."""
 
 import json
 import re
@@ -6,59 +6,49 @@ from pathlib import Path
 
 import yaml
 
-_VIEW = re.compile(r"(?i:CREATE\s+OR\s+REPLACE\s+VIEW)\s+([a-z_][a-z0-9_]*)")
-_QUERY = re.compile(r"(?i:SELECT|WITH)(?![A-Za-z0-9_])")
-_NAME = re.compile(r"-- name: ([a-z_][a-z0-9_]*)")
 _FRONTMATTER_CALL = re.compile(r"read_yaml_frontmatter\('([^']*)', filename:=true\)")
+
+_VIEW_HEAD = re.compile(
+    r"(?i:CREATE\s+OR\s+REPLACE\s+VIEW)\s+([a-z_][a-z0-9_]*)(?![A-Za-z0-9_])"
+)
+_QUERY_HEAD = re.compile(r"(?i:SELECT|WITH)(?![A-Za-z0-9_])")
+_NAME_COMMENT = re.compile(r"-- name: ([a-z_][a-z0-9_]*)")
 
 _EMPTY_FRONTMATTER = (
     "(SELECT NULL::VARCHAR AS id, NULL::VARCHAR AS title, "
     "NULL::VARCHAR AS status, NULL::VARCHAR AS filename WHERE false)"
 )
 
-_EMPTY_PROVENANCE = (
-    "CREATE OR REPLACE VIEW component_provenance AS\n"
-    "SELECT\n"
-    "  NULL::VARCHAR AS component_id,\n"
-    "  NULL::VARCHAR AS spec_bundle_hash,\n"
-    "  NULL::STRUCT(status VARCHAR) AS verification_report,\n"
-    "  NULL::STRUCT(status VARCHAR) AS license_scan,\n"
-    "  NULL::STRUCT(status VARCHAR) AS secret_scan,\n"
-    "  NULL::BOOLEAN AS provenance_hit\n"
-    "WHERE false;"
-)
+_EMPTY_PROVENANCE = """CREATE OR REPLACE VIEW component_provenance AS
+SELECT
+  NULL::VARCHAR AS component_id,
+  NULL::VARCHAR AS component_id_1,
+  NULL::VARCHAR AS spec_bundle_hash,
+  NULL::STRUCT(passed BOOLEAN) AS verification_report,
+  NULL::STRUCT(passed BOOLEAN) AS license_scan,
+  NULL::STRUCT(passed BOOLEAN) AS secret_scan,
+  NULL::BOOLEAN AS provenance_hit,
+  NULL::VARCHAR AS filename
+WHERE false"""
 
 
-def _line(text, offset):
-    return text.count("\n", 0, offset) + 1
+def _line(text, pos):
+    return text.count("\n", 0, pos) + 1
 
 
-def _statement(text, start, head, comments, end):
-    body = text[head:end]
-    sql = text[start:end]
-    m = _VIEW.match(body)
-    if m:
-        return {"form": "view", "name": m.group(1), "sql": sql}
-    if _QUERY.match(body):
-        for comment in comments:
-            nm = _NAME.fullmatch(comment)
-            if nm:
-                return {"form": "query", "name": nm.group(1), "sql": sql}
-    raise ValueError(f"statement of neither form at line {_line(text, head)}")
+def _sql_string(value):
+    return "'" + value.replace("'", "''") + "'"
 
 
 def split_sql(text):
     statements = []
-    n = len(text)
     start = 0
-    i = 0
     head = None
     comments = []
+    i = 0
+    n = len(text)
     while i < n:
-        ch = text[i]
-        if ch.isspace():
-            i += 1
-            continue
+        c = text[i]
         if text.startswith("--", i):
             end = text.find("\n", i)
             if end == -1:
@@ -66,120 +56,121 @@ def split_sql(text):
             if head is None:
                 comments.append(text[i:end])
             i = end
-            continue
-        if text.startswith("/*", i):
+        elif text.startswith("/*", i):
             end = text.find("*/", i + 2)
             if end == -1:
-                raise ValueError(f"unclosed comment at line {_line(text, i)}")
+                raise ValueError(f"line {_line(text, i)}: unclosed comment")
             i = end + 2
-            continue
-        if head is None:
-            head = i
-        if ch == "'":
+        elif c == "'":
+            if head is None:
+                head = i
             j = i + 1
             while True:
-                j = text.find("'", j)
-                if j == -1:
-                    raise ValueError(f"unclosed string at line {_line(text, i)}")
-                if text.startswith("''", j):
-                    j += 2
+                k = text.find("'", j)
+                if k == -1:
+                    raise ValueError(f"line {_line(text, i)}: unclosed string")
+                if text.startswith("''", k):
+                    j = k + 2
                     continue
                 break
-            i = j + 1
-            continue
-        if ch == '"':
-            j = text.find('"', i + 1)
-            if j == -1:
-                raise ValueError(
-                    f"unclosed quoted identifier at line {_line(text, i)}"
-                )
-            i = j + 1
-            continue
-        if ch == ";":
-            statements.append(_statement(text, start, head, comments, i + 1))
+            i = k + 1
+        elif c == '"':
+            if head is None:
+                head = i
+            k = text.find('"', i + 1)
+            if k == -1:
+                raise ValueError(f"line {_line(text, i)}: unclosed quoted identifier")
+            i = k + 1
+        elif c == ";":
+            if head is None:
+                head = i
+            statements.append(_classify(text, start, head, i, comments))
             start = i + 1
             head = None
             comments = []
-        i += 1
+            i += 1
+        elif c.isspace():
+            i += 1
+        else:
+            if head is None:
+                head = i
+            i += 1
     if head is not None:
-        raise ValueError(f"text after the last ; at line {_line(text, head)}")
+        raise ValueError(f"line {_line(text, head)}: text after the last ;")
     return statements
 
 
-def _literal(value):
-    return "'" + value.replace("'", "''") + "'"
+def _classify(text, start, head, semi, comments):
+    sql = text[start:semi + 1]
+    body = text[head:semi + 1]
+    m = _VIEW_HEAD.match(body)
+    if m:
+        return {"form": "view", "name": m.group(1), "sql": sql}
+    if _QUERY_HEAD.match(body):
+        for comment in comments:
+            nm = _NAME_COMMENT.fullmatch(comment)
+            if nm:
+                return {"form": "query", "name": nm.group(1), "sql": sql}
+    raise ValueError(f"line {_line(text, head)}: unexpected statement")
 
 
-def _glob(con, pattern):
-    rows = con.execute(
-        f"SELECT file FROM glob({_literal(pattern)}) ORDER BY file"
-    ).fetchall()
-    return [row[0] for row in rows]
-
-
-def _frontmatter(text):
-    if not text.startswith("---\n"):
-        return None
-    lines = text[4:].split("\n")
-    for k, line in enumerate(lines):
-        if line == "---":
-            return "\n".join(lines[:k])
-    return None
-
-
-def _no_null(structure):
-    if structure == "NULL":
-        return "VARCHAR"
-    if isinstance(structure, dict):
-        return {k: _no_null(v) for k, v in structure.items()}
-    if isinstance(structure, list):
-        return [_no_null(v) for v in structure]
-    return structure
+def _no_null(t):
+    if isinstance(t, dict):
+        return {k: _no_null(v) for k, v in t.items()}
+    if isinstance(t, list):
+        return [_no_null(v) for v in t]
+    return "VARCHAR" if t == "NULL" else t
 
 
 def _frontmatter_relation(con, pattern):
+    files = con.execute(
+        f"SELECT file FROM glob({_sql_string(pattern)}) ORDER BY file"
+    ).fetchall()
     rows = []
-    for path in _glob(con, pattern):
-        fm = _frontmatter(Path(path).read_text(encoding="utf-8"))
-        if fm is None:
+    for (path,) in files:
+        text = Path(path).read_text(encoding="utf-8")
+        if not text.startswith("---\n"):
             continue
+        lines = text[4:].split("\n")
+        if "---" not in lines:
+            continue
+        fm = "\n".join(lines[:lines.index("---")])
         try:
             data = yaml.safe_load(fm)
         except yaml.YAMLError:
             continue
         if not isinstance(data, dict):
             continue
-        row = {}
-        for key, value in data.items():
-            if str(key) != "filename":
-                row[str(key)] = value
+        row = {str(k): v for k, v in data.items() if str(k) != "filename"}
         row["filename"] = path
         rows.append(row)
     if not rows:
         return _EMPTY_FRONTMATTER
     payload = json.dumps(rows, default=str, ensure_ascii=False)
-    merged = json.loads(
+    structure = json.loads(
         con.execute("SELECT json_structure(?::JSON)", [payload]).fetchone()[0]
     )[0]
-    structure = {k: v for k, v in merged.items() if k != "filename"}
-    structure["filename"] = merged["filename"]
+    structure["filename"] = structure.pop("filename")
     structure = _no_null(structure)
+    shape = json.dumps([structure], ensure_ascii=False)
     return (
-        f"(SELECT unnest(from_json({_literal(payload)}, "
-        f"{_literal(json.dumps([structure]))}), recursive := true))"
+        f"(SELECT unnest(from_json({_sql_string(payload)}, "
+        f"{_sql_string(shape)}), recursive := true))"
     )
 
 
 def load_views(con, repo_root):
-    root = str(repo_root)
     text = (Path(__file__).parent / "sql" / "views.sql").read_text(encoding="utf-8")
+    root = str(repo_root)
     for stmt in split_sql(text):
         sql = stmt["sql"].replace("{repo_root}", root)
-        if stmt["name"] == "component_provenance" and not _glob(
-            con, f"{root}/verification/*/.provenance.json"
-        ):
-            sql = _EMPTY_PROVENANCE
         sql = _FRONTMATTER_CALL.sub(
             lambda m: _frontmatter_relation(con, m.group(1)), sql
         )
+        if stmt["name"] == "component_provenance" and not con.execute(
+            "SELECT file FROM glob("
+            + _sql_string(f"{root}/verification/*/.provenance.json")
+            + ")"
+        ).fetchall():
+            sql = _EMPTY_PROVENANCE
         con.execute(sql)

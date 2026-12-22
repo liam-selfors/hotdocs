@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:29c1d40e5dd1bd88bd16579b772db4036dba56dd4d86392641f3dc1cf39e18ae",
+  "spec_bundle_hash": "sha256:a62485d8cf87db6b9af5b1a5f0d247c1972c5b52a25813ad3b8c80537389bbd4",
   "spec_bundle_parts": {
     "spec": "sha256:9451867d0eda3f5cae048c903edef53b1a42a90b557050fe3f20fa2cc6ee6cc4",
-    "dependency_code": "sha256:780187663ec642b07b354a90fcf01e9dcaba1b12558ca07d3fd77ee2cc2d6a5e"
+    "dependency_code": "sha256:bac558e4b3740157f6902b838a3035b707b1a86be9460d80468f5fd48e6b2d84"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:22:13Z",
+  "generated_at": "2026-12-22T08:09:56Z",
   "verification_run_id": "spec-bundle-assembler-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -250,6 +250,7 @@
       "R-ASSEMBLE-019": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8898305084745762,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -453,7 +454,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",

@@ -13,7 +13,8 @@
   lowercased, `-` as `_`) for each id whose file exists, so the
   verification that follows (`R-GATE-011`'s too) authors them afresh.
   On a short-circuiting hit with `reauthor` `None` or `[]`, or for a
-  sealed component, nothing is deleted.
+  sealed component, this rule deletes nothing (`R-GATE-015` still
+  removes tests no criterion asks for).
 
   `main` MUST take `--reauthor` as `specs/architecture/generate-cli.md`
   says, passing its ids as that list, `None` when not given, and check it

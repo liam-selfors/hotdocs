@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8ef2c14ada3a7e5111fa4eba95ad4258e42ee4f1ff5099d6e6cba09499df096c",
+  "spec_bundle_hash": "sha256:3a53b88dca1f2bf5d6aacb9f30a71e1a1cd442d2f612991f58b324dcd79f764f",
   "spec_bundle_parts": {
     "spec": "sha256:4cecd050f41c99529453dfecda171f5b06d40997c07d0de564347991294ce497",
-    "dependency_code": "sha256:73835cc1e08170f01155915a1556bc634d3c726443b9d1a1892ebb7603cc7f95"
+    "dependency_code": "sha256:83fdc6bf7b59129d552f6335d94985acfb6c005fdfcbe1c38b73769b71f112aa"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T21:53:32Z",
+  "generated_at": "2026-12-22T10:13:38Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -130,14 +130,14 @@
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "The criterion's case is a component Definitions entry that names a glossary term, is worded too differently to trip R-LINT-011, and contradicts the glossary. `_rule_011_015` handles it as R-LINT-015 requires.\n\n1. For each component root (`c.roots()`), it finds the `## Definitions` section with `_section`. `_entries` parses every `- **<Term>**` item, joining continuation lines, into (line, term, local text).\n2. It looks the term up in the corpus's `glossary_defs` by its lowercased name. An entry naming no glossary term is skipped.\n3. `_overlap` gives the share of the glossary definition's tokens that also appear in the local text. At 0.8 or more it reports R-LINT-011 and never calls the judge. A substantially reworded entry falls below 0.8, so only entries R-LINT-011 does not catch reach the model-backed branch.\n4. With a judge supplied, it calls `c.judge(term, local, glossary)`, the `judge(term, local_text, glossary_text)` signature in the library interface. A `None` verdict is reported as `skipped`. Otherwise it unpacks `(conflicts, rationale)`.\n5. When `conflicts` is true, it adds `Finding('R-LINT-015', 'fail', <component.md rel path>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale=rationale)`. `_f`'s default severity is `fail`.\n6. The finding counts in `hard_failures`, so the report has a hard failure and the CLI convention gives exit 1. The judge's rationale is kept on the finding: `Finding.to_json()` includes `rationale` whenever it is set, and the text format prints `    rationale: <rationale>` after the finding line. That is the structured rationale `specs/architecture/acceptance-criteria.md` requires for an llm-judge evaluation.\n7. The finding is filed against the component's `component.md`, so `_keep` retains it whenever the linted paths include that component or the whole corpus.\n\nAdjacent behavior is also consistent with the requirement. With no judge, the entry yields a visible `skipped` R-LINT-015 finding, neither a pass nor a crash. A non-conflicting verdict yields no finding.\n\nOne caveat does not fail the criterion. `main` always calls `lint(...)` without a `judge`, so `hotdocs lint` on the command line can only report R-LINT-015 as skipped. But the CLI interface defines no flag or variable for configuring a model. The only means the spec gives for supplying one is the library's `lint(..., judge=...)` parameter, so 'with a model configured' can only mean supplying `judge`. If a command-line path to a model is intended, that gap belongs in the interface spec, not in this implementation."
+        "rationale": "`_rule_011_015` (spec_linter.py) handles the criterion's case as R-LINT-015 and the library interface require.\n\n1. **Finds the entry.** For each active component's `component.md`, it locates `## Definitions` with `_section`. `_entries` then parses each `- **<Term>**` item, joining continuation lines, into (line, term, local text).\n2. **Matches it to the glossary.** It looks the term up in `glossary_defs` by its lowercased name. Entries that name no glossary term are skipped.\n3. **Leaves near-copies to R-LINT-011.** `_overlap` measures the share of the glossary definition's tokens that appear in the local text. At 0.8 or more it reports R-LINT-011 and never calls the judge. A substantially reworded entry falls below 0.8, so only entries R-LINT-011 does not catch reach the model-backed branch.\n4. **Calls the judge.** With a judge supplied, it calls `c.judge(term, local, glossary)`, matching the interface signature `judge(term, local_text, glossary_text)`. It unpacks `(conflicts, rationale)`, and a `None` verdict becomes a `skipped` finding.\n5. **Reports the conflict.** When `conflicts` is true, it emits `Finding('R-LINT-015', 'fail', <component.md>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale=rationale)`.\n6. **Keeps the rationale and fails the run.** `Finding.to_json()` includes `rationale` when it is set, and text output prints `    rationale: ...` under the finding. `hard_failures` counts the `fail`, so the exit code is 1.\n\nWith no judge, the code adds a visible `skipped` R-LINT-015 finding rather than passing silently or crashing. A non-conflicting verdict produces no finding.\n\nCaveat (not failing): `main` never passes a `judge`, so the `hotdocs lint` command can only report R-LINT-015 as skipped. However, the CLI interface defines no flag or variable for configuring a model. The only mechanism the spec defines is `lint(..., judge=...)`, so 'with a model configured' can only mean supplying `judge` through the library. A command-line way to configure the model would be an interface-spec gap, not an implementation defect."
       },
       {
         "id": "AC-LINT-015b",
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "With no model configured, `_rule_011_015` handles the criterion's case (a Definitions entry whose term, lowercased, matches a key in `glossary_defs` and whose token overlap with the glossary definition is below 0.8, so R-LINT-011 does not catch it) in the `elif c.judge is None` branch. That branch adds `Finding('R-LINT-015', 'skipped', <component.md rel path>, <entry line>, \"Definitions entry '<term>': no model configured; consistency with the glossary not checked\")`. The judge is never called, so this path cannot crash on a missing model. `main` always calls `lint(..., strict=strict)` without `judge`, so `hotdocs lint` takes this branch.\n\nThe notice is visible, not silent:\n- Text format prints `<file>:<line>: skipped R-LINT-015: Definitions entry '<term>': no model configured; ...`, and the summary line counts it in `<s> skipped` via `LintReport.skipped`, which counts severity 'skipped'.\n- JSON format includes it in `findings` and in `summary.skipped`.\n\nIt is not treated as passing, because it appears as an explicit skipped finding rather than being absent. It is also not a failure: `hard_failures` counts only 'fail' (and 'warn' under --strict), never 'skipped', so it contributes nothing to exit code 1, as the interface's 'skipped never fails' rule requires.\n\nThe finding is attached to the component's `component.md` at the entry's line, so `_keep` retains it whenever the linted paths include that component. Separately, a judge returning None also yields a skipped finding, which is consistent with the interface."
+        "rationale": "With no model configured, `_rule_011_015` handles the criterion's case in its `elif c.judge is None` branch. The case is a Definitions entry whose lowercased term matches a key in `glossary_defs`, with `_overlap` below 0.8, so R-LINT-011 does not catch it. That branch emits `Finding('R-LINT-015', 'skipped', <component.md rel path>, <entry line>, \"Definitions entry '<term>': no model configured; consistency with the glossary not checked\")` and never calls a judge, so a missing model cannot crash this path. `main` always calls `lint(...)` without `judge`, so `hotdocs lint` on the command line always takes this branch.\n\nThe notice is visible, not silent. The text format prints `<file>:<line>: skipped R-LINT-015: ...`, and the summary line counts it under `<s> skipped` (`LintReport.skipped` counts severity 'skipped'). The JSON format lists it in `findings` and counts it in `summary.skipped`.\n\nIt is not treated as passing, because it appears as an explicit skipped finding rather than being absent. It is not a failure either: `hard_failures` counts only 'fail' (plus 'warn' under --strict), never 'skipped', so it does not cause exit 1. That matches the interface's rule that skipped never fails.\n\nThe finding is filed against the component's `component.md`, so `_keep` retains it whenever the linted paths include that component or the whole corpus. A judge that returns None also yields a skipped finding, which is consistent with the library interface."
       },
       {
         "id": "AC-LINT-016",
@@ -379,6 +379,7 @@
       "R-LINT-041": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8879310344827587,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -605,7 +606,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",

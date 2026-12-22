@@ -13,7 +13,8 @@
   "attempts": [{"number": 1, "outcome": "verification_failed", "...": "generation-loop's attempt entry"}],
   "contradictions": [],
   "license_scan": { "...": "a LicenseScanResult" },
-  "secret_scan": { "...": "a SecretScanResult" }
+  "secret_scan": { "...": "a SecretScanResult" },
+  "removed_tests": []
 }
 ```
 
@@ -62,5 +63,10 @@ here.
 component, or when the call raised. With `block_reason`
 `"spec_contradiction"`, `verification`, `surface_report`, the scans and
 `model_call_error` are `null` and `attempts` is `[]`.
+
+`removed_tests` holds, as `str` with `/` separators, the paths relative
+to `repo_root` of the generated tests
+deleted because no criterion asks for them any more (`R-GATE-015`),
+sorted as strings, `[]` when none, on every path.
 
 Returned as a dict with exactly these keys.

@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:92a5cd2860cbfdbc8f9ad7f77cbf5a77c93355a76555e56741b4ffe527c7adf1
+# hotdocs-criterion: sha256:15bff7987edb43bcb057b3a31943e26ea251aaa665d58298d428d49b0511e7b5
+"""AC-GQE-016: split_sql splits testing.md's SPLIT_TEXT into exactly three statements.
+
+Covers: R-GQE-010
+"""
+
 import graph_query_engine
 
 
@@ -33,15 +38,26 @@ EXPECTED = [
 ]
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def test_ac_gqe_016_split_sql_returns_exact_statements():
     result = graph_query_engine.split_sql(SPLIT_TEXT)
 
-    assert isinstance(result, list)
-    assert len(result) == len(EXPECTED)
-    for got, want in zip(result, EXPECTED):
-        assert isinstance(got, dict)
-        assert set(got.keys()) == {"form", "name", "sql"}
-        assert got["form"] == want["form"]
-        assert got["name"] == want["name"]
-        assert got["sql"] == want["sql"]
-    assert result == EXPECTED
+    result = list(result)
+    assert len(result) == len(EXPECTED), result
+
+    normalized = [
+        {
+            "form": field(item, "form"),
+            "name": field(item, "name"),
+            "sql": field(item, "sql"),
+        }
+        for item in result
+    ]
+    assert normalized == EXPECTED
+
+    for item, expected in zip(result, EXPECTED):
+        if isinstance(item, dict):
+            assert item == expected

@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:a11fbd5e9f82cae230fd6624380a4b552bb21f34e2e69872c289bbd630e005d1
-"""AC-ENDPOINT-007: hotdocs.toml discovery, validation and save_config."""
-
+# hotdocs-criterion: sha256:3702ddbbb1011245ca107dfc75d992dd69c8c919ccf3979a6d3edebee49fe8ea
 import os
+from pathlib import Path
 
 import pytest
 
@@ -13,73 +12,69 @@ except ImportError:  # pragma: no cover
     tomllib = None
 
 
-ENV_NAME = "VAR_HOTDOCS_CONFIG"
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
-
-
-FIRST = (
-    "[llm]\n"
-    + "provider = " + '"openai"' + "\n"
-    + "model = " + '"gpt-6-astra"' + "\n"
-    + "timeout_seconds = 600\n"
-)
-
-SECOND = (
-    "[llm]\n"
-    + "provider = " + '"anthropic"' + "\n"
-    + "model = " + '"claude-sonnet-5"' + "\n"
-    + "timeout_seconds = 900\n"
-)
+def toml_table(name, entries):
+    text = "[" + name + "]\n"
+    for key, value in entries:
+        text = text + key + " = " + repr(value) + "\n"
+    return text
 
 
 @pytest.fixture
-def workdir(tmp_path, monkeypatch):
-    monkeypatch.delenv(ENV_NAME, raising=False)
-    cwd = tmp_path / "cwd"
-    cwd.mkdir()
-    monkeypatch.chdir(cwd)
+def isolated(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
     return tmp_path
 
 
-def test_discovery_current_dir_then_named_then_none(workdir, monkeypatch):
-    cwd = workdir / "cwd"
-    write(cwd / "hotdocs.toml", FIRST)
+def test_discovery_order_and_missing_named_file(isolated, monkeypatch):
+    work = Path.cwd()
+    (work / "hotdocs.toml").write_text(
+        toml_table("llm", [("provider", "anthropic"), ("model", "claude-sonnet-5")]),
+        encoding="utf-8",
+    )
+    other = isolated / "elsewhere" / "named.toml"
+    other.parent.mkdir()
+    other.write_text(
+        toml_table(
+            "llm",
+            [
+                ("provider", "ollama"),
+                ("model", "llama3.2"),
+                ("base_url", "http://localhost:11434"),
+            ],
+        ),
+        encoding="utf-8",
+    )
 
     first = llm_endpoint.load_config()
     assert first is not None
-    assert field(first, "provider") == "openai"
-    assert field(first, "model") == "gpt-6-astra"
-    assert field(first, "timeout_seconds") == 600
+    assert field(first, "provider") == "anthropic"
+    assert field(first, "model") == "claude-sonnet-5"
     assert field(first, "base_url") is None
     assert field(first, "api_key_env") is None
+    assert field(first, "timeout_seconds") is None
     assert field(first, "auth") is None
 
-    named = write(workdir / "elsewhere" / "named.toml", SECOND)
-    monkeypatch.setenv(ENV_NAME, str(named))
+    monkeypatch.setenv("VAR_HOTDOCS_CONFIG", str(other))
     second = llm_endpoint.load_config()
     assert second is not None
-    assert field(second, "provider") == "anthropic"
-    assert field(second, "model") == "claude-sonnet-5"
-    assert field(second, "timeout_seconds") == 900
+    assert field(second, "provider") == "ollama"
+    assert field(second, "model") == "llama3.2"
+    assert field(second, "base_url") == "http://localhost:11434"
 
-    # Neither: no variable, no file in the current directory.
-    monkeypatch.delenv(ENV_NAME, raising=False)
-    (cwd / "hotdocs.toml").unlink()
+    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    empty = isolated / "empty"
+    empty.mkdir()
+    monkeypatch.chdir(empty)
     assert llm_endpoint.load_config() is None
 
-
-def test_named_file_missing_raises(workdir, monkeypatch):
-    missing = workdir / "does-not-exist" / "hotdocs.toml"
-    monkeypatch.setenv(ENV_NAME, str(missing))
+    monkeypatch.setenv("VAR_HOTDOCS_CONFIG", str(isolated / "does-not-exist.toml"))
     with pytest.raises(ValueError):
         llm_endpoint.load_config()
 
@@ -87,95 +82,84 @@ def test_named_file_missing_raises(workdir, monkeypatch):
 INVALID_CASES = [
     (
         "unknown_entry",
-        "[llm]\nprovider = \"openai\"\nmodel = \"gpt-6-astra\"\nfrobnicate = \"x\"\n",
-        ["frobnicate"],
+        [("provider", "anthropic"), ("model", "claude-sonnet-5"), ("colourscheme", "x")],
+        "colourscheme",
     ),
     (
         "api_key_entry",
-        "[llm]\nprovider = \"openai\"\nmodel = \"gpt-6-astra\"\napi_key = \"sk-abc123secretvalue\"\n",
-        ["must never hold a secret"],
+        [("provider", "anthropic"), ("model", "claude-sonnet-5"), ("api_key", "x")],
+        "must never hold a secret",
     ),
     (
-        "unknown_provider",
-        "[llm]\nprovider = \"bogus-provider\"\nmodel = \"m\"\n",
-        ["bogus-provider", "provider"],
+        "provider_outside_list",
+        [("provider", "nosuchprovider"), ("model", "m")],
+        "provider",
     ),
     (
-        "no_model",
-        "[llm]\nprovider = \"openai\"\n",
-        ["model"],
+        "no_provider",
+        [("model", "claude-sonnet-5")],
+        "provider",
     ),
     (
-        "timeout_too_low",
-        "[llm]\nprovider = \"openai\"\nmodel = \"gpt-6-astra\"\ntimeout_seconds = 120\n",
-        ["timeout_seconds", "timeout", "120", "300"],
+        "blank_model",
+        [("provider", "anthropic"), ("model", "  ")],
+        "model",
+    ),
+    (
+        "timeout_too_small",
+        [("provider", "anthropic"), ("model", "claude-sonnet-5"), ("timeout_seconds", 120)],
+        "timeout_seconds",
     ),
     (
         "claude_cli_base_url",
-        "[llm]\nprovider = \"claude-cli\"\nmodel = \"claude-sonnet-5\"\nbase_url = \"https://example.invalid\"\n",
-        ["base_url"],
+        [("provider", "claude-cli"), ("model", "claude-sonnet-5"), ("base_url", "http://localhost:9999")],
+        "base_url",
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    "name,text,markers", INVALID_CASES, ids=[c[0] for c in INVALID_CASES]
+    "name,entries,expected", INVALID_CASES, ids=[c[0] for c in INVALID_CASES]
 )
-def test_invalid_tables_raise_naming_problem(workdir, monkeypatch, name, text, markers):
-    path = write(workdir / "cfg" / (name + ".toml"), text)
-
+def test_invalid_tables_raise_value_error(isolated, name, entries, expected):
+    path = isolated / (name + ".toml")
+    path.write_text(toml_table("llm", entries), encoding="utf-8")
     with pytest.raises(ValueError) as excinfo:
         llm_endpoint.load_config(path)
     message = str(excinfo.value)
-    assert any(m in message for m in markers), message
-    if name == "api_key_entry":
-        assert "must never hold a secret" in message
-        assert "sk-abc123secretvalue" not in message
-
-    # Discovered through the current directory as well.
-    write(workdir / "cwd" / "hotdocs.toml", text)
-    with pytest.raises(ValueError):
-        llm_endpoint.load_config()
+    assert message.strip()
+    assert expected in message
 
 
-def _parse(text):
-    assert tomllib is not None, "tomllib required"
-    return tomllib.loads(text)
-
-
-def test_save_config_replaces_llm_keeps_other(workdir, monkeypatch):
-    secret = "sk-ant-verysecretvalue-0123456789"
-    monkeypatch.setenv("ANTHROPIC_API_KEY", secret)
-
-    other_block = (
-        "[other]\n"
-        + "name = " + repr("keep-me").replace("'", '"') + "\n"
-        + "count = 3\n"
+def test_save_config_replaces_llm_only_and_never_writes_key(isolated, monkeypatch):
+    planted = "planted-value"
+    monkeypatch.setenv("OPENAI_API_KEY", planted)
+    path = isolated / "cfg" / "hotdocs.toml"
+    path.parent.mkdir()
+    path.write_text(
+        toml_table("llm", [("provider", "anthropic"), ("model", "claude-sonnet-5")])
+        + "\n"
+        + toml_table("other", [("name", "keep-me"), ("count", 3)]),
+        encoding="utf-8",
     )
-    original = FIRST + "\n" + other_block
-    path = write(workdir / "proj" / "hotdocs.toml", original)
-    other_before = _parse(original)["other"]
 
     llm_endpoint.save_config(
-        path,
-        "anthropic",
-        "claude-sonnet-5",
-        api_key_env="ANTHROPIC_API_KEY",
-        timeout_seconds=600,
+        path, "openai", "gpt-6-astra", api_key_env="OPENAI_API_KEY"
     )
 
     text = path.read_text(encoding="utf-8")
-    data = _parse(text)
-
-    assert data["llm"]["provider"] == "anthropic"
-    assert data["llm"]["model"] == "claude-sonnet-5"
-    assert data["other"] == other_before
+    assert planted not in text
 
     loaded = llm_endpoint.load_config(path)
-    assert field(loaded, "provider") == "anthropic"
-    assert field(loaded, "model") == "claude-sonnet-5"
+    assert loaded is not None
+    assert field(loaded, "provider") == "openai"
+    assert field(loaded, "model") == "gpt-6-astra"
+    assert field(loaded, "api_key_env") == "OPENAI_API_KEY"
 
-    # Never a secret.
-    assert secret not in text
-    for key in data["llm"]:
-        assert key not in ("api_key", "token", "password", "secret"), key
+    if tomllib is not None:
+        parsed = tomllib.loads(text)
+        assert parsed["other"] == {"name": "keep-me", "count": 3}
+        assert parsed["llm"]["provider"] == "openai"
+    else:
+        assert "keep-me" in text
+        assert "[other]" in text

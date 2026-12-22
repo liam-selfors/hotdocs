@@ -56,7 +56,10 @@ next argument.
   `"fail"` criterion when `block_reason` is `"test_authoring_failed"` or
   `"verification_failed"`, each followed, when its `failure_detail` has
   them, by `  expected: <expected>` and `  actual: <actual>`, each value
-  as `repr` cut to its first 300 characters (`D433`), `<criterion id>: contradiction: <missing>`
+  as `repr` cut to its first 300 characters (`D433`), then, for either of
+  those two, `interface drift: <finding>` for each of the verification
+  report's `interface_drift_findings` (`D445`; an absent field prints
+  nothing), `<criterion id>: contradiction: <missing>`
   for each of `contradictions` when `block_reason` is
   `"spec_contradiction"`, `mutation_error: <message>` when the
   verification report's `mutation_error` is set (`D324`),
@@ -67,7 +70,7 @@ next argument.
   `mutation_survivors` (`D427`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
-  access).
+  access), then `removed <path>` for each of `removed_tests` (`D447`).
 
 When `run_component_gates` raises `PreconditionFailure` (the spec
 bundle cannot be built, for example a hard lint failure in the

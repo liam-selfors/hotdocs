@@ -1,59 +1,19 @@
-# hotdocs-criterion: sha256:5a152e1ffd47002b20e10304e49ae4dca52062880bc6783532d424e17363bb1b
+# hotdocs-criterion: sha256:4dd043a0cfcfa36d84df1feac7dbf14aec93ac30fffe89478ba5e0d1c4e28913
+import importlib.util
+import sys
 from pathlib import Path
 
 import provenance_tracker
 
 
-BAR_MESSAGE = (
-    "corpus is not lint-clean: specs/components/bar/component.md:12: "
-    "R-LINT-024: cites D1"
-)
+MSG = "corpus is not lint-clean: specs/components/bar/component.md:12: R-LINT-024: cites D1"
 
-FOO_HIT = {
+PASSING_HIT = {
     "hit": True,
     "reason": None,
-    "verification_report": {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
-        "interface_drift": False,
-        "mutation_score": 0.92,
-        "mutation_error": None,
-        "mutation_threshold": 0.8,
-        "mutation_mutants": 25,
-        "mutation_killed": 23,
-        "mutation_survivors": [],
-        "assets": [],
-        "drivers": [],
-        "overall": "pass",
-    },
-    "license_scan": {
-        "component_id": "comp-foo",
-        "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-        "evaluated": False,
-        "reason": "no-reference-corpus",
-        "similarity_score": None,
-        "block_threshold": None,
-        "blocked": False,
-        "matches": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    },
-    "secret_scan": {
-        "scope": "full",
-        "gate_version": "secret_scanner@0.0.0",
-        "flagged": False,
-        "matches": [],
-        "allowed": [],
-        "digests": [],
-        "unused_allowlist_entries": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    },
+    "verification_report": {"overall": "pass", "requirement_results": {}},
+    "license_scan": {"blocked": False},
+    "secret_scan": None,
     "environment_changes": [],
 }
 
@@ -67,45 +27,35 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _write_component(repo_root, slug):
-    base = repo_root / "specs" / "components" / slug
-    _write(
-        base / "component.md",
+def _component_md(slug):
+    return (
         "---\n"
         "id: comp-" + slug + "\n"
-        "title: Component " + slug + "\n"
+        "title: " + slug.capitalize() + " component\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "depends_on: []\n"
         "sealed: true\n"
         "source_path: legacy/" + slug + "/\n"
         "---\n"
         "\n"
-        "# Component " + slug + "\n",
-    )
-    up = slug.upper()
-    _write(
-        base / "requirements" / ("R-" + up + "-001.md"),
-        "# R-" + up + "-001\n\n**R-" + up + "-001** — MUST do a thing.\n",
-    )
-    _write(
-        base / "acceptance" / ("AC-" + up + "-001.md"),
-        "# AC-" + up + "-001\n\nCovers: R-" + up + "-001\nKind: generated-test\n",
+        "# " + slug.capitalize() + "\n"
+        "\n"
+        "A fixture component.\n"
     )
 
 
-def _write_fakes(repo_root, log_path):
-    checker_src = (
+def _provenance_checker_source(log_path):
+    return (
         "LOG = " + repr(str(log_path)) + "\n"
-        "BAR_MESSAGE = " + repr(BAR_MESSAGE) + "\n"
-        "FOO_HIT = " + repr(FOO_HIT) + "\n"
+        "MSG = " + repr(MSG) + "\n"
+        "HIT = " + repr(PASSING_HIT) + "\n"
         "\n"
         "def _log(line):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(line + '\\n')\n"
         "\n"
-        "class _Key:\n"
-        "    def __init__(self, component_id):\n"
+        "class _ProvenanceKey:\n"
+        "    def __init__(self):\n"
         "        self.spec_bundle_hash = 'sha256:' + 'a' * 64\n"
         "        self.spec_bundle_parts = {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64}\n"
         "        self.gate_versions = {\n"
@@ -128,13 +78,13 @@ def _write_fakes(repo_root, log_path):
         "def current_provenance_key(component_id, repo_root):\n"
         "    _log('current_provenance_key ' + component_id)\n"
         "    if component_id == 'comp-bar':\n"
-        "        raise Exception(BAR_MESSAGE)\n"
-        "    return _Key(component_id)\n"
+        "        raise Exception(MSG)\n"
+        "    return _ProvenanceKey()\n"
         "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
         "    _log('check_provenance ' + component_id)\n"
         "    if component_id == 'comp-foo':\n"
-        "        return dict(FOO_HIT)\n"
+        "        return dict(HIT)\n"
         "    return {'hit': False, 'reason': 'no manifest', 'verification_report': None,\n"
         "            'license_scan': None, 'secret_scan': None, 'environment_changes': []}\n"
         "\n"
@@ -144,41 +94,54 @@ def _write_fakes(repo_root, log_path):
         "            'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
         "            'owners': None, 'source_hash': None, 'written_at': None}\n"
     )
-    _write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", checker_src)
 
-    scanner_src = (
+
+def _secret_scanner_source(log_path):
+    return (
         "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "def scan(repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('scan ' + str(repo_root) + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(str(repo_root) + '\\n')\n"
         "    return {'flagged': False, 'matches': []}\n"
     )
-    _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", scanner_src)
 
 
-def test_ac_track_018_unbuildable_bundle_is_not_ready_others_checked(tmp_path):
+def test_ac_track_018_unbuildable_bundle_is_reported_not_raised(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    _write_component(repo_root, "foo")
-    _write_component(repo_root, "bar")
-    _write_fakes(repo_root, log_path)
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    pc_log = logs / "provenance_checker.log"
+    ss_log = logs / "secret_scanner.log"
 
-    report = provenance_tracker.check_readiness(repo_root)
+    _write(repo_root / "specs" / "components" / "foo" / "component.md", _component_md("foo"))
+    _write(repo_root / "specs" / "components" / "bar" / "component.md", _component_md("bar"))
+    _write(
+        repo_root / "gen" / "provenance-checker" / "provenance_checker.py",
+        _provenance_checker_source(pc_log),
+    )
+    _write(
+        repo_root / "gen" / "secret-scanner" / "secret_scanner.py",
+        _secret_scanner_source(ss_log),
+    )
 
-    components = field(report, "components")
-    assert components["comp-foo"] == FOO_HIT
+    result = provenance_tracker.check_readiness(repo_root)
+
+    components = field(result, "components")
+    assert components["comp-foo"] == PASSING_HIT
     assert components["comp-bar"] == {
         "hit": False,
-        "reason": "spec bundle unavailable: " + BAR_MESSAGE,
+        "reason": "spec bundle unavailable: " + MSG,
     }
-    assert field(report, "ready") is False
 
-    reasons = list(field(report, "not_ready_reasons"))
-    assert "comp-bar: spec bundle unavailable: " + BAR_MESSAGE in reasons
-    assert not any("comp-foo" in r for r in reasons)
+    assert field(result, "ready") is False
 
-    log_lines = log_path.read_text(encoding="utf-8").splitlines()
+    reasons = list(field(result, "not_ready_reasons"))
+    assert "comp-bar: spec bundle unavailable: " + MSG in reasons
+    assert not any("comp-foo" in r for r in reasons), reasons
+
+    # The fake ran: comp-foo was checked through check_provenance, comp-bar never was.
+    log_lines = pc_log.read_text(encoding="utf-8").splitlines()
     assert "check_provenance comp-foo" in log_lines
     assert "check_provenance comp-bar" not in log_lines
+    assert "current_provenance_key comp-bar" in log_lines

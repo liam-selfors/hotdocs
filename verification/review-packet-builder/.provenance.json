@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:b4e22e0e2521c24ce99ed232d4245cdca028a54c450be573e6f3404f72aaa8d3",
+  "spec_bundle_hash": "sha256:2d6045e156e47fffabb8ceacf6c54e93bf44c208c35ea5fdec4bc2c7fd3e71cf",
   "spec_bundle_parts": {
-    "spec": "sha256:d48c5774cde0509b40b20661b088a70793e7c8366410b692890531a48ce8a74b",
-    "dependency_code": "sha256:ca12c72150780ef4a92d38b2b49809d19feb5ab888796078beef5273e58425a3"
+    "spec": "sha256:7f9fb05f0b5916f4e2add2d93e0667f8257c14c1152bb189e71aaf7c82f04cff",
+    "dependency_code": "sha256:1ee518798e1d7bc3ceaa102f629f0f2497a8695460341e0bb27083409f59fbaf"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:24:34Z",
+  "generated_at": "2026-12-22T11:11:27Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -36,13 +36,25 @@
         "id": "AC-PACKET-001",
         "covers": "R-PACKET-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-002",
         "covers": "R-PACKET-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-003",
@@ -54,13 +66,25 @@
         "id": "AC-PACKET-004",
         "covers": "R-PACKET-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-005",
         "covers": "R-PACKET-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-006",
@@ -72,7 +96,13 @@
         "id": "AC-PACKET-007",
         "covers": "R-PACKET-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-008",
@@ -84,13 +114,25 @@
         "id": "AC-PACKET-009",
         "covers": "R-PACKET-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-010",
         "covers": "R-PACKET-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-011",
@@ -114,13 +156,25 @@
         "id": "AC-PACKET-014",
         "covers": "R-PACKET-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-015",
         "covers": "R-PACKET-014",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -140,14 +194,16 @@
       "R-PACKET-014": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.9259259259259259,
+    "interface_drift_findings": [],
+    "mutation_score": 0.9135802469135802,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 81,
-    "mutation_killed": 75,
+    "mutation_killed": 74,
     "mutation_survivors": [
       "review_packet_builder.py:130: merge_base and merge_base != head -> merge_base or merge_base != head",
       "review_packet_builder.py:144: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "review_packet_builder.py:118: _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is not None -> _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is None",
       "review_packet_builder.py:142: False -> True",
       "review_packet_builder.py:145: False -> True",
       "review_packet_builder.py:180: at_head and (not at_base) -> at_head or not at_base",
@@ -336,7 +392,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
+        "line": 90
       },
       {
         "rule_id": "Hex High Entropy String",

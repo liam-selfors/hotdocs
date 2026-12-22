@@ -10,7 +10,7 @@ When run_capability_gates("P-X", repo_root, "m", seed=2) is called
 Then the scenario's test is run, hit is false, the report has overall
   "pass", and verification/capabilities/P-X/.provenance.json exists
   holding exactly capability_id, gate_version, content_hash,
-  realizing_components, capability_scenario_report, model "m", and seed 2
+  environment, realizing_components, capability_scenario_report, model "m", and seed 2
 
 Given that record now exists
 When check_capability_provenance("P-X", repo_root) is called

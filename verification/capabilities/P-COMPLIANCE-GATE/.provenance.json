@@ -12,8 +12,32 @@
       ]
     }
   },
-  "content_hash": "sha256:c30ce736a7381380525343f1bed2cad91cdc4eac5d6df5dc0ece1f80b0b808d6",
-  "gate_version": "capability_scenario_verifier@4.0.0",
+  "content_hash": "sha256:79f7d3081613149dcb7b242081c49d95d023c0c8cb1c2003534d111f42e8b9cb",
+  "environment": {
+    "lockfile_sha256": null,
+    "versions": {
+      "python": {
+        "packages": {
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "detect-secrets": "1.5.0",
+          "duckdb": "2.0.0",
+          "idna": "3.21",
+          "iniconfig": "2.3.1",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "pyflakes": "4.1.0",
+          "pygments": "2.21.0",
+          "pytest": "9.2.0",
+          "pyyaml": "6.0.3",
+          "requests": "2.34.2",
+          "urllib3": "2.8.0"
+        },
+        "python": "3.14.10"
+      }
+    }
+  },
+  "gate_version": "capability_scenario_verifier@5.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-component-gate-runner",

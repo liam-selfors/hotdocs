@@ -12,8 +12,32 @@
       ]
     }
   },
-  "content_hash": "sha256:32932c51c60e1d8bdd04b501c0af18a36687c9c221b49558f2e3c9bcee7c1695",
-  "gate_version": "capability_scenario_verifier@4.0.0",
+  "content_hash": "sha256:7209a290fe8d67e5484ff04153b45d22dce7bad549a8066e947b75d20a28bcb5",
+  "environment": {
+    "lockfile_sha256": null,
+    "versions": {
+      "python": {
+        "packages": {
+          "certifi": "2026.11.20",
+          "charset-normalizer": "3.5.3",
+          "detect-secrets": "1.5.0",
+          "duckdb": "2.0.0",
+          "idna": "3.21",
+          "iniconfig": "2.3.1",
+          "packaging": "26.4",
+          "pluggy": "1.7.0",
+          "pyflakes": "4.1.0",
+          "pygments": "2.21.0",
+          "pytest": "9.2.0",
+          "pyyaml": "6.0.3",
+          "requests": "2.34.2",
+          "urllib3": "2.8.0"
+        },
+        "python": "3.14.10"
+      }
+    }
+  },
+  "gate_version": "capability_scenario_verifier@5.0.0",
   "model": "claude-opus-5-5",
   "realizing_components": [
     "comp-llm-vision",

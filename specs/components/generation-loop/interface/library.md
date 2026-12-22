@@ -63,7 +63,10 @@ loop reads only: from a generation result `files`, `refused`,
 `transcript_sha256` and `model_call_error`, which is
 `{"category": ..., "message": ...}`, its `category` becoming
 `error_category`; from a surface report `ok`; from a verification report
-`overall` and each criterion's `covers`, `result` and `failure_origin`.
+`overall`, `interface_drift_findings` (absent reads as `[]`),
+`mutation_error`, `mutation_score`, `mutation_threshold` and each
+criterion's `id`, `covers`, `kind`, `result`, `failure_origin` and
+`failure_detail`.
 Results reach `on_attempt`, `commit_cache` and `AttemptLoopResult` as the
 very objects the dependencies returned, never copies.
 

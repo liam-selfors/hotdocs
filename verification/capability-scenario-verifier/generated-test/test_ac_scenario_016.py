@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d9a022506ce0188a45d7376935b3237264ddc350fb16d4dea741e1e90f4827b8
+# hotdocs-criterion: sha256:128a46472706d8d75df181fcf17084167c131166f3ea758f3d43a60be67c46e8
 import sys
 from pathlib import Path
 
@@ -29,11 +29,11 @@ def capability_entry(report, capability_id):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 def build_repo(repo_root):
-    # Planted python kind adapter.
+    # Planted python adapter, so no criterion depends on the tool's own.
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -44,7 +44,7 @@ def build_repo(repo_root):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # Realizing component.
+    # A realizing, non-sealed component.
     write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -56,11 +56,17 @@ def build_repo(repo_root):
         "sealed: false\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
+        "\n"
+        "A fixture component.\n",
     )
-    write(repo_root / "gen" / "foo" / "foo.py", "def value():\n    return 1\n")
+    write(
+        repo_root / "gen" / "foo" / "foo.py",
+        "def value():\n"
+        "    return 1\n",
+    )
 
-    # Capability with one generated-test scenario.
+    # The capability, with one generated-test scenario.
     write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
@@ -84,49 +90,37 @@ def build_repo(repo_root):
         "```\n",
     )
 
-    # Fake dependencies, never expected to be used with an injected test_author.
-    write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "def author_test(bundle, model, seed=0, repo_root=None, llm_backend=None):\n"
-        "    return {\"component_id\": \"comp-foo\", \"criterion_id\": bundle[\"criterion_id\"],\n"
-        "            \"model\": model, \"seed\": seed, \"prompt_version\": \"v1\",\n"
-        "            \"cache_hit\": False,\n"
-        "            \"file\": {\"path\": " + repr(TEST_PATH) + ",\n"
-        "                     \"content\": \"def test_x():\\n    assert True\\n\"},\n"
-        "            \"model_call_error\": None, \"repair_attempts\": 0,\n"
-        "            \"probe_findings\": []}\n",
-    )
-    write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, backend=None, **params):\n"
-        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n",
-    )
+
+def make_author(content, log_path):
+    def test_author(bundle):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("called\n")
+        return {
+            "model_call_error": None,
+            "file": {"path": TEST_PATH, "content": content},
+        }
+
+    return test_author
 
 
-def run_with_content(tmp_path, content):
+def run(tmp_path, content):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_repo(repo_root)
-    calls = []
-
-    def test_author(bundle):
-        calls.append(bundle)
-        return {"model_call_error": None, "file": {"path": TEST_PATH, "content": content}}
-
+    log_path = tmp_path / "author.log"
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, judge=None, test_author=test_author
+        ["comp-foo"], repo_root, judge=None, test_author=make_author(content, log_path)
     )
-    assert len(calls) == 1
-    cap = capability_entry(report, "P-X")
-    scenarios = list(field(cap, "scenarios"))
-    assert len(scenarios) == 1
-    entry = scenarios[0]
-    assert field(entry, "id") == "CS-X-001"
-    return cap, entry
+    assert log_path.is_file()
+    assert log_path.read_text(encoding="utf-8").count("called") >= 1
+    entry = capability_entry(report, "P-X")
+    scenarios = list(field(entry, "scenarios"))
+    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
+    assert len(matching) == 1
+    return entry, matching[0], repo_root
 
 
-def test_only_skipped_test_is_fail(tmp_path):
+def test_all_skipped_test_is_fail_with_skipped_reason(tmp_path):
     content = (
         "import pytest\n"
         "\n"
@@ -134,19 +128,23 @@ def test_only_skipped_test_is_fail(tmp_path):
         "def test_x():\n"
         "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    cap, entry = run_with_content(tmp_path, content)
-    assert field(entry, "result") == "fail"
-    assert field(cap, "overall") == "fail"
-    assert "skipped" in str(field(entry, "reason"))
+    entry, scenario, repo_root = run(tmp_path, content)
+    assert field(scenario, "result") == "fail"
+    assert field(entry, "overall") == "fail"
+    assert has_field(scenario, "reason")
+    assert "skipped" in field(scenario, "reason")
+    # The runner wrote the test itself.
+    assert (repo_root / TEST_PATH).read_text(encoding="utf-8") == content
 
 
 def test_no_test_function_is_fail(tmp_path):
     content = "VALUE = 1\n"
-    cap, entry = run_with_content(tmp_path, content)
-    assert field(entry, "result") == "fail"
+    entry, scenario, _ = run(tmp_path, content)
+    assert field(scenario, "result") == "fail"
+    assert field(entry, "overall") == "fail"
 
 
-def test_one_passing_one_skipped_is_pass(tmp_path):
+def test_one_passing_one_skipped_is_pass_without_reason(tmp_path):
     content = (
         "import pytest\n"
         "\n"
@@ -155,9 +153,10 @@ def test_one_passing_one_skipped_is_pass(tmp_path):
         "    assert True\n"
         "\n"
         "\n"
-        "def test_skip():\n"
+        "def test_skipped():\n"
         "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    cap, entry = run_with_content(tmp_path, content)
-    assert field(entry, "result") == "pass"
-    assert not has_field(entry, "reason")
+    entry, scenario, _ = run(tmp_path, content)
+    assert field(scenario, "result") == "pass"
+    assert not has_field(scenario, "reason")
+    assert field(entry, "overall") == "pass"

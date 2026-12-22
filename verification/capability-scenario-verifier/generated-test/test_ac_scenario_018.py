@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:15d354d4eec2bc589e68efb918d3f9d854d5506a5446000c4dbeb7927de211f3
+# hotdocs-criterion: sha256:817c44fbf91d8c5484e4367319749250d2f6e239b19495cf6b81f624f12cc2da
 import json
 import sys
 from pathlib import Path
@@ -12,29 +12,87 @@ def field(value, name):
 
 def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
-def _build_fixture(repo_root):
-    # Planted python adapter.
-    _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        "import sys\n"
+KIND_PYTHON_SRC = (
+    "import sys\n"
+    "\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+    "            \"interpreter\": sys.executable}\n"
+)
+
+
+def _fake_test_author_src(log_path):
+    return (
+        "from pathlib import Path\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "\n"
-        "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n",
+        "def author_test(bundle, model, seed=0, repo_root=None, llm_backend=None):\n"
+        "    cid = bundle[\"criterion_id\"]\n"
+        "    with open(LOG, \"a\", encoding=\"utf-8\") as fh:\n"
+        "        fh.write(\"author_test \" + str(cid) + \"\\n\")\n"
+        "    rel = \"verification/capabilities/P-X/generated-test/test_\" + cid.lower().replace(\"-\", \"_\") + \".py\"\n"
+        "    content = \"def test_x():\\n    assert True\\n\"\n"
+        "    if repo_root is not None:\n"
+        "        target = Path(repo_root) / rel\n"
+        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "        target.write_text(content, encoding=\"utf-8\")\n"
+        "    return {\n"
+        "        \"component_id\": \"comp-x\",\n"
+        "        \"criterion_id\": cid,\n"
+        "        \"model\": model,\n"
+        "        \"seed\": seed,\n"
+        "        \"prompt_version\": \"v1\",\n"
+        "        \"cache_hit\": False,\n"
+        "        \"file\": {\"path\": rel, \"content\": content},\n"
+        "        \"model_call_error\": None,\n"
+        "        \"repair_attempts\": 0,\n"
+        "        \"probe_findings\": [],\n"
+        "    }\n"
     )
 
-    # Capability.
+
+FAKE_LLM_ENDPOINT_SRC = (
+    "def complete(prompt, model, *, backend=None, **params):\n"
+    "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\",\n"
+    "            \"model_call_error\": None}\n"
+)
+
+
+def _build_repo(repo_root, log_path):
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SRC)
+    _write(repo_root / "gen" / "test-author" / "test_author.py",
+           _fake_test_author_src(log_path))
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+           FAKE_LLM_ENDPOINT_SRC)
+
+    _write(
+        repo_root / "specs" / "components" / "x" / "component.md",
+        "---\n"
+        "id: comp-x\n"
+        "title: X\n"
+        "status: draft\n"
+        "owners: [a]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# X\n",
+    )
+    _write(repo_root / "gen" / "x" / "x.py", "def run():\n    return 1\n")
+
     _write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
         "title: Capability X\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [a]\n"
         "---\n"
         "\n"
         "# Capability X\n"
@@ -47,57 +105,8 @@ def _build_fixture(repo_root):
         "```gherkin\n"
         "Given a thing\n"
         "When it runs\n"
-        "Then it passes\n"
+        "Then it works\n"
         "```\n",
-    )
-
-    # Realizing component.
-    _write(
-        repo_root / "specs" / "components" / "x-impl" / "component.md",
-        "---\n"
-        "id: comp-x-impl\n"
-        "title: X Impl\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "realizes: [P-X]\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# X Impl\n",
-    )
-    _write(repo_root / "gen" / "x-impl" / "x_impl.py", "VALUE = 1\n")
-
-    # Fake test-author.
-    test_path = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
-    test_content = "def test_x():\n    assert True\n"
-    _write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    def get(name):\n"
-        "        return bundle[name] if isinstance(bundle, dict) else getattr(bundle, name)\n"
-        "    try:\n"
-        "        component_id = get('component_id')\n"
-        "    except (KeyError, AttributeError):\n"
-        "        component_id = ''\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': get('criterion_id'),\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {'path': " + repr(test_path) + ", 'content': " + repr(test_content) + "},\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
-        "    }\n",
-    )
-
-    # Fake llm-endpoint.
-    _write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {'text': 'PASS', 'model': model, 'backend': 'fake', 'model_call_error': None}\n",
     )
 
 
@@ -105,74 +114,58 @@ def _record_path(repo_root):
     return repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
 
 
-def _rewrite(repo_root, base_record, report, gate_version=None):
-    record = dict(base_record)
-    record["capability_scenario_report"] = report
-    if gate_version is not None:
-        record["gate_version"] = gate_version
-    _record_path(repo_root).write_text(json.dumps(record))
+def _rewrite(repo_root, **changes):
+    path = _record_path(repo_root)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record.update(changes)
+    path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    return record
 
 
 def test_ac_scenario_018(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _build_fixture(repo_root)
+    log_path = tmp_path / "author.log"
+    _build_repo(repo_root, log_path)
 
-    # Produce a committed record carrying the current gate_version and content_hash.
-    capability_scenario_verifier.run_capability_gates(
-        "P-X", repo_root, model="claude-sonnet-5", seed=0, llm_backend=None
-    )
-    record_file = _record_path(repo_root)
-    assert record_file.is_file()
-    base_record = json.loads(record_file.read_text())
-    assert base_record["gate_version"] == capability_scenario_verifier.GATE_VERSION
-    assert "content_hash" in base_record
+    # A current record.
+    capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m")
+    assert _record_path(repo_root).is_file()
+    assert log_path.is_file()
 
-    # 1. Failing report whose only entry is environment-caused: a miss.
-    env_report = {
-        "P-X": {
-            "overall": "fail",
-            "scenarios": [
-                {
-                    "id": "CS-X-001",
-                    "kind": "generated-test",
-                    "result": "fail",
-                    "reason": "auth: 401 from backend",
-                    "environment": True,
-                }
-            ],
-        }
-    }
-    _rewrite(repo_root, base_record, env_report)
+    first = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
+    assert field(first, "hit") is True, field(first, "reason")
+
+    current_gate = capability_scenario_verifier.GATE_VERSION
+
+    # 1. An environment failure recorded.
+    env_entry = {"id": "CS-X-001", "kind": "generated-test", "result": "fail",
+                 "reason": "auth: 401 from backend", "environment": True}
+    env_report = {"P-X": {"overall": "fail", "scenarios": [env_entry]}}
+    _rewrite(repo_root, gate_version=current_gate,
+             capability_scenario_report=env_report)
+
     result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "hit") is False
+    assert field(result, "reason") == "environment failure recorded"
     assert field(result, "capability_scenario_report") is None
 
-    # 2. Same record, entry without "environment": a hit carrying the recorded report.
-    plain_report = {
-        "P-X": {
-            "overall": "fail",
-            "scenarios": [
-                {
-                    "id": "CS-X-001",
-                    "kind": "generated-test",
-                    "result": "fail",
-                    "reason": "auth: 401 from backend",
-                }
-            ],
-        }
-    }
-    _rewrite(repo_root, base_record, plain_report)
+    # 2. The same entry with no "environment" key: a failing report is a hit.
+    plain_entry = {"id": "CS-X-001", "kind": "generated-test", "result": "fail",
+                   "reason": "auth: 401 from backend"}
+    plain_report = {"P-X": {"overall": "fail", "scenarios": [plain_entry]}}
+    _rewrite(repo_root, gate_version=current_gate,
+             capability_scenario_report=plain_report)
+
     result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "hit") is True
+    assert field(result, "reason") is None
     assert field(result, "capability_scenario_report") == plain_report
 
-    # 3. Same record but a stale gate_version: a miss.
-    _rewrite(
-        repo_root,
-        base_record,
-        plain_report,
-        gate_version="capability_scenario_verifier@3.0.0",
-    )
+    # 3. The same record with an old gate version.
+    _rewrite(repo_root, gate_version="capability_scenario_verifier@4.0.0")
+
     result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "hit") is False
+    assert field(result, "reason") == "gate version differs"
+    assert field(result, "capability_scenario_report") is None

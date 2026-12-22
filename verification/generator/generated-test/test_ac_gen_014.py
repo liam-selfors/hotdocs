@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:1ed310bd8bf06035a08315bb97b819b78a3cbc4c49a511e6d378316e7da1d703
+# hotdocs-criterion: sha256:814f09601011235271916daafc6a9cea66e9258e145d096a91a96ec1ce065553
+"""AC-GEN-014: dependency_usage reaches the model as its own labeled section,
+separate from dependency_interfaces (R-GEN-013)."""
+
 import re
 from pathlib import Path
 
@@ -25,21 +28,40 @@ COMPONENT_MD = (
     "title: Widget Maker\n"
     "status: draft\n"
     "owners: [pipeline-team]\n"
-    "depends_on: [comp-bar-store]\n"
+    "depends_on: [comp-bar]\n"
     "sealed: false\n"
     "---\n"
     "\n"
     "# Widget Maker\n"
 )
 
-USAGE_TEXT = (
-    "Module: bar_store_usage_marker_q7\n"
+INTERFACE_MARKER = "BARIFACEMARKER7731"
+USAGE_MARKER = "BARUSAGEMARKER4419"
+
+DEP_INTERFACE_TEXT = (
+    "# Library\n"
     "\n"
-    "def fetch_usage_marker_z9(key: str, *, repo_root: Path = None) -> dict:\n"
-    "    \"\"\"Return the stored entry for key.\"\"\""
+    "bar_get(key: str) -> Entry\n"
+    "\n"
+    + INTERFACE_MARKER
 )
 
-INTERFACE_TEXT = "# Library\n\nINTERFACE_ONLY_MARKER_k3 store(key) -> None"
+DEP_USAGE_TEXT = (
+    "Module: bar_lib (import bar_lib)\n"
+    "\n"
+    "def bar_get(key: str) -> dict:\n"
+    "    \"\"\"" + USAGE_MARKER + " Return the entry stored under key.\"\"\""
+)
+
+
+class Bundle(dict):
+    """A SpecBundle stand-in readable both as a mapping and by attribute."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
 
 
 def field(value, name):
@@ -53,43 +75,43 @@ def section(prompt, heading):
     return "\n".join(lines[start:end]).rstrip("\n")
 
 
-def _setup_repo(repo_root):
+def _make_repo(tmp_path):
+    repo_root = tmp_path / "repo"
     adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.parent.mkdir(parents=True)
     adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
     comp = repo_root / "specs" / "components" / "widget-maker" / "component.md"
-    comp.parent.mkdir(parents=True, exist_ok=True)
+    comp.parent.mkdir(parents=True)
     comp.write_text(COMPONENT_MD, encoding="utf-8")
+    return repo_root
 
 
 def _bundle():
-    return {
-        "component_id": "comp-widget-maker",
-        "spec_bundle_hash": "sha256:" + "ab" * 32,
-        "spec": "# Widget Maker\n\nMakes widgets.",
-        "interface": "# Library\n\nmake_widget() -> str",
-        "constraints": "No network.",
-        "dependency_interfaces": {"comp-bar-store": INTERFACE_TEXT},
-        "dependency_context": {"comp-bar-store": "Stores bars."},
-        "dependency_usage": {"comp-bar-store": USAGE_TEXT},
-        "vars": {},
-        "glossary": "Glossary text.",
-        "hint_code": None,
-        "spec_bundle_parts": {},
-    }
+    return Bundle(
+        component_id="comp-widget-maker",
+        spec_bundle_hash="sha256:" + "ab" * 32,
+        spec="# Widget Maker\n\nMakes widgets.",
+        interface="# Library\n\nmake_widget() -> str",
+        constraints="No network.",
+        dependency_interfaces={"comp-bar": DEP_INTERFACE_TEXT},
+        dependency_context={"comp-bar": "Bar stores entries."},
+        dependency_usage={"comp-bar": DEP_USAGE_TEXT},
+        vars={},
+        glossary="Glossary text.",
+        hint_code=None,
+        spec_bundle_parts={"spec": "sha256:" + "cd" * 32, "dependency_code": "sha256:" + "ef" * 32},
+    )
 
 
-def test_ac_gen_014_dependency_usage_is_distinct_section(tmp_path, monkeypatch):
+def test_ac_gen_014_dependency_usage_is_its_own_section(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _setup_repo(repo_root)
+    repo_root = _make_repo(tmp_path)
     monkeypatch.chdir(tmp_path)
 
-    recorded = []
+    calls = []
 
     def mock_backend(prompt, model, **params):
-        recorded.append(prompt)
+        calls.append(prompt)
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
         text = (
             "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
@@ -100,30 +122,33 @@ def test_ac_gen_014_dependency_usage_is_distinct_section(tmp_path, monkeypatch):
         )
         return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
 
+    bundle = _bundle()
     result = generator.generate(
-        _bundle(), "claude-sonnet-5", repo_root=repo_root, llm_backend=mock_backend
+        bundle, "mock-model", repo_root=repo_root, llm_backend=mock_backend
     )
 
-    assert len(recorded) >= 1, "mock model was never called"
     assert field(result, "refused") is None
-    prompt = recorded[-1]
+    assert len(calls) >= 1, "the mock model was never called"
+    prompt = calls[0]
     lines = prompt.split("\n")
 
+    # Both sections are present, each under its own heading.
     assert "## DEPENDENCY USAGE" in lines
     assert "## DEPENDENCY INTERFACES" in lines
     assert lines.index("## DEPENDENCY USAGE") != lines.index("## DEPENDENCY INTERFACES")
 
-    usage_section = section(prompt, "## DEPENDENCY USAGE")
-    interfaces_section = section(prompt, "## DEPENDENCY INTERFACES")
+    usage = section(prompt, "## DEPENDENCY USAGE")
+    interfaces = section(prompt, "## DEPENDENCY INTERFACES")
 
-    # The usage content appears in its own section, keyed by dependency.
-    assert "### comp-bar-store" in usage_section.split("\n")
-    assert USAGE_TEXT in usage_section
-    assert "bar_store_usage_marker_q7" in usage_section
-    assert "fetch_usage_marker_z9" in usage_section
+    # The usage section carries the dependency's usage text, keyed by dependency.
+    assert "### comp-bar" in usage.split("\n")
+    assert DEP_USAGE_TEXT.strip() in usage
+    assert USAGE_MARKER in usage
 
-    # Never merged with dependency_interfaces.
-    assert "bar_store_usage_marker_q7" not in interfaces_section
-    assert "fetch_usage_marker_z9" not in interfaces_section
-    assert "INTERFACE_ONLY_MARKER_k3" in interfaces_section
-    assert "INTERFACE_ONLY_MARKER_k3" not in usage_section
+    # The interfaces section carries the interface text.
+    assert "### comp-bar" in interfaces.split("\n")
+    assert INTERFACE_MARKER in interfaces
+
+    # Never merged: neither section holds the other's content.
+    assert USAGE_MARKER not in interfaces
+    assert INTERFACE_MARKER not in usage

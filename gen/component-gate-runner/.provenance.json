@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8399d98739465a49515615e955e3b022099322e6c8f13c035497949c79f2448b",
+  "spec_bundle_hash": "sha256:768d45fb432deda7377074c6c4e35dec1da7757f03646dea4b480eccdf99f0ae",
   "spec_bundle_parts": {
-    "spec": "sha256:8408491105a58bb80c3c7850b91e3c08c22aea744923d58c0f18ce7cfddf179c",
-    "dependency_code": "sha256:cb450dc8a4c87f7e1c7e223410d992803947bfec7796abf27a312d9849b4594e"
+    "spec": "sha256:d6f659e576dd5d997f80051e725db38dce638475b3286840d5413262a438068f",
+    "dependency_code": "sha256:c04c4e89a658edf2aaba506e0774c592dd341e149949c59ac52ef558919f37ae"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:17:22Z",
+  "generated_at": "2026-12-22T05:39:41Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -141,7 +141,13 @@
         "id": "AC-GATE-014",
         "covers": "R-GATE-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GATE-015",
@@ -166,6 +172,18 @@
         "covers": "R-GATE-009",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-GATE-019",
+        "covers": "R-GATE-009",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-GATE-020",
+        "covers": "R-GATE-015",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -182,36 +200,35 @@
       "R-GATE-011": "pass",
       "R-GATE-012": "pass",
       "R-GATE-013": "pass",
-      "R-GATE-014": "pass"
+      "R-GATE-014": "pass",
+      "R-GATE-015": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.85,
+    "interface_drift_findings": [],
+    "mutation_score": 0.8714285714285714,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 140,
-    "mutation_killed": 119,
+    "mutation_killed": 122,
     "mutation_survivors": [
-      "component_gate_runner.py:170: False -> True",
-      "component_gate_runner.py:375: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
-      "component_gate_runner.py:425: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
-      "component_gate_runner.py:79: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "component_gate_runner.py:425: lines[0].strip() == '---' -> lines[0].strip() != '---'",
-      "component_gate_runner.py:433: False -> True",
-      "component_gate_runner.py:479: type(value) is not int or value < 1 -> type(value) is not int and value < 1",
-      "component_gate_runner.py:515: '--allow-unisolated-exec' in opts -> '--allow-unisolated-exec' not in opts",
-      "component_gate_runner.py:79: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "component_gate_runner.py:427: line.partition(':')[0].strip() == 'sealed' and line.partition(':')[2].strip().lower() == 'true' -> line.partition(':')[0].strip() == 'sealed' or line.partition(':')[2].strip().lower() == 'true'",
-      "component_gate_runner.py:437: line.strip() == 'Kind: generated-test' -> line.strip() != 'Kind: generated-test'",
-      "component_gate_runner.py:579: cls.__name__ == 'PreconditionFailure' -> cls.__name__ != 'PreconditionFailure'",
-      "component_gate_runner.py:72: d.name == 'gen' -> d.name != 'gen'",
-      "component_gate_runner.py:210: True -> False",
-      "component_gate_runner.py:244: True -> False",
-      "component_gate_runner.py:379: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
-      "component_gate_runner.py:402: True -> False",
-      "component_gate_runner.py:427: line.partition(':')[0].strip() == 'sealed' -> line.partition(':')[0].strip() != 'sealed'",
-      "component_gate_runner.py:428: line.partition(':')[2].strip().lower() == 'true' -> line.partition(':')[2].strip().lower() != 'true'",
-      "component_gate_runner.py:426: line.strip() != '---' -> line.strip() == '---'",
-      "component_gate_runner.py:366: True -> False"
+      "component_gate_runner.py:225: False -> True",
+      "component_gate_runner.py:479: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+      "component_gate_runner.py:502: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+      "component_gate_runner.py:311: _get(report, 'overall') == 'pass' and _get(license_scan, 'blocked') is not True -> _get(report, 'overall') == 'pass' or _get(license_scan, 'blocked') is not True",
+      "component_gate_runner.py:502: lines[0].strip() == '---' -> lines[0].strip() != '---'",
+      "component_gate_runner.py:645: isinstance(value, bool) or not isinstance(value, int) or value < 1 -> isinstance(value, bool) and (not isinstance(value, int)) and (value < 1)",
+      "component_gate_runner.py:97: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "component_gate_runner.py:504: line.strip() == '---' -> line.strip() != '---'",
+      "component_gate_runner.py:78: p.name == 'gen' -> p.name != 'gen'",
+      "component_gate_runner.py:97: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "component_gate_runner.py:275: True -> False",
+      "component_gate_runner.py:485: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+      "component_gate_runner.py:507: True -> False",
+      "component_gate_runner.py:685: '--allow-unisolated-exec' in flags -> '--allow-unisolated-exec' not in flags",
+      "component_gate_runner.py:180: True -> False",
+      "component_gate_runner.py:192: True -> False",
+      "component_gate_runner.py:196: True -> False",
+      "component_gate_runner.py:470: True -> False"
     ],
     "assets": [
       {
@@ -255,7 +272,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",

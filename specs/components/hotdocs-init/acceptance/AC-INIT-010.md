@@ -19,7 +19,8 @@ Then it returns exactly the list given:
   {"llm": None, "generate": None} -> ["/llm: expected object",
     "/generate: expected object"]
   T plus "verify": {} -> ["/: unexpected verify"]
-  {"llm": {}} -> ["/llm: missing provider", "/llm: missing model"]
+  {"llm": {}} -> ["/llm: missing provider"]
+  {"llm": {"provider": "claude-cli", "auth": "login"}} -> []
   {"llm": <every key of L, plus base_url and api_key_env, None>} with
     keys in the order provider, model, base_url, api_key_env,
     timeout_seconds, auth -> ["/llm/provider: expected string",

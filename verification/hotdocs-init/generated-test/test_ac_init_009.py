@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:397327334e9084b4672948b2967cdf5e2e9135ddd832f7000b1a2962e8f8f6df
+# hotdocs-criterion: sha256:ec452c0fc5c41ee320c511d119ec5a7c0f9adda60e36a4ab5697858e670b402d
 import importlib.metadata
 import json
 import os
@@ -10,158 +10,232 @@ import pytest
 import hotdocs_init
 
 
-PROVIDERS_SOURCE = (
-    "PROVIDERS = {\n"
-    "    'claude-cli': {'default_base_url': None, 'default_api_key_env': None,\n"
-    "                   'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'anthropic': {'default_base_url': 'https://api.anthropic.com',\n"
-    "                  'default_api_key_env': 'ANTHROPIC_API_KEY',\n"
-    "                  'needs_base_url': False, 'suggested_model': 'claude-sonnet-5'},\n"
-    "    'openai': {'default_base_url': 'https://api.openai.com/v1',\n"
-    "               'default_api_key_env': 'OPENAI_API_KEY',\n"
-    "               'needs_base_url': False, 'suggested_model': 'gpt-6-astra'},\n"
-    "    'openai-compatible': {'default_base_url': None, 'default_api_key_env': None,\n"
-    "                          'needs_base_url': True, 'suggested_model': ''},\n"
-    "    'gemini': {'default_base_url': 'https://generativelanguage.googleapis.com',\n"
-    "               'default_api_key_env': 'GEMINI_API_KEY',\n"
-    "               'needs_base_url': False, 'suggested_model': 'gemini-4-argon'},\n"
-    "    'ollama': {'default_base_url': 'http://localhost:11434', 'default_api_key_env': None,\n"
-    "               'needs_base_url': False, 'suggested_model': 'llama3.2'},\n"
-    "}\n"
-)
+FAKE_LLM_ENDPOINT_BODY = '''
+import json
+import tomllib
+from pathlib import Path
 
 
-def fake_llm_endpoint_source(log_path):
-    return (
-        "import json\n"
-        "import tomllib\n"
-        "from pathlib import Path\n"
-        "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "def _log(name, args):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps([name, args], default=str) + '\\n')\n"
-        "\n"
-        + PROVIDERS_SOURCE +
-        "\n"
-        "def detect_providers(env=None, probe_ollama=True):\n"
-        "    _log('detect_providers', {'probe_ollama': probe_ollama})\n"
-        "    out = []\n"
-        "    for name, info in PROVIDERS.items():\n"
-        "        out.append({'provider': name, 'available': True, 'reason': '',\n"
-        "                    'suggested_model': info['suggested_model'],\n"
-        "                    'api_key_env': info['default_api_key_env']})\n"
-        "    return out\n"
-        "\n"
-        "def check_connection(provider, model, base_url=None, api_key_env=None,\n"
-        "                     timeout_seconds=30, auth=None):\n"
-        "    _log('check_connection', {'provider': provider, 'model': model})\n"
-        "    if provider not in PROVIDERS:\n"
-        "        raise ValueError('unknown provider')\n"
-        "    if PROVIDERS[provider]['needs_base_url'] and not base_url:\n"
-        "        raise ValueError('base_url required')\n"
-        "    return {'ok': True, 'error': None}\n"
-        "\n"
-        "def save_config(config_path, provider, model, base_url=None,\n"
-        "                api_key_env=None, timeout_seconds=None, auth=None):\n"
-        "    _log('save_config', {'config_path': str(config_path), 'provider': provider,\n"
-        "                         'model': model, 'base_url': base_url,\n"
-        "                         'api_key_env': api_key_env,\n"
-        "                         'timeout_seconds': timeout_seconds, 'auth': auth})\n"
-        "    if provider not in PROVIDERS:\n"
-        "        raise ValueError('unknown provider')\n"
-        "    path = Path(config_path)\n"
-        "    path.parent.mkdir(parents=True, exist_ok=True)\n"
-        "    lines = ['[llm]']\n"
-        "    lines.append('provider = ' + json.dumps(provider))\n"
-        "    lines.append('model = ' + json.dumps(model))\n"
-        "    for key, value in (('base_url', base_url), ('api_key_env', api_key_env),\n"
-        "                       ('timeout_seconds', timeout_seconds), ('auth', auth)):\n"
-        "        if value is not None:\n"
-        "            lines.append(key + ' = ' + json.dumps(value))\n"
-        "    path.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n"
-        "\n"
-        "def load_config(config_path=None):\n"
-        "    _log('load_config', {'config_path': str(config_path)})\n"
-        "    path = Path(config_path) if config_path is not None else Path('hotdocs.toml')\n"
-        "    if not path.is_file():\n"
-        "        return None\n"
-        "    try:\n"
-        "        data = tomllib.loads(path.read_text(encoding='utf-8'))\n"
-        "    except tomllib.TOMLDecodeError as exc:\n"
-        "        raise ValueError(str(exc))\n"
-        "    llm = data.get('llm')\n"
-        "    if llm is None:\n"
-        "        return None\n"
-        "    return {'provider': llm.get('provider'), 'model': llm.get('model'),\n"
-        "            'base_url': llm.get('base_url'), 'api_key_env': llm.get('api_key_env'),\n"
-        "            'timeout_seconds': llm.get('timeout_seconds'), 'auth': llm.get('auth')}\n"
-    )
+def _log(name, args, kwargs):
+    def _plain(value):
+        if isinstance(value, (str, int, bool, type(None))):
+            return value
+        return str(value)
+    record = {
+        "call": name,
+        "args": [_plain(a) for a in args],
+        "kwargs": {k: _plain(v) for k, v in kwargs.items()},
+    }
+    with open(LOG_PATH, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record) + "\\n")
 
 
-def make_fake_tool_root(tool_root, log_path):
-    endpoint_dir = tool_root / "gen" / "llm-endpoint"
-    endpoint_dir.mkdir(parents=True)
-    (endpoint_dir / "llm_endpoint.py").write_text(
-        fake_llm_endpoint_source(log_path), encoding="utf-8"
-    )
-    slugify = tool_root / "examples" / "slugify" / "specs" / "product"
-    slugify.mkdir(parents=True)
-    (slugify / "slugs.md").write_text("# Slugs\n\nTurn titles into slugs.\n", encoding="utf-8")
-    (tool_root / "requirements.txt").write_text(
+PROVIDERS = {
+    "claude-cli": {
+        "default_base_url": None,
+        "default_api_key_env": None,
+        "needs_base_url": False,
+        "suggested_model": "claude-sonnet-5",
+    },
+    "anthropic": {
+        "default_base_url": "https://api.anthropic.com",
+        "default_api_key_env": "ANTHROPIC_API_KEY",
+        "needs_base_url": False,
+        "suggested_model": "claude-sonnet-5",
+    },
+    "openai": {
+        "default_base_url": "https://api.openai.com/v1",
+        "default_api_key_env": "OPENAI_API_KEY",
+        "needs_base_url": False,
+        "suggested_model": "gpt-6-astra",
+    },
+    "openai-compatible": {
+        "default_base_url": None,
+        "default_api_key_env": None,
+        "needs_base_url": True,
+        "suggested_model": "",
+    },
+    "gemini": {
+        "default_base_url": "https://generativelanguage.googleapis.com",
+        "default_api_key_env": "GEMINI_API_KEY",
+        "needs_base_url": False,
+        "suggested_model": "gemini-4-argon",
+    },
+    "ollama": {
+        "default_base_url": "http://localhost:11434",
+        "default_api_key_env": None,
+        "needs_base_url": False,
+        "suggested_model": "llama3.2",
+    },
+}
+
+
+def detect_providers(env=None, probe_ollama=True):
+    _log("detect_providers", [], {"env": None if env is None else "given", "probe_ollama": probe_ollama})
+    out = []
+    for name, info in PROVIDERS.items():
+        out.append({
+            "provider": name,
+            "available": True,
+            "reason": "",
+            "suggested_model": info["suggested_model"],
+            "api_key_env": info["default_api_key_env"],
+        })
+    return out
+
+
+def check_connection(provider, model, base_url=None, api_key_env=None,
+                     timeout_seconds=30, auth=None):
+    _log("check_connection", [provider, model], {
+        "base_url": base_url, "api_key_env": api_key_env,
+        "timeout_seconds": timeout_seconds, "auth": auth,
+    })
+    if provider not in PROVIDERS:
+        raise ValueError("unknown provider: " + str(provider))
+    if PROVIDERS[provider]["needs_base_url"] and not base_url:
+        raise ValueError("base_url required for " + str(provider))
+    return {"ok": True, "error": None}
+
+
+def save_config(config_path, provider, model, base_url=None, api_key_env=None,
+                timeout_seconds=None, auth=None):
+    _log("save_config", [config_path, provider, model], {
+        "base_url": base_url, "api_key_env": api_key_env,
+        "timeout_seconds": timeout_seconds, "auth": auth,
+    })
+    if provider not in PROVIDERS:
+        raise ValueError("unknown provider: " + str(provider))
+    path = Path(config_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    kept = []
+    if path.exists():
+        in_llm = False
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("["):
+                in_llm = stripped == "[llm]"
+            if not in_llm:
+                kept.append(line)
+    while kept and not kept[0].strip():
+        kept.pop(0)
+    lines = ["[llm]", "provider = " + json.dumps(provider)]
+    if model is not None:
+        lines.append("model = " + json.dumps(model))
+    for name, value in (
+        ("base_url", base_url),
+        ("api_key_env", api_key_env),
+        ("timeout_seconds", timeout_seconds),
+        ("auth", auth),
+    ):
+        if value is not None:
+            lines.append(name + " = " + json.dumps(value))
+    text = "\\n".join(lines) + "\\n"
+    if kept:
+        text += "\\n" + "\\n".join(kept) + "\\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def load_config(config_path=None):
+    _log("load_config", [config_path], {})
+    path = Path(config_path) if config_path is not None else Path.cwd() / "hotdocs.toml"
+    if not path.is_file():
+        return None
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(str(exc))
+    llm = data.get("llm")
+    if llm is None:
+        return None
+    return {
+        "provider": llm.get("provider"),
+        "model": llm.get("model"),
+        "base_url": llm.get("base_url"),
+        "api_key_env": llm.get("api_key_env"),
+        "timeout_seconds": llm.get("timeout_seconds"),
+        "auth": llm.get("auth"),
+    }
+'''
+
+
+def make_tool_root(root, log_path):
+    root.mkdir(parents=True, exist_ok=True)
+    endpoint_dir = root / "gen" / "llm-endpoint"
+    endpoint_dir.mkdir(parents=True, exist_ok=True)
+    source = "LOG_PATH = " + repr(str(log_path)) + "\n" + FAKE_LLM_ENDPOINT_BODY
+    (endpoint_dir / "llm_endpoint.py").write_text(source, encoding="utf-8")
+
+    slugs = root / "examples" / "slugify" / "specs" / "product"
+    slugs.mkdir(parents=True, exist_ok=True)
+    (slugs / "slugs.md").write_text("# Slugs\n\nTurn titles into slugs.\n", encoding="utf-8")
+
+    (root / "requirements.txt").write_text(
         "pytest==" + importlib.metadata.version("pytest") + "\n", encoding="utf-8"
     )
-    (tool_root / "pyproject.toml").write_text(
+    (root / "pyproject.toml").write_text(
         '[project]\nname = "hotdocs"\nversion = "9.8.7a1"\n', encoding="utf-8"
     )
+    return root
 
 
-ARGVS = [
-    ["--provider", "openai-compatible", "--model", "m", "--base-url",
-     "http://localhost:8000/v1", "--api-key-env", "MY_VAR", "--no-test"],
-    ["--provider", "claude-cli", "--model", "sonnet", "--auth", "key",
-     "--no-test"],
+CASES = [
+    [
+        "--provider", "openai-compatible", "--model", "m", "--base-url",
+        "http://localhost:8000/v1", "--api-key-env", "MY_VAR", "--no-test",
+    ],
+    ["--provider", "claude-cli", "--model", "sonnet", "--auth", "key", "--no-test"],
     ["--provider", "openai", "--model", "gpt-6-astra", "--no-test"],
 ]
 
 
-def test_ac_init_009_written_hotdocs_toml_validates(tmp_path, asset_runner):
+@pytest.mark.parametrize("argv", CASES, ids=["openai-compatible", "claude-cli", "openai"])
+def test_ac_init_009(tmp_path, monkeypatch, asset_runner, argv):
     run = asset_runner("schemas/hotdocs-toml.schema.json")
 
-    tool_root = tmp_path / "tool"
-    tool_root.mkdir()
-    log_path = tmp_path / "logs" / "llm_endpoint.log"
-    log_path.parent.mkdir()
-    make_fake_tool_root(tool_root, log_path)
+    log_path = tmp_path / "calls.log"
+    tool_root = make_tool_root(tmp_path / "tool", log_path)
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
 
-    env = {"PATH": os.environ.get("PATH", ""), "MY_VAR": "placeholder"}
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(tmp_path / "home"),
+        "MY_VAR": "x",
+        "OPENAI_API_KEY": "x",
+        "ANTHROPIC_API_KEY": "x",
+    }
+    questions = []
     outputs = []
 
-    for index, argv in enumerate(ARGVS):
-        project = tmp_path / ("project" + str(index))
-        project.mkdir()
+    def input_fn(prompt=""):
+        questions.append(prompt)
+        return ""
 
-        code = hotdocs_init.run(
-            [str(project)] + list(argv),
-            tool_root=tool_root,
-            input_fn=lambda prompt: "",
-            output_fn=lambda *a, **k: outputs.append(" ".join(str(x) for x in a)),
-            env=dict(env),
-            cwd=project,
-        )
+    def output_fn(*args, **kwargs):
+        outputs.append(" ".join(str(a) for a in args))
 
-        config = project / "hotdocs.toml"
-        assert config.is_file(), (
-            "init " + repr(argv) + " wrote no hotdocs.toml (exit " + repr(code) + ")"
-        )
-        data = tomllib.loads(config.read_text(encoding="utf-8"))
-        errors = run("validate", [data])
-        assert errors == [], (
-            "hotdocs.toml from " + repr(argv) + " is invalid: " + repr(errors)
-            + " for " + repr(data)
-        )
+    code = hotdocs_init.run(
+        list(argv),
+        tool_root=tool_root,
+        input_fn=input_fn,
+        output_fn=output_fn,
+        env=env,
+        cwd=project,
+    )
 
-    log_lines = log_path.read_text(encoding="utf-8").splitlines()
-    save_calls = [json.loads(line) for line in log_lines if json.loads(line)[0] == "save_config"]
-    assert len(save_calls) >= len(ARGVS)
+    config = project / "hotdocs.toml"
+    assert config.is_file(), (
+        "no hotdocs.toml written; exit " + repr(code)
+        + "; questions " + repr(questions) + "; output " + repr(outputs)
+    )
+
+    calls = []
+    if log_path.is_file():
+        calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert any(c["call"] == "save_config" for c in calls), (
+        "hotdocs.toml was not written through save_config: " + repr(calls)
+    )
+
+    data = tomllib.loads(config.read_text(encoding="utf-8"))
+    assert run("validate", [data]) == []

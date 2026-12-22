@@ -1,15 +1,11 @@
-# hotdocs-criterion: sha256:441fbd468fab56a360ea0c56147a812ecebe0ea4852e2f72eba4c56aaf300799
+# hotdocs-criterion: sha256:b8e82d98c8ee4e41c9cfa40db3843acd041f6e6313ec0643b773921669941849
+"""AC-GQE-015: bundle_size over the fixture corpus plus testing.md's EXTENDED files."""
+
 from pathlib import Path
 
 import duckdb
 
 import graph_query_engine
-
-
-def _write(repo_root, rel, content):
-    path = Path(repo_root) / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content.encode("utf-8"))
 
 
 FIXTURE = {
@@ -45,7 +41,9 @@ FIXTURE = {
     "specs/components/foo/acceptance/AC-FOO-001.md": (
         "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n"
     ),
-    "specs/components/foo/interface/guarantees/G-FOO-001.md": "# G-FOO-001\n\nfoo never fails.\n",
+    "specs/components/foo/interface/guarantees/G-FOO-001.md": (
+        "# G-FOO-001\n\nfoo never fails.\n"
+    ),
     "specs/product/x.md": (
         "---\n"
         "id: P-X\n"
@@ -53,7 +51,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# X\n"
         "\n"
         "### CS-X-001\n"
@@ -69,7 +66,6 @@ FIXTURE = {
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
-        "\n"
         "# V\n"
     ),
     "specs/decisions/D1.md": (
@@ -78,9 +74,7 @@ FIXTURE = {
         "title: One\n"
         "status: ratified\n"
         "owners: [team]\n"
-        "last_ratified_commit: 0000000\n"
         "---\n"
-        "\n"
         "# D1\n"
     ),
     "specs/decisions/D2.md": (
@@ -92,13 +86,13 @@ FIXTURE = {
         "supersedes: D1\n"
         "builds_on: [D1]\n"
         "---\n"
-        "\n"
         "# D2\n"
     ),
     "specs/product/README.md": "# Readme\n\nNotes.\n",
     "specs/vars/README.md": "# Readme\n\nNotes.\n",
     "specs/decisions/README.md": "# Readme\n\nNotes.\n",
 }
+
 
 FM = "---\nid: {}\ntitle: {}\nstatus: draft\nowners: [team]\n---\n"
 EXTENDED = {
@@ -120,13 +114,19 @@ EXTENDED = {
 }
 
 
+def _write(repo_root: Path, files: dict) -> None:
+    for rel, text in files.items():
+        path = repo_root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+
+
 def test_ac_gqe_015_bundle_size_extended_corpus(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    for rel, content in FIXTURE.items():
-        _write(repo_root, rel, content)
-    for rel, content in EXTENDED.items():
-        _write(repo_root, rel, content)
+    _write(repo_root, FIXTURE)
+    _write(repo_root, EXTENDED)
 
     con = duckdb.connect()
     try:
@@ -137,9 +137,17 @@ def test_ac_gqe_015_bundle_size_extended_corpus(tmp_path):
     finally:
         con.close()
 
-    got = [(str(r[0]), int(r[1]), int(r[2])) for r in rows]
-    assert len(got) == len(set(got)), got
-    assert set(got) == {
+    got = {
+        (
+            str(component_id),
+            None if generator_words is None else int(generator_words),
+            None if criterion_words_max is None else int(criterion_words_max),
+        )
+        for component_id, generator_words, criterion_words_max in rows
+    }
+
+    assert len(rows) == 3, rows
+    assert got == {
         ("foo", 38, 41),
         ("bar", 12, 0),
         ("baz", 7, 11),

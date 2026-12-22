@@ -1,105 +1,38 @@
-# hotdocs-criterion: sha256:ddd2d41ff4e16cd516b9791378987c2b2a5403d188d2e4fccbe44db6ab4a1370
+# hotdocs-criterion: sha256:d1ddc65ca5e0f85ed8e2ca4046347d4ff486a97bde3af426dd0a6a6514182169
+"""CS-MERGE-VISIBILITY-001: merge status is visible and recoverable.
+
+Three unsealed components share one change. Two generate and verify; one
+fails verification. A developer queries provenance-tracker, edits the failing
+component's spec, regenerates only that component, and queries again. Both
+queries are answered live from provenance, with no CLI output kept from the
+first run.
+"""
+
 import hashlib
 import json
 from pathlib import Path
 
+import llm_vision  # noqa: F401  (bundle-mandated import)
 import provenance_tracker
+import provenance_tracker_ui  # noqa: F401  (bundle-mandated import)
+import ui_style  # noqa: F401  (bundle-mandated import)
+
+
+COMPONENTS = {
+    "comp-alpha": ("alpha", "R-ALPHA-001", "AC-ALPHA-001"),
+    "comp-beta": ("beta", "R-BETA-001", "AC-BETA-001"),
+    "comp-gamma": ("gamma", "R-GAMMA-001", "AC-GAMMA-001"),
+}
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENTS = ["comp-alpha", "comp-beta", "comp-gamma"]
-REQ_IDS = {"comp-alpha": "R-ALPHA-001", "comp-beta": "R-BETA-001", "comp-gamma": "R-GAMMA-001"}
-AC_IDS = {"comp-alpha": "AC-ALPHA-001", "comp-beta": "AC-BETA-001", "comp-gamma": "AC-GAMMA-001"}
-
-
-def slug_of(cid):
-    return cid[len("comp-"):]
-
-
-def spec_hash(repo_root, cid):
-    base = Path(repo_root) / "specs" / "components" / slug_of(cid)
-    h = hashlib.sha256()
-    for p in sorted(base.rglob("*")):
-        if p.is_file():
-            h.update(str(p.relative_to(base)).encode("utf-8"))
-            h.update(b"\0")
-            h.update(p.read_bytes())
-            h.update(b"\0")
-    return "sha256:" + h.hexdigest()
-
-
-def write_component(repo_root, cid, requirement_text):
-    slug = slug_of(cid)
-    base = repo_root / "specs" / "components" / slug
-    (base / "requirements").mkdir(parents=True, exist_ok=True)
-    (base / "acceptance").mkdir(parents=True, exist_ok=True)
-    (base / "interface").mkdir(parents=True, exist_ok=True)
-    (base / "component.md").write_text(
-        "---\n"
-        + "id: " + cid + "\n"
-        + "title: " + slug.capitalize() + "\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "sealed: false\n"
-        + "depends_on: []\n"
-        + "---\n\n"
-        + "# " + slug.capitalize() + "\n\n"
-        + "A fixture component.\n"
-    )
-    rid = REQ_IDS[cid]
-    acid = AC_IDS[cid]
-    (base / "requirements" / (rid + ".md")).write_text(
-        "# " + rid + "\n\n" + requirement_text + "\n"
-    )
-    (base / "acceptance" / (acid + ".md")).write_text(
-        "# " + acid + "\n\nCovers: " + rid + "\n\nGiven x When y Then z.\n"
-    )
-    (base / "interface" / "library.md").write_text(
-        "# Library\n\n```\nrun() -> str\n```\n"
-    )
-    (base / "constraints.md").write_text("# Constraints\n\nNone.\n")
-
-
-def verification_report(cid, overall):
-    rid = REQ_IDS[cid]
-    acid = AC_IDS[cid]
-    crit = {"criterion_id": acid, "covers": rid, "result": overall}
-    if overall == "fail":
-        crit["failure_origin"] = "implementation"
-    return {
-        "component_id": cid,
-        "overall": overall,
-        "requirement_results": {rid: overall},
-        "criteria": [crit],
-    }
-
-
-def generation_result(cid):
-    return {
-        "component_id": cid,
-        "files": ["gen/" + slug_of(cid) + "/" + slug_of(cid).replace("-", "_") + ".py"],
-        "model": "anthropic:claude-opus-5-5",
-        "model_call_error": None,
-    }
-
-
-def simulate_generate(repo_root, cid, overall):
-    """Stand-in for one `hotdocs generate <cid>`: writes the component's
-    provenance manifest and records the attempt through provenance-tracker."""
-    key = spec_hash(repo_root, cid)
-    gen_dir = repo_root / "gen" / slug_of(cid)
-    gen_dir.mkdir(parents=True, exist_ok=True)
-    (gen_dir / (slug_of(cid).replace("-", "_") + ".py")).write_text("def run():\n    return 'ok'\n")
-    report = verification_report(cid, overall)
-    (gen_dir / ".provenance.json").write_text(
-        json.dumps({"component_id": cid, "spec_bundle_hash": key, "verification_report": report})
-    )
-    provenance_tracker.write_attempt_record(
-        cid, generation_result(cid), report, key, repo_root
-    )
+def opt_field(value, name, default=None):
+    if isinstance(value, dict):
+        return value.get(name, default)
+    return getattr(value, name, default)
 
 
 FAKE_CHECKER_BODY = '''
@@ -108,182 +41,303 @@ import json
 from pathlib import Path
 
 
-def _log(name, cid):
-    with open(LOG_PATH, "a") as f:
-        f.write(name + " " + str(cid) + "\\n")
+def _log(line):
+    with open(LOG, "a", encoding="utf-8") as fh:
+        fh.write(line + "\\n")
 
 
-def _cid(args, kwargs):
-    for v in list(args) + list(kwargs.values()):
-        if isinstance(v, str) and v.startswith("comp-"):
-            return v
-        if isinstance(v, dict) and isinstance(v.get("component_id"), str):
-            return v["component_id"]
-        c = getattr(v, "component_id", None)
-        if isinstance(c, str):
-            return c
+def _find_id(args, kwargs):
+    for key in ("component_id", "component"):
+        if key in kwargs and isinstance(kwargs[key], str):
+            return kwargs[key]
+    for value in list(args) + list(kwargs.values()):
+        if isinstance(value, str) and value.startswith("comp-"):
+            return value
+        if isinstance(value, dict) and isinstance(value.get("component_id"), str):
+            return value["component_id"]
+        cid = getattr(value, "component_id", None)
+        if isinstance(cid, str):
+            return cid
     return None
 
 
-def _spec_hash(cid):
-    base = REPO_ROOT / "specs" / "components" / cid[len("comp-"):]
-    h = hashlib.sha256()
-    for p in sorted(base.rglob("*")):
-        if p.is_file():
-            h.update(str(p.relative_to(base)).encode("utf-8"))
-            h.update(b"\\0")
-            h.update(p.read_bytes())
-            h.update(b"\\0")
-    return "sha256:" + h.hexdigest()
+def _find_root(args, kwargs):
+    if "repo_root" in kwargs and kwargs["repo_root"] is not None:
+        return Path(kwargs["repo_root"])
+    for value in list(args) + list(kwargs.values()):
+        if isinstance(value, Path):
+            return value
+    return Path(REPO)
+
+
+def _slug(component_id):
+    return component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
+
+
+def _key(root, component_id):
+    spec_dir = Path(root) / "specs" / "components" / _slug(component_id)
+    digest = hashlib.sha256()
+    for path in sorted(p for p in spec_dir.rglob("*") if p.is_file()):
+        digest.update(str(path.relative_to(spec_dir)).encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\\0")
+    return "sha256:" + digest.hexdigest()
 
 
 def current_sealed_key(*args, **kwargs):
-    _log("current_sealed_key", _cid(args, kwargs))
+    _log("current_sealed_key " + str(_find_id(args, kwargs)))
     return None
 
 
 def current_provenance_key(*args, **kwargs):
-    cid = _cid(args, kwargs)
-    _log("current_provenance_key", cid)
-    if cid is None:
-        return None
-    return _spec_hash(cid)
+    cid = _find_id(args, kwargs)
+    root = _find_root(args, kwargs)
+    _log("current_provenance_key " + str(cid))
+    return _key(root, cid)
 
 
-def _result(cid, hit, reason, current_key, manifest_key, report):
+def _result(cid, root):
+    key = _key(root, cid)
+    manifest_path = Path(root) / "gen" / _slug(cid) / ".provenance.json"
+    manifest = None
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest is not None and manifest.get("spec_bundle_hash") == key:
+        _log("check_provenance " + cid + " hit")
+        return {
+            "component_id": cid,
+            "hit": True,
+            "provenance_key": key,
+            "miss_reason": None,
+            "manifest": manifest,
+            "verification_report": manifest.get("verification_report"),
+            "license_scan": {"blocked": False, "findings": []},
+            "secret_scan": {"flagged": False, "matches": []},
+        }
+    reason = "no manifest" if manifest is None else "spec bundle hash changed"
+    _log("check_provenance " + cid + " miss")
     return {
         "component_id": cid,
-        "hit": hit,
-        "reason": reason,
-        "current_key": current_key,
-        "manifest_key": manifest_key,
-        "verification_report": report,
-        "license_scan": {"blocked": False, "findings": []} if hit else None,
-        "secret_scan": {"flagged": False, "matches": []} if hit else None,
+        "hit": False,
+        "provenance_key": key,
+        "miss_reason": reason,
+        "manifest": manifest,
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
     }
 
 
 def check_provenance(*args, **kwargs):
-    cid = _cid(args, kwargs)
-    _log("check_provenance", cid)
-    current = _spec_hash(cid)
-    manifest_path = REPO_ROOT / "gen" / cid[len("comp-"):] / ".provenance.json"
-    if not manifest_path.is_file():
-        return _result(cid, False, "no manifest", current, None, None)
-    manifest = json.loads(manifest_path.read_text())
-    if manifest.get("spec_bundle_hash") != current:
-        return _result(cid, False, "spec changed since manifest", current,
-                       manifest.get("spec_bundle_hash"), None)
-    return _result(cid, True, None, current, manifest["spec_bundle_hash"],
-                   manifest["verification_report"])
+    return _result(_find_id(args, kwargs), _find_root(args, kwargs))
 
 
 def check_sealed_provenance(*args, **kwargs):
-    cid = _cid(args, kwargs)
-    _log("check_sealed_provenance", cid)
-    return _result(cid, False, "not sealed", None, None, None)
+    cid = _find_id(args, kwargs)
+    _log("check_sealed_provenance " + str(cid))
+    return {
+        "component_id": cid,
+        "hit": False,
+        "provenance_key": None,
+        "miss_reason": "not sealed",
+        "manifest": None,
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+    }
 '''
 
 
-def write_fakes(repo_root, log_path):
-    checker_dir = repo_root / "gen" / "provenance-checker"
-    checker_dir.mkdir(parents=True, exist_ok=True)
-    (checker_dir / "provenance_checker.py").write_text(
-        "from pathlib import Path\n"
-        + "REPO_ROOT = Path(" + repr(str(repo_root)) + ")\n"
-        + "LOG_PATH = " + repr(str(log_path)) + "\n"
-        + FAKE_CHECKER_BODY
-    )
-    scanner_dir = repo_root / "gen" / "secret-scanner"
-    scanner_dir.mkdir(parents=True, exist_ok=True)
-    (scanner_dir / "secret_scanner.py").write_text(
-        "def scan(repo_root):\n"
-        + "    return {'flagged': False, 'matches': []}\n"
-    )
+FAKE_SCANNER_BODY = '''
+
+def scan(repo_root):
+    return {"flagged": False, "matches": []}
+'''
 
 
-def write_corpus_graph(repo_root):
-    vdir = repo_root / "verification"
-    vdir.mkdir(parents=True, exist_ok=True)
-    (vdir / "corpus-graph.json").write_text(json.dumps({
-        "nodes": [{"id": c, "kind": "component"} for c in COMPONENTS],
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _spec_key(repo_root, component_id):
+    slug = COMPONENTS[component_id][0]
+    spec_dir = repo_root / "specs" / "components" / slug
+    digest = hashlib.sha256()
+    for path in sorted(p for p in spec_dir.rglob("*") if p.is_file()):
+        digest.update(str(path.relative_to(spec_dir)).encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def _build_corpus(repo_root):
+    for cid, (slug, rid, acid) in COMPONENTS.items():
+        base = repo_root / "specs" / "components" / slug
+        _write(
+            base / "component.md",
+            "---\n"
+            "id: " + cid + "\n"
+            "title: " + slug.capitalize() + "\n"
+            "status: draft\n"
+            "owners: [pipeline-team]\n"
+            "sealed: false\n"
+            "---\n\n"
+            "# " + slug.capitalize() + "\n\n"
+            "A fixture component.\n",
+        )
+        _write(
+            base / "requirements" / (rid + ".md"),
+            "# " + rid + "\n\nThe component does its one thing.\n",
+        )
+        _write(
+            base / "acceptance" / (acid + ".md"),
+            "# " + acid + "\n\nCovers: " + rid + "\n\nGiven x When y Then z.\n",
+        )
+        _write(base / "constraints.md", "# Constraints\n\nNone.\n")
+    graph = {
+        "nodes": [{"id": cid, "kind": "component"} for cid in sorted(COMPONENTS)],
         "edges": [],
-    }))
+    }
+    _write(repo_root / "verification" / "corpus-graph.json", json.dumps(graph, indent=2))
 
 
-def attempt_files(repo_root, cid):
-    d = repo_root / ".hotdocs" / "attempts" / cid
-    return sorted(d.glob("*.json")) if d.is_dir() else []
+def _install_fakes(repo_root, log_path):
+    _write(
+        repo_root / "gen" / "provenance-checker" / "provenance_checker.py",
+        "REPO = " + repr(str(repo_root)) + "\n"
+        + "LOG = " + repr(str(log_path)) + "\n"
+        + FAKE_CHECKER_BODY,
+    )
+    _write(
+        repo_root / "gen" / "secret-scanner" / "secret_scanner.py",
+        FAKE_SCANNER_BODY,
+    )
 
 
-def is_ready_entry(entry):
-    if not field(entry, "hit"):
+def _verification(component_id, overall):
+    rid = COMPONENTS[component_id][1]
+    result = "pass" if overall == "pass" else "fail"
+    criterion = {"covers": rid, "result": result}
+    if result == "fail":
+        criterion["failure_origin"] = "implementation"
+    return {
+        "component_id": component_id,
+        "overall": overall,
+        "requirement_results": {rid: result},
+        "criteria": [criterion],
+    }
+
+
+def _generation(component_id):
+    return {
+        "component_id": component_id,
+        "files": [],
+        "model": "anthropic:claude-opus-5-5",
+        "model_call_error": None,
+    }
+
+
+def _simulate_generate(repo_root, component_id, passes):
+    """Stand in for one `hotdocs generate <component_id>` run."""
+    key = _spec_key(repo_root, component_id)
+    verification = _verification(component_id, "pass" if passes else "fail")
+    provenance_tracker.write_attempt_record(
+        component_id, _generation(component_id), verification, key, repo_root
+    )
+    manifest_path = repo_root / "gen" / COMPONENTS[component_id][0] / ".provenance.json"
+    if passes:
+        _write(
+            manifest_path,
+            json.dumps(
+                {
+                    "component_id": component_id,
+                    "spec_bundle_hash": key,
+                    "verification_report": verification,
+                },
+                indent=2,
+            ),
+        )
+    return manifest_path
+
+
+def _is_passing_hit(result):
+    if not field(result, "hit"):
         return False
-    report = field(entry, "verification_report")
-    return field(report, "overall") == "pass"
+    report = opt_field(result, "verification_report")
+    return report is not None and field(report, "overall") == "pass"
 
 
 def test_cs_merge_visibility_001(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_path = tmp_path / "checker-calls.log"
-    write_fakes(repo_root, log_path)
-    write_corpus_graph(repo_root)
+    _build_corpus(repo_root)
+    _install_fakes(repo_root, log_path)
+
+    # One change touching all three: alpha and beta generate and verify,
+    # gamma fails verification. Its CLI output is never kept.
+    alpha_manifest = _simulate_generate(repo_root, "comp-alpha", passes=True)
+    beta_manifest = _simulate_generate(repo_root, "comp-beta", passes=True)
+    _simulate_generate(repo_root, "comp-gamma", passes=False)
+    alpha_before = alpha_manifest.read_bytes()
+    beta_before = beta_manifest.read_bytes()
+
+    # First query.
+    first = provenance_tracker.check_readiness(repo_root)
+    comps = field(first, "components")
     for cid in COMPONENTS:
-        write_component(repo_root, cid, "The component MUST do its job.")
+        assert cid in comps, (cid, list(comps))
+    assert _is_passing_hit(comps["comp-alpha"])
+    assert _is_passing_hit(comps["comp-beta"])
+    assert not _is_passing_hit(comps["comp-gamma"])
+    assert field(first, "ready") is False
+    reasons = list(field(first, "not_ready_reasons"))
+    gamma_reasons = [r for r in reasons if "comp-gamma" in r]
+    assert gamma_reasons, reasons
+    assert all(r.strip() != "comp-gamma" for r in gamma_reasons), gamma_reasons
+    assert not any("comp-alpha" in r for r in reasons), reasons
+    assert not any("comp-beta" in r for r in reasons), reasons
+    # Why gamma failed is recoverable from tracking data alone.
+    assert provenance_tracker.last_requirement_failures("comp-gamma", repo_root) == [
+        "R-GAMMA-001"
+    ]
 
-    # One change touching all three: two generate and verify, one fails.
-    simulate_generate(repo_root, "comp-alpha", "pass")
-    simulate_generate(repo_root, "comp-beta", "pass")
-    simulate_generate(repo_root, "comp-gamma", "fail")
+    # Fix gamma's spec and regenerate only gamma.
+    req = repo_root / "specs" / "components" / "gamma" / "requirements" / "R-GAMMA-001.md"
+    req.write_text(
+        "# R-GAMMA-001\n\nThe component does its one thing, clarified.\n",
+        encoding="utf-8",
+    )
+    _simulate_generate(repo_root, "comp-gamma", passes=True)
 
-    manifests_before = {
-        cid: (repo_root / "gen" / slug_of(cid) / ".provenance.json").read_text()
-        for cid in ("comp-alpha", "comp-beta")
-    }
+    log_path.write_text("", encoding="utf-8")
 
-    # First query, straight from provenance, no CLI output involved.
-    report1 = provenance_tracker.check_readiness(repo_root)
-    assert log_path.is_file() and log_path.read_text().strip(), "fake provenance-checker never ran"
-
-    assert field(report1, "ready") is False
-    comps1 = field(report1, "components")
+    # Second query.
+    second = provenance_tracker.check_readiness(repo_root)
+    comps2 = field(second, "components")
     for cid in COMPONENTS:
-        assert cid in comps1
-    assert is_ready_entry(comps1["comp-alpha"])
-    assert is_ready_entry(comps1["comp-beta"])
-    assert not is_ready_entry(comps1["comp-gamma"])
+        assert cid in comps2, (cid, list(comps2))
+    assert _is_passing_hit(comps2["comp-alpha"])
+    assert _is_passing_hit(comps2["comp-beta"])
+    assert _is_passing_hit(comps2["comp-gamma"])
+    reasons2 = list(field(second, "not_ready_reasons"))
+    for cid in COMPONENTS:
+        assert not any(cid in r for r in reasons2), reasons2
+    assert field(second, "ready") is True, reasons2
 
-    reasons1 = list(field(report1, "not_ready_reasons"))
-    assert any("comp-gamma" in r for r in reasons1), reasons1
-    assert not any("comp-alpha" in r for r in reasons1), reasons1
-    assert not any("comp-beta" in r for r in reasons1), reasons1
+    # alpha and beta were provenance hits, never regenerated.
+    assert alpha_manifest.read_bytes() == alpha_before
+    assert beta_manifest.read_bytes() == beta_before
+    attempts_root = repo_root / ".hotdocs" / "attempts"
+    assert len(list((attempts_root / "comp-alpha").glob("*.json"))) == 1
+    assert len(list((attempts_root / "comp-beta").glob("*.json"))) == 1
+    assert len(list((attempts_root / "comp-gamma").glob("*.json"))) == 2
 
-    # The failing requirement is recoverable from stored attempts alone.
-    assert provenance_tracker.last_requirement_failures("comp-gamma", repo_root) == ["R-GAMMA-001"]
-
-    # Spec edit to the failing component, then a second generate of it only.
-    write_component(repo_root, "comp-gamma", "The component MUST do its job, clarified.")
-    simulate_generate(repo_root, "comp-gamma", "pass")
-
-    report2 = provenance_tracker.check_readiness(repo_root)
-    comps2 = field(report2, "components")
-
-    # Unchanged components: still ready, provenance hits, not regenerated.
-    for cid in ("comp-alpha", "comp-beta"):
-        assert is_ready_entry(comps2[cid])
-        assert comps2[cid] == comps1[cid]
-        assert len(attempt_files(repo_root, cid)) == 1
-        assert (repo_root / "gen" / slug_of(cid) / ".provenance.json").read_text() == manifests_before[cid]
-
-    # Third component: its fresh result.
-    gamma2 = comps2["comp-gamma"]
-    assert is_ready_entry(gamma2)
-    assert field(gamma2, "current_key") == spec_hash(repo_root, "comp-gamma")
-    assert field(gamma2, "current_key") != field(comps1["comp-gamma"], "current_key")
-    assert len(attempt_files(repo_root, "comp-gamma")) == 2
-
-    reasons2 = list(field(report2, "not_ready_reasons"))
-    assert not any(cid in r for r in reasons2 for cid in COMPONENTS), reasons2
-    assert field(report2, "ready") is True
-    assert provenance_tracker.last_requirement_failures("comp-gamma", repo_root) == []
+    calls = log_path.read_text(encoding="utf-8").splitlines()
+    assert "check_provenance comp-alpha hit" in calls, calls
+    assert "check_provenance comp-beta hit" in calls, calls
+    assert "check_provenance comp-gamma hit" in calls, calls
+    assert "check_provenance comp-gamma miss" not in calls, calls

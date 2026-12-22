@@ -2,12 +2,15 @@
   "type": "object",
   "properties": {
     "llm": {
-      "description": "The model provider the project uses.",
       "type": "object",
+      "description": "The language-model provider the project uses.",
+      "required": [
+        "provider"
+      ],
       "properties": {
         "provider": {
-          "description": "The provider that serves the model.",
           "type": "string",
+          "description": "The provider that serves model calls.",
           "enum": [
             "claude-cli",
             "anthropic",
@@ -18,52 +21,48 @@
           ]
         },
         "model": {
-          "description": "The model name the provider receives.",
           "type": "string",
+          "description": "The default model.",
           "pattern": "\\S"
         },
         "base_url": {
-          "description": "The provider's base URL, empty or http(s).",
           "type": "string",
+          "description": "The provider's base URL, or empty.",
           "pattern": "^($|https?://)"
         },
         "api_key_env": {
-          "description": "The name of the environment variable holding the API key, or empty.",
           "type": "string",
+          "description": "The name of the environment variable holding the API key, or empty.",
           "pattern": "^([A-Za-z_][A-Za-z0-9_]*)?$"
         },
         "timeout_seconds": {
-          "description": "The per-call timeout in seconds.",
           "type": "integer",
+          "description": "The timeout of one model call, in seconds.",
           "minimum": 300
         },
         "auth": {
-          "description": "How claude-cli authenticates.",
           "type": "string",
+          "description": "How claude-cli authenticates.",
           "enum": [
             "login",
             "key"
           ]
         }
       },
-      "required": [
-        "provider",
-        "model"
-      ],
       "additionalProperties": false
     },
     "generate": {
-      "description": "How components are generated.",
       "type": "object",
+      "description": "Settings for hotdocs generate.",
       "properties": {
         "max_attempts": {
-          "description": "The most attempts generate makes for one component.",
           "type": "integer",
+          "description": "The most attempts one generation makes.",
           "minimum": 1
         },
         "mode": {
-          "description": "Single-shot or agentic generation.",
           "type": "string",
+          "description": "Single-shot or agentic generation.",
           "enum": [
             "single",
             "agentic"
@@ -71,6 +70,30 @@
         }
       },
       "additionalProperties": false
+    },
+    "upstream": {
+      "type": "array",
+      "description": "The upstream projects this project builds on.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "distribution"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The upstream project's name.",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "distribution": {
+            "type": "string",
+            "description": "The installed distribution that provides it.",
+            "pattern": "\\S"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false

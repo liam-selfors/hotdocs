@@ -45,6 +45,7 @@ SELECT
   regexp_extract(filename, '(AC-[A-Za-z0-9-]+)\.md$', 1),
   regexp_extract(content, 'Covers:\s*(\S+)', 1), 'covers'
 FROM read_text('{repo_root}/specs/components/*/acceptance/*.md')
+WHERE NOT ends_with(filename, '/README.md')
 UNION ALL
 SELECT m['cs_id'], m['target'], 'covers'
 FROM (
@@ -86,3 +87,6 @@ FROM (SELECT regexp_extract(content, '^---\n(.*?)\n---\n', 1, 's') AS fm
   its whole text: a decision's prose can quote a field (`D176`). Each arm
   extracts the block (`regexp_extract(content, '^---\n(.*?)\n---\n', 1,
   's')`) first, then matches each field at a line start within it.
+
+  An acceptance `README.md` has no `covers` row, as in `R-GQE-001`
+  (`D446`).

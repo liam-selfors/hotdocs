@@ -31,7 +31,8 @@ from `merge-orchestrator` (`D14`).
 scenario by its declared `kind` with the mechanisms `verifier-orchestrator`
 established; one result per scenario, keyed by `P-id`; checking and
 writing its own provenance for one capability, keyed on its realizing
-components' actual content (`R-SCENARIO-004`), for `hotdocs verify`.
+components' actual content (`R-SCENARIO-004`), for `hotdocs verify`;
+re-running committed tests where the environment differs.
 
 **Out of scope:** deciding whether a merge proceeds
 (`provenance-tracker`'s readiness check does, `D88`); authoring
@@ -73,4 +74,4 @@ None.
 ## Change log
 
 `D14`, `D23`, `D59`–`D61`, `D68`, `D87`–`D93`, `D174`, `D175`, `D198`,
-`D344`, `D345`, `D370`.
+`D344`, `D345`, `D370`, `D443`, `D444`.

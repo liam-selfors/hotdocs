@@ -1,28 +1,13 @@
-# hotdocs-criterion: sha256:e8772c24e450f46a5b8900d47c8d7d9fe3abd0949e145a8aa474b04320c5d427
+# hotdocs-criterion: sha256:1fa43620b8597e92b580d2a2fb98301c228620546623b0616b0d0496be388d44
 import importlib.util
 import re
 import sys
 from pathlib import Path
 
-import pytest
-
 import generator
 
 
-MODEL = "claude-sonnet-5"
-COMPONENT_ID = "comp-widget-maker"
-
-SECTIONS = [
-    "Layout",
-    "Environment",
-    "Surface",
-    "Running criteria",
-    "Strength check",
-    "Test author guidance",
-    "Generator guidance",
-]
-
-FAKE_ADAPTER = '''from pathlib import Path
+FAKE_KIND_ADAPTER = '''from pathlib import Path
 
 KIND = "fake"
 
@@ -37,7 +22,7 @@ def provision(repo_root):
     return {"ok": True, "reason": "", "versions": {"fakeprog": "2.0.0"}, "lockfile_sha256": None}
 '''
 
-PYTHON_ADAPTER = '''from pathlib import Path
+FAKE_PYTHON_ADAPTER = '''from pathlib import Path
 
 KIND = "python"
 
@@ -49,6 +34,16 @@ def layout_errors(code_dir):
 def provision(repo_root):
     return {"ok": True, "reason": "", "versions": {"python": "3.12"}, "lockfile_sha256": None, "interpreter": "/fake/python"}
 '''
+
+DEFINITION_SECTIONS = [
+    "Layout",
+    "Environment",
+    "Surface",
+    "Running criteria",
+    "Strength check",
+    "Test author guidance",
+    "Generator guidance",
+]
 
 
 def field(value, name):
@@ -70,35 +65,35 @@ def load_cache_manager():
     return load_module(path, "cache_manager")
 
 
-class Bundle:
-    def __init__(self):
-        self.component_id = COMPONENT_ID
-        self.spec_bundle_hash = "sha256:" + "a" * 64
-        self.spec = "# Widget Maker\n\nMakes widgets."
-        self.interface = "widget_maker module"
-        self.constraints = ""
-        self.dependency_interfaces = {}
-        self.dependency_context = {}
-        self.dependency_usage = {}
-        self.vars = {}
-        self.glossary = ""
-        self.hint_code = None
-        self.spec_bundle_parts = {}
+class Bundle(dict):
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name)
 
-    def __getitem__(self, key):
-        return getattr(self, key)
 
-    def get(self, key, default=None):
-        return getattr(self, key, default)
-
-    def keys(self):
-        return list(vars(self).keys())
+def make_bundle(hash_char):
+    return Bundle(
+        component_id="comp-widget-maker",
+        spec_bundle_hash="sha256:" + hash_char * 64,
+        spec="# Widget Maker",
+        interface="widget interface",
+        constraints="",
+        dependency_interfaces={},
+        dependency_context={},
+        dependency_usage={},
+        vars={},
+        glossary="",
+        hint_code=None,
+        spec_bundle_parts={},
+    )
 
 
 def plant_repo(repo_root, kind="fake"):
     comp_dir = repo_root / "specs" / "components" / "widget-maker"
     comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
+    component_md = (
         "---\n"
         "id: comp-widget-maker\n"
         "title: Widget Maker\n"
@@ -109,96 +104,111 @@ def plant_repo(repo_root, kind="fake"):
         "assets: [" + kind + ":static/app.txt]\n"
         "---\n"
         "\n"
-        "# Widget Maker\n",
-        encoding="utf-8",
+        "# Widget Maker\n"
     )
+    (comp_dir / "component.md").write_text(component_md, encoding="utf-8")
+
     arch = repo_root / "specs" / "architecture"
     arch.mkdir(parents=True)
     definition = "# Fake\n"
-    for name in SECTIONS:
-        definition += "\n## " + name + "\n\nx\n"
+    for title in DEFINITION_SECTIONS:
+        definition = definition + "\n## " + title + "\nx\n"
     (arch / "asset-kind-fake.md").write_text(definition, encoding="utf-8")
+
     fake_dir = repo_root / "gen" / "kind-fake"
     fake_dir.mkdir(parents=True)
-    (fake_dir / "kind_fake.py").write_text(FAKE_ADAPTER, encoding="utf-8")
+    (fake_dir / "kind_fake.py").write_text(FAKE_KIND_ADAPTER, encoding="utf-8")
+
     py_dir = repo_root / "gen" / "kind-python"
     py_dir.mkdir(parents=True)
-    (py_dir / "kind_python.py").write_text(PYTHON_ADAPTER, encoding="utf-8")
+    (py_dir / "kind_python.py").write_text(FAKE_PYTHON_ADAPTER, encoding="utf-8")
 
 
 def make_backend(blocks):
     def backend(prompt, model, **params):
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        text = "Here are the files.\n"
+        reply = "Here are the files.\n"
         for path, content in blocks:
-            text += "-----BEGIN FILE " + nonce + ": " + path + "-----\n"
-            text += content + "\n"
-            text += "-----END FILE " + nonce + "-----\n"
-        text += "-----END REPLY " + nonce + "-----\n"
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
+            reply = reply + "-----BEGIN FILE " + nonce + ": " + path + "-----\n"
+            reply = reply + content + "\n"
+            reply = reply + "-----END FILE " + nonce + "-----\n"
+        reply = reply + "-----END REPLY " + nonce + "-----\n"
+        return {"text": reply, "model": model, "backend": "mock", "model_call_error": None}
 
     return backend
 
 
-@pytest.fixture
-def repo_root(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    root = tmp_path / "repo"
-    root.mkdir()
-    monkeypatch.chdir(root)
-    return root
-
-
-def run(repo_root, blocks):
-    return generator.generate(Bundle(), MODEL, repo_root=repo_root, llm_backend=make_backend(blocks))
-
-
-def assert_nothing_written_or_cached(repo_root):
-    assert not (repo_root / "gen" / "widget-maker").exists()
+def assert_nothing_cached(repo_root):
     cache_manager = load_cache_manager()
-    assert cache_manager.stats(repo_root=repo_root)["entry_count"] == 0
+    stats = cache_manager.stats(repo_root=repo_root)
+    assert field(stats, "entry_count") == 0
 
 
-def test_missing_declared_asset(repo_root):
+def test_missing_asset(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     plant_repo(repo_root)
-    result = run(repo_root, [("widget_maker.py", "A = 1")])
+    backend = make_backend([("widget_maker.py", "A = 1")])
+
+    result = generator.generate(make_bundle("1"), "mock-model", repo_root=repo_root, llm_backend=backend)
+
     assert field(result, "model_call_error") == {
         "category": "missing_asset",
         "message": "missing asset: static/app.txt",
     }
     assert field(result, "files") == {}
-    assert_nothing_written_or_cached(repo_root)
+    assert not (repo_root / "gen" / "widget-maker").exists()
+    assert_nothing_cached(repo_root)
 
 
-def test_asset_layout_error(repo_root):
+def test_layout_error_from_asset_adapter(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     plant_repo(repo_root)
-    result = run(repo_root, [("widget_maker.py", "A = 1"), ("static/app.txt", "bad")])
+    backend = make_backend([("widget_maker.py", "A = 1"), ("static/app.txt", "bad")])
+
+    result = generator.generate(make_bundle("2"), "mock-model", repo_root=repo_root, llm_backend=backend)
+
     assert field(result, "model_call_error") == {
         "category": "malformed_layout",
         "message": "static/app.txt: bad",
     }
     assert field(result, "files") == {}
-    assert_nothing_written_or_cached(repo_root)
+    assert not (repo_root / "gen" / "widget-maker").exists()
+    assert_nothing_cached(repo_root)
 
 
-def test_valid_asset_written(repo_root):
+def test_valid_reply_with_prefixed_asset_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     plant_repo(repo_root)
-    result = run(
-        repo_root,
-        [("widget_maker.py", "A = 1"), ("widget-maker/static/app.txt", "ok")],
-    )
+    backend = make_backend([("widget_maker.py", "A = 1"), ("widget-maker/static/app.txt", "ok")])
+
+    result = generator.generate(make_bundle("3"), "mock-model", repo_root=repo_root, llm_backend=backend)
+
     assert field(result, "model_call_error") is None
     assert field(result, "files") == {"widget_maker.py": "A = 1\n", "static/app.txt": "ok\n"}
-    written = repo_root / "gen" / "widget-maker" / "static" / "app.txt"
-    assert written.read_text(encoding="utf-8") == "ok\n"
+    asset = repo_root / "gen" / "widget-maker" / "static" / "app.txt"
+    assert asset.is_file()
+    assert asset.read_text(encoding="utf-8") == "ok\n"
 
 
-def test_unknown_asset_kind(repo_root):
+def test_unknown_asset_kind_is_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     plant_repo(repo_root, kind="nosuchkind")
-    result = run(repo_root, [("widget_maker.py", "A = 1"), ("static/app.txt", "ok")])
+    backend = make_backend([("widget_maker.py", "A = 1"), ("static/app.txt", "ok")])
+
+    result = generator.generate(make_bundle("4"), "mock-model", repo_root=repo_root, llm_backend=backend)
+
     assert field(result, "model_call_error") == {
         "category": "environment",
         "message": "unknown asset kind: nosuchkind",
     }
     assert field(result, "files") == {}
-    assert_nothing_written_or_cached(repo_root)
+    assert not (repo_root / "gen" / "widget-maker").exists()
+    assert_nothing_cached(repo_root)

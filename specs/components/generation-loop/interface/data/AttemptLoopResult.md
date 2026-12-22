@@ -28,6 +28,8 @@ the JSON form, each attempt a plain dict with exactly these keys.
 `environment` (an asset kind's environment is missing, R-LOOP-004),
 `mutation` (every criterion passed but the mutation score is below its
 threshold, R-LOOP-004), `repeated_failure` (the same criteria failed
-the same way as in the previous attempt, R-LOOP-004) or `refused`. `failed_requirements` are the ids that attempt contributes
-to the next one's feedback; `reauthored_tests` the criteria whose test
+the same way as in the previous attempt, or the interface drifted the
+same way, R-LOOP-004) or `refused`. `failed_requirements` are the ids that attempt contributes
+to the next one's feedback, which `retry_feedback` shows as passed, drift
+lines included (R-LOOP-003); `reauthored_tests` the criteria whose test
 files it deleted (R-LOOP-007).

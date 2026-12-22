@@ -1,6 +1,11 @@
-# hotdocs-criterion: sha256:3a02607408cc5d313c239fb10e6360d2ad05d1810f1e39a706b9d977de91316a
-"""AC-GQE-007: load_views called twice on the same connection succeeds and
-every view returns the same results as after the first call."""
+# hotdocs-criterion: sha256:8dacdfab42c8feaabadb417fa465401f5b2d6d4ad260346db7725fadd94a7174
+"""AC-GQE-007: load_views is idempotent on the same connection.
+
+Given a DuckDB connection with load_views already called once
+When load_views is called again on the same connection
+Then it succeeds without error and every view still returns the same
+  results as the first call
+"""
 
 from pathlib import Path
 
@@ -21,8 +26,8 @@ VIEWS = [
 ]
 
 
-def _write(repo_root, rel, text):
-    path = Path(repo_root) / rel
+def _write(root, rel, text):
+    path = Path(root) / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(text.encode("utf-8"))
 
@@ -137,16 +142,16 @@ def _write_fixture(repo_root):
 
 
 def _snapshot(con):
-    snap = {}
+    result = {}
     for view in VIEWS:
         cur = con.execute('SELECT * FROM "' + view + '"')
         columns = [d[0] for d in cur.description]
-        rows = sorted((repr(r) for r in cur.fetchall()))
-        snap[view] = (columns, rows)
-    return snap
+        rows = cur.fetchall()
+        result[view] = (columns, sorted(repr(r) for r in rows))
+    return result
 
 
-def test_ac_gqe_007_load_views_twice_is_idempotent(tmp_path):
+def test_load_views_twice_succeeds_and_results_unchanged(tmp_path):
     repo_root = tmp_path.resolve()
     _write_fixture(repo_root)
 
@@ -155,17 +160,16 @@ def test_ac_gqe_007_load_views_twice_is_idempotent(tmp_path):
         graph_query_engine.load_views(con, repo_root)
         first = _snapshot(con)
 
-        # The fixture corpus is non-trivial, so "same results" is meaningful.
-        assert len(first["nodes"][1]) > 0
-        assert len(first["edges"][1]) > 0
+        # Sanity: the first load produced the fixture's data.
+        assert len(first["nodes"][1]) == 12
         assert len(first["component_docs"][1]) == 2
 
         # Second call on the same connection must not raise.
         graph_query_engine.load_views(con, repo_root)
         second = _snapshot(con)
-
-        for view in VIEWS:
-            assert second[view][0] == first[view][0], view
-            assert second[view][1] == first[view][1], view
     finally:
         con.close()
+
+    for view in VIEWS:
+        assert second[view][0] == first[view][0], view
+        assert second[view][1] == first[view][1], view

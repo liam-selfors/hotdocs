@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:a08f333f9e176507566cd366c9147593cd5df67c3c1f4764f3198bd852fa42c1",
+  "spec_bundle_hash": "sha256:f83ff4e1de6d0bda4d96eae0168c06f599167d5c2142d4898f9cf0bb2d71ec00",
   "spec_bundle_parts": {
-    "spec": "sha256:a08f333f9e176507566cd366c9147593cd5df67c3c1f4764f3198bd852fa42c1",
+    "spec": "sha256:f83ff4e1de6d0bda4d96eae0168c06f599167d5c2142d4898f9cf0bb2d71ec00",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:54:38Z",
+  "generated_at": "2026-12-21T17:10:51Z",
   "verification_run_id": "llm-endpoint-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-endpoint",
@@ -72,7 +81,13 @@
         "id": "AC-ENDPOINT-007",
         "covers": "R-ENDPOINT-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-ENDPOINT-008",
@@ -127,6 +142,12 @@
         "covers": "R-ENDPOINT-003",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-ENDPOINT-017",
+        "covers": "R-ENDPOINT-007",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -141,25 +162,22 @@
       "R-ENDPOINT-009": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.912751677852349,
+    "mutation_score": 0.9300699300699301,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 149,
-    "mutation_killed": 136,
+    "mutation_mutants": 143,
+    "mutation_killed": 133,
     "mutation_survivors": [
-      "llm_endpoint.py:145: provider is not None -> provider is None",
-      "llm_endpoint.py:186: getattr(backend, '__name__', None) or type(backend).__name__ -> getattr(backend, '__name__', None) and type(backend).__name__",
-      "llm_endpoint.py:191: _read(result, 'backend') or name -> _read(result, 'backend') and name",
-      "llm_endpoint.py:289: not isinstance(text, str) or not text -> not isinstance(text, str) and (not text)",
-      "llm_endpoint.py:735: entry['needs_base_url'] and (not base) -> entry['needs_base_url'] or not base",
-      "llm_endpoint.py:553: parsed is None or parsed.scheme not in ('http', 'https') or (not parsed.netloc) -> parsed is None and parsed.scheme not in ('http', 'https') and (not parsed.netloc)",
-      "llm_endpoint.py:562: not isinstance(api_key_env, str) or not _VAR_NAME.match(api_key_env) -> not isinstance(api_key_env, str) and (not _VAR_NAME.match(api_key_env))",
-      "llm_endpoint.py:745: provider == 'claude-cli' -> provider != 'claude-cli'",
-      "llm_endpoint.py:479: '--' + name.replace('_', '-') -> '--' - name.replace('_', '-')",
-      "llm_endpoint.py:627: False -> True",
-      "llm_endpoint.py:651: True -> False",
-      "llm_endpoint.py:503: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'",
-      "llm_endpoint.py:666: end < len(lines) -> end >= len(lines)"
+      "llm_endpoint.py:240: not isinstance(text, str) or not text -> not isinstance(text, str) and (not text)",
+      "llm_endpoint.py:709: provider == 'claude-cli' -> provider != 'claude-cli'",
+      "llm_endpoint.py:219: provider == 'gemini' and exc.code == 400 -> provider == 'gemini' or exc.code == 400",
+      "llm_endpoint.py:404: '--' + name.replace('_', '-') -> '--' - name.replace('_', '-')",
+      "llm_endpoint.py:438: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'",
+      "llm_endpoint.py:541: isinstance(base_url, str) and base_url.startswith(('http://', 'https://')) -> isinstance(base_url, str) or base_url.startswith(('http://', 'https://'))",
+      "llm_endpoint.py:547: isinstance(api_key_env, str) and _ENV_NAME.match(api_key_env) -> isinstance(api_key_env, str) or _ENV_NAME.match(api_key_env)",
+      "llm_endpoint.py:410: True -> False",
+      "llm_endpoint.py:522: marker in key.lower() -> marker not in key.lower()",
+      "llm_endpoint.py:645: end < len(lines) -> end >= len(lines)"
     ],
     "assets": [
       {
@@ -203,7 +221,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
