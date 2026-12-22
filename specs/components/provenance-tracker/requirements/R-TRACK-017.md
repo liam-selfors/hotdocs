@@ -10,6 +10,10 @@
     When it holds more than five entries, `<changes>` is the first five
     joined by `; `, then `; and <n> more`, `<n>` the count left out.
     When it is empty or missing, `<changes>` is `no details`;
+  - when `reason` is `environment unavailable`:
+    `<id>: environment unavailable (<environment_error>) — the record was not compared; run hotdocs verify again once the environment works`,
+    `(unknown error)` standing in for a missing or `null`
+    `environment_error` (`D448`);
   - any other reason:
     `<id>: no provenance for current spec state (<reason>) — run hotdocs generate <id>`.
 

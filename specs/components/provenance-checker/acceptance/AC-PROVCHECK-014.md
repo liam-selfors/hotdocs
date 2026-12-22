@@ -20,15 +20,17 @@ Then hit is false and reason is "assets differ"
 
 Given the adapter's provision reporting ok false and reason
   "fake needs fakec >= 2"
-Then hit is false and reason is "fake needs fakec >= 2"
+Then hit is false, reason is "environment unavailable" and
+  environment_error is "fake needs fakec >= 2"
 
 Given comp-foo declaring [nokind:static/b.x] instead
-Then hit is false and reason is "unknown asset kind: nokind"
+Then environment_error is "unknown asset kind: nokind"
 
 Given the python adapter's provision reporting ok false and reason
   "python environment: requirements.lock does not pin pytest"
-Then hit is false, reason is that reason, and the fake adapter's
-  provision was not called
+Then hit is false, reason is "environment unavailable",
+  environment_error is that reason, and the fake adapter's provision was
+  not called
 
 Given comp-foo's component.md is removed
 Then current_provenance_key's assets is exactly [P], and a manifest

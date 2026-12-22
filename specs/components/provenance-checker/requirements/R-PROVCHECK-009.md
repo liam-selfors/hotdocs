@@ -8,7 +8,9 @@
   `drivers`. `check_provenance` computes them itself, only once `gate_versions`
   match and either `spec_bundle_hash` matches or `R-PROVCHECK-011`'s
   parts test applies, and MUST miss when
-  `prepare` reports `ok` false (reason its `failure_message`), when the
+  `prepare` reports `ok` false (reason `environment unavailable`, with
+  `environment_error` its `failure_message`: nothing was compared,
+  `D448`), when the
   manifest's `assets` differs (reason `assets differ`, or
   `R-PROVCHECK-010`'s `environment differs`), or when its `drivers`
   differs (reason `drivers differ`, or `environment differs`), checked

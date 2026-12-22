@@ -27,8 +27,28 @@ on first use, a virtual environment at
 access once; later calls only check them. `versions` is
 `{"playwright": <python -m playwright --version, without its "Version " prefix>, "chromium": <the launched browser's version>}`.
 No lockfile: `lockfile_sha256` is null, since one package is pinned.
-A failed step reports `ok` false with
-`browser environment: <the step's last non-empty stderr line>`.
+
+The environment counts as created when `<env>/bin/python` exists, and
+Playwright as installed when `<env>/bin/python -m playwright --version`
+prints `Version <PLAYWRIGHT_VERSION>`. The Chromium check runs
+`<env>/bin/python <helper> version`, `<helper>` being the adapter's
+driver script, with `PLAYWRIGHT_BROWSERS_PATH=<env>/browsers`. It
+launches Chromium with a 120-second launch timeout, since a busy machine
+can take far longer than Playwright's default, prints the browser's
+version alone on stdout and exits 0; `chromium` is that stdout,
+stripped. When Chromium's executable
+(`playwright.chromium.executable_path`) does not exist it launches
+nothing and exits 3; a failed launch exits non-zero with the error on
+stderr. Only after exit 3 is `playwright install chromium` run, followed
+by the check once more. Any other failed check is reported as it is,
+never answered by installing again (`D448`).
+
+A failed step reports `ok` false with the reason
+`browser environment: <step> failed: <detail>`. `<step>` is `creating
+the environment`, `installing playwright <PLAYWRIGHT_VERSION>`,
+`installing chromium` or `launching chromium`; `<detail>` is the last
+line of the step's stderr that holds a letter or a digit, stripped, or
+`exit code <n>` when no line does (`D448`).
 
 ## Fixture
 
