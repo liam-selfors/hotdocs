@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:db5c39daaf13c1a0793a687adbda2d46835a46c18cdc08f5a51a730fc4d6620f
-"""AC-LINT-043: a directory under specs/components/ with files but no
-component.md is exactly one R-LINT-037 fail finding (covers R-LINT-037)."""
-
+# hotdocs-criterion: sha256:fcc9a3844d55a8ffab0667a264540475a225762c7d1f9c353d52661c7014078a
 import spec_linter
 
 
@@ -140,10 +137,20 @@ def test_ac_lint_043_component_dir_without_component_md(tmp_path):
     report = spec_linter.lint(None, repo_root)
 
     findings = list(field(report, "findings"))
-    assert len(findings) == 1, findings
-    finding = findings[0]
-    assert field(finding, "rule_id") == "R-LINT-037"
-    assert field(finding, "severity") == "fail"
-    assert field(finding, "file") == "specs/components/ghost/"
-    assert field(finding, "line") == 1
-    assert field(finding, "message") == "specs/components/ghost/ has no component.md"
+    summary = [
+        (
+            field(f, "rule_id"),
+            field(f, "severity"),
+            field(f, "file"),
+            field(f, "line"),
+            field(f, "message"),
+        )
+        for f in findings
+    ]
+    assert len(findings) == 1, summary
+    f = findings[0]
+    assert field(f, "rule_id") == "R-LINT-037"
+    assert field(f, "severity") == "fail"
+    assert field(f, "file") == "specs/components/ghost/"
+    assert field(f, "line") == 1
+    assert field(f, "message") == "specs/components/ghost/ has no component.md"

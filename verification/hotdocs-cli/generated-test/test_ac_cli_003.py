@@ -1,11 +1,8 @@
-# hotdocs-criterion: sha256:2827d4a24a92450ad33ca6f343ef7d1009b0a93f026998d691d08adfba018557
-"""AC-CLI-003: model injection into forwarded tokens (R-CLI-003)."""
+# hotdocs-criterion: sha256:f257e89725923cba8ab9d5cd7d105ca4c36199628267bd2d137f70da0859d204
+"""AC-CLI-003: --model injection from hotdocs.toml via llm-endpoint's load_config (R-CLI-003)."""
 
 import json
 import os
-import sys
-
-import pytest
 
 import hotdocs_cli
 
@@ -24,61 +21,59 @@ USING_LINE = (
     "(pass --no-model to skip)"
 )
 
-# verb rows used here: (dir, module, strip)
-ROWS = {
-    "generate": ("gen/component-gate-runner", "component_gate_runner", 0),
-    "author-test": ("gen/test-author", "test_author", 1),
-    "lint": ("gen/spec-linter", "spec_linter", 1),
-    "decision new": ("gen/spec-scaffolder", "spec_scaffolder", 0),
-    "assist": ("gen/spec-completeness-assistant", "spec_completeness_assistant", 1),
-    "verify": ("gen/provenance-tracker", "provenance_tracker", 0),
-}
+FAKE_COMPONENTS = [
+    ("gen/component-gate-runner", "component_gate_runner"),  # generate, strip 0, required
+    ("gen/test-author", "test_author"),  # author-test, strip 1, required
+    ("gen/spec-linter", "spec_linter"),  # lint, strip 1, no
+    ("gen/spec-scaffolder", "spec_scaffolder"),  # decision new, strip 0, no
+    ("gen/spec-completeness-assistant", "spec_completeness_assistant"),  # assist, strip 1, optional
+    ("gen/provenance-tracker", "provenance_tracker"),  # verify, strip 0, optional
+]
 
 
-@pytest.fixture(autouse=True)
-def _no_bytecode(monkeypatch):
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
-
-
-def write_fake_component(project, row):
-    dir_, module, _strip = ROWS[row]
-    directory = project / dir_
+def write_fake_component(project, rel_dir, module):
+    log = project / "calls.log"
+    directory = project / rel_dir
     directory.mkdir(parents=True, exist_ok=True)
-    log_path = str(project / "calls.log")
-    source = (
+    src = (
         "import json\n"
         "\n"
-        "LOG = " + repr(log_path) + "\n"
-        "\n"
-        "\n"
-        "def main(argv):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write(json.dumps(argv) + '\\n')\n"
+        "def main(argv=None):\n"
+        "    with open(" + repr(str(log)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(list(argv) if argv is not None else None) + '\\n')\n"
         "    return 7\n"
     )
-    (directory / (module + ".py")).write_text(source, encoding="utf-8")
+    (directory / (module + ".py")).write_text(src, encoding="utf-8")
 
 
-def write_fake_llm(project, body):
+def write_fake_llm_endpoint(project, behaviour):
     directory = project / "gen" / "llm-endpoint"
     directory.mkdir(parents=True, exist_ok=True)
-    source = (
-        "def load_config(config_path=None):\n"
-        "    " + body + "\n"
-    )
-    (directory / "llm_endpoint.py").write_text(source, encoding="utf-8")
+    if behaviour == "config":
+        body = "    return " + repr(dict(CONFIG)) + "\n"
+    elif behaviour == "none":
+        body = "    return None\n"
+    elif behaviour == "error":
+        body = "    raise ValueError(" + repr("bad") + ")\n"
+    else:
+        raise AssertionError("unknown behaviour " + repr(behaviour))
+    src = "def load_config(config_path=None):\n" + body
+    (directory / "llm_endpoint.py").write_text(src, encoding="utf-8")
+    if behaviour in ("config", "error"):
+        (project / "hotdocs.toml").write_text(
+            "[llm]\n" + "provider = " + json.dumps("claude-cli") + "\n"
+            + "model = " + json.dumps("sonnet") + "\n",
+            encoding="utf-8",
+        )
 
 
-def llm_returns_config(project):
-    write_fake_llm(project, "return " + repr(CONFIG))
-
-
-def llm_returns_none(project):
-    write_fake_llm(project, "return None")
-
-
-def llm_raises_bad(project):
-    write_fake_llm(project, "raise ValueError(" + repr("bad") + ")")
+def make_project(tmp_path, name, behaviour):
+    project = tmp_path / name
+    project.mkdir(parents=True, exist_ok=True)
+    for rel_dir, module in FAKE_COMPONENTS:
+        write_fake_component(project, rel_dir, module)
+    write_fake_llm_endpoint(project, behaviour)
+    return project
 
 
 def read_calls(project):
@@ -88,122 +83,121 @@ def read_calls(project):
     return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def make_project(tmp_path, name, rows):
-    project = tmp_path / name
-    project.mkdir()
-    for row in rows:
-        write_fake_component(project, row)
-    return project
-
-
-def invoke(project, tool_root, argv, capsys):
-    """Run once; return (forwarded tokens, stderr text)."""
+def invoke(project, argv, capsys):
+    """Run argv against project; return (code, forwarded tokens, stderr lines)."""
     capsys.readouterr()
     before = len(read_calls(project))
-    sink = []
     code = hotdocs_cli.run(
         list(argv),
-        tool_root=str(tool_root),
-        output_fn=lambda *a, **k: sink.append(a),
-        env=dict(os.environ),
         cwd=str(project),
+        output_fn=lambda *a, **k: None,
+        env=dict(os.environ),
     )
     err = capsys.readouterr().err
     calls = read_calls(project)
-    assert len(calls) == before + 1, "fake component did not run exactly once"
-    assert code == 7
-    return calls[-1], err
+    assert len(calls) == before + 1, "fake component was not called exactly once for " + repr(argv)
+    return code, calls[-1], err.splitlines()
 
 
-@pytest.fixture
-def tool_root(tmp_path):
-    root = tmp_path / "tool-root"
-    root.mkdir()
-    return root
-
-
-def repo_root_token(project):
+def repo_token(project):
     return "--repo-root=" + os.path.abspath(str(project))
 
 
-def test_required_rows_gain_model_last(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p1", ["generate", "author-test"])
-    llm_returns_config(project)
-    rr = repo_root_token(project)
+def test_required_rows_gain_model_last(tmp_path, capsys):
+    project = make_project(tmp_path, "p1", "config")
+    rr = repo_token(project)
 
-    tokens, _ = invoke(project, tool_root, ["generate", "comp-x"], capsys)
+    code, tokens, err = invoke(project, ["generate", "comp-x"], capsys)
+    assert code == 7
     assert tokens == ["generate", "comp-x", rr, "--model=claude-cli:sonnet"]
+    assert not any("using model" in line for line in err)
 
-    tokens, _ = invoke(project, tool_root, ["author-test", "comp-x", "AC-X-1"], capsys)
+    code, tokens, err = invoke(project, ["author-test", "comp-x", "AC-X-1"], capsys)
+    assert code == 7
     assert tokens == ["comp-x", "AC-X-1", rr, "--model=claude-cli:sonnet"]
+    assert not any("using model" in line for line in err)
 
 
-def test_explicit_model_passes_unchanged(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p2", ["generate"])
-    llm_returns_config(project)
-    rr = repo_root_token(project)
+def test_explicit_model_passes_unchanged(tmp_path, capsys):
+    project = make_project(tmp_path, "p2", "config")
+    rr = repo_token(project)
 
-    tokens, _ = invoke(project, tool_root, ["generate", "comp-x", "--model", "m"], capsys)
+    code, tokens, _ = invoke(project, ["generate", "comp-x", "--model", "m"], capsys)
+    assert code == 7
     assert tokens == ["generate", "comp-x", "--model", "m", rr]
 
-    tokens, _ = invoke(project, tool_root, ["generate", "comp-x", "--model=m"], capsys)
+    code, tokens, _ = invoke(project, ["generate", "comp-x", "--model=m"], capsys)
+    assert code == 7
     assert tokens == ["generate", "comp-x", "--model=m", rr]
 
 
-def test_none_then_value_error_injects_nothing(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p3", ["generate"])
-    rr = repo_root_token(project)
+def test_load_config_none_then_value_error(tmp_path, capsys):
+    project_none = make_project(tmp_path, "p3a", "none")
+    code, tokens, _ = invoke(project_none, ["generate", "comp-x"], capsys)
+    assert code == 7
+    assert tokens == ["generate", "comp-x", repo_token(project_none)]
 
-    llm_returns_none(project)
-    tokens, _ = invoke(project, tool_root, ["generate", "comp-x"], capsys)
-    assert tokens == ["generate", "comp-x", rr]
-
-    llm_raises_bad(project)
-    tokens, err = invoke(project, tool_root, ["generate", "comp-x"], capsys)
-    assert tokens == ["generate", "comp-x", rr]
-    assert "bad" in err.splitlines()
-
-
-def test_no_rows_never_gain_model(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p4", ["lint", "decision new"])
-    llm_returns_config(project)
-
-    for argv in (["lint"], ["decision", "new", "x"]):
-        tokens, err = invoke(project, tool_root, argv, capsys)
-        assert not any(t == "--model" or t.startswith("--model=") for t in tokens)
-        assert not any("using model" in line for line in err.splitlines())
+    project_err = make_project(tmp_path, "p3b", "error")
+    code, tokens, err = invoke(project_err, ["generate", "comp-x"], capsys)
+    assert code == 7
+    assert tokens == ["generate", "comp-x", repo_token(project_err)]
+    assert "bad" in err
 
 
-def test_optional_rows_gain_model_and_print_notice(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p5", ["assist", "verify"])
-    llm_returns_config(project)
-    rr = repo_root_token(project)
+def test_no_rows_never_gain_model(tmp_path, capsys):
+    project = make_project(tmp_path, "p4", "config")
+    rr = repo_token(project)
 
-    tokens, err = invoke(project, tool_root, ["assist", "--changed=R-X-1"], capsys)
+    code, tokens, err = invoke(project, ["lint"], capsys)
+    assert code == 7
+    assert tokens == [rr]
+    assert not any(t == "--model" or t.startswith("--model=") for t in tokens)
+    assert not any("using model" in line for line in err)
+
+    code, tokens, err = invoke(project, ["decision", "new", "x"], capsys)
+    assert code == 7
+    assert tokens == ["decision", "new", "x", rr]
+    assert not any(t == "--model" or t.startswith("--model=") for t in tokens)
+    assert not any("using model" in line for line in err)
+
+
+def test_optional_rows_gain_model_and_print_notice(tmp_path, capsys):
+    project = make_project(tmp_path, "p5", "config")
+    rr = repo_token(project)
+
+    code, tokens, err = invoke(project, ["assist", "--changed=R-X-1"], capsys)
+    assert code == 7
     assert tokens[-2:] == [rr, "--model=claude-cli:sonnet"]
-    assert err.splitlines().count(USING_LINE) == 1
+    assert tokens == ["--changed=R-X-1", rr, "--model=claude-cli:sonnet"]
+    assert err.count(USING_LINE) == 1
 
-    tokens, err = invoke(project, tool_root, ["verify"], capsys)
+    code, tokens, err = invoke(project, ["verify"], capsys)
+    assert code == 7
     assert tokens[-2:] == [rr, "--model=claude-cli:sonnet"]
-    assert err.splitlines().count(USING_LINE) == 1
+    assert tokens == ["verify", rr, "--model=claude-cli:sonnet"]
+    assert err.count(USING_LINE) == 1
 
 
-def test_no_model_removed_for_model_rows(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p6", ["assist", "generate"])
-    llm_returns_config(project)
-    rr = repo_root_token(project)
+def test_no_model_removed_for_model_rows(tmp_path, capsys):
+    project = make_project(tmp_path, "p6", "config")
+    rr = repo_token(project)
 
-    tokens, _ = invoke(project, tool_root, ["assist", "--changed=R-X-1", "--no-model"], capsys)
+    code, tokens, err = invoke(project, ["assist", "--changed=R-X-1", "--no-model"], capsys)
+    assert code == 7
     assert tokens == ["--changed=R-X-1", rr]
+    assert not any("using model" in line for line in err)
 
-    tokens, _ = invoke(project, tool_root, ["generate", "comp-x", "--no-model"], capsys)
+    code, tokens, err = invoke(project, ["generate", "comp-x", "--no-model"], capsys)
+    assert code == 7
     assert tokens == ["generate", "comp-x", rr]
+    assert not any("using model" in line for line in err)
 
 
-def test_no_model_forwarded_for_no_row(tmp_path, tool_root, capsys):
-    project = make_project(tmp_path, "p7", ["lint"])
-    llm_returns_config(project)
-    rr = repo_root_token(project)
+def test_no_model_forwarded_for_no_row(tmp_path, capsys):
+    project = make_project(tmp_path, "p7", "config")
+    rr = repo_token(project)
 
-    tokens, _ = invoke(project, tool_root, ["lint", "--no-model"], capsys)
+    code, tokens, err = invoke(project, ["lint", "--no-model"], capsys)
+    assert code == 7
     assert tokens == ["--no-model", rr]
+    assert not any("using model" in line for line in err)

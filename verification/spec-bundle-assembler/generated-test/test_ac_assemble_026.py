@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5cf5a16225f9fdb4169817441353d0bc908ab5f752f575c24eebc927ff6c2acc
+# hotdocs-criterion: sha256:0db0d55f59abf7ed93af0cbb4ec324d8f209dd69158f7aa276494ebc5754d74c
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _lint_clean(repo_root):
+def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,13 +71,13 @@ def _lint_clean(repo_root):
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    return spec_linter
 
 
 LOW_LINE = "Returns `low_word`."
 
 
-def _build(repo_root):
+def build_corpus(repo_root):
     files = {}
     low = component_files("low")
     low["specs/components/low/interface/library.md"] = (
@@ -96,15 +96,18 @@ def _build(repo_root):
 
 
 def test_ac_assemble_026(tmp_path):
-    repo_root = tmp_path
-    _build(repo_root)
-    _lint_clean(repo_root)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root)
+
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-top", "AC-TOP-001", repo_root)
-    deps = field(bundle, "dependency_interfaces")
-    assert list(deps.keys()) == ["comp-mid", "comp-low"]
-    assert LOW_LINE in deps["comp-low"]
+    dep_ifaces = field(bundle, "dependency_interfaces")
+    assert list(dep_ifaces.keys()) == ["comp-mid", "comp-low"]
+    assert LOW_LINE in dep_ifaces["comp-low"]
 
     spec_bundle = spec_bundle_assembler.assemble("comp-top", repo_root=repo_root, mode="cold")
-    spec_deps = field(spec_bundle, "dependency_interfaces")
-    assert "comp-low" not in spec_deps
+    spec_dep_ifaces = field(spec_bundle, "dependency_interfaces")
+    assert "comp-low" not in spec_dep_ifaces

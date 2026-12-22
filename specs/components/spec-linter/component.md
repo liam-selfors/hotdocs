@@ -3,7 +3,7 @@ id: comp-spec-linter
 title: Spec Linter
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-graph-query-engine, comp-corpus-loader, comp-citation-checker, comp-size-checker, comp-kind-sql]
+depends_on: [comp-graph-query-engine, comp-corpus-loader, comp-citation-checker, comp-size-checker, comp-kind-sql, comp-upstream-linker]
 realizes: [P-AMBIGUITY-GATE]
 model_pin: claude-opus-5-5
 sealed: false
@@ -59,4 +59,4 @@ None.
 ## Change log
 
 See `D13`, `D70`–`D74`, `D77`, `D162`, `D176`, `D199`, `D208`, `D242`,
-`D343`, `D344`, `D354` and `D405`.
+`D343`, `D344`, `D354`, `D405` and `D415`.

@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T07:02:59Z",
+  "generated_at": "2026-12-22T03:14:16Z",
   "verification_run_id": "docs-site-renderer-attempt-1",
   "verification_report": {
     "component_id": "comp-docs-site-renderer",
@@ -126,13 +126,13 @@
         "id": "AC-DOCS-016",
         "covers": "R-DOCS-002",
         "kind": "llm-judge",
-        "result": "fail",
-        "rationale": "judge unavailable: model call error: network"
+        "result": "pass",
+        "rationale": "All four pages show the size status as text with a coloured bar beside it: comp-alpha shows 'Size: ok' with a green bar and comp-beta shows 'Size: over' with a red bar, in both the light and the dark scheme. Red is clearly a warning colour and is distinct from comp-alpha's green in both schemes. Text is easy to read: dark text on white in light mode, light text on a near-black background in dark mode. The muted grey 'absent' labels still have adequate contrast, and the links are legible in both schemes. Nothing on any page overlaps or is cut off; the whole layout, through the Owners list, is fully visible."
       }
     ],
     "requirement_results": {
       "R-DOCS-001": "pass",
-      "R-DOCS-002": "fail",
+      "R-DOCS-002": "pass",
       "R-DOCS-003": "pass",
       "R-DOCS-004": "pass",
       "R-DOCS-005": "pass",
@@ -158,7 +158,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -535,7 +535,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

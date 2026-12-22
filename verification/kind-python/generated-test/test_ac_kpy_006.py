@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:59d0e6e38e13f32c6071a808244388e0846a4f6a56ddc90598f21df952240223
+# hotdocs-criterion: sha256:5b3abd317e2ceb1742e2f3e0e5142a5a39d3a5a8909d4f67a20a903dd8900ecf
 import importlib.metadata
 import json
 import platform
@@ -26,6 +26,7 @@ for f in sorted(g.rglob('*.py')) if g.is_dir() else []:
   ms=[a.name for a in x.names] if isinstance(x,ast.Import) else [x.module] if isinstance(x,ast.ImportFrom) and not x.level and x.module else []
   for m in ms:R|={n(k) for k in M.get(m.split('.')[0],[])}
 if sys.argv[2]:R|={w(l) for l in pathlib.Path(sys.argv[2]).read_text(encoding='utf-8').splitlines() if l.strip() and l.strip()[0] not in '#-'}
+if sys.argv[3:]:R|={n(x) for x in sys.argv[3].split(',') if x}
 S={};Q=sorted(R)
 while Q:
  k=Q.pop()
@@ -36,9 +37,9 @@ while Q:
 print(json.dumps({'python':platform.python_version(),'packages':dict(sorted(S.items()))}))"""
 
 
-def envinfo(python, root, lock=""):
+def envinfo(python, root, lock="", upstreams=""):
     proc = subprocess.run(
-        [python, "-I", "-c", PROGRAM, str(root / "gen"), lock],
+        [python, "-I", "-c", PROGRAM, str(root / "gen"), lock, upstreams],
         capture_output=True,
         text=True,
     )
@@ -46,41 +47,42 @@ def envinfo(python, root, lock=""):
     return json.loads(lines[-1])
 
 
-def _norm(name):
-    return re.sub(r"[-_.]+", "-", name.lower())
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _required_by_other(target, packages):
-    """True when some other package in `packages` requires `target`
-    through a Requires-Dist whose marker does not mention `extra`."""
-    for name in packages:
-        if name == target:
+def _norm(s):
+    return re.sub(r"[-_.]+", "-", s.lower())
+
+
+def _pytest_reachable():
+    """Names reachable from pytest and pytest11 plugins, following
+    non-extra requirements, over installed distributions only."""
+    dists = {}
+    for d in importlib.metadata.distributions():
+        dists.setdefault(_norm(str(d.metadata["Name"])), d)
+    roots = {"pytest"} | {
+        k for k, d in dists.items()
+        if any(e.group == "pytest11" for e in d.entry_points)
+    }
+    seen = set()
+    queue = sorted(roots)
+    while queue:
+        k = queue.pop()
+        if k in seen or k not in dists:
             continue
-        try:
-            requires = importlib.metadata.distribution(name).requires or []
-        except importlib.metadata.PackageNotFoundError:
-            continue
-        for q in requires:
-            if "extra" in q.partition(";")[2]:
-                continue
-            req = _norm(re.match(r"[A-Za-z0-9._-]*", q.strip()).group())
-            if req == target:
-                return True
-    return False
+        seen.add(k)
+        for q in dists[k].requires or []:
+            if "extra" not in q.partition(";")[2]:
+                queue.append(_norm(re.match(r"[A-Za-z0-9._-]*", q.strip()).group()))
+    return seen
 
 
-def _has_pytest11(target):
-    for dist in importlib.metadata.distributions():
-        if _norm(str(dist.metadata["Name"])) != target:
-            continue
-        if any(e.group == "pytest11" for e in dist.entry_points):
-            return True
-    return False
-
-
-def test_ac_kpy_006_provision_without_lock_uses_running_interpreter(tmp_path, monkeypatch):
+def test_ac_kpy_006_provision_without_lock(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
-    assert list(tmp_path.iterdir()) == []
+
+    assert not (tmp_path / "environments" / "python" / "requirements.lock").exists()
+    assert not (tmp_path / "gen").exists()
 
     result = kind_python.provision(tmp_path)
 
@@ -99,7 +101,7 @@ def test_ac_kpy_006_provision_without_lock_uses_running_interpreter(tmp_path, mo
         "interpreter": sys.executable,
     }
 
-    versions = result["versions"]
+    versions = field(result, "versions")
     assert versions["python"] == platform.python_version()
 
     packages = versions["packages"]
@@ -109,12 +111,10 @@ def test_ac_kpy_006_provision_without_lock_uses_running_interpreter(tmp_path, mo
     assert "pytest" in packages
     assert packages["pytest"] == importlib.metadata.version("pytest")
 
-    for tool in ("pip", "setuptools"):
-        if tool in packages:
-            assert _has_pytest11(tool) or _required_by_other(tool, packages), (
-                tool + " is in packages but neither pytest's requirements "
-                "nor a pytest11 plugin reach it"
-            )
+    reachable = _pytest_reachable()
+    for name in ("pip", "setuptools"):
+        if name not in reachable:
+            assert name not in packages
 
-    # Still nothing written after computing the expectation.
+    # still empty after everything
     assert list(tmp_path.iterdir()) == []

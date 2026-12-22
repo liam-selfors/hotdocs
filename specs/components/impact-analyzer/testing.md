@@ -58,6 +58,14 @@ holding `# Glossary\n\n- **Fixture** — a test component.\n`:
 `realizes`. A `depends_on` naming a component that does not exist is
 the simplest lint failure for a precondition-error case.
 
+## A component with an upstream dependency
+
+A fixture component that depends on an upstream (`R-IMPACT-013`) has
+the line `depends_on: ["up:comp-foo"]`, and the corpus then also needs
+`<repo>/gen/upstream-linker/upstream_linker.py` holding exactly
+`"def check(repo_root):\n    return []\n"`, committed with the rest: the
+linter asks it about upstreams, and this stand-in reports none.
+
 ## The CLI
 
 Call `impact_analyzer.main(argv)` in-process and read stdout and stderr

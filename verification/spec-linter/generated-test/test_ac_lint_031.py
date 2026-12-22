@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:426ab5564f5bacb7b5f28bebc69f159d3916fcdd9bfc242396a9cd259d6d9789
-"""AC-LINT-031: R-LINT-031 warns for a component whose interface/cli.md is
-not cited by a covered requirement, and only for those components."""
+# hotdocs-criterion: sha256:b61d637b9a182f486b60b626ae0435504aeda700ec21ebc340525f373a606397
+"""AC-LINT-031: a component with interface/cli.md gets an R-LINT-031 warn
+unless one of its requirements cites interface/cli.md and a criterion
+covers that requirement."""
 
 import spec_linter
 
@@ -130,41 +131,47 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def cli_doc(cmd):
+def cli_doc(slug):
     return (
         '# CLI\n'
         '\n'
         '```\n'
-        + cmd + ' [--verbose]\n'
+        'hotdocs ' + slug + ' [--format=json|text]\n'
         '```\n'
     )
 
 
-def clone_component(slug, upper, title):
-    """Copy comp-foo's files as a new component comp-<slug>."""
-    out = {}
-    for rel, text in CLEAN_CORPUS.items():
-        if not rel.startswith('specs/components/foo/'):
-            continue
-        new_rel = rel.replace('specs/components/foo/', 'specs/components/' + slug + '/')
-        new_rel = new_rel.replace('R-FOO-', 'R-' + upper + '-').replace('AC-FOO-', 'AC-' + upper + '-')
-        new_text = (
-            text.replace('comp-foo', 'comp-' + slug)
-            .replace('title: Foo', 'title: ' + title)
-            .replace('# Foo', '# ' + title)
-            .replace('R-FOO-', 'R-' + upper + '-')
-            .replace('AC-FOO-', 'AC-' + upper + '-')
-        )
-        out[new_rel] = new_text
-    return out
+def clone_component(slug, Name):
+    """Copy foo's component files under a new slug, renamed throughout."""
+    def rename(text):
+        return (text.replace('comp-foo', 'comp-' + slug)
+                    .replace('R-FOO-', 'R-' + slug.upper() + '-')
+                    .replace('AC-FOO-', 'AC-' + slug.upper() + '-')
+                    .replace('Foo', Name)
+                    .replace('foo', slug))
+
+    changes = {}
+    for rel in (
+        'specs/components/foo/component.md',
+        'specs/components/foo/requirements/R-FOO-001.md',
+        'specs/components/foo/interface/library.md',
+        'specs/components/foo/acceptance/AC-FOO-001.md',
+        'specs/components/foo/constraints.md',
+    ):
+        new_rel = (rel.replace('components/foo/', 'components/' + slug + '/')
+                      .replace('R-FOO-', 'R-' + slug.upper() + '-')
+                      .replace('AC-FOO-', 'AC-' + slug.upper() + '-'))
+        changes[new_rel] = rename(CLEAN_CORPUS[rel])
+    return changes
 
 
 def citing_requirement(req_id):
     return (
         '# ' + req_id + '\n'
         '\n'
-        '**' + req_id + '** — The command in `interface/cli.md` MUST exit '
-        '`0` on success and `2` on a usage error.\n'
+        '**' + req_id + '** — The CLI in `interface/cli.md` MUST accept '
+        '`--format=json` and `--format json`, and MUST exit `2` on an '
+        'unknown argument.\n'
     )
 
 
@@ -176,54 +183,68 @@ def covering_criterion(ac_id, req_id):
         'Kind: generated-test\n'
         '\n'
         '```gherkin\n'
-        'Given no arguments\n'
-        'When the command runs\n'
-        'Then it exits 0\n'
+        'Given nothing\n'
+        'When the CLI is run with an unknown argument\n'
+        'Then it exits 2\n'
         '```\n'
     )
 
 
-def build_changes():
+def build(repo_root):
     changes = {}
-    # First: comp-foo has cli.md, a citing requirement, and a covering criterion.
+    # First: cli.md, a citing requirement, and a criterion covering it.
     changes['specs/components/foo/interface/cli.md'] = cli_doc('foo')
-    changes['specs/components/foo/requirements/R-FOO-002.md'] = citing_requirement('R-FOO-002')
-    changes['specs/components/foo/acceptance/AC-FOO-002.md'] = covering_criterion('AC-FOO-002', 'R-FOO-002')
+    changes['specs/components/foo/requirements/R-FOO-002.md'] = (
+        citing_requirement('R-FOO-002'))
+    changes['specs/components/foo/acceptance/AC-FOO-002.md'] = (
+        covering_criterion('AC-FOO-002', 'R-FOO-002'))
 
-    # Second: comp-bar has cli.md and a citing requirement no criterion covers.
-    changes.update(clone_component('bar', 'BAR', 'Bar'))
+    # Second: cli.md and a citing requirement no criterion covers.
+    changes.update(clone_component('bar', 'Bar'))
     changes['specs/components/bar/interface/cli.md'] = cli_doc('bar')
-    changes['specs/components/bar/requirements/R-BAR-002.md'] = citing_requirement('R-BAR-002')
+    changes['specs/components/bar/requirements/R-BAR-002.md'] = (
+        citing_requirement('R-BAR-002'))
 
-    # Third: comp-baz has cli.md and no requirement citing it.
-    changes.update(clone_component('baz', 'BAZ', 'Baz'))
+    # Third: cli.md and no requirement citing it.
+    changes.update(clone_component('baz', 'Baz'))
     changes['specs/components/baz/interface/cli.md'] = cli_doc('baz')
-    return changes
+
+    write_corpus(repo_root, changes)
 
 
-def test_only_uncited_or_uncovered_cli_components_get_r_lint_031_warn(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, build_changes())
-
+def lint_031(repo_root):
     report = spec_linter.lint(None, repo_root)
-    findings = list(field(report, "findings"))
-    cli_findings = [f for f in findings if field(f, "rule_id") == "R-LINT-031"]
+    return [f for f in field(report, 'findings')
+            if field(f, 'rule_id') == 'R-LINT-031']
 
-    messages = [field(f, "message") for f in cli_findings]
-    assert len(cli_findings) == 2, messages
 
-    for f in cli_findings:
-        assert field(f, "severity") == "warn", (field(f, "message"), field(f, "severity"))
+def test_baseline_clean_corpus_has_no_r_lint_031(tmp_path):
+    write_corpus(tmp_path)
+    assert lint_031(tmp_path) == []
 
-    def mentions(f, comp_id):
-        return comp_id in field(f, "message") or comp_id[len("comp-"):] in str(field(f, "file")).split("/")
 
-    bar = [f for f in cli_findings if "comp-bar" in field(f, "message")]
-    baz = [f for f in cli_findings if "comp-baz" in field(f, "message")]
-    foo = [f for f in cli_findings if "comp-foo" in field(f, "message")]
+def test_only_uncovered_and_uncited_components_warn(tmp_path):
+    build(tmp_path)
+    findings = lint_031(tmp_path)
 
-    assert len(bar) == 1, messages
-    assert len(baz) == 1, messages
-    assert foo == [], messages
-    for f in cli_findings:
-        assert "specs/components/foo/" not in str(field(f, "file")), (field(f, "file"), messages)
+    assert len(findings) == 2, [field(f, 'message') for f in findings]
+
+    for f in findings:
+        assert field(f, 'severity') == 'warn'
+
+    messages = [field(f, 'message') for f in findings]
+    assert not any('comp-foo' in m for m in messages), messages
+
+    named = []
+    for m in messages:
+        hits = [c for c in ('comp-bar', 'comp-baz') if c in m]
+        assert len(hits) == 1, m
+        named.append(hits[0])
+    assert sorted(named) == ['comp-bar', 'comp-baz']
+
+
+def test_r_lint_031_findings_never_fail(tmp_path):
+    build(tmp_path)
+    findings = lint_031(tmp_path)
+    assert findings
+    assert all(field(f, 'severity') != 'fail' for f in findings)

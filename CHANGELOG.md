@@ -8,6 +8,10 @@ checkout never reports the same version as a published release (#78).
 ## 0.1.0a4 (unreleased)
 
 ### Added
+- Build on another hotdocs project installed as a package: `[[upstream]]`
+  in `hotdocs.toml`, qualified dependencies such as `dmt:comp-model-schema`,
+  `hotdocs upstream sync` to write the shims, and staleness, lint and
+  impact analysis that follow the upstream's specs and code (D415, #46).
 - `hotdocs verify --rerun-on-env-drift`, for CI: a component whose
   environment differs from the one recorded is run again in place and
   nothing is written (D437, #76).
@@ -30,7 +34,7 @@ checkout never reports the same version as a published release (#78).
   pins in locks, and `environment differs` names what drifted
   (D410-D412).
 - Design for building on another hotdocs project installed as a package
-  (D415, #46). Not implemented yet.
+  (D415, #46), implemented in 0.1.0a4.
 - CI on every pull request: `hotdocs lint` and a no-model release check
   of the built wheel (`tools/release_check.py --no-model`).
 

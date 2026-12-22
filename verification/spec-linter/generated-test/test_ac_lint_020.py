@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:1bd2a7015460f0ba0bc3b67c94cccb767ff67af14c855d2b70ea28dc2f11e5c4
-import json
+# hotdocs-criterion: sha256:acfd961450111520ca18e939e0f0970fa9c17dae92ce18918783040a3be39a2d
+"""AC-LINT-020: a depends_on_guarantees entry whose guarantee's owner
+(taken from the guarantee file's path, since guarantee files carry no
+frontmatter) is not listed in depends_on fails with R-LINT-018."""
 
 import spec_linter
 
@@ -125,25 +127,71 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
-EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
-
-
-def nodes(*rows):
-    return {"columns": {c: "VARCHAR" for c in NODE_COLUMNS},
-            "rows": [dict(zip(NODE_COLUMNS, r)) for r in rows]}
-
-
-def edges(*rows):
-    return {"columns": {c: "VARCHAR" for c in EDGE_COLUMNS},
-            "rows": [dict(zip(EDGE_COLUMNS, r)) for r in rows]}
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FOO_ROOT = 'specs/components/foo/component.md'
+COMPONENT_BODY = (
+    '\n'
+    '## Purpose\n'
+    '\n'
+    'Does its job.\n'
+    '\n'
+    '## Scope\n'
+    '\n'
+    '**In scope:** its job. **Out of scope:** everything else.\n'
+    '\n'
+    '## Definitions\n'
+    '\n'
+    'No deltas from `specs/glossary.md`.\n'
+    '\n'
+    '## Behavior\n'
+    '\n'
+    'See `requirements/`.\n'
+    '\n'
+    '## Interfaces\n'
+    '\n'
+    'See `interface/`.\n'
+    '\n'
+    '## Data\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Acceptance criteria\n'
+    '\n'
+    'See `acceptance/`.\n'
+    '\n'
+    '## Non-functional constraints\n'
+    '\n'
+    'See `constraints.md`.\n'
+    '\n'
+    '## Open questions\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Change log\n'
+    '\n'
+    '- Initial draft.\n'
+)
+
+
+def foo_component(depends_on):
+    return (
+        '---\n'
+        'id: comp-foo\n'
+        'title: Foo\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: ' + depends_on + '\n'
+        'depends_on_guarantees: [G-BAR-001]\n'
+        'realizes: [P-FOO]\n'
+        'sealed: false\n'
+        '---\n'
+        '\n'
+        '# Foo\n'
+        + COMPONENT_BODY
+    )
+
 
 BAR_FILES = {
     'specs/components/bar/component.md': (
@@ -151,53 +199,14 @@ BAR_FILES = {
         'id: comp-bar\n'
         'title: Bar\n'
         'status: draft\n'
-        'owners: [team-a]\n'
+        'owners: [team-b]\n'
         'depends_on: []\n'
         'realizes: [P-FOO]\n'
         'sealed: false\n'
         '---\n'
         '\n'
         '# Bar\n'
-        '\n'
-        '## Purpose\n'
-        '\n'
-        'Makes a bar.\n'
-        '\n'
-        '## Scope\n'
-        '\n'
-        '**In scope:** making a bar. **Out of scope:** everything else.\n'
-        '\n'
-        '## Definitions\n'
-        '\n'
-        'No deltas from `specs/glossary.md`.\n'
-        '\n'
-        '## Behavior\n'
-        '\n'
-        'See `requirements/`.\n'
-        '\n'
-        '## Interfaces\n'
-        '\n'
-        'See `interface/`.\n'
-        '\n'
-        '## Data\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Acceptance criteria\n'
-        '\n'
-        'See `acceptance/`.\n'
-        '\n'
-        '## Non-functional constraints\n'
-        '\n'
-        'See `constraints.md`.\n'
-        '\n'
-        '## Open questions\n'
-        '\n'
-        'None.\n'
-        '\n'
-        '## Change log\n'
-        '\n'
-        '- Initial draft.\n'
+        + COMPONENT_BODY
     ),
     'specs/components/bar/requirements/R-BAR-001.md': (
         '# R-BAR-001\n'
@@ -213,11 +222,6 @@ BAR_FILES = {
         'make_bar() -> str\n'
         '```\n'
     ),
-    'specs/components/bar/interface/guarantees/G-BAR-001.md': (
-        '# G-BAR-001\n'
-        '\n'
-        '**G-BAR-001** — `make_bar()` MUST always return the same value.\n'
-    ),
     'specs/components/bar/acceptance/AC-BAR-001.md': (
         '# AC-BAR-001\n'
         '\n'
@@ -230,6 +234,11 @@ BAR_FILES = {
         'Then the result is "bar"\n'
         '```\n'
     ),
+    'specs/components/bar/interface/guarantees/G-BAR-001.md': (
+        '# G-BAR-001\n'
+        '\n'
+        '**G-BAR-001** — `make_bar()` MUST always return the same value.\n'
+    ),
     'specs/components/bar/constraints.md': (
         '# Bar — Non-Functional Constraints\n'
         '\n'
@@ -238,96 +247,41 @@ BAR_FILES = {
 }
 
 
-def _foo_root(depends_on):
-    text = CLEAN_CORPUS[FOO_ROOT]
-    replaced = text.replace(
-        'depends_on: []\n',
-        'depends_on: ' + depends_on + '\n'
-        'depends_on_guarantees: [G-BAR-001]\n',
-    )
-    assert replaced != text
-    return replaced
+def lint_018_fails(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-018" and field(f, "severity") == "fail"
+    ]
 
 
-def _build(repo_root, depends_on):
+def describe(report):
+    return [
+        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+        for f in field(report, "findings")
+    ]
+
+
+def test_guarantee_owner_not_in_depends_on_fails_r_lint_018(tmp_path):
     changes = dict(BAR_FILES)
-    changes[FOO_ROOT] = _foo_root(depends_on)
-    write_corpus(repo_root, changes)
+    changes['specs/components/foo/component.md'] = foo_component('[]')
+    write_corpus(tmp_path, changes)
 
-
-def _r018(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-018"]
-
-
-def test_control_guarantee_with_owner_listed_passes(tmp_path):
-    _build(tmp_path, '[comp-bar]')
     report = spec_linter.lint(None, tmp_path)
-    assert _r018(report) == []
-    assert field(report, "hard_failures") == 0
 
-
-def test_unlisted_guarantee_owner_fails_r_lint_018(tmp_path):
-    _build(tmp_path, '[]')
-    report = spec_linter.lint(None, tmp_path)
-    found = _r018(report)
-    assert found, "expected an R-LINT-018 finding"
-    fails = [f for f in found if field(f, "severity") == "fail"]
-    assert len(fails) == 1
-    assert field(fails[0], "file").replace("\\", "/").endswith(
-        "specs/components/foo/component.md")
+    found = lint_018_fails(report)
+    assert len(found) >= 1, describe(report)
     assert field(report, "hard_failures") >= 1
 
-
-def test_cli_exits_1_and_reports_r_lint_018(tmp_path, capsys):
-    _build(tmp_path, '[]')
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 1
-    doc = json.loads(out)
-    rules = [(f["rule_id"], f["severity"]) for f in doc["findings"]]
-    assert ("R-LINT-018", "fail") in rules
-    assert doc["summary"]["hard_failures"] >= 1
+    assert spec_linter.main(["--repo-root=" + str(tmp_path)]) == 1
 
 
-def test_guarantee_references_query_unlisted(asset_runner):
-    run = asset_runner("sql/rules.sql")
-    result = run("guarantee_references", [{}, {
-        "nodes": nodes(
-            ("comp-foo", "Foo", "draft", "component", None),
-            ("comp-bar", "Bar", "draft", "component", None),
-            ("G-BAR-001", None, None, "guarantee", "comp-bar"),
-        ),
-        "edges": edges(
-            ("comp-foo", "G-BAR-001", "depends_on_guarantees"),
-        ),
-    }])
-    assert result == [{
-        "source_id": "comp-foo",
-        "target_id": "G-BAR-001",
-        "guarantee_id": "G-BAR-001",
-        "owner_component_id": "comp-bar",
-        "listed": False,
-    }]
+def test_guarantee_owner_listed_in_depends_on_has_no_r_lint_018(tmp_path):
+    # Control: with comp-bar listed, the owner taken from the guarantee
+    # file's path is in depends_on, so R-LINT-018 reports nothing.
+    changes = dict(BAR_FILES)
+    changes['specs/components/foo/component.md'] = foo_component('[comp-bar]')
+    write_corpus(tmp_path, changes)
 
+    report = spec_linter.lint(None, tmp_path)
 
-def test_guarantee_references_query_listed(asset_runner):
-    run = asset_runner("sql/rules.sql")
-    result = run("guarantee_references", [{}, {
-        "nodes": nodes(
-            ("comp-foo", "Foo", "draft", "component", None),
-            ("comp-bar", "Bar", "draft", "component", None),
-            ("G-BAR-001", None, None, "guarantee", "comp-bar"),
-        ),
-        "edges": edges(
-            ("comp-foo", "comp-bar", "depends_on"),
-            ("comp-foo", "G-BAR-001", "depends_on_guarantees"),
-        ),
-    }])
-    assert result == [{
-        "source_id": "comp-foo",
-        "target_id": "G-BAR-001",
-        "guarantee_id": "G-BAR-001",
-        "owner_component_id": "comp-bar",
-        "listed": True,
-    }]
+    assert lint_018_fails(report) == [], describe(report)

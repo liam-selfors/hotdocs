@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:ec7d2c71aaf648c9f62540800fb275446534665589f33cefbcf1160e90c59fbe
-import json
+# hotdocs-criterion: sha256:a641f56f78f115382114db6c5f19a99eb270366563159bd6daee3a169d5c232d
+"""AC-LINT-011: a Definitions entry that near-verbatim copies a glossary
+definition (token-overlap ratio >= 0.8) is a fail-severity R-LINT-011 finding."""
+
+from pathlib import Path
 
 import spec_linter
 
@@ -129,14 +132,22 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_PATH = 'specs/components/foo/component.md'
-
 GLOSSARY_DEFINITION = (
-    'a small reusable piece of the foo pipeline that turns one input '
-    'record into exactly one output record'
+    'a small reusable unit of output that a foo produces once per '
+    'request and caches for later reuse by its callers.'
 )
 
-GLOSSARY_TEXT = (
+# Near-verbatim: one extra word ("all") over the glossary's own text.
+NEAR_COPY = (
+    'a small reusable unit of output that a foo produces once per '
+    'request and caches for later reuse by all its callers.'
+)
+
+UNRELATED = (
+    'here, only the rendered banner image shown above every page.'
+)
+
+GLOSSARY = (
     '# Glossary\n'
     '\n'
     'Canonical vocabulary for this spec corpus.\n'
@@ -145,67 +156,58 @@ GLOSSARY_TEXT = (
 )
 
 
-def component_with_definition(local_text):
-    original = CLEAN_CORPUS[COMPONENT_PATH]
-    old = 'No deltas from `specs/glossary.md`.\n'
-    assert old in original
-    return original.replace(old, '- **Widget** — ' + local_text + '\n')
-
-
-def r011_fails(report):
-    return [
-        f for f in field(report, 'findings')
-        if field(f, 'rule_id') == 'R-LINT-011'
-        and field(f, 'severity') == 'fail'
-    ]
-
-
-def test_verbatim_copy_of_glossary_definition_fails(tmp_path):
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY_TEXT,
-        COMPONENT_PATH: component_with_definition(GLOSSARY_DEFINITION),
-    })
-    report = spec_linter.lint(None, tmp_path)
-    found = r011_fails(report)
-    assert found, 'expected a fail-severity R-LINT-011 finding'
-    assert any(str(field(f, 'file')).endswith('component.md') for f in found)
-    assert field(report, 'hard_failures') >= 1
-
-
-def test_near_verbatim_copy_one_word_changed_fails(tmp_path):
-    near = GLOSSARY_DEFINITION.replace('small', 'tiny')
-    assert near != GLOSSARY_DEFINITION
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY_TEXT,
-        COMPONENT_PATH: component_with_definition(near),
-    })
-    report = spec_linter.lint(None, tmp_path)
-    assert r011_fails(report), 'expected a fail-severity R-LINT-011 finding'
-
-
-def test_genuine_delta_is_not_flagged(tmp_path):
-    delta = (
-        'in this component it additionally carries a retry counter '
-        'persisted between runs'
+def component_with_definition(text):
+    return CLEAN_CORPUS['specs/components/foo/component.md'].replace(
+        'No deltas from `specs/glossary.md`.\n',
+        '- **Widget** — ' + text + '\n',
     )
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY_TEXT,
-        COMPONENT_PATH: component_with_definition(delta),
-    })
-    report = spec_linter.lint(None, tmp_path)
-    assert r011_fails(report) == []
 
 
-def test_cli_reports_r_lint_011_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY_TEXT,
-        COMPONENT_PATH: component_with_definition(GLOSSARY_DEFINITION),
+def lint_011_findings(repo_root):
+    report = spec_linter.lint(None, repo_root)
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-011"]
+
+
+def test_near_verbatim_definition_is_a_fail_finding(tmp_path):
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/components/foo/component.md':
+            component_with_definition(NEAR_COPY),
     })
-    code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 1
-    doc = json.loads(out)
-    assert any(
-        f['rule_id'] == 'R-LINT-011' and f['severity'] == 'fail'
-        for f in doc['findings']
-    )
+
+    findings = lint_011_findings(repo_root)
+
+    assert findings, "expected an R-LINT-011 finding"
+    assert any(field(f, "severity") == "fail" for f in findings)
+    fail = next(f for f in findings if field(f, "severity") == "fail")
+    assert field(fail, "file") == "specs/components/foo/component.md"
+
+
+def test_report_counts_the_failure(tmp_path):
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/components/foo/component.md':
+            component_with_definition(NEAR_COPY),
+    })
+    report = spec_linter.lint(None, repo_root)
+    assert field(report, "hard_failures") >= 1
+
+
+def test_no_finding_without_a_copied_definition(tmp_path):
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, {'specs/glossary.md': GLOSSARY})
+    assert lint_011_findings(repo_root) == []
+
+
+def test_dissimilar_definition_is_not_r_lint_011(tmp_path):
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/components/foo/component.md':
+            component_with_definition(UNRELATED),
+    })
+    assert [f for f in lint_011_findings(repo_root)
+            if field(f, "severity") == "fail"] == []

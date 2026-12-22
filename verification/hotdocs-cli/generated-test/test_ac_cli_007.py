@@ -1,63 +1,49 @@
-# hotdocs-criterion: sha256:40b3ecced344961b32ccffa2fe697e6e1586a8146e2ea268be332ee9515dacfe
+# hotdocs-criterion: sha256:4161ef3bc0b9c7e8dbc398ba33ef4d02662f440f44e06ed853a0340fa93aa961
+"""AC-CLI-007: a verb's --help / -h is answered with that verb's help (R-CLI-007)."""
+
 import json
 import os
-import sys
 from pathlib import Path
 
 import hotdocs_cli
 
 
-def _write_fake_component(project, rel_dir, module, usage):
-    d = Path(project) / rel_dir
-    d.mkdir(parents=True, exist_ok=True)
-    log_path = str(Path(project) / "calls.log")
-    src = (
-        "import json\n"
-        "import sys\n"
-        "\n"
-        "LOG = " + repr(log_path) + "\n"
-        "\n"
-        "def main(argv=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(argv) + " + repr("\n") + ")\n"
-    )
+def _fake_component_source(log_path, usage):
+    src = ""
+    src += "import json\n"
+    src += "import sys\n"
+    src += "\n"
+    src += "LOG = " + repr(str(log_path)) + "\n"
+    src += "\n"
+    src += "\n"
+    src += "def main(argv=None):\n"
+    src += "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+    src += "        fh.write(json.dumps(list(argv) if argv is not None else None) + " + repr("\n") + ")\n"
     if usage:
-        src += (
-            "    print(" + repr("usage error: unknown argument") + ", file=sys.stderr)\n"
-            "    print(" + repr("usage: fake [options]") + ", file=sys.stderr)\n"
-            "    return 2\n"
-        )
+        src += "    print(" + repr("usage error: unknown argument") + ", file=sys.stderr)\n"
+        src += "    print(" + repr("usage: fake [options]") + ", file=sys.stderr)\n"
+        src += "    return 2\n"
     else:
         src += "    return 7\n"
-    (d / (module + ".py")).write_text(src, encoding="utf-8")
+    return src
 
 
-def _write_fake_llm_endpoint(project):
+def _write_fake(root, rel_dir, module, log_path, usage):
+    d = Path(root) / rel_dir
+    d.mkdir(parents=True, exist_ok=True)
+    (d / (module + ".py")).write_text(_fake_component_source(log_path, usage), encoding="utf-8")
+
+
+def _write_fake_llm_endpoint(project, config):
     d = Path(project) / "gen" / "llm-endpoint"
     d.mkdir(parents=True, exist_ok=True)
-    config = {
-        "provider": "claude-cli",
-        "model": "sonnet",
-        "base_url": None,
-        "api_key_env": None,
-        "timeout_seconds": None,
-        "auth": None,
-    }
-    src = (
-        "def load_config(config_path=None):\n"
-        "    return " + repr(config) + "\n"
-    )
+    src = ""
+    src += "def load_config(config_path=None):\n"
+    src += "    return " + repr(config) + "\n"
     (d / "llm_endpoint.py").write_text(src, encoding="utf-8")
 
 
-def _calls(project):
-    log = Path(project) / "calls.log"
-    if not log.is_file():
-        return []
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def _make_dirs(tmp_path):
+def _setup(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     tool_root = tmp_path / "toolroot"
@@ -65,78 +51,94 @@ def _make_dirs(tmp_path):
     return project, tool_root
 
 
-def _collector():
+def _read_calls(project):
+    log = Path(project) / "calls.log"
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def _run(argv, project, tool_root):
     lines = []
 
-    def output_fn(*args, **kwargs):
-        lines.append(" ".join(str(a) for a in args))
+    def collect(*args, **kwargs):
+        lines.append(args[0] if args else "")
 
-    return lines, output_fn
+    code = hotdocs_cli.run(
+        argv,
+        cwd=str(project),
+        tool_root=str(tool_root),
+        output_fn=collect,
+    )
+    return code, lines
 
 
-def test_lint_help_reports_verb_summary_and_usage(tmp_path, capsys):
-    project, tool_root = _make_dirs(tmp_path)
-    _write_fake_component(project, "gen/spec-linter", "spec_linter", usage=True)
-    root = os.path.abspath(str(project))
+def test_lint_help_with_fake_usage_component(tmp_path, capsys):
+    project, tool_root = _setup(tmp_path)
+    log = project / "calls.log"
+    _write_fake(project, "gen/spec-linter", "spec_linter", log, usage=True)
+    repo_root = os.path.abspath(str(project))
 
-    lines, out = _collector()
     capsys.readouterr()
-    code = hotdocs_cli.run(["lint", "--help"], tool_root=str(tool_root), output_fn=out, cwd=str(project))
+    code, lines = _run(["lint", "--help"], project, tool_root)
     captured = capsys.readouterr()
     assert code == 0
     assert lines == ["hotdocs lint: validate the spec corpus", "usage: fake [options]"]
     assert captured.err == ""
-    calls = _calls(project)
-    assert len(calls) == 1
-    assert calls[-1] == ["--help", "--repo-root=" + root]
+    calls = _read_calls(project)
+    assert calls == [["--help", "--repo-root=" + repo_root]]
 
-    lines2, out2 = _collector()
-    code2 = hotdocs_cli.run(["lint", "--strict", "-h"], tool_root=str(tool_root), output_fn=out2, cwd=str(project))
-    captured2 = capsys.readouterr()
-    assert code2 == 0
-    assert lines2 == ["hotdocs lint: validate the spec corpus", "usage: fake [options]"]
-    assert captured2.err == ""
-    calls = _calls(project)
-    assert len(calls) == 2
-    assert calls[-1] == ["--strict", "-h", "--repo-root=" + root]
-
-
-def test_generate_and_verify_help_skip_model_handling(tmp_path, capsys):
-    project, tool_root = _make_dirs(tmp_path)
-    _write_fake_component(project, "gen/component-gate-runner", "component_gate_runner", usage=True)
-    _write_fake_component(project, "gen/provenance-tracker", "provenance_tracker", usage=True)
-    _write_fake_llm_endpoint(project)
-    root = os.path.abspath(str(project))
-
-    capsys.readouterr()
-    lines, out = _collector()
-    code = hotdocs_cli.run(["generate", "comp-x", "--help"], tool_root=str(tool_root), output_fn=out, cwd=str(project))
+    log.unlink()
+    code, lines = _run(["lint", "--strict", "-h"], project, tool_root)
     captured = capsys.readouterr()
     assert code == 0
-    assert lines
-    assert lines[0] == "hotdocs generate: generate and verify a component"
-    assert captured.err == ""
-    calls = _calls(project)
-    assert len(calls) == 1
-    assert calls[-1] == ["generate", "comp-x", "--help", "--repo-root=" + root]
-
-    lines2, out2 = _collector()
-    code2 = hotdocs_cli.run(["verify", "--help"], tool_root=str(tool_root), output_fn=out2, cwd=str(project))
-    captured2 = capsys.readouterr()
-    assert code2 == 0
-    assert lines2
-    assert lines2[0] == "hotdocs verify: is everything ready"
-    assert captured2.err == ""
-    calls = _calls(project)
-    assert len(calls) == 2
-    assert calls[-1] == ["verify", "--help", "--repo-root=" + root]
+    assert lines == ["hotdocs lint: validate the spec corpus", "usage: fake [options]"]
+    calls = _read_calls(project)
+    assert calls == [["--strict", "-h", "--repo-root=" + repo_root]]
 
 
-def test_ordinary_component_code_passed_through_on_help(tmp_path, capsys):
-    project, tool_root = _make_dirs(tmp_path)
-    _write_fake_component(project, "gen/spec-linter", "spec_linter", usage=False)
+def test_generate_and_verify_help(tmp_path, capsys):
+    project, tool_root = _setup(tmp_path)
+    log = project / "calls.log"
+    _write_fake(project, "gen/component-gate-runner", "component_gate_runner", log, usage=True)
+    _write_fake(project, "gen/provenance-tracker", "provenance_tracker", log, usage=True)
+    _write_fake_llm_endpoint(
+        project,
+        {
+            "provider": "claude-cli",
+            "model": "sonnet",
+            "base_url": None,
+            "api_key_env": None,
+            "timeout_seconds": None,
+            "auth": None,
+        },
+    )
+    repo_root = os.path.abspath(str(project))
 
-    lines, out = _collector()
-    code = hotdocs_cli.run(["lint", "--help"], tool_root=str(tool_root), output_fn=out, cwd=str(project))
+    capsys.readouterr()
+    code_gen, lines_gen = _run(["generate", "comp-x", "--help"], project, tool_root)
+    err_gen = capsys.readouterr().err
+    code_ver, lines_ver = _run(["verify", "--help"], project, tool_root)
+    err_ver = capsys.readouterr().err
+
+    assert code_gen == 0
+    assert code_ver == 0
+    assert lines_gen and lines_gen[0] == "hotdocs generate: generate and verify a component"
+    assert lines_ver and lines_ver[0] == "hotdocs verify: is everything ready"
+    calls = _read_calls(project)
+    assert calls == [
+        ["generate", "comp-x", "--help", "--repo-root=" + repo_root],
+        ["verify", "--help", "--repo-root=" + repo_root],
+    ]
+    assert err_gen == ""
+    assert err_ver == ""
+
+
+def test_lint_help_with_ordinary_fake_passes_through(tmp_path, capsys):
+    project, tool_root = _setup(tmp_path)
+    log = project / "calls.log"
+    _write_fake(project, "gen/spec-linter", "spec_linter", log, usage=False)
+
+    code, lines = _run(["lint", "--help"], project, tool_root)
     assert code == 7
     assert lines == []

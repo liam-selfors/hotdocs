@@ -10,7 +10,11 @@ spec_linter` passes `sys.argv[1:]`.
 
 - `<path>...` — files or directories under `specs/` to lint; default the
   whole `specs/` tree.
-- `--format` — `text` (default) or `json` (a `LintReport`).
+- `--format` — `text` (default) or `json` (the `LintReport`'s
+  `to_json()`, printed with `indent=2`). Text is one line per finding,
+  `<file>:<line>: <severity> <rule_id>: <message>`, followed by
+  `    rationale: <rationale>` when it has one, then
+  `<h> hard failure(s), <w> warning(s), <s> skipped`.
 - `--strict` — `warn` findings count as failures too.
 - `--repo-root` — the repository root; default the current git
   repository's.

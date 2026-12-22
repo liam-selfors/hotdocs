@@ -8,4 +8,5 @@
   `context interface '<item>' is not a transitive dependency`, or that
   is in its own `depends_on`:
   `context interface '<item>' is already a direct dependency`. A
-  block-style list is `context_interfaces must be one line: [a, b]`.
+  block-style list is `context_interfaces must be one line: [a, b]`. An item in its
+  own `depends_on` gets only the second message, never both.

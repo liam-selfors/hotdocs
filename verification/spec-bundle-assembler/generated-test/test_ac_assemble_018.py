@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9c96d7c7f23c918f13f36245b099980a3b5b6bf76940c73ef92f9a7ee87c216b
+# hotdocs-criterion: sha256:295794297829caa20184c315a6f636bce1cda41bf23ecedbd517dd9ec1d3e698
 import importlib.util
 import sys
 from pathlib import Path
@@ -65,7 +65,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -73,10 +73,9 @@ def lint_clean(repo_root):
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    return spec_linter
 
 
-TESTING = "Uses: `specs/architecture/fix.md`\n\nPlant X.\n"
 F = (
     "---\n"
     "id: arch-fix\n"
@@ -88,6 +87,8 @@ F = (
     "\n"
     "Fixture rules.\n"
 )
+
+TESTING = "Uses: `specs/architecture/fix.md`\n\nPlant X.\n"
 
 SPEC_BUNDLE_FIELDS = [
     "component_id",
@@ -105,37 +106,50 @@ SPEC_BUNDLE_FIELDS = [
 ]
 
 
-def test_testing_holds_test_spec_and_uses_documents_never_in_spec_bundle(tmp_path):
+def test_testing_holds_test_spec_and_uses_documents_and_spec_bundle_never_does(tmp_path):
+    repo_root = tmp_path / "repo"
     files = component_files("foo")
     files["specs/components/foo/testing.md"] = TESTING
     files["specs/architecture/fix.md"] = F
-    write_fixture(tmp_path, files)
-    lint_clean(tmp_path)
+    write_fixture(repo_root, files)
 
-    bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", tmp_path)
-    expected = TESTING + "\n## Uses: specs/architecture/fix.md\n\n" + F
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+    bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+    expected = (
+        "Uses: `specs/architecture/fix.md`\n\nPlant X.\n"
+        + "\n## Uses: specs/architecture/fix.md\n\n"
+        + F
+    )
     assert field(bundle, "testing") == expected
 
-    spec_bundle = spec_bundle_assembler.assemble("comp-foo", tmp_path)
-    everything = "\n".join(repr(field(spec_bundle, name)) for name in SPEC_BUNDLE_FIELDS)
-    assert "Plant X." not in everything
-    assert "Fixture rules." not in everything
+    spec_bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    for name in SPEC_BUNDLE_FIELDS:
+        value = field(spec_bundle, name)
+        text = repr(value)
+        assert "Plant X." not in text, name
+        assert "Fixture rules." not in text, name
 
 
 def test_testing_is_empty_without_testing_md(tmp_path):
-    write_fixture(tmp_path, component_files("foo"))
-    lint_clean(tmp_path)
+    repo_root = tmp_path / "repo"
+    files = component_files("foo")
+    files["specs/architecture/fix.md"] = F
+    write_fixture(repo_root, files)
 
-    bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", tmp_path)
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+    bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     assert field(bundle, "testing") == ""
 
 
 def test_missing_uses_document_raises_precondition_failure(tmp_path):
+    repo_root = tmp_path / "repo"
     files = component_files("foo")
     files["specs/components/foo/testing.md"] = "Uses: `specs/architecture/missing.md`\n\nPlant X.\n"
-    write_fixture(tmp_path, files)
+    write_fixture(repo_root, files)
 
-    with pytest.raises(Exception) as excinfo:
-        spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", tmp_path)
-    names = [cls.__name__ for cls in type(excinfo.value).__mro__]
-    assert "PreconditionFailure" in names
+    with pytest.raises(spec_bundle_assembler.PreconditionFailure):
+        spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)

@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:c4da6b64a45e1123a3e73255d2188be41d1876d9968d5b7f6db6167c51f8185f
-"""AC-LINT-035: lint limits every finding, its own and the checkers', to `paths`."""
-
+# hotdocs-criterion: sha256:332920e21b26427717c54422825336dc51e49b4834524c9548af8048bf8f290a
 from pathlib import Path
 
 import spec_linter
@@ -131,7 +129,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def component_files(slug, upper, missing):
+def component_files(slug, upper, missing_dep):
     root = 'specs/components/' + slug + '/'
     req_id = 'R-' + upper + '-001'
     ac_id = 'AC-' + upper + '-001'
@@ -142,7 +140,7 @@ def component_files(slug, upper, missing):
             'title: Component ' + upper + '\n'
             'status: draft\n'
             'owners: [team-a]\n'
-            'depends_on: [' + missing + ']\n'
+            'depends_on: [' + missing_dep + ']\n'
             'sealed: true\n'
             'source_path: legacy/' + slug + '/\n'
             '---\n'
@@ -192,7 +190,14 @@ def component_files(slug, upper, missing):
         root + 'requirements/' + req_id + '.md': (
             '# ' + req_id + '\n'
             '\n'
-            '**' + req_id + '** — `thing()` MUST return `1`.\n'
+            '**' + req_id + '** — `thing()` MUST return the string `"x"`.\n'
+        ),
+        root + 'interface/library.md': (
+            '# Library\n'
+            '\n'
+            '```\n'
+            'thing() -> str\n'
+            '```\n'
         ),
         root + 'acceptance/' + ac_id + '.md': (
             '# ' + ac_id + '\n'
@@ -203,7 +208,7 @@ def component_files(slug, upper, missing):
             '```gherkin\n'
             'Given nothing\n'
             'When thing() is called\n'
-            'Then the result is 1\n'
+            'Then the result is "x"\n'
             '```\n'
         ),
         root + 'constraints.md': (
@@ -216,16 +221,16 @@ def component_files(slug, upper, missing):
 
 def build(repo_root):
     changes = {}
-    changes.update(component_files('a', 'A', 'comp-missing-a'))
-    changes.update(component_files('b', 'B', 'comp-missing-b'))
+    changes.update(component_files('a', 'A', 'comp-does-not-exist-a'))
+    changes.update(component_files('b', 'B', 'comp-does-not-exist-b'))
     write_corpus(repo_root, changes)
 
 
-def norm(path):
-    return str(path).replace('\\', '/')
+def norm(value):
+    return str(value).replace('\\', '/')
 
 
-def test_lint_directory_path_limits_findings(tmp_path, monkeypatch):
+def test_lint_directory_path_limits_findings_to_directory(tmp_path, monkeypatch):
     repo_root = tmp_path
     build(repo_root)
     monkeypatch.chdir(repo_root)
@@ -233,10 +238,10 @@ def test_lint_directory_path_limits_findings(tmp_path, monkeypatch):
     report = spec_linter.lint([Path("specs/components/a")], repo_root)
     findings = list(field(report, "findings"))
 
-    assert findings, "expected at least the R-LINT-003 finding"
+    assert findings, "expected at least one finding"
     for f in findings:
         assert norm(field(f, "file")).startswith("specs/components/a/"), (
-            "finding outside specs/components/a/: " + repr(f)
+            "finding outside specs/components/a/: %r" % (f,)
         )
     assert any(
         field(f, "rule_id") == "R-LINT-003"
@@ -245,7 +250,7 @@ def test_lint_directory_path_limits_findings(tmp_path, monkeypatch):
     ), findings
 
 
-def test_lint_file_path_limits_findings(tmp_path, monkeypatch):
+def test_lint_file_path_limits_findings_to_file(tmp_path, monkeypatch):
     repo_root = tmp_path
     build(repo_root)
     monkeypatch.chdir(repo_root)
@@ -253,9 +258,9 @@ def test_lint_file_path_limits_findings(tmp_path, monkeypatch):
     report = spec_linter.lint([Path("specs/components/b/component.md")], repo_root)
     findings = list(field(report, "findings"))
 
-    assert findings, "expected at least the R-LINT-003 finding"
+    assert findings, "expected at least one finding"
     for f in findings:
         assert norm(field(f, "file")) == "specs/components/b/component.md", (
-            "finding outside specs/components/b/component.md: " + repr(f)
+            "finding outside specs/components/b/component.md: %r" % (f,)
         )
     assert any(field(f, "rule_id") == "R-LINT-003" for f in findings), findings

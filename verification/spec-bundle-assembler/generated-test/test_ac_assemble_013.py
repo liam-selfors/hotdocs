@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:0f20aae439d84c27b9fd358dea87f4b8d03c867d129f87931ab2b4a36ac4f0be
-import collections.abc
+# hotdocs-criterion: sha256:6c2b5822ba02ccaf3a0f3cf38a1eb0ac6be2ab41577ab7ec8b40bf6276f9cde4
 import importlib.util
 import sys
 from pathlib import Path
@@ -64,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def assert_lint_clean(repo_root):
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -80,54 +79,56 @@ def _lines(text):
 
 
 def test_dependency_interfaces_holds_only_dependency_interface(tmp_path):
-    repo_root = tmp_path
-    files = {}
-    files.update(component_files("foo"))
-    foo_interface = (
-        "# Library\n\n```\nfoo(x: int) -> int\nfoo_dependency_marker(y: int) -> int\n```\n"
-    )
-    files["specs/components/foo/interface/library.md"] = foo_interface
-    files.update(component_files("baz", depends_on="[comp-foo]"))
+    repo_root = tmp_path / "repo"
+    foo = component_files("foo", purpose="Foo doubles a number, FOOPURPOSEMARKER.")
+    baz = component_files("baz", depends_on="[comp-foo]", purpose="Baz uses foo.")
+    files = {**foo, **baz}
     write_fixture(repo_root, files)
-    assert_lint_clean(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-baz", "AC-BAZ-001", repo_root)
-
-    dep = field(bundle, "dependency_interfaces")
-    assert dep is not None
-    assert isinstance(dep, collections.abc.Mapping)
-    assert "comp-foo" in dep
-    value = dep["comp-foo"]
+    deps = field(bundle, "dependency_interfaces")
+    assert deps is not None
+    assert "comp-foo" in deps
+    value = deps["comp-foo"]
     assert isinstance(value, str)
 
-    # Contains the text of each of foo's interface/ files.
-    assert foo_interface.strip() in value
+    foo_base = "specs/components/foo/"
+    interface_paths = [p for p in foo if p.startswith(foo_base + "interface/")]
+    assert interface_paths
+    for p in interface_paths:
+        assert foo[p].strip() in value
 
-    # Contains no line unique to foo's component.md, requirements/ or constraints.md.
-    interface_lines = _lines(foo_interface)
-    other_text = (
-        files["specs/components/foo/component.md"]
-        + "\n"
-        + files["specs/components/foo/requirements/R-FOO-001.md"]
-        + "\n"
-        + files["specs/components/foo/constraints.md"]
-    )
-    unique_lines = _lines(other_text) - interface_lines
-    assert unique_lines  # sanity: there is something to check
+    interface_lines = set()
+    for p in interface_paths:
+        interface_lines |= _lines(foo[p])
+
+    other_paths = [
+        foo_base + "component.md",
+        foo_base + "requirements/R-FOO-001.md",
+        foo_base + "constraints.md",
+    ]
     value_lines = _lines(value)
-    leaked = sorted(unique_lines & value_lines)
-    assert leaked == [], "non-interface lines leaked into dependency_interfaces: " + repr(leaked)
+    for p in other_paths:
+        unique = _lines(foo[p]) - interface_lines
+        assert unique
+        for line in unique:
+            assert line not in value_lines, (p, line)
+            if len(line) > 12:
+                assert line not in value, (p, line)
+
+    assert "FOOPURPOSEMARKER" not in value
+    assert "MUST return" not in value
 
 
-def test_dependency_interfaces_empty_mapping_without_depends_on(tmp_path):
-    repo_root = tmp_path
+def test_no_depends_on_gives_empty_mapping(tmp_path):
+    repo_root = tmp_path / "repo"
     write_fixture(repo_root, component_files("foo"))
-    assert_lint_clean(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-
-    dep = field(bundle, "dependency_interfaces")
-    assert dep is not None
-    assert isinstance(dep, collections.abc.Mapping)
-    assert len(dep) == 0
-    assert dict(dep) == {}
+    deps = field(bundle, "dependency_interfaces")
+    assert deps is not None
+    assert hasattr(deps, "keys")
+    assert len(deps) == 0
+    assert dict(deps) == {}

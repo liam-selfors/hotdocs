@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:a757895db2e1fbac91edac2a7acdaa6e84e4715531e677d3a0842efc17e591e6
-"""AC-LINT-047: uncovered_requirements returns each requirement no covers edge targets."""
-
-import spec_linter  # noqa: F401  (module under test; the query runs via asset_runner)
-
+# hotdocs-criterion: sha256:b62c69be011b1377ed47f5ec2bd4a723e1fae86b31e3343e33a529d40dc3093d
+"""AC-LINT-047: uncovered_requirements returns each requirement node that no
+covers edge targets, once, ordered by owner then id (R-LINT-021)."""
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
@@ -33,7 +31,8 @@ def test_ac_lint_047_uncovered_requirements(asset_runner):
         ("comp-a", "R-A-002", "depends_on"),
     )
 
-    result = run("uncovered_requirements", [{}, {"nodes": node_table, "edges": edge_table}])
+    result = run("uncovered_requirements",
+                 [{}, {"nodes": node_table, "edges": edge_table}])
 
     assert result == [
         {"id": "R-A-002", "owner_component_id": "comp-a"},

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:742b9d736b15fbc670dfcd47bac2b5417f8f8198af3f7724215a1fa4da5b847c
+# hotdocs-criterion: sha256:3eaa6d8e8dcf45541ad8ce9784e5e83bf0a590e1cedf1d9abaa3a342df00df97
 import importlib.util
 import json
 import subprocess
@@ -10,12 +10,9 @@ import impact_analyzer
 
 GIT_PREFIX = [
     "git",
-    "-c",
-    "user.name=hotdocs-test",
-    "-c",
-    "user.email=test@example.com",
-    "-c",
-    "commit.gpgsign=false",
+    "-c", "user.name=hotdocs-test",
+    "-c", "user.email=test@example.com",
+    "-c", "commit.gpgsign=false",
 ]
 
 SECTIONS = [
@@ -30,6 +27,10 @@ SECTIONS = [
 ]
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 def git(repo, *args):
     subprocess.run(GIT_PREFIX + list(args), cwd=str(repo), check=True,
                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -37,7 +38,11 @@ def git(repo, *args):
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text)
+
+
+def flow_list(items):
+    return "[" + ", ".join(items) + "]"
 
 
 def component_md(slug, depends_on=None):
@@ -52,12 +57,16 @@ def component_md(slug, depends_on=None):
         "source_path: legacy/" + slug + "/",
     ]
     if depends_on:
-        lines.append("depends_on: [" + ", ".join(depends_on) + "]")
+        lines.append("depends_on: " + flow_list(depends_on))
     lines.append("---")
-    text = "\n".join(lines) + "\n\n# " + title + "\n"
+    lines.append("")
+    lines.append("# " + title)
     for section in SECTIONS:
-        text += "\n## " + section + "\n\nOne line of text.\n"
-    return text
+        lines.append("")
+        lines.append("## " + section)
+        lines.append("")
+        lines.append("Text for " + section.lower() + ".")
+    return "\n".join(lines) + "\n"
 
 
 def library_md(signature):
@@ -70,21 +79,52 @@ def guarantee_md(gid, sentence):
 
 def write_component(repo, slug, depends_on=None, guarantees=None):
     upper = slug.upper()
-    root = repo / "specs" / "components" / slug
-    write(root / "component.md", component_md(slug, depends_on))
+    base = repo / "specs" / "components" / slug
+    write(base / "component.md", component_md(slug, depends_on))
     rid = "R-" + upper + "-001"
-    write(root / "requirements" / (rid + ".md"),
+    write(base / "requirements" / (rid + ".md"),
           "# " + rid + "\n\nThe component MUST return its input unchanged.\n")
-    aid = "AC-" + upper + "-001"
-    write(root / "acceptance" / (aid + ".md"),
-          "# " + aid + "\n\nCovers: " + rid + "\nKind: generated-test\n\n"
-          "```gherkin\nGiven 1\nWhen it runs\nThen it returns 1\n```\n")
-    write(root / "constraints.md",
+    acid = "AC-" + upper + "-001"
+    write(base / "acceptance" / (acid + ".md"),
+          "# " + acid + "\n\n"
+          + "Covers: " + rid + "\n"
+          + "Kind: generated-test\n\n"
+          + "```gherkin\n"
+          + "Given 1\n"
+          + "When it runs\n"
+          + "Then it returns 1\n"
+          + "```\n")
+    write(base / "constraints.md",
           "# Constraints\n\n- The component MUST finish within 1 second.\n")
-    write(root / "interface" / "library.md", library_md("run(x: int) -> int"))
+    write(base / "interface" / "library.md", library_md("run(x: int) -> int"))
     for gid, sentence in (guarantees or []):
-        write(root / "interface" / "guarantees" / (gid + ".md"),
+        write(base / "interface" / "guarantees" / (gid + ".md"),
               guarantee_md(gid, sentence))
+
+
+def build_fixture(repo):
+    write(repo / "specs" / "glossary.md",
+          "# Glossary\n\n- **Fixture** — a test component.\n")
+    write_component(repo, "foo")
+    write_component(repo, "qux", guarantees=[
+        ("G-QUX-001", "return a value."),
+        ("G-QUX-002", "finish without error."),
+    ])
+    write_component(repo, "bar", depends_on=["comp-foo", "comp-qux"])
+    write_component(repo, "baz", depends_on=["comp-qux"])
+
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "A")
+    git(repo, "switch", "-q", "-c", "feature")
+
+    comps = repo / "specs" / "components"
+    write(comps / "foo" / "interface" / "library.md",
+          library_md("run(x: int, y: int) -> int"))
+    write(comps / "qux" / "interface" / "guarantees" / "G-QUX-001.md",
+          guarantee_md("G-QUX-001", "return an integer value."))
+    write(comps / "qux" / "interface" / "guarantees" / "G-QUX-002.md",
+          guarantee_md("G-QUX-002", "finish without raising any error."))
 
 
 def load_spec_linter():
@@ -98,34 +138,6 @@ def load_spec_linter():
     return spec_linter
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def build_fixture(repo):
-    write(repo / "specs" / "glossary.md",
-          "# Glossary\n\n- **Fixture** — a test component.\n")
-    write_component(repo, "foo")
-    write_component(repo, "qux", guarantees=[
-        ("G-QUX-001", "return a non-negative value."),
-        ("G-QUX-002", "reject a null input."),
-    ])
-    write_component(repo, "bar", depends_on=["comp-foo", "comp-qux"])
-    write_component(repo, "baz", depends_on=["comp-qux"])
-
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", "A")
-    git(repo, "switch", "-q", "-c", "feature")
-
-    # Changed state on the feature branch (working tree).
-    write(repo / "specs" / "components" / "foo" / "interface" / "library.md",
-          library_md("run(x: int, y: int) -> int"))
-    qg = repo / "specs" / "components" / "qux" / "interface" / "guarantees"
-    write(qg / "G-QUX-001.md", guarantee_md("G-QUX-001", "return an even value."))
-    write(qg / "G-QUX-002.md", guarantee_md("G-QUX-002", "reject an empty input."))
-
-
 EXPECTED = (
     "comp-foo\tdirect\n"
     "comp-qux\tdirect\n"
@@ -134,7 +146,7 @@ EXPECTED = (
 )
 
 
-def test_ac_impact_014(tmp_path, capsys):
+def test_ac_impact_014_text_output_and_arg_forms(tmp_path, capsys):
     repo = tmp_path
     build_fixture(repo)
 
@@ -142,39 +154,42 @@ def test_ac_impact_014(tmp_path, capsys):
     assert spec_linter.lint(None, repo).hard_failures == 0
     capsys.readouterr()
 
-    rc = impact_analyzer.main(["--changed", "comp-foo", "comp-qux", "--repo-root", str(repo)])
-    out = capsys.readouterr()
-    assert rc == 0
-    assert out.err == ""
-    assert out.out == EXPECTED
+    code = impact_analyzer.main(
+        ["--changed", "comp-foo", "comp-qux", "--repo-root", str(repo)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert err == ""
+    assert out == EXPECTED
 
-    rc = impact_analyzer.main([
-        "--changed=comp-qux", "--changed", "comp-foo",
-        "--repo-root=" + str(repo), "--format", "text",
-    ])
-    out = capsys.readouterr()
-    assert rc == 0
-    assert out.err == ""
-    assert out.out == EXPECTED
+    code = impact_analyzer.main(
+        ["--changed=comp-qux", "--changed", "comp-foo",
+         "--repo-root=" + str(repo), "--format", "text"])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert out == EXPECTED
 
-    # Break lint: comp-baz now depends on a component that does not exist.
+
+def test_ac_impact_014_precondition_error(tmp_path, capsys):
+    repo = tmp_path
+    build_fixture(repo)
     write(repo / "specs" / "components" / "baz" / "component.md",
           component_md("baz", depends_on=["comp-qux", "comp-missing"]))
+    capsys.readouterr()
 
-    rc = impact_analyzer.main(["--changed", "comp-foo", "--repo-root", str(repo)])
-    out = capsys.readouterr()
-    assert rc == 1
-    lines = out.out.splitlines()
-    assert len(lines) == 1, out.out
+    code = impact_analyzer.main(
+        ["--changed", "comp-foo", "--repo-root", str(repo)])
+    out, err = capsys.readouterr()
+    assert code == 1
+    lines = out.splitlines()
+    assert len(lines) == 1
     assert lines[0].startswith("precondition error: ")
 
-    rc = impact_analyzer.main([
-        "--changed", "comp-foo", "--repo-root", str(repo), "--format=json",
-    ])
-    out = capsys.readouterr()
-    assert rc == 1
-    report = json.loads(out.out)
+    code = impact_analyzer.main(
+        ["--changed", "comp-foo", "--repo-root", str(repo), "--format=json"])
+    out, err = capsys.readouterr()
+    assert code == 1
+    report = json.loads(out)
     assert field(report, "impacted") == []
-    err = field(report, "precondition_error")
-    assert err is not None
-    assert isinstance(err, str)
+    pe = field(report, "precondition_error")
+    assert pe is not None
+    assert isinstance(pe, str)

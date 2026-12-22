@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7f81d4d460ea53594d92e0faa4876e2d2ae7c3471d1d1b68dedd46ccd69b9e1e
+# hotdocs-criterion: sha256:a5028693d667317bd8e8681747c47858f35bffcb87e72a0256b8a75c5b051d61
 import importlib.util
 import json
 import subprocess
@@ -8,34 +8,37 @@ from pathlib import Path
 import impact_analyzer
 
 
+GIT = [
+    "git",
+    "-c", "user.name=hotdocs-test",
+    "-c", "user.email=test@example.com",
+    "-c", "commit.gpgsign=false",
+]
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def git(repo, *args):
-    cmd = [
-        "git",
-        "-c", "user.name=hotdocs-test",
-        "-c", "user.email=test@example.com",
-        "-c", "commit.gpgsign=false",
-    ] + list(args)
-    subprocess.run(cmd, cwd=str(repo), check=True, capture_output=True)
+    subprocess.run(GIT + list(args), cwd=str(repo), check=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
 
 
 SECTIONS = [
-    "## Purpose",
-    "## Scope",
-    "## Definitions",
-    "## Behavior",
-    "## Interfaces",
-    "## Acceptance criteria",
-    "## Open questions",
-    "## Change log",
+    "Purpose",
+    "Scope",
+    "Definitions",
+    "Behavior",
+    "Interfaces",
+    "Acceptance criteria",
+    "Open questions",
+    "Change log",
 ]
 
 
@@ -59,45 +62,31 @@ def write_component(repo, slug, depends_on=None, guarantees=None):
     lines.append("# " + title)
     for section in SECTIONS:
         lines.append("")
-        lines.append(section)
+        lines.append("## " + section)
         lines.append("")
-        lines.append("Fixture text for this section.")
+        lines.append("Text for " + section.lower() + ".")
     write(base / "component.md", "\n".join(lines) + "\n")
 
     rid = "R-" + upper + "-001"
-    write(
-        base / "requirements" / (rid + ".md"),
-        "# " + rid + "\n\nThe component MUST return its input unchanged.\n",
-    )
     acid = "AC-" + upper + "-001"
-    write(
-        base / "acceptance" / (acid + ".md"),
-        "# " + acid + "\n\n"
-        + "Covers: " + rid + "\n"
-        + "Kind: generated-test\n\n"
-        + "```gherkin\n"
-        + "Given 1\n"
-        + "When it runs\n"
-        + "Then it returns 1\n"
-        + "```\n",
-    )
-    write(
-        base / "constraints.md",
-        "# Constraints\n\n- The component MUST finish within 1 second.\n",
-    )
-    write(
-        base / "interface" / "library.md",
-        "# Library\n\n```\nrun(x: int) -> int\n```\n",
-    )
+    write(base / "requirements" / (rid + ".md"),
+          "# " + rid + "\n\nThe component MUST return its input unchanged.\n")
+    write(base / "acceptance" / (acid + ".md"),
+          "# " + acid + "\n\n"
+          + "Covers: " + rid + "\n"
+          + "Kind: generated-test\n\n"
+          + "```gherkin\n"
+          + "Given 1\n"
+          + "When it runs\n"
+          + "Then it returns 1\n"
+          + "```\n")
+    write(base / "constraints.md",
+          "# Constraints\n\n- The component MUST finish within 1 second.\n")
+    write(base / "interface" / "library.md",
+          "# Library\n\n```\nrun(x: int) -> int\n```\n")
     for gid, sentence in (guarantees or {}).items():
-        write_guarantee(repo, slug, gid, sentence)
-
-
-def write_guarantee(repo, slug, gid, sentence):
-    write(
-        repo / "specs" / "components" / slug / "interface" / "guarantees" / (gid + ".md"),
-        "# " + gid + "\n\nThe component MUST " + sentence + ".\n",
-    )
+        write(base / "interface" / "guarantees" / (gid + ".md"),
+              "# " + gid + "\n\nThe component MUST " + sentence + ".\n")
 
 
 def load_spec_linter():
@@ -111,18 +100,14 @@ def load_spec_linter():
     return spec_linter
 
 
-def test_ac_impact_008_undeclared_guarantees_coarse_default(tmp_path, capsys):
+def test_ac_impact_008(tmp_path, capsys):
     repo = tmp_path
 
-    # "Before" corpus.
-    write(
-        repo / "specs" / "glossary.md",
-        "# Glossary\n\n- **Fixture** — a test component.\n",
-    )
-    write_component(
-        repo, "foo",
-        guarantees={"G-FOO-001": "keep every stored value readable"},
-    )
+    # Before corpus.
+    write(repo / "specs" / "glossary.md",
+          "# Glossary\n\n- **Fixture** — a test component.\n")
+    write_component(repo, "foo",
+                    guarantees={"G-FOO-001": "keep every entry it stores"})
     write_component(repo, "bar", depends_on=["comp-foo"])
 
     git(repo, "init", "-q", "-b", "main")
@@ -130,8 +115,9 @@ def test_ac_impact_008_undeclared_guarantees_coarse_default(tmp_path, capsys):
     git(repo, "commit", "-q", "-m", "A")
     git(repo, "switch", "-q", "-c", "feature")
 
-    # Changed state: only comp-foo's guarantee G-FOO-001 changes.
-    write_guarantee(repo, "foo", "G-FOO-001", "keep every stored value readable for one hour")
+    # Changed state: comp-foo's guarantee G-FOO-001 sentence changes.
+    write(repo / "specs" / "components" / "foo" / "interface" / "guarantees" / "G-FOO-001.md",
+          "# G-FOO-001\n\nThe component MUST keep every entry it stores for one day.\n")
 
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo).hard_failures == 0
@@ -142,9 +128,10 @@ def test_ac_impact_008_undeclared_guarantees_coarse_default(tmp_path, capsys):
     )
     out = capsys.readouterr().out
     assert code == 0, out
-    report = json.loads(out)
 
+    report = json.loads(out)
     assert field(report, "precondition_error") is None
+
     impacted = field(report, "impacted")
     bar_entries = [e for e in impacted if field(e, "component_id") == "comp-bar"]
     assert len(bar_entries) == 1, impacted

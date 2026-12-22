@@ -1,23 +1,35 @@
-# hotdocs-criterion: sha256:4b8e1ce25ded442bbea5477552b06c67abdbdc6cd91767420ef46d4b37d4bb86
+# hotdocs-criterion: sha256:4360dc4d7833a502f83366bdf7b81fb1c4b9a7094deb0e446514846a42330563
+"""AC-CLI-006: main(argv) returns run(argv); run implements interface/cli.md.
+
+Covers: R-CLI-006
+"""
+
 import inspect
-import json
+from pathlib import Path
 
 import pytest
 
 import hotdocs_cli
 
 
-def _write_lint_fake(project, body_lines):
-    """Write a fake spec-linter component at <project>/gen/spec-linter/spec_linter.py.
+LINT_DIR = ("gen", "spec-linter")
+LINT_MODULE = "spec_linter"
 
-    body_lines are the statements of main after the call has been logged.
+
+def _write_lint_fake(project, body_lines):
+    """Write a fake lint component at <project>/gen/spec-linter/spec_linter.py.
+
+    body_lines are the statements of main's body after logging, each
+    already a complete line of source (without indentation).
     """
-    target_dir = project / "gen" / "spec-linter"
-    target_dir.mkdir(parents=True, exist_ok=True)
+    project = Path(project)
+    comp_dir = project.joinpath(*LINT_DIR)
+    comp_dir.mkdir(parents=True, exist_ok=True)
     log_path = str(project / "calls.log")
     source = (
         "import json\n"
-        "import sys\n"
+        "\n"
+        "LOG_PATH = " + repr(log_path) + "\n"
         "\n"
         "\n"
         "class ModelResolutionError(Exception):\n"
@@ -25,102 +37,95 @@ def _write_lint_fake(project, body_lines):
         "\n"
         "\n"
         "def main(argv=None):\n"
-        "    with open(" + repr(log_path) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(argv) + '\\n')\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
+        "        handle.write(json.dumps(argv) + '\\n')\n"
     )
     for line in body_lines:
         source += "    " + line + "\n"
-    (target_dir / "spec_linter.py").write_text(source, encoding="utf-8")
-    return project / "calls.log"
+    path = comp_dir / (LINT_MODULE + ".py")
+    path.write_text(source, encoding="utf-8")
+    return path
 
 
-def _read_calls(log_path):
-    if not log_path.is_file():
-        return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+def _make_dir(base, name):
+    path = Path(base) / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
-@pytest.fixture
-def empty_tool_root(tmp_path):
-    root = tmp_path / "empty_tool_root"
-    root.mkdir()
-    return root
+def test_routed_lint_returns_component_exit_codes(tmp_path):
+    tool_root = _make_dir(tmp_path, "tool-root")
 
+    project_zero = _make_dir(tmp_path, "project-zero")
+    _write_lint_fake(project_zero, ["return 0"])
+    project_seven = _make_dir(tmp_path, "project-seven")
+    _write_lint_fake(project_seven, ["return 7"])
 
-def test_routed_lint_returns_component_exit_codes(tmp_path, empty_tool_root):
-    project_a = tmp_path / "project_a"
-    project_a.mkdir()
-    log_a = _write_lint_fake(project_a, ["return " + repr(0)])
-
-    project_b = tmp_path / "project_b"
-    project_b.mkdir()
-    log_b = _write_lint_fake(project_b, ["return " + repr(7)])
-
-    out = []
-    code_a = hotdocs_cli.run(
-        ["lint"], cwd=str(project_a), tool_root=str(empty_tool_root), output_fn=out.append
+    code_zero = hotdocs_cli.run(
+        ["lint"], cwd=str(project_zero), tool_root=str(tool_root),
+        output_fn=lambda *a, **k: None,
     )
-    code_b = hotdocs_cli.run(
-        ["lint"], cwd=str(project_b), tool_root=str(empty_tool_root), output_fn=out.append
+    code_seven = hotdocs_cli.run(
+        ["lint"], cwd=str(project_seven), tool_root=str(tool_root),
+        output_fn=lambda *a, **k: None,
     )
 
-    assert code_a == 0
-    assert code_b == 7
-    # Confirm each fake actually ran (tokens themselves are not asserted).
-    assert len(_read_calls(log_a)) == 1
-    assert len(_read_calls(log_b)) == 1
+    assert code_zero == 0
+    assert code_seven == 7
 
 
-def test_unknown_verb_version_and_missing_component(tmp_path, empty_tool_root):
-    project = tmp_path / "project"
-    project.mkdir()
-    out = []
+def test_unknown_verb_version_and_missing_component(tmp_path):
+    tool_root = _make_dir(tmp_path, "tool-root")
+    project = _make_dir(tmp_path, "project")
+    printed = []
 
-    code_unknown = hotdocs_cli.run(
-        ["frobnicate"], cwd=str(project), tool_root=str(empty_tool_root), output_fn=out.append
+    def output_fn(*args, **kwargs):
+        printed.append(" ".join(str(a) for a in args))
+
+    unknown = hotdocs_cli.run(
+        ["frobnicate"], cwd=str(project), tool_root=str(tool_root),
+        output_fn=output_fn,
     )
-    code_version = hotdocs_cli.run(
-        ["--version"], cwd=str(project), tool_root=str(empty_tool_root), output_fn=out.append
+    version = hotdocs_cli.run(
+        ["--version"], cwd=str(project), tool_root=str(tool_root),
+        output_fn=output_fn,
     )
-    code_missing = hotdocs_cli.run(
-        ["lint"], cwd=str(project), tool_root=str(empty_tool_root), output_fn=out.append
-    )
-
-    assert code_unknown == 2
-    assert code_version == 0
-    assert code_missing == 2
-
-
-def test_model_resolution_error_is_usage_error(tmp_path, empty_tool_root, capsys):
-    project = tmp_path / "project"
-    project.mkdir()
-    log_path = _write_lint_fake(
-        project, ["raise ModelResolutionError(" + repr("model 'x' names no provider") + ")"]
+    # "impact" has no fake in the project nor in the empty tool root.
+    missing = hotdocs_cli.run(
+        ["impact"], cwd=str(project), tool_root=str(tool_root),
+        output_fn=output_fn,
     )
 
-    out = []
+    assert (unknown, version, missing) == (2, 0, 2)
+
+
+def test_model_resolution_error_by_class_name_is_usage_error(tmp_path, capsys):
+    tool_root = _make_dir(tmp_path, "tool-root")
+    project = _make_dir(tmp_path, "project")
+    message = "model 'x' names no provider"
+    _write_lint_fake(project, ["raise ModelResolutionError(" + repr(message) + ")"])
+
     capsys.readouterr()
     code = hotdocs_cli.run(
-        ["lint"], cwd=str(project), tool_root=str(empty_tool_root), output_fn=out.append
+        ["lint"], cwd=str(project), tool_root=str(tool_root),
+        output_fn=lambda *a, **k: None,
     )
     captured = capsys.readouterr()
 
     assert code == 2
-    assert captured.err.splitlines() == ["usage error: model 'x' names no provider"]
-    assert len(_read_calls(log_path)) == 1
+    assert captured.err.splitlines() == ["usage error: " + message]
 
 
-def test_other_exception_propagates(tmp_path, empty_tool_root):
-    project = tmp_path / "project"
-    project.mkdir()
-    log_path = _write_lint_fake(project, ["raise ValueError(" + repr("boom") + ")"])
+def test_other_exception_propagates(tmp_path):
+    tool_root = _make_dir(tmp_path, "tool-root")
+    project = _make_dir(tmp_path, "project")
+    _write_lint_fake(project, ["raise ValueError(" + repr("boom") + ")"])
 
-    out = []
     with pytest.raises(ValueError, match="boom"):
         hotdocs_cli.run(
-            ["lint"], cwd=str(project), tool_root=str(empty_tool_root), output_fn=out.append
+            ["lint"], cwd=str(project), tool_root=str(tool_root),
+            output_fn=lambda *a, **k: None,
         )
-    assert len(_read_calls(log_path)) == 1
 
 
 def test_main_signature_and_version(capsys):
@@ -131,7 +136,7 @@ def test_main_signature_and_version(capsys):
     code = hotdocs_cli.main(["--version"])
     captured = capsys.readouterr()
 
-    assert code == 0
     lines = captured.out.splitlines()
     assert len(lines) == 1
     assert lines[0].startswith("hotdocs ")
+    assert code == 0

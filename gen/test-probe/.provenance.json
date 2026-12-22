@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T03:45:56Z",
+  "generated_at": "2026-12-22T04:15:20Z",
   "verification_run_id": "test-probe-attempt-1",
   "verification_report": {
     "component_id": "comp-test-probe",
@@ -105,17 +105,18 @@
       "R-PROBE-009": "pass"
     },
     "interface_drift": false,
-    "mutation_score": 0.8850574712643678,
+    "mutation_score": 0.8735632183908046,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 87,
-    "mutation_killed": 77,
+    "mutation_killed": 76,
     "mutation_survivors": [
       "test_probe.py:181: False -> True",
       "test_probe.py:428: not testcases or any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case)) -> not testcases and any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case))",
       "test_probe.py:212: True -> False",
       "test_probe.py:272: params_text is None or not re.match('\\\\s*->', text[end:]) -> params_text is None and (not re.match('\\\\s*->', text[end:]))",
       "test_probe.py:178: isinstance(t, ast.Name) and t.id in _IMPORT_ERRORS -> isinstance(t, ast.Name) or t.id in _IMPORT_ERRORS",
+      "test_probe.py:312: isinstance(node.func, ast.Attribute) and node.func.attr == 'setattr' -> isinstance(node.func, ast.Attribute) or node.func.attr == 'setattr'",
       "test_probe.py:321: node.value.id in resolvable -> node.value.id not in resolvable",
       "test_probe.py:435: True -> False",
       "test_probe.py:138: f['line'] or 0 -> f['line'] and 0",
@@ -127,7 +128,7 @@
         "kind": "python",
         "path": ".",
         "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-        "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+        "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
         "versions": {
           "python": "3.14.10",
           "packages": {
@@ -164,7 +165,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -483,7 +484,7 @@
       "kind": "python",
       "path": ".",
       "definition_sha256": "sha256:c2b726d81da2a948b5f2ff7c829410c483c80002e18240d557f259a826c801ea",
-      "adapter_sha256": "sha256:a67ce371db7fa5db0dec0056515f357d67cc7859162525b1f77827ec807f5d34",
+      "adapter_sha256": "sha256:07b892d9a363e8ab59dc88ecc4728f870fa171596ba6cf06be6727d3abef3c47",
       "versions": {
         "python": "3.14.10",
         "packages": {

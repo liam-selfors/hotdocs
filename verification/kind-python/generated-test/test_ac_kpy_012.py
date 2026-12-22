@@ -1,26 +1,24 @@
-# hotdocs-criterion: sha256:c736ab1681c5878e48f4cde9e62420cfbe75ec653a4431b3c245e562650ca8a2
+# hotdocs-criterion: sha256:1c2b240b71411cc3fd47498bcd25d0356053921acaf3bd40b2f0290721eb3040
 import kind_python
 
 
-def test_ac_kpy_012_guidance_returns_new_exact_dict_each_call(monkeypatch):
+def test_ac_kpy_012_guidance_returns_new_exact_dict(monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     first = kind_python.guidance()
     second = kind_python.guidance()
 
+    expected = {"generator": "", "test_author": ""}
     assert isinstance(first, dict)
     assert isinstance(second, dict)
-    assert first == {"generator": "", "test_author": ""}
-    assert second == {"generator": "", "test_author": ""}
+    assert first == expected
+    assert second == expected
 
+    # Each call returns a new dict: adding a key to one leaves the other unchanged.
     first["extra"] = "added"
-
-    assert second == {"generator": "", "test_author": ""}
+    assert second == expected
     assert "extra" not in second
 
+    # And a further call is not affected either.
     third = kind_python.guidance()
-    assert third == {"generator": "", "test_author": ""}
-
-    second["other"] = "added"
-    assert first == {"generator": "", "test_author": "", "extra": "added"}
-    assert third == {"generator": "", "test_author": ""}
+    assert third == expected

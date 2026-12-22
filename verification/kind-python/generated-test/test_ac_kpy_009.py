@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5b94a9319df211eb81a0f2a5395716a9c5a62427fd721b3d417b95ca5619f8f5
+# hotdocs-criterion: sha256:65ca5c6e583ae60cfec17c869c2ab9755c7cf109116d1874f7ea75652cdd8435
 import kind_python
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-CALC_PY = (
+CALC = (
     '"""Calculator: a < b and True are prose here."""\n' "\n" "\n"
     "def check(a, b, xs):\n"
     "    flags = [a == b, a != b, a < b, a >= b, a > b, a <= b]\n"
@@ -16,31 +16,25 @@ CALC_PY = (
     "    return (a and b) or inner(a + b - 1) // 3 % 2, True, False\n"
 )
 
-PKG_INIT_PY = "def sign(n):\n    return -1 if n < 0 else 1\n"
+PKG_INIT = "def sign(n):\n    return -1 if n < 0 else 1\n"
 
-JUNK_PY = "x = 1 == 2\n"
+JUNK = "x = 1 == 2\n"
 
-EXPECTED_DESCRIPTIONS = [
-    "calc.py:5: a == b -> a != b",
-    "calc.py:5: a != b -> a == b",
-    "calc.py:5: a < b -> a >= b",
-    "calc.py:5: a >= b -> a < b",
-    "calc.py:5: a > b -> a <= b",
-    "calc.py:5: a <= b -> a > b",
+EXPECTED = [
+    "calc.py:5: a == b -> a != b", "calc.py:5: a != b -> a == b",
+    "calc.py:5: a < b -> a >= b", "calc.py:5: a >= b -> a < b",
+    "calc.py:5: a > b -> a <= b", "calc.py:5: a <= b -> a > b",
     "calc.py:6: a is None -> a is not None",
     "calc.py:6: a is not None -> a is None",
     "calc.py:6: a in xs -> a not in xs",
     "calc.py:6: a not in xs -> a in xs",
     "calc.py:12: x * 2 / 4 -> x * 2 * 4",
     "calc.py:13: a and b or inner(a + b - 1) // 3 % 2 -> (a and b) and inner(a + b - 1) // 3 % 2",
-    "calc.py:13: True -> False",
-    "calc.py:13: False -> True",
-    "calc.py:12: x * 2 -> x / 2",
-    "calc.py:13: a and b -> a or b",
+    "calc.py:13: True -> False", "calc.py:13: False -> True",
+    "calc.py:12: x * 2 -> x / 2", "calc.py:13: a and b -> a or b",
     "calc.py:13: inner(a + b - 1) // 3 % 2 -> inner(a + b - 1) // 3 // 2",
     "calc.py:13: inner(a + b - 1) // 3 -> inner(a + b - 1) % 3",
-    "calc.py:13: a + b - 1 -> a + b + 1",
-    "calc.py:13: a + b -> a - b",
+    "calc.py:13: a + b - 1 -> a + b + 1", "calc.py:13: a + b -> a - b",
     "pkg/__init__.py:2: n < 0 -> n >= 0",
 ]
 
@@ -50,20 +44,19 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def test_ac_kpy_009_strength_sites_parity(tmp_path, monkeypatch):
+def test_ac_kpy_009(tmp_path, monkeypatch):
     monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
     d = tmp_path / "calc"
-    _write(d / "calc.py", CALC_PY)
-    _write(d / "pkg" / "__init__.py", PKG_INIT_PY)
-    _write(d / "__pycache__" / "junk.py", JUNK_PY)
+    _write(d / "calc.py", CALC)
+    _write(d / "pkg" / "__init__.py", PKG_INIT)
+    _write(d / "__pycache__" / "junk.py", JUNK)
 
     sites = kind_python.strength_sites(d)
-
-    assert isinstance(sites, list)
+    sites = list(sites)
 
     descriptions = [field(s, "description") for s in sites]
-    assert descriptions == EXPECTED_DESCRIPTIONS
+    assert descriptions == EXPECTED
 
     files = [field(s, "file") for s in sites]
     assert files == ["calc.py"] * 20 + ["pkg/__init__.py"]

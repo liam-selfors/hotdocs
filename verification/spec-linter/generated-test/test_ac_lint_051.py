@@ -1,4 +1,9 @@
-# hotdocs-criterion: sha256:6c178a180c7a6175960f1817da264b85631bd7f7d336300a1edc6f67526b256e
+# hotdocs-criterion: sha256:09f651c0bd274c3208f1707b80e9d7fb9aaccfa9a97a77f7ae46c0f0520a87f2
+"""AC-LINT-051: shared blocks need a unique valid name and a Tested by line
+naming a component whose interface/library.md implements the document."""
+
+from pathlib import Path
+
 import spec_linter
 
 
@@ -127,92 +132,86 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-LOADER = 'specs/architecture/loader.md'
-OTHER = 'specs/architecture/other.md'
-
-
-def arch_doc(doc_id, title, tested_by):
-    # Opening fence on line 7, closing fence on line 9, "Tested by" on line 10.
-    return (
-        '---\n'
-        'id: ' + doc_id + '\n'
-        'title: ' + title + '\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        '---\n'
-        '```python shared=finder\n'
-        'def find(): return 1\n'
-        '```\n'
-        'Tested by: ' + tested_by + '\n'
-    )
-
-
-FOO_LIBRARY_IMPLEMENTING_LOADER = (
-    CLEAN_CORPUS['specs/components/foo/interface/library.md']
-    + '\n'
+LIBRARY_IMPLEMENTING_LOADER = (
+    '# Library\n'
+    '\n'
+    'One module file, `foo.py`.\n'
+    '\n'
+    '```\n'
+    'make_foo() -> str\n'
+    '```\n'
+    '\n'
     'Implements: `specs/architecture/loader.md`\n'
 )
 
 
-def bar_component_files():
-    out = {}
-    for rel, text in CLEAN_CORPUS.items():
-        if not rel.startswith('specs/components/foo/'):
-            continue
-        new_rel = (rel.replace('specs/components/foo/', 'specs/components/bar/')
-                   .replace('R-FOO-001', 'R-BAR-001')
-                   .replace('AC-FOO-001', 'AC-BAR-001'))
-        new_text = (text.replace('comp-foo', 'comp-bar')
-                    .replace('R-FOO-001', 'R-BAR-001')
-                    .replace('AC-FOO-001', 'AC-BAR-001')
-                    .replace('foo.py', 'bar.py'))
-        out[new_rel] = new_text
-    return out
+def architecture_doc(doc_id, title, tested_by):
+    # Lines 1-6 frontmatter, line 7 opening fence, line 9 closing fence,
+    # line 10 the Tested by line.
+    return (
+        '---\n'                          # 1
+        'id: ' + doc_id + '\n'           # 2
+        'title: ' + title + '\n'         # 3
+        'status: draft\n'                # 4
+        'owners: [team-a]\n'             # 5
+        '---\n'                          # 6
+        '```python shared=finder\n'      # 7
+        'def find():\n'                  # 8
+        '```\n'                          # 9
+        'Tested by: ' + tested_by + '\n'  # 10
+        '\n'
+        '# ' + title + '\n'
+        '\n'
+        'A shared finder.\n'
+    )
 
 
-def lint_039(repo_root):
-    report = spec_linter.lint(None, repo_root)
-    return [f for f in field(report, 'findings')
-            if field(f, 'rule_id') == 'R-LINT-039']
+def base_changes(tested_by):
+    return {
+        'specs/components/foo/interface/library.md': LIBRARY_IMPLEMENTING_LOADER,
+        'specs/architecture/loader.md': architecture_doc(
+            'arch-loader', 'Loader', tested_by),
+    }
+
+
+def rule_039(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-039"]
 
 
 def test_tested_by_implementing_component_gives_no_finding(tmp_path):
-    write_corpus(tmp_path, {
-        LOADER: arch_doc('arch-loader', 'Loader', 'comp-foo'),
-        'specs/components/foo/interface/library.md': FOO_LIBRARY_IMPLEMENTING_LOADER,
-    })
-    found = lint_039(tmp_path)
-    assert found == [], [field(f, 'message') for f in found]
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, base_changes('comp-foo'))
+    report = spec_linter.lint(None, repo_root)
+    assert rule_039(report) == []
 
 
 def test_tested_by_non_implementing_component_fails(tmp_path):
-    changes = {
-        LOADER: arch_doc('arch-loader', 'Loader', 'comp-bar'),
-        'specs/components/foo/interface/library.md': FOO_LIBRARY_IMPLEMENTING_LOADER,
-    }
-    changes.update(bar_component_files())
-    write_corpus(tmp_path, changes)
-    found = lint_039(tmp_path)
-    assert len(found) == 1, [field(f, 'message') for f in found]
-    f = found[0]
-    assert field(f, 'severity') == 'fail'
-    assert field(f, 'file') == LOADER
-    assert field(f, 'line') == 7
-    message = field(f, 'message')
-    assert 'shared block finder: needs a Tested by line' in message
-    assert 'specs/architecture/loader.md' in message
+    repo_root = Path(tmp_path)
+    write_corpus(repo_root, base_changes('comp-bar'))
+    report = spec_linter.lint(None, repo_root)
+    found = rule_039(report)
+    assert len(found) == 1, found
+    finding = found[0]
+    assert field(finding, "severity") == "fail"
+    assert field(finding, "file") == "specs/architecture/loader.md"
+    assert "shared block finder: needs a Tested by line" in field(finding, "message")
+    assert field(finding, "line") == 7
 
 
-def test_shared_name_used_twice(tmp_path):
-    write_corpus(tmp_path, {
-        LOADER: arch_doc('arch-loader', 'Loader', 'comp-foo'),
-        OTHER: arch_doc('arch-other', 'Other', 'comp-foo'),
-        'specs/components/foo/interface/library.md': FOO_LIBRARY_IMPLEMENTING_LOADER,
-    })
-    found = lint_039(tmp_path)
-    messages = [field(f, 'message') for f in found]
-    assert any('name used twice' in m for m in messages), messages
+def test_shared_name_used_twice_fails(tmp_path):
+    repo_root = Path(tmp_path)
+    changes = base_changes('comp-foo')
+    changes['specs/architecture/other.md'] = architecture_doc(
+        'arch-other', 'Other', 'comp-foo')
+    write_corpus(repo_root, changes)
+    report = spec_linter.lint(None, repo_root)
+    found = rule_039(report)
+    assert any("name used twice" in field(f, "message") for f in found), found
     for f in found:
-        if 'name used twice' in field(f, 'message'):
-            assert field(f, 'severity') == 'fail'
-            assert 'shared block finder: name used twice' in field(f, 'message')
+        if "name used twice" in field(f, "message"):
+            assert field(f, "severity") == "fail"
+            assert field(f, "file") in (
+                "specs/architecture/loader.md",
+                "specs/architecture/other.md",
+            )

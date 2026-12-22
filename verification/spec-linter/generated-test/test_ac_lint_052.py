@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:64cc7e8794b07d4290e98e2929db1cee9b3cdb9de2b5097837364ccbdd361c6c
+# hotdocs-criterion: sha256:078e2fb1ba2e8b4e72079c7c83045e1883ed927361f174c914162fb2bdf900de
+"""AC-LINT-052: context_interfaces items must be transitive, not direct, dependencies (R-LINT-040)."""
+
 import spec_linter
 
 
@@ -127,159 +129,160 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-TOP_FILE = "specs/components/top/component.md"
+TOP_FILE = 'specs/components/top/component.md'
+# Frontmatter lines: 1 '---', 2 id, 3 title, 4 status, 5 owners,
+# 6 depends_on, 7 context_interfaces (when present).
+CONTEXT_LINE_NO = 7
 
 
-def component_files(slug, depends_on, extra_line=None):
+def component_files(slug, depends_on, context_line=None):
     upper = slug.upper()
     title = slug.capitalize()
-    deps = "[" + ", ".join(depends_on) + "]"
-    root = (
+    fm = (
         '---\n'
-        + 'id: comp-' + slug + '\n'
-        + 'title: ' + title + '\n'
-        + 'status: draft\n'
-        + 'owners: [team-a]\n'
-        + 'depends_on: ' + deps + '\n'
-        + ((extra_line + '\n') if extra_line is not None else '')
-        + 'realizes: [P-FOO]\n'
-        + 'sealed: false\n'
-        + '---\n'
-        + '\n'
-        + '# ' + title + '\n'
-        + '\n'
-        + '## Purpose\n'
-        + '\n'
-        + 'Makes a ' + slug + '.\n'
-        + '\n'
-        + '## Scope\n'
-        + '\n'
-        + '**In scope:** making a ' + slug + '. **Out of scope:** everything else.\n'
-        + '\n'
-        + '## Definitions\n'
-        + '\n'
-        + 'No deltas from `specs/glossary.md`.\n'
-        + '\n'
-        + '## Behavior\n'
-        + '\n'
-        + 'See `requirements/`.\n'
-        + '\n'
-        + '## Interfaces\n'
-        + '\n'
-        + 'See `interface/`.\n'
-        + '\n'
-        + '## Data\n'
-        + '\n'
-        + 'None.\n'
-        + '\n'
-        + '## Acceptance criteria\n'
-        + '\n'
-        + 'See `acceptance/`.\n'
-        + '\n'
-        + '## Non-functional constraints\n'
-        + '\n'
-        + 'See `constraints.md`.\n'
-        + '\n'
-        + '## Open questions\n'
-        + '\n'
-        + 'None.\n'
-        + '\n'
-        + '## Change log\n'
-        + '\n'
-        + '- Initial draft.\n'
+        'id: comp-' + slug + '\n'
+        'title: ' + title + '\n'
+        'status: draft\n'
+        'owners: [team-a]\n'
+        'depends_on: [' + ', '.join(depends_on) + ']\n'
     )
-    req_id = 'R-' + upper + '-001'
-    ac_id = 'AC-' + upper + '-001'
-    func = 'make_' + slug
+    if context_line is not None:
+        fm += context_line + '\n'
+    fm += (
+        'realizes: [P-FOO]\n'
+        'sealed: false\n'
+        '---\n'
+    )
+    body = (
+        '\n'
+        '# ' + title + '\n'
+        '\n'
+        '## Purpose\n'
+        '\n'
+        'Makes a ' + slug + '.\n'
+        '\n'
+        '## Scope\n'
+        '\n'
+        '**In scope:** making a ' + slug + '. **Out of scope:** everything else.\n'
+        '\n'
+        '## Definitions\n'
+        '\n'
+        'No deltas from `specs/glossary.md`.\n'
+        '\n'
+        '## Behavior\n'
+        '\n'
+        'See `requirements/`.\n'
+        '\n'
+        '## Interfaces\n'
+        '\n'
+        'See `interface/`.\n'
+        '\n'
+        '## Data\n'
+        '\n'
+        'None.\n'
+        '\n'
+        '## Acceptance criteria\n'
+        '\n'
+        'See `acceptance/`.\n'
+        '\n'
+        '## Non-functional constraints\n'
+        '\n'
+        'See `constraints.md`.\n'
+        '\n'
+        '## Open questions\n'
+        '\n'
+        'None.\n'
+        '\n'
+        '## Change log\n'
+        '\n'
+        '- Initial draft.\n'
+    )
     base = 'specs/components/' + slug + '/'
+    rid = 'R-' + upper + '-001'
+    acid = 'AC-' + upper + '-001'
+    func = 'make_' + slug + '()'
     return {
-        base + 'component.md': root,
-        base + 'requirements/' + req_id + '.md': (
-            '# ' + req_id + '\n'
-            + '\n'
-            + '**' + req_id + '** — `' + func + '()` MUST return the string `'
-            + repr(slug).replace("'", '"') + '`.\n'
+        base + 'component.md': fm + body,
+        base + 'requirements/' + rid + '.md': (
+            '# ' + rid + '\n'
+            '\n'
+            '**' + rid + '** — `' + func + '` MUST return the string `"' + slug + '"`.\n'
         ),
         base + 'interface/library.md': (
             '# Library\n'
-            + '\n'
-            + 'One module file, `' + slug + '.py`.\n'
-            + '\n'
-            + '```\n'
-            + func + '() -> str\n'
-            + '```\n'
+            '\n'
+            'One module file, `' + slug + '.py`.\n'
+            '\n'
+            '```\n'
+            'make_' + slug + '() -> str\n'
+            '```\n'
         ),
-        base + 'acceptance/' + ac_id + '.md': (
-            '# ' + ac_id + '\n'
-            + '\n'
-            + 'Covers: ' + req_id + '\n'
-            + 'Kind: generated-test\n'
-            + '\n'
-            + '```gherkin\n'
-            + 'Given nothing\n'
-            + 'When ' + func + '() is called\n'
-            + 'Then the result is ' + repr(slug).replace("'", '"') + '\n'
-            + '```\n'
+        base + 'acceptance/' + acid + '.md': (
+            '# ' + acid + '\n'
+            '\n'
+            'Covers: ' + rid + '\n'
+            'Kind: generated-test\n'
+            '\n'
+            '```gherkin\n'
+            'Given nothing\n'
+            'When ' + func + ' is called\n'
+            'Then the result is "' + slug + '"\n'
+            '```\n'
         ),
         base + 'constraints.md': (
             '# ' + title + ' — Non-Functional Constraints\n'
-            + '\n'
-            + '- **Pure.** No I/O.\n'
+            '\n'
+            '- **Pure.** No I/O.\n'
         ),
     }
 
 
-def build(repo_root, top_line):
+def build(repo_root, context_line):
     changes = {}
     changes.update(component_files('low', []))
     changes.update(component_files('mid', ['comp-low']))
     changes.update(component_files('other', []))
-    changes.update(component_files('top', ['comp-mid'], extra_line=top_line))
+    changes.update(component_files('top', ['comp-mid'], context_line))
     write_corpus(repo_root, changes)
 
 
-def lint040(repo_root):
-    report = spec_linter.lint(None, repo_root)
-    return report, [f for f in field(report, "findings")
-                    if field(f, "rule_id") == "R-LINT-040"]
+def r040(report):
+    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-040']
 
 
-def key_line(repo_root):
-    text = (repo_root / TOP_FILE).read_text(encoding="utf-8")
-    for i, line in enumerate(text.splitlines(), start=1):
-        if line.startswith("context_interfaces:"):
-            return i
-    raise AssertionError("no context_interfaces line")
+def norm(path):
+    return str(path).replace('\\', '/')
 
 
-def test_precondition_corpus_is_lint_clean(tmp_path):
+def test_fixture_without_context_interfaces_is_clean(tmp_path):
     build(tmp_path, None)
     report = spec_linter.lint(None, tmp_path)
-    assert field(report, "hard_failures") == 0, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in field(report, "findings")
+    assert field(report, 'hard_failures') == 0, [
+        (field(f, 'rule_id'), field(f, 'message')) for f in field(report, 'findings')
+    ]
+    assert r040(report) == []
+
+
+def test_transitive_dependency_gives_no_finding(tmp_path):
+    build(tmp_path, 'context_interfaces: [comp-low]')
+    report = spec_linter.lint(None, tmp_path)
+    assert r040(report) == []
+    assert field(report, 'hard_failures') == 0, [
+        (field(f, 'rule_id'), field(f, 'message')) for f in field(report, 'findings')
     ]
 
 
-def test_transitive_context_interface_has_no_finding(tmp_path):
-    build(tmp_path, "context_interfaces: [comp-low]")
-    report, found = lint040(tmp_path)
-    assert found == []
-    assert field(report, "hard_failures") == 0, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in field(report, "findings")
-    ]
-
-
-def test_non_transitive_and_direct_context_interfaces_are_reported(tmp_path):
-    build(tmp_path, "context_interfaces: [comp-other, comp-mid]")
-    _, found = lint040(tmp_path)
-    assert len(found) == 2
+def test_non_dependency_and_direct_dependency_each_reported_once(tmp_path):
+    build(tmp_path, 'context_interfaces: [comp-other, comp-mid]')
+    report = spec_linter.lint(None, tmp_path)
+    found = r040(report)
+    assert len(found) == 2, [(field(f, 'file'), field(f, 'message')) for f in found]
     for f in found:
-        assert field(f, "file") == TOP_FILE
-        assert field(f, "severity") == "fail"
-        assert field(f, "line") == key_line(tmp_path)
-    assert sorted(field(f, "message") for f in found) == sorted([
+        assert norm(field(f, 'file')) == TOP_FILE
+        assert field(f, 'severity') == 'fail'
+        assert field(f, 'line') == CONTEXT_LINE_NO
+    assert sorted(field(f, 'message') for f in found) == sorted([
         "context interface 'comp-other' is not a transitive dependency",
         "context interface 'comp-mid' is already a direct dependency",
     ])
+    assert field(report, 'hard_failures') == 2

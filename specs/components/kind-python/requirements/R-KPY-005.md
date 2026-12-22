@@ -32,7 +32,12 @@ the first failure:
    be pinned exactly by the lock: some line, stripped, not starting
    with `#` or `-`, whose name (step 1's rule) is that name and whose
    remaining text, after an optional `[...]` immediately following the
-   name, starts with `==` but not `===`. Otherwise:
+   name, starts with `==` but not `===`. A declared upstream
+   distribution (`R-KPY-004`'s `<upstreams>`, each name normalized as
+   step 1 normalizes) is also pinned exactly by a line of that name
+   whose remaining text, stripped, matches `@\s*git\+\S+@[0-9a-f]{40}`
+   in full: a direct reference to a full commit, the line `pip freeze`
+   writes for a git install (`D415`). Otherwise:
    `python environment: requirements.lock does not pin exactly: <names>`,
    `<names>` the names that are not, sorted and joined by `, `. The
    environment and its marker stay as step 3 left them.

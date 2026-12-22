@@ -1,11 +1,7 @@
-# hotdocs-criterion: sha256:973381cac4e2dc9e914cffc898e4f05d5dbf1de9ef71e41cabe338d3114c0410
-"""AC-LINT-046: guarantee_references resolves each depends_on_guarantees edge.
-
-Covers: R-LINT-020
-"""
-
-import spec_linter  # noqa: F401
-
+# hotdocs-criterion: sha256:2c3ecd9572ad682764d9768198cde62bc907fa10aa2cc7d5bda7dcbdc45fcf5a
+"""AC-LINT-046: guarantee_references resolves each depends_on_guarantees edge
+to its guarantee and owner, and reports whether the owner is listed in the
+source's depends_on (R-LINT-020)."""
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
