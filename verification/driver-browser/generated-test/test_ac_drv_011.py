@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:3a0d99d9206d3dbcd7c0131d9737e84b525e8ff175f2a4bb3a58e3cec02296bb
+# hotdocs-criterion: sha256:0007d8e6615f7600358d2366efcd0252f9eda213b2661a8744e3567b14b9b2cb
 import base64
 import struct
-import time
 import zlib
 from pathlib import Path
 
@@ -10,7 +9,7 @@ import pytest
 import driver_browser
 
 
-ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
+REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -26,64 +25,64 @@ def png_bytes(rgb=(220, 30, 30)):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    result = driver_browser.provision(ENV_ROOT)
+    REPO_ROOT.mkdir(parents=True, exist_ok=True)
+    result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
+        pytest.fail(str(field(result, "reason")))
     return result
 
 
-def _page_html():
+def build_page(tmp_path):
     data_url = "data:image/png;base64," + base64.b64encode(png_bytes()).decode("ascii")
-    script = (
-        "document.getElementById('export').addEventListener('click', function () {"
-        "  var blob = new Blob(['<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>'], {type: 'image/svg+xml'});"
-        "  var a = document.createElement('a');"
-        "  a.href = URL.createObjectURL(blob);"
-        "  a.download = 'out.svg';"
-        "  document.body.appendChild(a);"
-        "  a.click();"
-        "  a.remove();"
-        "});"
-    )
-    return (
-        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>Export page</title></head>\n"
+    html = (
+        "<!DOCTYPE html>\n"
+        "<html lang=\"en\">\n"
+        "<head><meta charset=\"utf-8\"><title>Export page</title></head>\n"
         "<body>\n"
         "<img alt=\"pixel\" src=" + '"' + data_url + '"' + ">\n"
-        "<button id=\"export\" type=\"button\">Export</button>\n"
-        "<script>" + script + "</script>\n"
-        "</body></html>\n"
+        "<button type=\"button\" id=\"export\">Export</button>\n"
+        "<script>\n"
+        "document.getElementById('export').addEventListener('click', function () {\n"
+        "  var svg = '<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"></svg>';\n"
+        "  var blob = new Blob([svg], {type: 'image/svg+xml'});\n"
+        "  var url = URL.createObjectURL(blob);\n"
+        "  var a = document.createElement('a');\n"
+        "  a.href = url;\n"
+        "  a.download = 'out.svg';\n"
+        "  document.body.appendChild(a);\n"
+        "  a.click();\n"
+        "  a.remove();\n"
+        "});\n"
+        "</script>\n"
+        "</body>\n"
+        "</html>\n"
     )
+    page_path = tmp_path / "index.html"
+    page_path.write_text(html, encoding="utf-8")
+    return page_path
 
 
-def test_ac_drv_011(provisioned, tmp_path):
-    index = tmp_path / "index.html"
-    index.write_text(_page_html(), encoding="utf-8")
-
-    session = driver_browser.open_session(ENV_ROOT, tmp_path)
+def test_ac_drv_011_offline_page_download_and_screenshots(provisioned, tmp_path):
+    page_path = build_page(tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
-        page = session.open(index)
+        page = session.open(page_path)
         page.find(role="button", name="Export").click()
-
-        deadline = time.monotonic() + 10
-        while not page.downloads() and time.monotonic() < deadline:
-            time.sleep(0.1)
 
         first = page.downloads()
         second = page.downloads()
 
-        a = page.screenshot("a")
-        b = page.screenshot("b")
+        page.screenshot("a")
+        page.screenshot("b")
 
         assert page.blocked_requests() == []
 
-        assert len(first) == 1
-        assert first == second
-        assert Path(first[0]) == Path(second[0])
-        assert Path(first[0]).name == "out.svg"
+        first_paths = [Path(p) for p in first]
+        second_paths = [Path(p) for p in second]
+        assert len(first_paths) == 1, first_paths
+        assert first_paths == second_paths
 
         assert (tmp_path / "screenshots" / "a.png").exists()
         assert (tmp_path / "screenshots" / "b.png").exists()
-        assert Path(a) == tmp_path / "screenshots" / "a.png"
-        assert Path(b) == tmp_path / "screenshots" / "b.png"
     finally:
         session.close()

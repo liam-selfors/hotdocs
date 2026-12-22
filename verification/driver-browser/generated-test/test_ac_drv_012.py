@@ -1,5 +1,7 @@
-# hotdocs-criterion: sha256:620a47f4dd97f089e117c6e66919f91b6d6b705779e612681e2a18c1bf7d18d4
-import re
+# hotdocs-criterion: sha256:b2f93a139d175e8937762ba66a1082bd1127312a17d1abd575326631ee0bf48f
+"""AC-DRV-012 (R-DRV-002): style() reads computed values, color_scheme
+selects prefers-color-scheme, and an unknown color_scheme is refused."""
+
 from pathlib import Path
 
 import pytest
@@ -24,11 +26,10 @@ def field(value, name):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    REPO_ROOT.mkdir(parents=True, exist_ok=True)
     result = driver_browser.provision(REPO_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
-    return REPO_ROOT
+        pytest.fail("browser provisioning failed: " + str(field(result, "reason")))
+    return result
 
 
 def write_page(tmp_path):
@@ -39,7 +40,7 @@ def write_page(tmp_path):
 
 def test_ac_drv_012_light_styles(provisioned, tmp_path):
     path = write_page(tmp_path)
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         page = session.open(path)
         p = page.find(css="p")
@@ -50,9 +51,9 @@ def test_ac_drv_012_light_styles(provisioned, tmp_path):
         session.close()
 
 
-def test_ac_drv_012_dark_styles(provisioned, tmp_path):
+def test_ac_drv_012_dark_scheme(provisioned, tmp_path):
     path = write_page(tmp_path)
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         page = session.open(path, color_scheme="dark")
         assert page.find(css="p").style("color") == "rgb(0, 255, 0)"
@@ -62,7 +63,7 @@ def test_ac_drv_012_dark_styles(provisioned, tmp_path):
 
 def test_ac_drv_012_both_in_one_session(provisioned, tmp_path):
     path = write_page(tmp_path)
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         light = session.open(path)
         dark = session.open(path, color_scheme="dark")
@@ -72,15 +73,12 @@ def test_ac_drv_012_both_in_one_session(provisioned, tmp_path):
         session.close()
 
 
-def test_ac_drv_012_invalid_color_scheme(provisioned, tmp_path):
+def test_ac_drv_012_unknown_color_scheme(provisioned, tmp_path):
     path = write_page(tmp_path)
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(REPO_ROOT, tmp_path)
     try:
         with pytest.raises(driver_browser.BrowserError) as excinfo:
             session.open(path, color_scheme="blue")
-        assert re.search(
-            re.escape("color_scheme is light or dark: blue"), str(excinfo.value)
-        )
-        assert str(excinfo.value).strip() == "color_scheme is light or dark: blue"
+        assert str(excinfo.value) == "color_scheme is light or dark: blue"
     finally:
         session.close()

@@ -1,4 +1,11 @@
-# hotdocs-criterion: sha256:4ab66bee2ff5c826a296e3e5d8d1e2d1597273a1a886fb9107479605e97129ea
+# hotdocs-criterion: sha256:bf5130a821812d1b51694a57e8ae6fbdaf3dadc937d47ffd6fbd02285b718dbd
+"""AC-DRV-004: isolation of a driven page (R-DRV-003).
+
+Only file:// URLs inside the opened file's directory, data:/blob: URLs and
+loopback http:// URLs may be loaded; everything else is aborted and listed
+by blocked_requests(). Each session runs with locale en-US and time zone UTC.
+"""
+
 import functools
 import http.server
 import struct
@@ -11,7 +18,7 @@ import pytest
 import driver_browser
 
 
-REPO_ROOT = Path.home() / ".cache" / "hotdocs-test"
+ENV_ROOT = Path.home() / ".cache" / "hotdocs-test"
 
 
 def field(value, name):
@@ -27,25 +34,24 @@ def png_bytes(rgb=(220, 30, 30)):
 
 @pytest.fixture(scope="session")
 def provisioned():
-    REPO_ROOT.mkdir(parents=True, exist_ok=True)
-    result = driver_browser.provision(REPO_ROOT)
+    result = driver_browser.provision(ENV_ROOT)
     if not field(result, "ok"):
-        pytest.fail("provision failed: " + str(field(result, "reason")))
-    return REPO_ROOT
+        pytest.fail("browser provisioning failed: " + str(field(result, "reason")))
+    return result
 
 
 class _QuietHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, format, *args):
+    def log_message(self, format, *args):  # noqa: A002 - signature fixed by base class
         pass
 
 
-def test_external_image_blocked_local_image_allowed(provisioned, tmp_path):
+def test_only_the_remote_image_is_blocked(provisioned, tmp_path):
     site = tmp_path / "site"
     site.mkdir()
     (site / "pic.png").write_bytes(png_bytes())
     html = (
         "<!DOCTYPE html>\n"
-        "<html><head><meta charset=\"utf-8\"><title>Images</title></head>\n"
+        "<html><head><meta charset=\"utf-8\"><title>imgs</title></head>\n"
         "<body>\n"
         "<img src=\"https://example.com/x.png\">\n"
         "<img src=\"pic.png\">\n"
@@ -53,7 +59,7 @@ def test_external_image_blocked_local_image_allowed(provisioned, tmp_path):
     )
     (site / "index.html").write_text(html, encoding="utf-8")
 
-    session = driver_browser.open_session(provisioned, tmp_path)
+    session = driver_browser.open_session(ENV_ROOT, tmp_path)
     try:
         page = session.open(site / "index.html")
         assert page.blocked_requests() == ["https://example.com/x.png"]
@@ -61,18 +67,18 @@ def test_external_image_blocked_local_image_allowed(provisioned, tmp_path):
         session.close()
 
 
-def test_loopback_page_not_blocked_and_fixed_locale_and_timezone(provisioned, tmp_path):
+def test_loopback_page_sees_fixed_locale_and_time_zone(provisioned, tmp_path):
     site = tmp_path / "served"
     site.mkdir()
     html = (
         "<!DOCTYPE html>\n"
-        "<html><head><meta charset=\"utf-8\"><title>Env</title></head>\n"
+        "<html><head><meta charset=\"utf-8\"><title>env</title></head>\n"
         "<body>\n"
-        "<p data-testid=\"lang\"></p>\n"
-        "<p data-testid=\"tz\"></p>\n"
+        "<p id=\"lang\"></p>\n"
+        "<p id=\"tz\"></p>\n"
         "<script>\n"
-        "document.querySelector('[data-testid=lang]').textContent = navigator.language;\n"
-        "document.querySelector('[data-testid=tz]').textContent = "
+        "document.getElementById('lang').textContent = navigator.language;\n"
+        "document.getElementById('tz').textContent = "
         "Intl.DateTimeFormat().resolvedOptions().timeZone;\n"
         "</script>\n"
         "</body></html>\n"
@@ -85,12 +91,12 @@ def test_loopback_page_not_blocked_and_fixed_locale_and_timezone(provisioned, tm
     thread.start()
     try:
         port = server.server_address[1]
-        session = driver_browser.open_session(provisioned, tmp_path)
+        session = driver_browser.open_session(ENV_ROOT, tmp_path)
         try:
             page = session.open("http://127.0.0.1:" + str(port) + "/")
             assert page.blocked_requests() == []
-            assert page.find(test_id="lang").text() == "en-US"
-            assert page.find(test_id="tz").text() == "UTC"
+            assert page.find(css="#lang").text() == "en-US"
+            assert page.find(css="#tz").text() == "UTC"
         finally:
             session.close()
     finally:

@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:3b0cc1d5dc89b7e6e65c9b8b94acd9922adcf82eb1334fc891e3b9bc31de822c
-import re
+# hotdocs-criterion: sha256:7ee254d5dab25fb40fb2703b0eb693ee786198bd5f335b0bea3f93b3a773c7b6
 import struct
 import zlib
 from pathlib import Path
@@ -32,53 +31,54 @@ def provisioned():
     return REPO_ROOT
 
 
-def test_file_outside_opened_directory_is_blocked(provisioned, tmp_path):
+@pytest.fixture
+def session(provisioned, tmp_path):
+    s = driver_browser.open_session(provisioned, tmp_path)
+    try:
+        yield s
+    finally:
+        s.close()
+
+
+def test_request_outside_opened_directory_is_blocked(session, tmp_path):
     site = tmp_path / "site"
     site.mkdir()
     (tmp_path / "outside.png").write_bytes(png_bytes())
-    (site / "page.html").write_text(
-        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>t</title></head>"
-        "<body><img src=\"../outside.png\"></body></html>\n",
-        encoding="utf-8",
+    page_html = (
+        "<!DOCTYPE html>\n"
+        "<html><head><meta charset=\"utf-8\"><title>t</title></head>\n"
+        "<body><img src=\"../outside.png\"></body></html>\n"
     )
-    session = driver_browser.open_session(provisioned, tmp_path)
-    try:
-        page = session.open(site / "page.html")
-        blocked = page.blocked_requests()
-        candidates = [
-            [(tmp_path / "outside.png").as_uri()],
-            [(tmp_path.resolve() / "outside.png").as_uri()],
-        ]
-        assert blocked in candidates, blocked
-    finally:
-        session.close()
+    (site / "page.html").write_text(page_html, encoding="utf-8")
+
+    page = session.open(site / "page.html")
+    blocked = page.blocked_requests()
+
+    outside = tmp_path / "outside.png"
+    candidates = {outside.as_uri(), outside.resolve().as_uri()}
+    assert isinstance(blocked, list)
+    assert len(blocked) == 1, blocked
+    assert blocked[0] in candidates, blocked
 
 
-def test_console_errors_and_no_blocked_requests(provisioned, tmp_path):
-    (tmp_path / "page.html").write_text(
-        "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>t</title></head>"
-        "<body><p>hello</p><script>"
-        "console.log(\"info\"); console.error(\"bad\");"
-        "</script></body></html>\n",
-        encoding="utf-8",
+def test_console_errors_and_no_blocked_requests(session, tmp_path):
+    page_html = (
+        "<!DOCTYPE html>\n"
+        "<html><head><meta charset=\"utf-8\"><title>c</title></head>\n"
+        "<body><p>hello</p>\n"
+        "<script>console.log(\"info\"); console.error(\"bad\");</script>\n"
+        "</body></html>\n"
     )
-    session = driver_browser.open_session(provisioned, tmp_path)
-    try:
-        page = session.open(tmp_path / "page.html")
-        assert page.console_errors() == ["bad"]
-        assert page.blocked_requests() == []
-    finally:
-        session.close()
+    (tmp_path / "console.html").write_text(page_html, encoding="utf-8")
+
+    page = session.open(tmp_path / "console.html")
+
+    assert page.console_errors() == ["bad"]
+    assert page.blocked_requests() == []
 
 
 @pytest.mark.parametrize("url", ["http://example.com/", "ftp://127.0.0.1/x"])
-def test_non_file_non_loopback_open_raises(provisioned, tmp_path, url):
-    session = driver_browser.open_session(provisioned, tmp_path)
-    try:
-        expected = "only file paths and loopback URLs can be opened: " + url
-        with pytest.raises(Exception, match=re.escape(expected)) as excinfo:
-            session.open(url)
-        assert isinstance(excinfo.value, driver_browser.BrowserError)
-        assert str(excinfo.value) == expected
-    finally:
-        session.close()
+def test_non_loopback_or_non_http_url_cannot_be_opened(session, url):
+    with pytest.raises(driver_browser.BrowserError) as excinfo:
+        session.open(url)
+    assert str(excinfo.value) == "only file paths and loopback URLs can be opened: " + url
