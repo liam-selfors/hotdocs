@@ -90,6 +90,24 @@ from the 2026-10 baseline reset, the rest recorded as they were made).
 `notes/initial-ideas.md` holds the original brainstorm, with its own
 informal numbering.
 
+## Upgrading
+
+A release can change how provenance records are checked, and then every
+record misses once after upgrading (the changelog says when). Re-verify
+the committed code without generating anything:
+
+```
+hotdocs generate --reverify-only --all-stale --model=<model-id>
+hotdocs verify --model=<model-id>
+```
+
+The first command re-verifies each stale component and writes its
+records when its tests pass. A component that fails, or whose spec or
+code changed since it was verified, is left exactly as it was and
+reported, so you can run `hotdocs generate <component-id>` for it once
+you have looked. The second records the capability scenarios. Then
+`hotdocs verify` should report ready.
+
 ## Before pushing
 
 Every commit pushed from this repository first passes

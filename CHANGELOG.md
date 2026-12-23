@@ -7,6 +7,12 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a6 (unreleased)
 
+### Added
+- `hotdocs generate --reverify-only`, with several components or
+  `--all-stale`, re-verifies the committed code and never generates: a
+  failed re-verification, or a miss such as a changed spec, is reported
+  and changes nothing (D451, #101).
+
 ### Fixed
 - `hotdocs verify` reports a component whose dependency's code changed as
   `dependency code differs`, not `hash formula differs` (D450).

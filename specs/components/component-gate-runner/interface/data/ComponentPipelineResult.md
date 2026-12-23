@@ -14,7 +14,8 @@
   "contradictions": [],
   "license_scan": { "...": "a LicenseScanResult" },
   "secret_scan": { "...": "a SecretScanResult" },
-  "removed_tests": []
+  "removed_tests": [],
+  "miss_reason": null
 }
 ```
 
@@ -44,8 +45,8 @@ its `generation_result` holds. Otherwise `blocked` is `true` and
 
 After a passing re-verification (`R-GATE-011`), `reverified` is
 `true`, `blocked` is `false`, `attempts` is `[]`, `verification` and
-the scans are the re-verification's, and the other fields are `null`
-or `false`. On every other path `reverified` is `false`.
+the scans are the re-verification's, `miss_reason` is the check's
+`reason`, and the other fields are `null` or `false`. On every other path `reverified` is `false`.
 
 For a sealed component (`R-GATE-007`), `verification` is `verify`'s
 report and `attempts` is `[]`; `blocked` is `true`, with `block_reason`
@@ -69,5 +70,13 @@ to `repo_root` of the generated tests deleted on this run: those no
 criterion asks for any more (`R-GATE-015`) and those `check_provenance`
 reported changed since they were verified (`R-GATE-016`), together
 sorted as strings, `[]` when none, on every path.
+
+`miss_reason` is `check_provenance`'s `reason` on a non-sealed miss,
+and `null` on a short-circuiting hit or for a sealed component
+(`D451`). With `reverify_only` (`R-GATE-017`), `block_reason` is
+`"reverify_refused"` when the miss is not one it may re-verify, with
+`verification`, the scans and `surface_report` `null`, and
+`"reverify_failed"` when the re-verification ran and did not pass, with
+`verification` and the scans its own.
 
 Returned as a dict with exactly these keys.

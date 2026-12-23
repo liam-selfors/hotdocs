@@ -9,6 +9,7 @@ run_component_gates(
     llm_backend=None, retry_feedback: list[str] | None = None, *,
     max_attempts: int = 3, mode: str = "single", allow_unisolated_exec: bool = False,
     reauthor: list[str] | None = None, allow_gaps: bool = False,
+    reverify_only: bool = False,
 ) -> ComponentPipelineResult
 ```
 
@@ -103,6 +104,16 @@ this order, and never `run_attempts`:
 No dependency name beyond these lists is used: `ProvenanceInputs` is a
 dict, never a class from `provenance-writer`. Results from every
 dependency are read with dual dict-or-attribute access.
+
+With `reverify_only` true (`R-GATE-017`, `D451`), steps 2, 3 and 5 of
+the non-sealed list are never made, on any path: a miss is either
+re-verified as in 1a, only when its `reason` is `environment differs`,
+`dependency code differs`, `hash formula differs`, `gates differ`,
+`tests differ` or `records differ`, or refused, as any other is, such
+as `spec_bundle_hash differs`, and a run that does not end
+`reverified` or a hit is `blocked`. Then the copy of `R-GATE-013` is
+taken before `R-GATE-015`'s removals, so a blocked run puts those back
+too.
 
 CLI: see `specs/architecture/generate-cli.md`.
 
