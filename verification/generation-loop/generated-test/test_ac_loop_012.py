@@ -1,9 +1,4 @@
-# hotdocs-criterion: sha256:a1cae258b368cce20a20d0e9840fe9f22d32ca8f0fda4db24699fdcd395e2fbb
-# AC-LOOP-012: a verification_failed attempt that fails the same way as the
-# previous verification_failed attempt ends the loop with repeated_failure;
-# differing details, an absent failure_detail, or an intervening
-# surface_failed attempt do not.
-
+# hotdocs-criterion: sha256:1b673e15a591aa752094c9957d925b40a626602724b319b173ef0bb912375d68
 import json
 from pathlib import Path
 
@@ -14,202 +9,189 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-_RECORD_HELPER = (
+COMMON = (
     "import json\n"
     "\n"
-    "def _record(log_path, entry):\n"
-    "    with open(log_path, 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(json.dumps(entry) + '\\n')\n"
-    "    with open(log_path, 'r', encoding='utf-8') as fh:\n"
-    "        return len([ln for ln in fh.read().splitlines() if ln.strip()])\n"
+    "def _log(rec):\n"
+    "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+    "        fh.write(json.dumps(rec, default=str) + '\\n')\n"
+    "\n"
+    "def _count(fn):\n"
+    "    try:\n"
+    "        with open(LOG, 'r', encoding='utf-8') as fh:\n"
+    "            lines = [l for l in fh.read().splitlines() if l.strip()]\n"
+    "    except FileNotFoundError:\n"
+    "        return 0\n"
+    "    return sum(1 for l in lines if json.loads(l).get('fn') == fn)\n"
     "\n"
 )
 
+GENERATOR_BODY = (
+    "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
+    "    _log({'fn': 'generate', 'model': model, 'retry_feedback': retry_feedback})\n"
+    "    return {\n"
+    "        'component_id': 'comp-widget',\n"
+    "        'spec_bundle_hash': 'sha256:' + '0' * 64,\n"
+    "        'model': model,\n"
+    "        'prompt_version': 'v12',\n"
+    "        'cache_hit': False,\n"
+    "        'files': {'widget.py': 'X = 1'},\n"
+    "        'model_call_error': None,\n"
+    "        'refused': None,\n"
+    "        'retry_feedback': retry_feedback,\n"
+    "        'mode': 'single',\n"
+    "        'transcript_sha256': None,\n"
+    "        'turns': 1,\n"
+    "        'tool_calls': 0,\n"
+    "        'isolation': None,\n"
+    "    }\n"
+    "\n"
+    "def commit_cache(result, repo_root=None):\n"
+    "    _log({'fn': 'commit_cache'})\n"
+    "    return None\n"
+    "\n"
+    "def check_write_allowed(bundle, repo_root=None):\n"
+    "    return None\n"
+    "\n"
+    "def render_prompt_sections(bundle, retry_feedback=None):\n"
+    "    return []\n"
+    "\n"
+    "def write_files(component_id, files, repo_root=None):\n"
+    "    return None\n"
+    "\n"
+    "def check_assets(component_id, files, repo_root=None):\n"
+    "    return (None, [])\n"
+    "\n"
+    "def check_asset_environment(component_id, repo_root=None):\n"
+    "    return (None, [])\n"
+    "\n"
+    "GATE_VERSION = 'generator@3.2.0'\n"
+    "PROMPT_VERSION = 'v12'\n"
+)
 
-def _generator_source(gen_log, commit_log):
-    return (
-        _RECORD_HELPER
-        + "GEN_LOG = " + repr(str(gen_log)) + "\n"
-        + "COMMIT_LOG = " + repr(str(commit_log)) + "\n"
-        + "\n"
-        + "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        + "    _record(GEN_LOG, {'model': model, 'retry_feedback': retry_feedback})\n"
-        + "    return {\n"
-        + "        'component_id': 'comp-widget',\n"
-        + "        'spec_bundle_hash': 'sha256:abc',\n"
-        + "        'model': model,\n"
-        + "        'prompt_version': 'v12',\n"
-        + "        'cache_hit': False,\n"
-        + "        'files': " + repr({"widget.py": "X = 1"}) + ",\n"
-        + "        'model_call_error': None,\n"
-        + "        'refused': None,\n"
-        + "        'retry_feedback': retry_feedback,\n"
-        + "        'mode': 'single',\n"
-        + "        'transcript_sha256': None,\n"
-        + "        'turns': 1,\n"
-        + "        'tool_calls': 0,\n"
-        + "        'isolation': None,\n"
-        + "    }\n"
-        + "\n"
-        + "def commit_cache(result, repo_root=None):\n"
-        + "    _record(COMMIT_LOG, {'called': True})\n"
-        + "    return None\n"
-    )
+AGENTIC_BODY = (
+    "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
+    "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
+    "                     wall_seconds=1800.0, claude_command='claude'):\n"
+    "    _log({'fn': 'generate_agentic'})\n"
+    "    return {\n"
+    "        'component_id': 'comp-widget', 'spec_bundle_hash': 'sha256:' + '0' * 64,\n"
+    "        'model': model, 'prompt_version': 'agent-v2', 'cache_hit': False,\n"
+    "        'files': {'widget.py': 'X = 1'}, 'model_call_error': None, 'refused': None,\n"
+    "        'retry_feedback': retry_feedback, 'mode': 'agentic',\n"
+    "        'transcript_sha256': None, 'turns': 1, 'tool_calls': 0, 'isolation': None,\n"
+    "    }\n"
+    "\n"
+    "AGENT_PROMPT_VERSION = 'agent-v2'\n"
+    "CONTAINER_ENGINES = ('/nonexistent/engine',)\n"
+)
 
+SURFACE_BODY = (
+    "def check_surface(component_id, repo_root, code_dir=None):\n"
+    "    n = _count('check_surface') + 1\n"
+    "    _log({'fn': 'check_surface', 'component_id': component_id, 'n': n})\n"
+    "    if FAIL_ON is not None and n == FAIL_ON:\n"
+    "        return {'ok': False, 'findings': [\n"
+    "            {'kind': 'import_error', 'message': 'widget does not import'}]}\n"
+    "    return {'ok': True, 'findings': []}\n"
+    "\n"
+    "GATE_VERSION = 'surface-checker@1.2.0'\n"
+)
 
-def _surface_source(surface_log, fail_calls):
-    return (
-        _RECORD_HELPER
-        + "SURFACE_LOG = " + repr(str(surface_log)) + "\n"
-        + "FAIL_CALLS = " + repr(list(fail_calls)) + "\n"
-        + "GATE_VERSION = 'surface-checker@1.2.0'\n"
-        + "\n"
-        + "def check_surface(component_id, repo_root, code_dir=None):\n"
-        + "    n = _record(SURFACE_LOG, {'component_id': component_id})\n"
-        + "    if n in FAIL_CALLS:\n"
-        + "        return {'ok': False, 'findings': [{'kind': 'import_error', 'message': 'cannot import widget'}]}\n"
-        + "    return {'ok': True, 'findings': []}\n"
-    )
+VERIFY_BODY = (
+    "def verify(component_id, repo_root, judge=None, test_author=None):\n"
+    "    n = _count('verify') + 1\n"
+    "    _log({'fn': 'verify', 'component_id': component_id, 'n': n})\n"
+    "    crit = {'id': 'AC-W-1', 'covers': 'R-W-1', 'kind': 'generated-test',\n"
+    "            'result': 'fail', 'failure_origin': 'implementation'}\n"
+    "    if MODE == 'vary':\n"
+    "        actual = 'a' + str(n)\n"
+    "    else:\n"
+    "        actual = 'attribute'\n"
+    "    if MODE != 'nodetail':\n"
+    "        crit['failure_detail'] = {'message': 'kind differs',\n"
+    "                                  'expected': 'value_conflict', 'actual': actual}\n"
+    "    return {\n"
+    "        'component_id': component_id,\n"
+    "        'criteria': [crit],\n"
+    "        'requirement_results': {'R-W-1': 'fail'},\n"
+    "        'interface_drift': False,\n"
+    "        'interface_drift_findings': [],\n"
+    "        'mutation_score': 1.0,\n"
+    "        'mutation_error': None,\n"
+    "        'mutation_threshold': 0.8,\n"
+    "        'mutation_mutants': 10,\n"
+    "        'mutation_killed': 10,\n"
+    "        'mutation_survivors': [],\n"
+    "        'assets': [],\n"
+    "        'drivers': [],\n"
+    "        'overall': 'fail',\n"
+    "    }\n"
+    "\n"
+    "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
+    "DEFAULT_TEST_TIMEOUT = 300.0\n"
+)
 
+TEST_AUTHOR_BODY = (
+    "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+    "    _log({'fn': 'author_test'})\n"
+    "    return {'component_id': 'comp-widget', 'criterion_id': 'AC-W-1', 'model': model,\n"
+    "            'seed': seed, 'prompt_version': 'v1', 'cache_hit': False,\n"
+    "            'file': None, 'model_call_error': {'category': 'network', 'message': 'stub'},\n"
+    "            'repair_attempts': 0, 'probe_findings': []}\n"
+    "\n"
+    "GATE_VERSION = 'generated_test@3.0.0'\n"
+)
 
-def _verifier_source(verify_log, actuals, with_detail):
-    return (
-        _RECORD_HELPER
-        + "VERIFY_LOG = " + repr(str(verify_log)) + "\n"
-        + "ACTUALS = " + repr(actuals) + "\n"
-        + "WITH_DETAIL = " + repr(with_detail) + "\n"
-        + "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
-        + "DEFAULT_TEST_TIMEOUT = 300.0\n"
-        + "\n"
-        + "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        + "    n = _record(VERIFY_LOG, {'component_id': component_id})\n"
-        + "    criterion = {\n"
-        + "        'id': 'AC-W-1',\n"
-        + "        'covers': 'R-W-1',\n"
-        + "        'kind': 'generated-test',\n"
-        + "        'result': 'fail',\n"
-        + "        'failure_origin': 'implementation',\n"
-        + "    }\n"
-        + "    if WITH_DETAIL:\n"
-        + "        actual = ACTUALS[n - 1] if ACTUALS is not None else 'attribute'\n"
-        + "        criterion['failure_detail'] = {\n"
-        + "            'message': 'kind differs',\n"
-        + "            'expected': 'value_conflict',\n"
-        + "            'actual': actual,\n"
-        + "        }\n"
-        + "    return {\n"
-        + "        'component_id': component_id,\n"
-        + "        'criteria': [criterion],\n"
-        + "        'requirement_results': {'R-W-1': 'fail'},\n"
-        + "        'interface_drift': False,\n"
-        + "        'interface_drift_findings': [],\n"
-        + "        'mutation_score': 1.0,\n"
-        + "        'mutation_error': None,\n"
-        + "        'mutation_threshold': 0.8,\n"
-        + "        'mutation_mutants': 1,\n"
-        + "        'mutation_killed': 1,\n"
-        + "        'mutation_survivors': [],\n"
-        + "        'assets': [],\n"
-        + "        'drivers': [],\n"
-        + "        'overall': 'fail',\n"
-        + "    }\n"
-    )
+LLM_ENDPOINT_BODY = (
+    "def complete(prompt, model, *, backend=None, **params):\n"
+    "    _log({'fn': 'complete'})\n"
+    "    return {'text': 'fail', 'model': model, 'backend': 'stub', 'model_call_error': None}\n"
+)
 
-
-def _test_author_source(log):
-    return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "GATE_VERSION = 'generated_test@3.0.0'\n"
-        + "\n"
-        + "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        + "    _record(LOG, {'model': model})\n"
-        + "    return {\n"
-        + "        'component_id': 'comp-widget',\n"
-        + "        'criterion_id': 'AC-W-1',\n"
-        + "        'model': model,\n"
-        + "        'seed': seed,\n"
-        + "        'prompt_version': 'v1',\n"
-        + "        'cache_hit': False,\n"
-        + "        'file': None,\n"
-        + "        'model_call_error': {'category': 'network', 'message': 'stand-in'},\n"
-        + "        'repair_attempts': 0,\n"
-        + "        'probe_findings': [],\n"
-        + "    }\n"
-    )
-
-
-def _llm_endpoint_source(log):
-    return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "DEFAULT_TIMEOUT_SECONDS = 600\n"
-        + "\n"
-        + "def complete(prompt, model, *, backend=None, **params):\n"
-        + "    _record(LOG, {'model': model})\n"
-        + "    return {'text': 'pass', 'model': model, 'backend': 'stand-in', 'model_call_error': None}\n"
-    )
-
-
-def _llm_vision_source(log):
-    return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "SUPPORTED_PROVIDERS = ('anthropic', 'openai', 'openai-compatible', 'claude-cli')\n"
-        + "MAX_IMAGES = 8\n"
-        + "MAX_IMAGE_BYTES = 5000000\n"
-        + "\n"
-        + "def complete_with_images(prompt, images, model, *, repo_root=None, claude_command='claude', backend=None):\n"
-        + "    _record(LOG, {'model': model})\n"
-        + "    return {'text': 'pass', 'model': model, 'backend': 'injected', 'model_call_error': None}\n"
-    )
+LLM_VISION_BODY = (
+    "def complete_with_images(prompt, images, model, *, repo_root=None,\n"
+    "                         claude_command='claude', backend=None):\n"
+    "    _log({'fn': 'complete_with_images'})\n"
+    "    return {'text': 'fail', 'model': model, 'backend': 'injected', 'model_call_error': None}\n"
+)
 
 
-def _count(log_path):
-    p = Path(log_path)
-    if not p.exists():
-        return 0
-    return len([ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()])
+def _write(repo_root, slug, header, body):
+    module = slug.replace("-", "_")
+    d = repo_root / "gen" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    (d / (module + ".py")).write_text(header + COMMON + body, encoding="utf-8")
 
 
-def _setup(tmp_path, surface_fail_calls=(), actuals=None, with_detail=True):
+def _setup(tmp_path, verify_mode, surface_fail_on=None):
     repo_root = tmp_path / "repo"
-    logs = tmp_path / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    paths = {
-        "gen": logs / "generate.log",
-        "commit": logs / "commit.log",
-        "surface": logs / "surface.log",
-        "verify": logs / "verify.log",
-        "author": logs / "author.log",
-        "llm": logs / "llm.log",
-        "vision": logs / "vision.log",
-    }
-    gen = repo_root / "gen"
-    _write(gen / "generator" / "generator.py",
-           _generator_source(paths["gen"], paths["commit"]))
-    _write(gen / "surface-checker" / "surface_checker.py",
-           _surface_source(paths["surface"], surface_fail_calls))
-    _write(gen / "verifier-orchestrator" / "verifier_orchestrator.py",
-           _verifier_source(paths["verify"], actuals, with_detail))
-    _write(gen / "test-author" / "test_author.py", _test_author_source(paths["author"]))
-    _write(gen / "llm-endpoint" / "llm_endpoint.py", _llm_endpoint_source(paths["llm"]))
-    _write(gen / "llm-vision" / "llm_vision.py", _llm_vision_source(paths["vision"]))
-    return repo_root, paths
+    repo_root.mkdir()
+    log = tmp_path / "calls.log"
+    base = "LOG = " + repr(str(log)) + "\n"
+    _write(repo_root, "generator", base, GENERATOR_BODY)
+    _write(repo_root, "agentic-generator", base, AGENTIC_BODY)
+    _write(repo_root, "surface-checker",
+           base + "FAIL_ON = " + repr(surface_fail_on) + "\n", SURFACE_BODY)
+    _write(repo_root, "verifier-orchestrator",
+           base + "MODE = " + repr(verify_mode) + "\n", VERIFY_BODY)
+    _write(repo_root, "test-author", base, TEST_AUTHOR_BODY)
+    _write(repo_root, "llm-endpoint", base, LLM_ENDPOINT_BODY)
+    _write(repo_root, "llm-vision", base, LLM_VISION_BODY)
+    return repo_root, log
 
 
-def _bundle():
-    return {"component_id": "comp-widget", "spec_bundle_hash": "sha256:abc", "hint_code": None}
+def _calls(log, fn):
+    if not log.exists():
+        return 0
+    lines = [l for l in log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return sum(1 for l in lines if json.loads(l).get("fn") == fn)
 
 
 def _run(repo_root):
+    bundle = {"component_id": "comp-widget"}
     return generation_loop.run_attempts(
-        "comp-widget", _bundle(), repo_root, "m", mode="single", max_attempts=3
+        "comp-widget", bundle, repo_root, "m", mode="single", max_attempts=3
     )
 
 
@@ -217,41 +199,40 @@ def _outcomes(result):
     return [field(a, "outcome") for a in field(result, "attempts")]
 
 
-def test_same_failure_twice_stops_with_repeated_failure(tmp_path):
-    repo_root, logs = _setup(tmp_path)
+def test_same_failure_twice_stops_repeated_failure(tmp_path):
+    repo_root, log = _setup(tmp_path, "same")
     result = _run(repo_root)
-
-    assert _count(logs["gen"]) == 2
-    assert _count(logs["verify"]) == 2
+    assert _calls(log, "generate") == 2
+    assert _calls(log, "verify") == 2
     assert _outcomes(result) == ["verification_failed", "verification_failed"]
     assert field(result, "passed") is False
     assert field(result, "stop_reason") == "repeated_failure"
 
 
 def test_differing_failure_detail_runs_to_max_attempts(tmp_path):
-    repo_root, logs = _setup(tmp_path, actuals=["a1", "a2", "a3"])
+    repo_root, log = _setup(tmp_path, "vary")
     result = _run(repo_root)
-
-    assert _count(logs["gen"]) == 3
+    assert _calls(log, "generate") == 3
     assert field(result, "stop_reason") == "max_attempts"
+    assert field(result, "passed") is False
 
 
 def test_absent_failure_detail_runs_to_max_attempts(tmp_path):
-    repo_root, logs = _setup(tmp_path, with_detail=False)
+    repo_root, log = _setup(tmp_path, "nodetail")
     result = _run(repo_root)
-
-    assert _count(logs["gen"]) == 3
+    assert _calls(log, "generate") == 3
     assert field(result, "stop_reason") == "max_attempts"
+    assert field(result, "passed") is False
 
 
 def test_intervening_surface_failure_runs_to_max_attempts(tmp_path):
-    repo_root, logs = _setup(tmp_path, surface_fail_calls=[2])
+    repo_root, log = _setup(tmp_path, "same", surface_fail_on=2)
     result = _run(repo_root)
-
-    assert _count(logs["gen"]) == 3
+    assert _calls(log, "generate") == 3
     assert _outcomes(result) == [
         "verification_failed",
         "surface_failed",
         "verification_failed",
     ]
     assert field(result, "stop_reason") == "max_attempts"
+    assert field(result, "passed") is False

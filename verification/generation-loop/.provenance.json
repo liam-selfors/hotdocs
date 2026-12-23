@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d32820987428ed3631c627b309ae2ac96cb3637164839f326638d8cb59fecc9e",
+  "spec_bundle_hash": "sha256:40fd995625de7fcf3e678cebd6bd90fa1c6235266a39e21bd74cc802f4319dab",
   "spec_bundle_parts": {
-    "spec": "sha256:47ac6f9c5bcaaa916e83201166a37247bde63de781477b46b47c6221fd4ac9ee",
+    "spec": "sha256:28248fb12586c670365c96b90d06194ff046ebefb20720b3891668fe0eac3e18",
     "dependency_code": "sha256:287e54468bd9cb2726c2023eafff98b8c5f4a598c66db7ddd9f532a4e18c9507"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:43:48Z",
+  "generated_at": "2026-12-23T15:32:25Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -45,85 +45,169 @@
         "id": "AC-LOOP-001",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-002",
         "covers": "R-LOOP-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-003",
         "covers": "R-LOOP-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-004",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-005",
         "covers": "R-LOOP-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-006",
         "covers": "R-LOOP-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-007",
         "covers": "R-LOOP-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-008",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-009",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-010",
         "covers": "R-LOOP-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-011",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-012",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-013",
         "covers": "R-LOOP-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-LOOP-014",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -137,13 +221,12 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.881578947368421,
+    "mutation_score": 0.8947368421052632,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 76,
-    "mutation_killed": 67,
+    "mutation_killed": 68,
     "mutation_survivors": [
-      "generation_loop.py:178: isinstance(value, (int, float)) and (not isinstance(value, bool)) -> isinstance(value, (int, float)) or not isinstance(value, bool)",
       "generation_loop.py:224: False -> True",
       "generation_loop.py:42: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
       "generation_loop.py:121: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
@@ -195,7 +278,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -538,19 +621,19 @@
   "drivers": [],
   "code_files": {
     "gen/generation-loop/generation_loop.py": "sha256:c17d1882ed08d24321ee230b7ff20f44a211cc7951ac87ca068d1fffe9d392ca",
-    "verification/generation-loop/generated-test/test_ac_loop_001.py": "sha256:f537d4b2646f1f1ff917d53b84de0c62e5b0619e3714814901feb5d857f0b96f",
-    "verification/generation-loop/generated-test/test_ac_loop_002.py": "sha256:6cec7642c1956f920d2192c4edecc710f838db816b3d9db20c64a61a54db6a4a",
-    "verification/generation-loop/generated-test/test_ac_loop_003.py": "sha256:927f43b7c6c2d21d789af4d29525618ed72547e9abf892aee40b3bc95779ae4d",
-    "verification/generation-loop/generated-test/test_ac_loop_004.py": "sha256:89234330da7d416cfc9e5e8a09986aea857b8e05d37c23ece0d4ee0ebccf2858",
-    "verification/generation-loop/generated-test/test_ac_loop_005.py": "sha256:904871aa144196b587afa2d5f2ef3b2bbcf1fd232c6e9ca5247d3edeb3f5b3a0",
-    "verification/generation-loop/generated-test/test_ac_loop_006.py": "sha256:549e5471ceec737a388d529bfa838b85bc83d18d426c967cd959aa7c3b874fa5",
-    "verification/generation-loop/generated-test/test_ac_loop_007.py": "sha256:dd7fcc2e1b4b7eac37acd815f482b9a0e8b05afa431698590583e822e712fb86",
-    "verification/generation-loop/generated-test/test_ac_loop_008.py": "sha256:bb5663e8fe222a64105e30efcffd3a43b7e01e93815c578eaaae7c37608a461d",
-    "verification/generation-loop/generated-test/test_ac_loop_009.py": "sha256:a3064e7fb0a897e7b2f6141a615280c229fa922a9cf9094ace7831734d3e6db1",
-    "verification/generation-loop/generated-test/test_ac_loop_010.py": "sha256:0bf7ebaced145d7c1c20025f4ce14a4c9b29d0b22be6a29c429e0caef8d460f4",
-    "verification/generation-loop/generated-test/test_ac_loop_011.py": "sha256:2a292037c8a9ba0c32eb1d037961cd03f6ed528e419bbe03031e4d5ef9effae3",
-    "verification/generation-loop/generated-test/test_ac_loop_012.py": "sha256:a48d624b65c80fad27dc0a9fb59f871f461cc084f7c2263ec4b9b83c5babb560",
-    "verification/generation-loop/generated-test/test_ac_loop_013.py": "sha256:dc725df66b8893a8c613c5bd703175e19df2b38ac2eada788560a92c0949327d",
-    "verification/generation-loop/generated-test/test_ac_loop_014.py": "sha256:b83bebf67a63e56236831ae2db581ea8c31058217cd246b1de2136b657e8eda8"
+    "verification/generation-loop/generated-test/test_ac_loop_001.py": "sha256:57ade6ab5ac7b30df0b67efcf9c5d22cc1bb14398e11adf63c645c6f914f7eff",
+    "verification/generation-loop/generated-test/test_ac_loop_002.py": "sha256:08dd2de60bbdf9f83ba1ce57462b0be64939af972d0c423754bf77d4c52afaed",
+    "verification/generation-loop/generated-test/test_ac_loop_003.py": "sha256:e64b7b7f86aabb101d660406a83b6c989625df5e0e0c41fcd0b72f4e26d35433",
+    "verification/generation-loop/generated-test/test_ac_loop_004.py": "sha256:72c02e65ccb1c285264b92e23ba249a643e205f39d7447ab62114b08eca288f2",
+    "verification/generation-loop/generated-test/test_ac_loop_005.py": "sha256:fa22bc71a1a211d06f04b514369265acc09bb3f00a1580df5722ca7e200d28ef",
+    "verification/generation-loop/generated-test/test_ac_loop_006.py": "sha256:950daa482ab95c2f7b04c4ba1b2d79c696b96e8d914d854a298a25861bb9a89c",
+    "verification/generation-loop/generated-test/test_ac_loop_007.py": "sha256:06fe2e985925455bcf64f857617334b88b84256031b5b7da8bcfac967c82f3e7",
+    "verification/generation-loop/generated-test/test_ac_loop_008.py": "sha256:70137335fc94a5bd41e2405402cdd3cfc7e5870d3159c4388724987ff4d2b49a",
+    "verification/generation-loop/generated-test/test_ac_loop_009.py": "sha256:22f62f193b77d95b1c0dae8d4af21bf53f9917aa084c29a94cb1bca5a5820cf4",
+    "verification/generation-loop/generated-test/test_ac_loop_010.py": "sha256:62b98ee9c7bd8c4b05dc32f6a77082dbeeaf63a10e1079c0ca124d4bda6cf36c",
+    "verification/generation-loop/generated-test/test_ac_loop_011.py": "sha256:808d6b7454fe13a88e15eeed846a116138da2f9bf9e70a626e81e3dbf8be57fb",
+    "verification/generation-loop/generated-test/test_ac_loop_012.py": "sha256:81cb55425ff15920f74b40ecb310b8feddb9998ef69933929ced580ebfcbfe43",
+    "verification/generation-loop/generated-test/test_ac_loop_013.py": "sha256:6fdc5978679fa431c1cafc63a5974bd3f613a8b0f4ded556f5f51ec662bf90bc",
+    "verification/generation-loop/generated-test/test_ac_loop_014.py": "sha256:edbdfd89d061a0fd758e92ff48616c2fe9ee8b5df760ce411ad483d94a6e20d6"
   }
 }
