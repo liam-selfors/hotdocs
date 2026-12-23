@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d1cadcdecd2efc8c1d0699cc6fe4b1b0a06ae9bc8aa54f97d5a34d418fddb1df",
+  "spec_bundle_hash": "sha256:05126f12e6ac9127683ccced6d9c21babfcb3678ea1457d786b851dfe81b7408",
   "spec_bundle_parts": {
-    "spec": "sha256:6db154cec8878b440ec7f241bd8447a2eefa4ecd6cb40ec81bfd9c53d4e8a7a7",
-    "dependency_code": "sha256:3f0d53de68eba361eeb253e8465734971f9707b3cb14082f35c2d030b00fb927"
+    "spec": "sha256:5e22515b5906e98c4881b0b4d38e83419b9e0b53ef8254278e10f6eabe76d801",
+    "dependency_code": "sha256:c5093c22362fe15d9f5e34ea4db44bb4a47d0282b862b7bc004d61e1af907697"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T00:29:15Z",
+  "generated_at": "2026-12-23T13:00:22Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -36,37 +36,73 @@
         "id": "AC-SUPPLY-001",
         "covers": "R-SUPPLY-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SUPPLY-002",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SUPPLY-003",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SUPPLY-004",
         "covers": "R-SUPPLY-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SUPPLY-005",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SUPPLY-006",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -472,11 +508,11 @@
   "drivers": [],
   "code_files": {
     "gen/test-supply/test_supply.py": "sha256:f64241ebfbe254c11ec2a74c1fe6652edf61ec560615b8042d5ca858789c0d43",
-    "verification/test-supply/generated-test/test_ac_supply_001.py": "sha256:e57c0d9f3153d81f3f82a2f22f0c83f5c51ef61600fbeaa750f43bd15ae2e483",
-    "verification/test-supply/generated-test/test_ac_supply_002.py": "sha256:ffbbfa79ddf6102ebe0f9e9245dc9fb264f5d2ee2555ea8d95358f10aec6313b",
-    "verification/test-supply/generated-test/test_ac_supply_003.py": "sha256:0c617eac2ae24f73becd1d78c26aad481d28be85c59feb63ac65a6837b4b0eda",
-    "verification/test-supply/generated-test/test_ac_supply_004.py": "sha256:a477edf4168d3640b7fc784360dd22dd337681e922e785236cc39a52c1479e6e",
-    "verification/test-supply/generated-test/test_ac_supply_005.py": "sha256:846c8d1ad542ec3f809306835578c2da0f6f1cb219c6b6db7295ac9b8e659f76",
-    "verification/test-supply/generated-test/test_ac_supply_006.py": "sha256:b0443c889f2d08e946f024011c5520174b5454917983a9437f74a5b87a5aff06"
+    "verification/test-supply/generated-test/test_ac_supply_001.py": "sha256:77f85a8f0ad38586f1e7d37713ec2c8044bc153cc770c62a38ed72934207dbe5",
+    "verification/test-supply/generated-test/test_ac_supply_002.py": "sha256:618dcd8ef7722f9c52e932ba35544e097e0d81a3feaf4eaa87f9c0b587b08b4e",
+    "verification/test-supply/generated-test/test_ac_supply_003.py": "sha256:1356ce273e1e68e7b7c669bc32d790f6877aff38ba77fac3c09b741fb1e10376",
+    "verification/test-supply/generated-test/test_ac_supply_004.py": "sha256:9dc396f9ab3204b46f0fc9ed6d17ce581e62db2ee87ae168561cf94e9f3fdb68",
+    "verification/test-supply/generated-test/test_ac_supply_005.py": "sha256:a8b18b3c97f40e7b85e3833abf2188da8c0bbfc7dcb3d4fa6a99b9bbcd5f434e",
+    "verification/test-supply/generated-test/test_ac_supply_006.py": "sha256:338f7c371b609204aec207227776c79b4f1d31c59ff53537a6aaed3fed76e07e"
   }
 }

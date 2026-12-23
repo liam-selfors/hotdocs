@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0f561fcc9ce7c7596d942342b018d078c9d3d8e94f4d9df624c44e90c13c45f5
+# hotdocs-criterion: sha256:a7d8cc9d4cfc8f1b6576e9ce5b54b462e6d1b7ca546f639b4f8184ba360835e4
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +7,9 @@ import pytest
 
 import test_supply
 
+
+COMPONENT_ID = "comp-foo"
+CRITERION_ID = "AC-FOO-001"
 
 BUNDLE_TEXT = {
     "criterion_text": "c",
@@ -31,19 +34,31 @@ def correct_header():
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+ZERO_HEADER = "# hotdocs-criterion: sha256:" + ("0" * 64)
+
 TEST_BODY = (
-    "import foo\n"
+    "\n"
+    "import test_foo\n"
     "\n"
     "\n"
-    "def test_foo():\n"
-    "    assert foo.run() is not None\n"
+    "def test_foo_runs():\n"
+    "    assert test_foo.run() is None\n"
+)
+
+AUTHORED_BODY = (
+    "\n"
+    "import test_foo\n"
+    "\n"
+    "\n"
+    "def test_foo_authored():\n"
+    "    assert test_foo.run() == 1\n"
 )
 
 
-def write_stand_ins(repo_root):
-    assembler_dir = repo_root / "gen" / "spec-bundle-assembler"
-    assembler_dir.mkdir(parents=True)
-    assembler_src = (
+def write_assembler(repo_root):
+    base = repo_root / "gen" / "spec-bundle-assembler"
+    base.mkdir(parents=True, exist_ok=True)
+    source = (
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return {\n"
         "        'component_id': component_id,\n"
@@ -55,17 +70,20 @@ def write_stand_ins(repo_root):
         "        'glossary': " + repr(BUNDLE_TEXT["glossary"]) + ",\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': " + repr(BUNDLE_TEXT["testing"]) + ",\n"
+        "        'fixtures': {},\n"
         "    }\n"
     )
-    (assembler_dir / "spec_bundle_assembler.py").write_text(assembler_src, encoding="utf-8")
+    (base / "spec_bundle_assembler.py").write_text(source, encoding="utf-8")
 
-    probe_dir = repo_root / "gen" / "test-probe"
-    probe_dir.mkdir(parents=True)
-    probe_log = str(repo_root / "probe.log")
-    probe_src = (
+
+def write_probe(repo_root):
+    base = repo_root / "gen" / "test-probe"
+    base.mkdir(parents=True, exist_ok=True)
+    log_path = str(repo_root / "probe.log")
+    source = (
         "import json\n"
         "\n"
-        "GATE_VERSION = 'test-probe@1.5.0'\n"
+        "GATE_VERSION = 'test-probe@1.6.0'\n"
         "\n"
         "\n"
         "class ProbeReport:\n"
@@ -76,38 +94,38 @@ def write_stand_ins(repo_root):
         "        self.tests_reached = tests_reached\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
-        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
+        "        return {\n"
+        "            'ok': self.ok,\n"
+        "            'findings': [dict(f) for f in self.findings],\n"
+        "            'tests_run': self.tests_run,\n"
+        "            'tests_reached': self.tests_reached,\n"
+        "        }\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(probe_log) + ", 'a', encoding='utf-8') as fh:\n"
+        "    with open(" + repr(log_path) + ", 'a', encoding='utf-8') as fh:\n"
         "        fh.write(json.dumps({'module_name': module_name, 'kwargs': kwargs}, default=str) + '\\n')\n"
         "    return ProbeReport(True, [], 1, 1)\n"
     )
-    (probe_dir / "test_probe.py").write_text(probe_src, encoding="utf-8")
+    (base / "test_probe.py").write_text(source, encoding="utf-8")
 
 
 def committed_path(repo_root):
     return repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_001.py"
 
 
-def write_committed(repo_root, first_line):
+def write_committed(repo_root, content):
     path = committed_path(repo_root)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if first_line is None:
-        content = TEST_BODY
-    else:
-        content = first_line + "\n" + TEST_BODY
     path.write_text(content, encoding="utf-8")
     return path
 
 
 def make_author(repo_root, content):
-    log = repo_root / "author.log"
+    log_path = repo_root / "author.log"
 
     def stand_in(bundle):
-        with open(log, "a", encoding="utf-8") as fh:
+        with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
         return {
             "model": "m",
@@ -121,14 +139,20 @@ def make_author(repo_root, content):
     return stand_in
 
 
-def test_current_committed_test_is_reused_without_authoring(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_stand_ins(repo_root)
-    committed = write_committed(repo_root, correct_header())
-    stand_in = make_author(repo_root, correct_header() + "\n" + TEST_BODY)
+@pytest.fixture
+def repo_root(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    write_assembler(root)
+    write_probe(root)
+    return root
 
-    result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=stand_in)
+
+def test_current_committed_test_is_used_without_authoring(repo_root):
+    committed = write_committed(repo_root, correct_header() + "\n" + TEST_BODY)
+    stand_in = make_author(repo_root, correct_header() + "\n" + AUTHORED_BODY)
+
+    result = test_supply.supply(COMPONENT_ID, CRITERION_ID, repo_root, test_author=stand_in)
 
     path = field(result, "path")
     assert path is not None
@@ -141,23 +165,21 @@ def test_current_committed_test_is_reused_without_authoring(tmp_path):
 
 @pytest.mark.parametrize(
     "first_line",
-    [None, "# hotdocs-criterion: sha256:" + "0" * 64],
-    ids=["no_header", "zero_hash_header"],
+    ["import test_foo", ZERO_HEADER],
+    ids=["no-header", "zero-hash-header"],
 )
-def test_stale_committed_test_is_authored_again(tmp_path, first_line):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_stand_ins(repo_root)
-    write_committed(repo_root, first_line)
-    returned = correct_header() + "\n" + TEST_BODY
+def test_stale_committed_test_is_authored_again(repo_root, first_line):
+    write_committed(repo_root, first_line + "\n" + TEST_BODY)
+    returned = correct_header() + "\n" + AUTHORED_BODY
     stand_in = make_author(repo_root, returned)
 
-    result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=stand_in)
+    result = test_supply.supply(COMPONENT_ID, CRITERION_ID, repo_root, test_author=stand_in)
 
-    log = repo_root / "author.log"
-    assert log.exists()
-    lines = [ln for ln in log.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    log_path = repo_root / "author.log"
+    assert log_path.exists()
+    lines = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
     assert len(lines) == 1
+
     assert field(result, "authored") is True
 
     path = field(result, "path")
@@ -165,5 +187,6 @@ def test_stale_committed_test_is_authored_again(tmp_path, first_line):
     resolved = Path(path).resolve()
     assert resolved.is_file()
     verification = (repo_root / "verification").resolve()
-    assert resolved != verification and verification not in resolved.parents
+    assert resolved != verification
+    assert verification not in resolved.parents
     assert resolved.read_text(encoding="utf-8") == returned

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0b9fac29cec3a041ee7c979f783a90af51ad644720ca5216cf30ba1579aa3977
+# hotdocs-criterion: sha256:7b9f218469c77a889c6b94371b7bd733e692c0877f2c76ad15512c1179bbe379
 import hashlib
 import json
 from pathlib import Path
@@ -8,44 +8,89 @@ import pytest
 import test_supply
 
 
-COMPONENT_ID = "comp-foo"
-CRITERION_ID = "AC-FOO-001"
-
 A = {"model": "m", "seed": 0, "prompt_version": "v1", "cache_hit": False}
-
-TEST_BODY = (
-    "import test_foo\n"
-    "\n"
-    "\n"
-    "def test_something():\n"
-    "    assert test_foo.do_it() == 1\n"
-)
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def normalize_authoring(value):
+    if value is None:
+        return None
+    return {k: field(value, k) for k in ("model", "seed", "prompt_version", "cache_hit")}
 
 
-def bundle_for(criterion_text):
-    return {
-        "component_id": COMPONENT_ID,
-        "criterion_id": CRITERION_ID,
-        "covers": "R-FOO-001",
+def write_assembler(repo_root, criterion_text):
+    base = repo_root / "gen" / "spec-bundle-assembler"
+    base.mkdir(parents=True, exist_ok=True)
+    source = (
+        "CRITERION_TEXT = " + repr(criterion_text) + "\n"
+        "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        \"component_id\": component_id,\n"
+        "        \"criterion_id\": criterion_id,\n"
+        "        \"covers\": \"R-FOO-001\",\n"
+        "        \"criterion_text\": CRITERION_TEXT,\n"
+        "        \"requirement_text\": \"r\",\n"
+        "        \"interface\": \"i\",\n"
+        "        \"glossary\": \"g\",\n"
+        "        \"dependency_interfaces\": {},\n"
+        "        \"testing\": \"\",\n"
+        "        \"fixtures\": {},\n"
+        "    }\n"
+    )
+    (base / "spec_bundle_assembler.py").write_text(source, encoding="utf-8")
+
+
+def write_probe(repo_root, ok):
+    base = repo_root / "gen" / "test-probe"
+    base.mkdir(parents=True, exist_ok=True)
+    source = (
+        "import json\n"
+        "\n"
+        "OK = " + repr(ok) + "\n"
+        "LOG = " + repr(str(repo_root / "probe.log")) + "\n"
+        "GATE_VERSION = \"test-probe@1.6.0\"\n"
+        "\n"
+        "\n"
+        "class ProbeReport:\n"
+        "    def __init__(self, ok, findings, tests_run, tests_reached):\n"
+        "        self.ok = ok\n"
+        "        self.findings = findings\n"
+        "        self.tests_run = tests_run\n"
+        "        self.tests_reached = tests_reached\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {\n"
+        "            \"ok\": self.ok,\n"
+        "            \"findings\": [dict(f) for f in self.findings],\n"
+        "            \"tests_run\": self.tests_run,\n"
+        "            \"tests_reached\": self.tests_reached,\n"
+        "        }\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    with open(LOG, \"a\", encoding=\"utf-8\") as fh:\n"
+        "        fh.write(json.dumps({\"module_name\": module_name, \"kwargs\": kwargs}, default=str) + \"\\n\")\n"
+        "    if OK:\n"
+        "        return ProbeReport(True, [], 1, 1)\n"
+        "    return ProbeReport(False, [{\"kind\": \"test_bug\", \"severity\": \"error\", \"line\": 1,\n"
+        "                                \"message\": \"test_x failed before reaching the code under test\"}], 1, 0)\n"
+    )
+    (base / "test_probe.py").write_text(source, encoding="utf-8")
+
+
+def header_for(criterion_text):
+    bundle = {
         "criterion_text": criterion_text,
         "requirement_text": "r",
         "interface": "i",
         "glossary": "g",
         "testing": "",
     }
-
-
-def header_for(bundle):
     payload = json.dumps(
         {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
@@ -55,138 +100,91 @@ def header_for(bundle):
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def write_assembler(repo_root, criterion_text):
-    source = (
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-FOO-001',\n"
-        "        'criterion_text': " + repr(criterion_text) + ",\n"
-        "        'requirement_text': 'r',\n"
-        "        'interface': 'i',\n"
-        "        'glossary': 'g',\n"
-        "        'testing': '',\n"
-        "    }\n"
+def write_committed(repo_root, criterion_text):
+    target = repo_root / "verification" / "foo" / "generated-test"
+    target.mkdir(parents=True, exist_ok=True)
+    content = (
+        header_for(criterion_text) + "\n"
+        "import foo\n"
+        "\n"
+        "\n"
+        "def test_x():\n"
+        "    assert foo.thing() is not None\n"
     )
-    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", source)
+    (target / "test_ac_foo_001.py").write_text(content, encoding="utf-8")
 
 
-def write_probe(repo_root, ok):
-    log_path = str(repo_root / "probe.log")
-    source = (
-        "import json\n"
-        "\n"
-        "_LOG = " + repr(log_path) + "\n"
-        "_OK = " + repr(bool(ok)) + "\n"
-        "\n"
-        "\n"
-        "class _Report:\n"
-        "    def __init__(self, ok, findings, tests_run, tests_reached):\n"
-        "        self.ok = ok\n"
-        "        self.findings = findings\n"
-        "        self.tests_run = tests_run\n"
-        "        self.tests_reached = tests_reached\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': [dict(f) for f in self.findings],\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps({'module_name': module_name, 'kwargs': kwargs}, default=str) + '\\n')\n"
-        "    if _OK:\n"
-        "        return _Report(True, [], 1, 1)\n"
-        "    return _Report(False, [{'kind': 'test_bug', 'severity': 'error', 'line': 1,\n"
-        "                            'message': 'test_something failed before reaching the code under test'}], 1, 0)\n"
-    )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", source)
-
-
-def committed_path(repo_root):
-    return repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_001.py"
-
-
-def make_author(repo_root, model_call_error, content):
-    log_path = repo_root / "author.log"
+def make_author(repo_root, model_call_error, file):
+    log = repo_root / "author.log"
 
     def author(bundle):
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write("call\n")
+        with open(log, "a", encoding="utf-8") as fh:
+            fh.write("call\n")
         return {
             "model": "m",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
             "model_call_error": model_call_error,
-            "file": None if content is None else {"path": "x", "content": content},
+            "file": file,
         }
 
     return author
 
 
-def normalize_authoring(value):
-    if value is None:
-        return None
-    if isinstance(value, dict):
-        return dict(value)
-    return {k: getattr(value, k) for k in ("model", "seed", "prompt_version", "cache_hit")}
+AUTHORED_CONTENT = (
+    "import foo\n"
+    "\n"
+    "\n"
+    "def test_x():\n"
+    "    assert foo.thing() is not None\n"
+)
 
 
-CASES = [
-    "current_committed_passing_probe",
-    "no_committed_no_author",
-    "author_always_auth_error",
-    "author_file_probe_always_fails",
-]
-
-
-@pytest.mark.parametrize("case", CASES)
-def test_authored_and_test_authoring_per_case(tmp_path, case):
+@pytest.mark.parametrize(
+    "case, expected_authored, expected_authoring",
+    [
+        ("current_committed_passing", False, None),
+        ("no_committed_no_author", False, None),
+        ("auth_error_author", True, A),
+        ("probe_always_fails", True, A),
+    ],
+)
+def test_authored_and_test_authoring(tmp_path, case, expected_authored, expected_authoring):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     write_assembler(repo_root, "c")
-    header = header_for(bundle_for("c"))
 
-    if case == "current_committed_passing_probe":
-        write_probe(repo_root, ok=True)
-        write(committed_path(repo_root), header + "\n" + TEST_BODY)
-        author = make_author(repo_root, None, header + "\n" + TEST_BODY)
-        expected_authored, expected_authoring = False, None
+    if case == "current_committed_passing":
+        write_probe(repo_root, True)
+        write_committed(repo_root, "c")
+        author = make_author(repo_root, None, {"path": "x", "content": AUTHORED_CONTENT})
+        result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=author)
     elif case == "no_committed_no_author":
-        write_probe(repo_root, ok=True)
-        author = None
-        expected_authored, expected_authoring = False, None
-    elif case == "author_always_auth_error":
-        write_probe(repo_root, ok=True)
-        author = make_author(repo_root, {"category": "auth", "message": "invalid api key"}, None)
-        expected_authored, expected_authoring = True, A
+        write_probe(repo_root, True)
+        result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root)
+    elif case == "auth_error_author":
+        write_probe(repo_root, True)
+        author = make_author(repo_root, {"category": "auth", "message": "bad key"}, None)
+        result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=author)
     else:
-        write_probe(repo_root, ok=False)
-        author = make_author(repo_root, None, header + "\n" + TEST_BODY)
-        expected_authored, expected_authoring = True, A
-
-    result = test_supply.supply(COMPONENT_ID, CRITERION_ID, repo_root, test_author=author)
+        write_probe(repo_root, False)
+        author = make_author(repo_root, None, {"path": "x", "content": AUTHORED_CONTENT})
+        result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=author)
 
     assert field(result, "authored") is expected_authored
     assert normalize_authoring(field(result, "test_authoring")) == expected_authoring
 
 
-def test_current_header_with_non_ascii_criterion_text_is_not_reauthored(tmp_path):
+def test_non_ascii_criterion_text_header_is_current(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    write_assembler(repo_root, "caf\u00e9")
-    write_probe(repo_root, ok=True)
-    header = header_for(bundle_for("caf\u00e9"))
-    write(committed_path(repo_root), header + "\n" + TEST_BODY)
+    write_assembler(repo_root, "café")
+    write_probe(repo_root, True)
+    write_committed(repo_root, "café")
+    author = make_author(repo_root, None, {"path": "x", "content": AUTHORED_CONTENT})
 
-    author = make_author(repo_root, None, header + "\n" + TEST_BODY)
-    result = test_supply.supply(COMPONENT_ID, CRITERION_ID, repo_root, test_author=author)
+    result = test_supply.supply("comp-foo", "AC-FOO-001", repo_root, test_author=author)
 
     assert not (repo_root / "author.log").exists()
     assert field(result, "authored") is False
