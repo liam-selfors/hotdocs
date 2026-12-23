@@ -1,24 +1,20 @@
-# hotdocs-criterion: sha256:c51e6b687f02c17dc9e52f2defe541c0d614f94ebf2ee15fc4dbd76380f1ddf4
+# hotdocs-criterion: sha256:db36b31a90d14c294aa6abaedd177128f9975244e21c94323161f5820b7d8d69
 """CS-COMPLIANCE-001: licensed-code risk never reaches main silently.
 
-Generated code matching a known-licensed-code fingerprint above the
-similarity threshold is blocked by the license scan. The scan result is
-written into the provenance manifest's ``license_scan`` field whatever
-the outcome, and the finding appears in the review packet built after
-that run, also when the generation loop retried an earlier attempt that
-failed verification. A later, separate run whose scan is clean replaces
-the manifest's ``license_scan``, and its packet shows that clean result.
+A run whose generation loop retries a failed attempt and then lands a
+candidate matching a known-licensed-code fingerprint has its license scan
+blocked. That result is written into the provenance manifest's
+license_scan field and appears in the review packet built after the run.
+A later, separate run whose scan is clean replaces the manifest's
+license_scan, and its packet shows that clean result.
 """
 
 import hashlib
-import importlib.util
 import json
+import os
 import re
 import subprocess
-import sys
 from pathlib import Path
-
-import pytest
 
 import component_gate_runner
 import license_scanner
@@ -27,56 +23,75 @@ import review_packet_builder
 import secret_scanner
 
 
-COMPONENT_ID = "comp-widget"
-SLUG = "widget"
-MODEL = "anthropic:claude-sonnet-5"
-HASH_BLOCKED_RUN = "sha256:" + "1" * 64
-HASH_CLEAN_RUN = "sha256:" + "2" * 64
+COMPONENT_ID = "comp-foo"
+SLUG = "foo"
+REFERENCE_ID = "ref-licensed-001"
+BLOCK_THRESHOLD = 0.5
+SPEC_HASH = "sha256:" + "a" * 64
+SPEC_PARTS = {"spec": "sha256:" + "b" * 64, "dependency_code": "sha256:" + "c" * 64}
+GATE_VERSIONS = {
+    "license_scanner": "license_scanner@4.0.1+000000000000",
+    "secret_scanner": "secret_scanner@4.0.0+stand-in",
+}
+
+LICENSED_CODE = "\n".join([
+    "def compute_weighted_checksum(buffer_values, modulus_value):",
+    "    running_total = 0",
+    "    position_index = 0",
+    "    for element_value in buffer_values:",
+    "        running_total = (running_total * 31 + element_value * (position_index + 7)) % modulus_value",
+    "        position_index = position_index + 1",
+    "    return running_total",
+    "",
+    "",
+    "def merge_sorted_sequences(left_sequence, right_sequence):",
+    "    merged_output = []",
+    "    left_cursor = 0",
+    "    right_cursor = 0",
+    "    while left_cursor < len(left_sequence) and right_cursor < len(right_sequence):",
+    "        if left_sequence[left_cursor] <= right_sequence[right_cursor]:",
+    "            merged_output.append(left_sequence[left_cursor])",
+    "            left_cursor = left_cursor + 1",
+    "        else:",
+    "            merged_output.append(right_sequence[right_cursor])",
+    "            right_cursor = right_cursor + 1",
+    "    merged_output.extend(left_sequence[left_cursor:])",
+    "    merged_output.extend(right_sequence[right_cursor:])",
+    "    return merged_output",
+    "",
+])
+
+DRAFT_CODE = "\n".join([
+    "def checksum_draft(payload):",
+    "    accumulator = 1",
+    "    for piece in payload:",
+    "        accumulator = accumulator ^ piece",
+    "    if accumulator > 255:",
+    "        accumulator = accumulator - 255",
+    "    return accumulator",
+    "",
+])
+
+CLEAN_CODE = "\n".join([
+    "def greet_visitor(visitor_name):",
+    "    message_text = 'Hello, ' + visitor_name",
+    "    return message_text.upper()",
+    "",
+    "",
+    "def tally_letters(phrase):",
+    "    counts = dict()",
+    "    for letter in phrase:",
+    "        counts[letter] = counts.get(letter, 0) + 1",
+    "    return counts",
+    "",
+])
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-# ---------------------------------------------------------------------------
-# Code under scan
-# ---------------------------------------------------------------------------
-
-
-def _licensed_code():
-    lines = ["def gpl_reference_transform(seed_value):", "    acc_0 = seed_value"]
-    for k in range(1, 61):
-        lines.append(
-            "    acc_" + str(k) + " = mix_step(acc_" + str(k - 1) + ", "
-            + str(k) + ", " + str(7000 + k * 13) + ")"
-        )
-    lines.append("    return acc_60")
-    lines.append("")
-    lines.append("")
-    lines.append("def mix_step(left_value, right_value, prime_value):")
-    lines.append("    return (left_value * 31 + right_value * prime_value) % 65521")
-    lines.append("")
-    return "\n".join(lines)
-
-
-LICENSED_CODE = _licensed_code()
-CLEAN_CODE = (
-    "def widget_greeting(person_name):\n"
-    "    message_text = \"hello \" + person_name\n"
-    "    return message_text.upper()\n"
-)
-DRAFT_CODE = "def widget_draft(item):\n    return item\n"
-
-
-def _window_hashes(text):
+def window_hashes(text):
     text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
     text = re.sub(r'""".*?"""', " ", text, flags=re.S)
     text = re.sub(r"'''.*?'''", " ", text, flags=re.S)
@@ -85,421 +100,452 @@ def _window_hashes(text):
     tokens = [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", text)]
     hashes = set()
     for i in range(len(tokens) - 8):
-        window = "\x1f".join(tokens[i:i + 9])
-        hashes.add(hashlib.sha256(window.encode("utf-8")).hexdigest())
-    return sorted(hashes)
+        joined = "\x1f".join(tokens[i:i + 9])
+        hashes.add(hashlib.sha256(joined.encode("utf-8")).hexdigest())
+    return hashes
 
 
-# ---------------------------------------------------------------------------
-# Fixture writing
-# ---------------------------------------------------------------------------
-
-
-def _write(path, text):
+def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def _write_spec_corpus(repo_root):
-    base = repo_root / "specs" / "components" / SLUG
-    _write(
-        base / "component.md",
-        "---\n"
-        "id: comp-widget\n"
-        "title: Widget\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Widget\n"
-        "\n"
-        "Greets people.\n",
-    )
-    _write(
-        base / "requirements" / "R-WIDGET-001.md",
-        "# R-WIDGET-001\n\nThe widget greets a person by name.\n",
-    )
-    _write(
-        base / "acceptance" / "AC-WIDGET-001.md",
-        "# AC-WIDGET-001\n"
-        "\n"
-        "Covers: R-WIDGET-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a name\n"
-        "When the widget greets it\n"
-        "Then the greeting holds the name\n"
-        "```\n",
-    )
+def log_header(log_path):
+    return [
+        "import json",
+        "",
+        "LOG = " + repr(str(log_path)),
+        "",
+        "",
+        "def _log(entry):",
+        "    with open(LOG, 'a', encoding='utf-8') as fh:",
+        "        fh.write(json.dumps(entry, sort_keys=True) + '\\n')",
+        "",
+        "",
+    ]
 
 
-def _write_fakes(repo_root, control_path, log_path):
-    header = (
-        "import json\n"
-        "from pathlib import Path\n"
-        "\n"
-        "CONTROL = " + repr(str(control_path)) + "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "REPO = " + repr(str(repo_root)) + "\n"
-        "\n"
-        "\n"
-        "def _control():\n"
-        "    with open(CONTROL, encoding='utf-8') as handle:\n"
-        "        return json.load(handle)\n"
-        "\n"
-        "\n"
-        "def _log(line):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write(line + '\\n')\n"
-        "\n"
-        "\n"
-    )
+def provenance_checker_source(log_path):
+    return "\n".join(log_header(log_path) + [
+        "SPEC_HASH = " + repr(SPEC_HASH),
+        "GATE_VERSIONS = " + repr(GATE_VERSIONS),
+        "SPEC_PARTS = " + repr(SPEC_PARTS),
+        "",
+        "",
+        "def current_sealed_key(component_id, repo_root):",
+        "    _log({'module': 'provenance-checker', 'call': 'current_sealed_key'})",
+        "    return None",
+        "",
+        "",
+        "def current_provenance_key(component_id, repo_root):",
+        "    _log({'module': 'provenance-checker', 'call': 'current_provenance_key'})",
+        "    return {'spec_bundle_hash': SPEC_HASH, 'gate_versions': dict(GATE_VERSIONS),",
+        "            'spec_bundle_parts': dict(SPEC_PARTS)}",
+        "",
+        "",
+        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):",
+        "    _log({'module': 'provenance-checker', 'call': 'check_provenance'})",
+        "    return {'component_id': component_id, 'hit': False, 'reason': 'no manifest',",
+        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,",
+        "            'code_changes': [], 'notes': []}",
+        "",
+        "",
+        "def check_sealed_provenance(component_id, repo_root):",
+        "    _log({'module': 'provenance-checker', 'call': 'check_sealed_provenance'})",
+        "    return {'component_id': component_id, 'hit': False, 'reason': 'no manifest', 'notes': []}",
+        "",
+    ])
 
-    provenance_checker = header + (
-        "def current_sealed_key(component_id, repo_root):\n"
-        "    _log('provenance-checker current_sealed_key ' + component_id)\n"
-        "    return None\n"
-        "\n"
-        "\n"
-        "def current_provenance_key(component_id, repo_root):\n"
-        "    _log('provenance-checker current_provenance_key ' + component_id)\n"
-        "    control = _control()\n"
-        "    return {\n"
-        "        'spec_bundle_hash': control['spec_bundle_hash'],\n"
-        "        'gate_versions': {'compiler': '1.0.0'},\n"
-        "        'spec_bundle_parts': {\n"
-        "            'spec': control['spec_bundle_hash'],\n"
-        "            'dependency_code': 'sha256:' + '0' * 64,\n"
-        "        },\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    _log('provenance-checker check_provenance ' + component_id)\n"
-        "    return {\n"
-        "        'hit': False,\n"
-        "        'reason': 'no manifest',\n"
-        "        'code_changes': [],\n"
-        "        'verification_report': None,\n"
-        "        'license_scan': None,\n"
-        "        'secret_scan': None,\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def check_sealed_provenance(component_id, repo_root):\n"
-        "    _log('provenance-checker check_sealed_provenance ' + component_id)\n"
-        "    return {'hit': False, 'reason': 'no manifest'}\n"
-    )
 
-    spec_reviewer = header + (
-        "def open_contradictions(component_id, repo_root):\n"
-        "    _log('spec-reviewer open_contradictions ' + component_id)\n"
-        "    return []\n"
-    )
+def spec_bundle_assembler_source(log_path):
+    return "\n".join(log_header(log_path) + [
+        "def assemble(component_id, repo_root=None, mode='cold'):",
+        "    _log({'module': 'spec-bundle-assembler', 'call': 'assemble', 'mode': mode})",
+        "    return {'component_id': component_id, 'mode': mode,",
+        "            'spec_bundle_hash': " + repr(SPEC_HASH) + ", 'files': {}}",
+        "",
+    ])
 
-    spec_bundle_assembler = header + (
-        "def assemble(component_id, repo_root=None, mode='cold'):\n"
-        "    _log('spec-bundle-assembler assemble ' + component_id + ' ' + str(mode))\n"
-        "    control = _control()\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'mode': mode,\n"
-        "        'spec_bundle_hash': control['spec_bundle_hash'],\n"
-        "        'files': {},\n"
-        "    }\n"
-    )
 
-    generation_loop = header + (
-        "LICENSED = " + repr(LICENSED_CODE) + "\n"
-        "CLEAN = " + repr(CLEAN_CODE) + "\n"
-        "DRAFT = " + repr(DRAFT_CODE) + "\n"
-        "\n"
-        "\n"
-        "def make_closures(model, seed, repo_root, llm_backend):\n"
-        "    def test_author(bundle):\n"
-        "        return {'model_call_error': None, 'file': None}\n"
-        "\n"
-        "    def judge(bundle):\n"
-        "        return {'result': 'pass', 'rationale': 'stand-in'}\n"
-        "\n"
-        "    return test_author, judge\n"
-        "\n"
-        "\n"
-        "def _generation_result(component_id, rel_path, code, spec_bundle_hash, model, mode, retry_feedback):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'files': {rel_path: code},\n"
-        "        'spec_bundle_hash': spec_bundle_hash,\n"
-        "        'model': model,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'retry_feedback': retry_feedback,\n"
-        "        'mode': mode,\n"
-        "        'generator_version': 'generator@3.0.0+v11',\n"
-        "        'transcript_sha256': None,\n"
-        "        'turns': 1,\n"
-        "        'tool_calls': 0,\n"
-        "        'isolation': None,\n"
-        "        'model_call_error': None,\n"
-        "        'refused': False,\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def _report(component_id, overall):\n"
-        "    result = 'pass' if overall == 'pass' else 'fail'\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'overall': overall,\n"
-        "        'criteria': [\n"
-        "            {'criterion_id': 'AC-WIDGET-001', 'kind': 'generated-test', 'result': result}\n"
-        "        ],\n"
-        "        'assets': [],\n"
-        "        'drivers': [],\n"
-        "    }\n"
-        "\n"
-        "\n"
-        "def run_attempts(component_id, bundle, repo_root, model, mode='single', max_attempts=3,\n"
-        "                 retry_feedback=None, seed=0, llm_backend=None,\n"
-        "                 allow_unisolated_exec=False, on_attempt=None):\n"
-        "    control = _control()\n"
-        "    final_code = LICENSED if control['scan'] == 'licensed' else CLEAN\n"
-        "    plan = []\n"
-        "    if control['retry']:\n"
-        "        plan.append((DRAFT, 'fail'))\n"
-        "    plan.append((final_code, 'pass'))\n"
-        "    slug = component_id[len('comp-'):] if component_id.startswith('comp-') else component_id\n"
-        "    module_name = slug.replace('-', '_')\n"
-        "    rel_path = 'gen/' + slug + '/' + module_name + '.py'\n"
-        "    target = Path(repo_root) / 'gen' / slug / (module_name + '.py')\n"
-        "    target.parent.mkdir(parents=True, exist_ok=True)\n"
-        "    attempts = []\n"
-        "    feedback = sorted(retry_feedback or [])\n"
-        "    generation_result = None\n"
-        "    report = None\n"
-        "    number = 0\n"
-        "    for code, overall in plan:\n"
-        "        number += 1\n"
-        "        target.write_text(code, encoding='utf-8')\n"
-        "        generation_result = _generation_result(\n"
-        "            component_id, rel_path, code, control['spec_bundle_hash'], model, mode,\n"
-        "            list(feedback) if feedback else None)\n"
-        "        report = _report(component_id, overall)\n"
-        "        failed = [] if overall == 'pass' else ['R-WIDGET-001']\n"
-        "        attempt = {\n"
-        "            'number': number,\n"
-        "            'outcome': 'passed' if overall == 'pass' else 'verification_failed',\n"
-        "            'retry_feedback': list(feedback),\n"
-        "            'error_category': None,\n"
-        "            'failed_requirements': failed,\n"
-        "            'transcript_sha256': None,\n"
-        "        }\n"
-        "        attempts.append(attempt)\n"
-        "        _log('generation-loop attempt ' + str(number) + ' ' + overall)\n"
-        "        if on_attempt is not None:\n"
-        "            on_attempt(attempt, generation_result, report)\n"
-        "        feedback = sorted(set(feedback) | set(failed))\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'passed': True,\n"
-        "        'attempts': attempts,\n"
-        "        'generation_result': generation_result,\n"
-        "        'verification_report': report,\n"
-        "        'surface_report': None,\n"
-        "        'stop_reason': 'passed',\n"
-        "    }\n"
-    )
+def spec_reviewer_source(log_path):
+    return "\n".join(log_header(log_path) + [
+        "def open_contradictions(component_id, repo_root):",
+        "    _log({'module': 'spec-reviewer', 'call': 'open_contradictions'})",
+        "    return []",
+        "",
+    ])
 
-    provenance_tracker = header + (
-        "def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):\n"
-        "    _log('provenance-tracker write_attempt_record ' + component_id + ' ' + str(spec_bundle_hash))\n"
-        "    return None\n"
-        "\n"
-        "\n"
-        "def check_readiness(*args, **kwargs):\n"
-        "    _log('provenance-tracker check_readiness')\n"
-        "    components = {}\n"
-        "    manifest_path = Path(REPO) / 'gen' / 'widget' / '.provenance.json'\n"
-        "    ready = True\n"
-        "    if manifest_path.is_file():\n"
-        "        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))\n"
-        "        license_scan = manifest.get('license_scan')\n"
-        "        secret_scan = manifest.get('secret_scan')\n"
-        "        blocked = bool((license_scan or {}).get('blocked')) or bool((secret_scan or {}).get('flagged'))\n"
-        "        ready = not blocked\n"
-        "        components['comp-widget'] = {\n"
-        "            'component_id': 'comp-widget',\n"
-        "            'ready': not blocked,\n"
-        "            'provenance_hit': manifest.get('provenance_hit'),\n"
-        "            'spec_bundle_hash': manifest.get('spec_bundle_hash'),\n"
-        "            'verification_report': manifest.get('verification_report'),\n"
-        "            'license_scan': license_scan,\n"
-        "            'secret_scan': secret_scan,\n"
-        "            'reasons': [],\n"
-        "        }\n"
-        "    return {'ready': ready, 'components': components, 'capabilities': {}}\n"
-    )
 
-    fakes = {
-        "provenance-checker": provenance_checker,
-        "spec-reviewer": spec_reviewer,
-        "spec-bundle-assembler": spec_bundle_assembler,
-        "generation-loop": generation_loop,
-        "provenance-tracker": provenance_tracker,
+def generation_loop_source(log_path, control_path):
+    return "\n".join(log_header(log_path) + [
+        "from pathlib import Path",
+        "",
+        "CONTROL = " + repr(str(control_path)),
+        "CODES = " + repr({"licensed": LICENSED_CODE, "draft": DRAFT_CODE, "clean": CLEAN_CODE}),
+        "SPEC_HASH = " + repr(SPEC_HASH),
+        "",
+        "",
+        "def _report(component_id, overall):",
+        "    result = 'pass' if overall == 'pass' else 'fail'",
+        "    return {'component_id': component_id, 'overall': overall,",
+        "            'criteria': [{'criterion_id': 'AC-FOO-001', 'covers': ['R-FOO-001'],",
+        "                          'kind': 'generated-test', 'result': result}],",
+        "            'mutation_score': 1.0, 'assets': [], 'drivers': []}",
+        "",
+        "",
+        "def make_closures(model, seed, repo_root, llm_backend):",
+        "    _log({'module': 'generation-loop', 'call': 'make_closures'})",
+        "    def test_author(bundle):",
+        "        return {'model_call_error': None, 'file': None}",
+        "    def judge(bundle):",
+        "        return {'result': 'pass', 'rationale': 'stand-in'}",
+        "    return test_author, judge",
+        "",
+        "",
+        "def run_attempts(component_id, bundle, repo_root, model, mode='single', max_attempts=3,",
+        "                 retry_feedback=None, seed=0, llm_backend=None,",
+        "                 allow_unisolated_exec=False, on_attempt=None):",
+        "    scenario = json.loads(Path(CONTROL).read_text(encoding='utf-8'))['scenario']",
+        "    if scenario == 'licensed':",
+        "        plan = [('draft', 'fail'), ('licensed', 'pass')]",
+        "    else:",
+        "        plan = [('clean', 'pass')]",
+        "    slug = component_id[len('comp-'):]",
+        "    rel = 'gen/' + slug + '/' + slug.replace('-', '_') + '.py'",
+        "    feedback = sorted(set(retry_feedback or []))",
+        "    attempts = []",
+        "    generation_result = None",
+        "    verification_report = None",
+        "    surface_report = None",
+        "    for index, (code_name, overall) in enumerate(plan, start=1):",
+        "        code = CODES[code_name]",
+        "        target = Path(repo_root) / rel",
+        "        target.parent.mkdir(parents=True, exist_ok=True)",
+        "        target.write_text(code, encoding='utf-8')",
+        "        generation_result = {",
+        "            'files': {rel: code}, 'model_call_error': None, 'refused': False,",
+        "            'spec_bundle_hash': SPEC_HASH, 'model': model, 'prompt_version': 'v1',",
+        "            'retry_feedback': list(feedback), 'mode': mode, 'transcript_sha256': None,",
+        "            'turns': 1, 'tool_calls': 0, 'isolation': None}",
+        "        surface_report = {'passed': True, 'findings': []}",
+        "        verification_report = _report(component_id, overall)",
+        "        failed = [] if overall == 'pass' else ['R-FOO-001']",
+        "        attempt = {'number': index,",
+        "                   'outcome': 'passed' if overall == 'pass' else 'verification_failed',",
+        "                   'retry_feedback': list(feedback), 'error_category': None,",
+        "                   'failed_requirements': failed, 'transcript_sha256': None}",
+        "        attempts.append(attempt)",
+        "        _log({'module': 'generation-loop', 'call': 'attempt', 'number': index,",
+        "              'code': code_name, 'overall': overall})",
+        "        if on_attempt is not None:",
+        "            on_attempt(attempt, generation_result, verification_report)",
+        "        feedback = sorted(set(feedback) | set(failed))",
+        "        if overall == 'pass':",
+        "            break",
+        "    passed = verification_report is not None and verification_report['overall'] == 'pass'",
+        "    return {'passed': passed, 'stop_reason': 'passed' if passed else 'max_attempts',",
+        "            'attempts': attempts, 'generation_result': generation_result,",
+        "            'verification_report': verification_report, 'surface_report': surface_report}",
+        "",
+    ])
+
+
+def provenance_tracker_source(log_path, repo_root):
+    return "\n".join(log_header(log_path) + [
+        "from pathlib import Path",
+        "",
+        "REPO_ROOT = " + repr(str(repo_root)),
+        "",
+        "",
+        "def write_attempt_record(component_id, generation_result, verification_report,",
+        "                         spec_bundle_hash, repo_root):",
+        "    overall = None if verification_report is None else verification_report['overall']",
+        "    _log({'module': 'provenance-tracker', 'call': 'write_attempt_record',",
+        "          'overall': overall, 'files': sorted(generation_result['files'])})",
+        "",
+        "",
+        "def check_readiness(*args, **kwargs):",
+        "    root = Path(REPO_ROOT)",
+        "    components = {}",
+        "    comp_dir = root / 'specs' / 'components'",
+        "    for spec_dir in sorted(p for p in comp_dir.iterdir() if p.is_dir()):",
+        "        slug = spec_dir.name",
+        "        cid = 'comp-' + slug",
+        "        manifest_path = root / 'gen' / slug / '.provenance.json'",
+        "        manifest = None",
+        "        if manifest_path.is_file():",
+        "            manifest = json.loads(manifest_path.read_text(encoding='utf-8'))",
+        "        components[cid] = {",
+        "            'component_id': cid,",
+        "            'ready': manifest is not None,",
+        "            'status': 'verified' if manifest is not None else 'missing',",
+        "            'provenance_hit': False if manifest is None else manifest['provenance_hit'],",
+        "            'verification_report': None if manifest is None else manifest['verification_report'],",
+        "            'verification': None if manifest is None else manifest['verification_report'],",
+        "            'license_scan': None if manifest is None else manifest['license_scan'],",
+        "            'secret_scan': None if manifest is None else manifest['secret_scan'],",
+        "            'screenshots': [],",
+        "        }",
+        "    _log({'module': 'provenance-tracker', 'call': 'check_readiness',",
+        "          'license_blocked': {k: (v['license_scan'] or {}).get('blocked')",
+        "                              for k, v in components.items()}})",
+        "    return {'ready': True, 'overall': 'pass', 'blocking': [],",
+        "            'components': components, 'capabilities': {}}",
+        "",
+    ])
+
+
+def secret_scanner_source(log_path):
+    return "\n".join(log_header(log_path) + [
+        "import dataclasses",
+        "",
+        "GATE_VERSION = " + repr(GATE_VERSIONS["secret_scanner"]),
+        "",
+        "",
+        "class AllowlistInvalidError(Exception):",
+        "    pass",
+        "",
+        "",
+        "@dataclasses.dataclass",
+        "class SecretScanResult:",
+        "    scope: str",
+        "    gate_version: str",
+        "    flagged: bool",
+        "    matches: list",
+        "    allowed: list",
+        "    digests: list",
+        "    unused_allowlist_entries: list",
+        "    notified: bool",
+        "    notification_delivery_error: object",
+        "    cache_hit: bool",
+        "",
+        "    def to_dict(self):",
+        "        return dataclasses.asdict(self)",
+        "",
+        "",
+        "def scan(repo_root):",
+        "    _log({'module': 'secret-scanner', 'call': 'scan'})",
+        "    return SecretScanResult('full', GATE_VERSION, False, [], [], [], [], False, None, False)",
+        "",
+        "",
+        "def scan_files(paths, repo_root=None):",
+        "    return SecretScanResult('precommit', GATE_VERSION, False, [], [], [], [], False, None, False)",
+        "",
+        "",
+        "def gate_version(repo_root):",
+        "    return GATE_VERSION",
+        "",
+        "",
+        "def propose(repo_root):",
+        "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}",
+        "",
+    ])
+
+
+def cache_manager_source(log_path):
+    return "\n".join(log_header(log_path) + [
+        "class CacheKey:",
+        "    def __init__(self, spec_bundle_hash=None, gate_inputs_hash=None, gate_version=None,",
+        "                 model_pin=None):",
+        "        self.spec_bundle_hash = spec_bundle_hash",
+        "        self.gate_inputs_hash = gate_inputs_hash",
+        "        self.gate_version = gate_version",
+        "        self.model_pin = model_pin",
+        "",
+        "",
+        "class CachedResult:",
+        "    def __init__(self, gate_type=None, payload=None, stored_at=None):",
+        "        self.gate_type = gate_type",
+        "        self.payload = payload",
+        "        self.stored_at = stored_at",
+        "",
+        "",
+        "class Miss:",
+        "    def __init__(self, reason='not found'):",
+        "        self.reason = reason",
+        "        self.payload = None",
+        "",
+        "",
+        "def get(cache_key, repo_root=None):",
+        "    _log({'module': 'cache-manager', 'call': 'get'})",
+        "    return Miss()",
+        "",
+        "",
+        "def put(cache_key, cached_result, repo_root=None):",
+        "    _log({'module': 'cache-manager', 'call': 'put'})",
+        "    return None",
+        "",
+    ])
+
+
+def build_fixture(tmp_path):
+    repo_root = tmp_path / "repo"
+    log_path = tmp_path / "calls.log"
+    control_path = tmp_path / "control.json"
+    corpus_path = tmp_path / "corpus.json"
+    repo_root.mkdir()
+    log_path.write_text("", encoding="utf-8")
+
+    write(repo_root / "specs" / "components" / SLUG / "component.md", "\n".join([
+        "---",
+        "id: comp-foo",
+        "title: Foo",
+        "status: draft",
+        "owners: [pipeline-team]",
+        "depends_on: []",
+        "---",
+        "",
+        "# Foo",
+        "",
+        "Foo computes checksums.",
+        "",
+    ]))
+    write(repo_root / "specs" / "components" / SLUG / "requirements" / "R-FOO-001.md", "\n".join([
+        "# R-FOO-001",
+        "",
+        "Foo MUST compute a checksum of its input.",
+        "",
+    ]))
+    write(repo_root / "specs" / "components" / SLUG / "acceptance" / "AC-FOO-001.md", "\n".join([
+        "# AC-FOO-001",
+        "",
+        "Covers: R-FOO-001",
+        "Kind: generated-test",
+        "",
+        "```gherkin",
+        "Given an input",
+        "When foo computes its checksum",
+        "Then a number is returned",
+        "```",
+        "",
+    ]))
+
+    gen = repo_root / "gen"
+    write(gen / "provenance-checker" / "provenance_checker.py", provenance_checker_source(log_path))
+    write(gen / "spec-bundle-assembler" / "spec_bundle_assembler.py", spec_bundle_assembler_source(log_path))
+    write(gen / "spec-reviewer" / "spec_reviewer.py", spec_reviewer_source(log_path))
+    write(gen / "generation-loop" / "generation_loop.py", generation_loop_source(log_path, control_path))
+    write(gen / "provenance-tracker" / "provenance_tracker.py", provenance_tracker_source(log_path, repo_root))
+    write(gen / "secret-scanner" / "secret_scanner.py", secret_scanner_source(log_path))
+    write(gen / "cache-manager" / "cache_manager.py", cache_manager_source(log_path))
+
+    corpus = {
+        "corpus_version": 1,
+        "block_threshold": BLOCK_THRESHOLD,
+        "entries": [{
+            "reference_id": REFERENCE_ID,
+            "license_family": "GPL",
+            "risk_tier": "high",
+            "hashes": sorted(window_hashes(LICENSED_CODE)),
+        }],
     }
-    for slug, source in fakes.items():
-        _write(repo_root / "gen" / slug / (slug.replace("-", "_") + ".py"), source)
+    corpus_path.write_text(json.dumps(corpus), encoding="utf-8")
 
-
-def _git_init(repo_root):
+    env = dict(os.environ)
+    env.update({
+        "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    })
     try:
-        run = lambda *a: subprocess.run(
-            ["git", *a], cwd=str(repo_root), capture_output=True, check=False
-        )
-        run("init", "-q")
-        run("symbolic-ref", "HEAD", "refs/heads/main")
-        run("add", "-A")
-        run(
-            "-c", "user.name=test", "-c", "user.email=test@example.invalid",
-            "commit", "-q", "-m", "fixture",
-        )
-    except (FileNotFoundError, OSError):
+        subprocess.run(["git", "init", "-q"], cwd=repo_root, env=env, check=False)
+        subprocess.run(["git", "add", "-A"], cwd=repo_root, env=env, check=False)
+        subprocess.run(["git", "commit", "-q", "-m", "fixture"], cwd=repo_root, env=env, check=False)
+    except OSError:
         pass
 
-
-def _set_control(control_path, scan, retry, spec_bundle_hash):
-    control_path.write_text(
-        json.dumps({"scan": scan, "retry": retry, "spec_bundle_hash": spec_bundle_hash}),
-        encoding="utf-8",
-    )
+    return repo_root, log_path, control_path, corpus_path
 
 
-def _log_lines(log_path):
-    if not log_path.is_file():
-        return []
-    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
+def read_log(log_path):
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
-def _read_manifest(path):
-    assert path.is_file(), "provenance manifest missing: " + str(path)
-    return json.loads(path.read_text(encoding="utf-8"))
+def read_manifests(repo_root):
+    manifests = []
+    for base in ("gen", "verification"):
+        path = repo_root / base / SLUG / ".provenance.json"
+        assert path.is_file(), "missing manifest " + str(path)
+        manifests.append(json.loads(path.read_text(encoding="utf-8")))
+    return manifests
 
 
-def _widget_license_entries(packet):
+def license_entries_for(packet):
     flags = field(packet, "compliance_flags")
     entries = field(flags, "license_scan")
     return [e for e in entries if field(e, "component_id") == COMPONENT_ID]
 
 
-# ---------------------------------------------------------------------------
-# The test
-# ---------------------------------------------------------------------------
+def run_gates(repo_root):
+    return component_gate_runner.run_component_gates(COMPONENT_ID, repo_root, "stand-in:model")
 
 
-@pytest.mark.parametrize("retry", [False, True], ids=["single-attempt", "retried-attempt"])
-def test_cs_compliance_001_licensed_code_blocked_recorded_and_surfaced(tmp_path, monkeypatch, retry):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    control_path = tmp_path / "control.json"
-    log_path = tmp_path / "calls.log"
-    corpus_path = tmp_path / "license-corpus.json"
-
-    _write_spec_corpus(repo_root)
-    _write_fakes(repo_root, control_path, log_path)
-    _git_init(repo_root)
-
-    corpus = {
-        "corpus_version": 1,
-        "block_threshold": 0.70,
-        "entries": [
-            {
-                "reference_id": "ref-gpl-001",
-                "license_family": "GPL",
-                "risk_tier": "high",
-                "hashes": _window_hashes(LICENSED_CODE),
-            }
-        ],
-    }
-    corpus_path.write_text(json.dumps(corpus), encoding="utf-8")
-    assert not set(_window_hashes(CLEAN_CODE)) & set(corpus["entries"][0]["hashes"])
-
+def test_cs_compliance_001_licensed_code_blocked_recorded_and_surfaced(tmp_path, monkeypatch):
+    repo_root, log_path, control_path, corpus_path = build_fixture(tmp_path)
     monkeypatch.setenv("VAR_LICENSE_CORPUS_PATH", str(corpus_path))
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
     monkeypatch.chdir(repo_root)
 
-    gen_manifest_path = repo_root / "gen" / SLUG / ".provenance.json"
-    ver_manifest_path = repo_root / "verification" / SLUG / ".provenance.json"
-    expected_attempts = 2 if retry else 1
+    # ---- Run 1: a failed attempt, then a candidate matching licensed code ----
+    control_path.write_text(json.dumps({"scenario": "licensed"}), encoding="utf-8")
+    result = run_gates(repo_root)
 
-    # ---- Run 1: generated code matches the licensed fingerprint ----------
-    _set_control(control_path, "licensed", retry, HASH_BLOCKED_RUN)
-    result = component_gate_runner.run_component_gates(COMPONENT_ID, repo_root, MODEL)
+    attempts = field(result, "attempts")
+    assert len(attempts) == 2
+    assert field(attempts[0], "outcome") == "verification_failed"
+    assert field(attempts[1], "outcome") == "passed"
 
-    lines = _log_lines(log_path)
-    attempt_lines = [l for l in lines if l.startswith("generation-loop attempt ")]
-    assert len(attempt_lines) == expected_attempts, lines
-    if retry:
-        assert attempt_lines[0].endswith(" fail")
-    assert attempt_lines[-1].endswith(" pass")
-    record_lines = [l for l in lines if l.startswith("provenance-tracker write_attempt_record ")]
-    assert len(record_lines) == expected_attempts, lines
-
-    assert field(result, "provenance_hit") is False
-    assert len(field(result, "attempts")) == expected_attempts
+    records = [e for e in read_log(log_path) if e.get("call") == "write_attempt_record"]
+    assert [r["overall"] for r in records] == ["fail", "pass"]
 
     scan = field(result, "license_scan")
     assert field(scan, "evaluated") is True
-    assert field(scan, "blocked") is True, "licensed-code match must block the merge"
+    assert field(scan, "blocked") is True, "merge must be blocked by the license scan"
     assert field(scan, "similarity_score") >= field(scan, "block_threshold")
-    assert field(scan, "gate_version") == license_scanner.gate_version(repo_root)
-    blocked_score = field(scan, "similarity_score")
+    assert REFERENCE_ID in [field(m, "reference_id") for m in field(scan, "matches")]
 
-    for manifest_path in (gen_manifest_path, ver_manifest_path):
-        manifest = _read_manifest(manifest_path)
+    for manifest in read_manifests(repo_root):
         recorded = manifest["license_scan"]
-        assert isinstance(recorded, dict)
         assert recorded["blocked"] is True
         assert recorded["evaluated"] is True
-        assert recorded["similarity_score"] == blocked_score
-        assert manifest["attempts"] == expected_attempts
-        assert len(manifest["attempt_history"]) == expected_attempts
+        assert recorded["similarity_score"] == field(scan, "similarity_score")
+        assert REFERENCE_ID in [m["reference_id"] for m in recorded["matches"]]
+        assert manifest["attempts"] == 2
+        assert manifest["attempt_history"][0]["outcome"] == "verification_failed"
 
-    readiness_before = len([l for l in _log_lines(log_path) if l == "provenance-tracker check_readiness"])
+    readiness_before = len([e for e in read_log(log_path) if e.get("call") == "check_readiness"])
     packet = review_packet_builder.build_review_packet([COMPONENT_ID], repo_root)
-    readiness_after = len([l for l in _log_lines(log_path) if l == "provenance-tracker check_readiness"])
-    assert readiness_after > readiness_before, "packet must read flags from provenance-tracker"
+    readiness_calls = [e for e in read_log(log_path) if e.get("call") == "check_readiness"]
+    assert len(readiness_calls) > readiness_before
 
-    entries = _widget_license_entries(packet)
+    entries = license_entries_for(packet)
     assert entries, "the license finding must appear in the review packet"
-    blocked_entries = [e for e in entries if field(field(e, "result"), "blocked") is True]
-    assert blocked_entries, entries
-    assert field(field(blocked_entries[0], "result"), "similarity_score") == blocked_score
+    flagged = [e for e in entries if field(field(e, "result"), "blocked") is True]
+    assert flagged
+    packet_result = field(flagged[0], "result")
+    assert field(packet_result, "similarity_score") == field(scan, "similarity_score")
+    assert REFERENCE_ID in [field(m, "reference_id") for m in field(packet_result, "matches")]
 
-    # ---- Run 2: a later, separate run whose scan is clean ----------------
-    _set_control(control_path, "clean", False, HASH_CLEAN_RUN)
-    result2 = component_gate_runner.run_component_gates(COMPONENT_ID, repo_root, MODEL)
+    # ---- Run 2: a later, separate run whose scan is clean ----
+    control_path.write_text(json.dumps({"scenario": "clean"}), encoding="utf-8")
+    result2 = run_gates(repo_root)
 
     scan2 = field(result2, "license_scan")
     assert field(scan2, "evaluated") is True
     assert field(scan2, "blocked") is False
-    clean_score = field(scan2, "similarity_score")
-    assert clean_score < field(scan2, "block_threshold")
+    assert field(scan2, "similarity_score") < field(scan2, "block_threshold")
 
-    for manifest_path in (gen_manifest_path, ver_manifest_path):
-        manifest2 = _read_manifest(manifest_path)
-        recorded2 = manifest2["license_scan"]
-        assert recorded2["blocked"] is False, "clean scan must replace the manifest's license_scan"
-        assert recorded2["evaluated"] is True
-        assert recorded2["similarity_score"] == clean_score
-        assert manifest2["spec_bundle_hash"] == HASH_CLEAN_RUN
+    for manifest in read_manifests(repo_root):
+        recorded = manifest["license_scan"]
+        assert recorded["blocked"] is False
+        assert recorded["evaluated"] is True
+        assert recorded["similarity_score"] == field(scan2, "similarity_score")
+        assert REFERENCE_ID not in [m["reference_id"] for m in recorded["matches"]
+                                    if m["score"] >= BLOCK_THRESHOLD]
 
-    readiness_before = len([l for l in _log_lines(log_path) if l == "provenance-tracker check_readiness"])
     packet2 = review_packet_builder.build_review_packet([COMPONENT_ID], repo_root)
-    readiness_after = len([l for l in _log_lines(log_path) if l == "provenance-tracker check_readiness"])
-    assert readiness_after > readiness_before
-
-    entries2 = _widget_license_entries(packet2)
+    entries2 = license_entries_for(packet2)
+    assert not [e for e in entries2 if field(field(e, "result"), "blocked") is True], \
+        "the clean run's packet must not show the earlier blocked result"
     for entry in entries2:
-        entry_result = field(entry, "result")
-        assert field(entry_result, "blocked") is False, "stale blocked flag shown after a clean run"
-        assert field(entry_result, "similarity_score") == clean_score
+        assert field(field(entry, "result"), "similarity_score") == field(scan2, "similarity_score")
