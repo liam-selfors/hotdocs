@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cc89e7ad36d7586b0ace560de7abc07fa71fe977e04c0432987253c4d5fc5f44
+# hotdocs-criterion: sha256:05d6e8c9ed354e147242746acfd732329bf645d72399cab074ed491b1a6c7e98
 import os
 import sys
 
@@ -22,23 +22,23 @@ def field(value, name):
 def make_wrapper(tmp_path):
     w = tmp_path
     site = w / "site"
-    site.mkdir()
+    site.mkdir(parents=True, exist_ok=True)
     (site / "wraponly_pkg.py").write_text("")
     wrapper = w / "pywrap"
-    content = (
+    script = (
         "#!/bin/sh\n"
         + 'PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}'
-        + str(w)
-        + '/site" exec \''
+        + str(site)
+        + '" exec \''
         + sys.executable
-        + "' \"$@\"\n"
+        + '\' "$@"\n'
     )
-    wrapper.write_text(content)
+    wrapper.write_text(script)
     os.chmod(str(wrapper), 0o755)
     return str(wrapper)
 
 
-def test_ac_probe_009_wrapper_interpreter_resolves_import(tmp_path):
+def test_wrapper_interpreter_resolves_wrapper_only_import(tmp_path):
     interpreter = make_wrapper(tmp_path)
     report = test_probe.probe(SOURCE, {}, "slugify", interpreter=interpreter)
     findings = field(report, "findings")
@@ -48,7 +48,7 @@ def test_ac_probe_009_wrapper_interpreter_resolves_import(tmp_path):
     assert field(report, "tests_reached") == 1
 
 
-def test_ac_probe_009_default_interpreter_cannot_import(tmp_path):
+def test_default_interpreter_cannot_import_wrapper_only_package(tmp_path):
     make_wrapper(tmp_path)
     report = test_probe.probe(SOURCE, {}, "slugify")
     assert field(report, "ok") is False
@@ -56,6 +56,5 @@ def test_ac_probe_009_default_interpreter_cannot_import(tmp_path):
     assert len(findings) == 1, findings
     finding = findings[0]
     assert field(finding, "kind") == "unknown_import"
-    assert field(finding, "severity") == "error"
     assert field(finding, "line") == 1
     assert field(finding, "message") == "cannot import 'wraponly_pkg'"

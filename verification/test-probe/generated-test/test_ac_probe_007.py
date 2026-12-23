@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9ed06bcd9495c637d15833cc2290c257e11720d0c578ed1aed973d81cc2aa21a
+# hotdocs-criterion: sha256:aa01992640415de64db93b06923b483d9c2c4e9c17cd399ed9f73b7e84ba9b57
 import test_probe
 
 
@@ -15,24 +15,24 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _unknown_imports(report):
-    return [f for f in field(report, "findings") if field(f, "kind") == "unknown_import"]
+def _findings(report):
+    return list(field(report, "findings"))
 
 
-def test_list_of_module_names_resolves_every_listed_import():
+def test_every_name_of_a_module_name_list_resolves():
     report = test_probe.probe(SOURCE, {}, ["slugify", "url_tools"])
-    findings = field(report, "findings")
+    findings = _findings(report)
     assert field(report, "ok") is True, findings
-    assert _unknown_imports(report) == [], findings
+    assert not [f for f in findings if field(f, "kind") == "unknown_import"], findings
     assert field(report, "tests_run") == 1, findings
     assert field(report, "tests_reached") == 1, findings
 
 
-def test_single_module_name_reports_the_other_import():
+def test_a_string_module_name_is_one_name():
     report = test_probe.probe(SOURCE, {}, "slugify")
-    findings = field(report, "findings")
+    findings = _findings(report)
     assert field(report, "ok") is False, findings
-    unknown = _unknown_imports(report)
+    unknown = [f for f in findings if field(f, "kind") == "unknown_import"]
     assert len(unknown) == 1, findings
-    assert field(unknown[0], "line") == 2
-    assert field(unknown[0], "message") == "cannot import 'url_tools'"
+    assert field(unknown[0], "line") == 2, findings
+    assert field(unknown[0], "message") == "cannot import 'url_tools'", findings
