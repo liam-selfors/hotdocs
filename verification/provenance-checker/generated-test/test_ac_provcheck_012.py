@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:0d2601b1826a16edcfa2cef88c7d2b6dc9ea73ffd0504f341d359d02fc4ffce2
+# hotdocs-criterion: sha256:1b4458947419fba45e0bdcfa439cfc9d8a5e61491f2a230dfc48267f42429d4e
+import hashlib
 import json
 from pathlib import Path
 
@@ -11,7 +12,8 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-VERIFIER_VERSION = "verifier-orchestrator@2.0.0"
+OWNERS = ["pipeline-team", "alice"]
+WRITTEN_AT = "2026-11-02T00:00:00Z"
 
 
 def _write(path, text):
@@ -19,7 +21,7 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _build_repo(repo_root, sealed=True):
+def _component_md(sealed):
     lines = [
         "---",
         "id: comp-foo",
@@ -37,278 +39,267 @@ def _build_repo(repo_root, sealed=True):
     lines.append("")
     lines.append("## Purpose")
     lines.append("")
-    lines.append("A sealed fixture component.")
+    lines.append("A fixture component.")
     lines.append("")
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", "\n".join(lines))
+    return "\n".join(lines)
 
-    _write(repo_root / "pipeline" / "foo" / "foo.py", "VALUE = 1\n")
 
-    vo_source = (
-        "GATE_VERSION = " + repr(VERIFIER_VERSION) + "\n"
+def _kind_python_source():
+    provision_result = {
+        "ok": True,
+        "reason": "",
+        "versions": {"python": "3.12.4", "packages": "sha256:" + "a" * 64},
+        "lockfile_sha256": None,
+        "interpreter": "/fake/python",
+    }
+    return (
+        "KIND = " + repr("python") + "\n"
+        "\n"
+        "def guidance():\n"
+        "    return " + repr({"generator": "", "test_author": ""}) + "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return " + repr(provision_result) + "\n"
+    )
+
+
+def _verifier_source():
+    report = {
+        "component_id": "comp-foo",
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": None,
+        "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "overall": "pass",
+    }
+    return (
+        "GATE_VERSION = " + repr("verifier-orchestrator@2.0.0") + "\n"
         "DEFAULT_TEST_TIMEOUT = 300.0\n"
         "\n"
         "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criteria': [],\n"
-        "        'requirement_results': {},\n"
-        "        'interface_drift': False,\n"
-        "        'interface_drift_findings': [],\n"
-        "        'mutation_score': None,\n"
-        "        'mutation_error': None,\n"
-        "        'mutation_threshold': None,\n"
-        "        'mutation_mutants': None,\n"
-        "        'mutation_killed': None,\n"
-        "        'mutation_survivors': [],\n"
-        "        'assets': [],\n"
-        "        'drivers': [],\n"
-        "        'overall': 'pass',\n"
-        "    }\n"
+        "    report = dict(" + repr(report) + ")\n"
+        "    report['component_id'] = component_id\n"
+        "    return report\n"
     )
-    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", vo_source)
-
-    kp_source = (
-        "KIND = 'python'\n"
-        "\n"
-        "def guidance():\n"
-        "    return {'generator': '', 'test_author': ''}\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return {'ok': True, 'reason': '', 'versions': {'python': '3.12.4', 'packages': "
-        + repr("sha256:" + "a" * 64)
-        + "}, 'lockfile_sha256': None, 'interpreter': '/fake/python'}\n"
-    )
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", kp_source)
 
 
-def _valid_manifest(source_hash):
+def make_repo(root, sealed=True):
+    root.mkdir(parents=True, exist_ok=True)
+    _write(root / "specs" / "components" / "foo" / "component.md", _component_md(sealed))
+    _write(root / "pipeline" / "foo" / "foo.py", "X = 1\n")
+    _write(root / "gen" / "kind-python" / "kind_python.py", _kind_python_source())
+    _write(root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", _verifier_source())
+    return root
+
+
+def valid_manifest(source_hash):
     return {
         "kind": "sealed-provenance",
         "version": 1,
         "component_id": "comp-foo",
-        "owners": ["pipeline-team", "alice"],
+        "owners": list(OWNERS),
         "source_path": "pipeline/foo/",
         "source_hash": source_hash,
-        "verifier_version": VERIFIER_VERSION,
+        "verifier_version": "verifier-orchestrator@2.0.0",
         "characterization": {"overall": "pass", "criteria_passed": 2, "criteria_total": 2},
-        "written_at": "2026-11-02T00:00:00Z",
+        "written_at": WRITTEN_AT,
     }
 
 
-def _manifest_path(repo_root):
-    return repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
+def manifest_path(root):
+    return root / "pipeline" / "foo" / ".sealed-provenance.json"
 
 
-def _snapshot(repo_root):
-    result = {}
-    for p in sorted(repo_root.rglob("*")):
-        rel = p.relative_to(repo_root)
-        if "__pycache__" in rel.parts:
-            continue
-        if p.is_dir():
-            result[rel.as_posix()] = None
-        else:
-            result[rel.as_posix()] = p.read_bytes()
-    return result
+def write_manifest(root, manifest):
+    if isinstance(manifest, str):
+        text = manifest
+    else:
+        text = json.dumps(manifest, indent=2)
+    _write(manifest_path(root), text)
 
 
-def _current_hash(repo_root):
-    key = provenance_checker.current_sealed_key("comp-foo", repo_root)
+def current_hash(root):
+    key = provenance_checker.current_sealed_key("comp-foo", root)
     assert key is not None
-    assert field(key, "verifier_version") == VERIFIER_VERSION
     return field(key, "source_hash")
 
 
-def _check(repo_root):
-    before = _snapshot(repo_root)
-    result = provenance_checker.check_sealed_provenance("comp-foo", repo_root)
-    after = _snapshot(repo_root)
-    assert before == after
+def snapshot(root):
+    result = {}
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if "__pycache__" in rel.parts:
+            continue
+        if p.is_file():
+            result[rel.as_posix()] = p.read_bytes()
+        elif p.is_dir():
+            result[rel.as_posix() + "/"] = None
     return result
 
 
-def _write_manifest(repo_root, manifest):
-    _write(_manifest_path(repo_root), json.dumps(manifest))
+def run_check(root):
+    before = snapshot(root)
+    result = provenance_checker.check_sealed_provenance("comp-foo", root)
+    after = snapshot(root)
+    assert before == after, "check_sealed_provenance changed files under repo_root"
+    return result
+
+
+def assert_miss(result, reason, sealed=True):
+    assert field(result, "reason") == reason
+    assert field(result, "hit") is False
+    assert field(result, "sealed") is sealed
+    assert field(result, "verification_report") is None
+    assert field(result, "owners") is None
+    assert field(result, "source_hash") is None
+    assert field(result, "written_at") is None
+    assert field(result, "license_scan") is None
+    assert field(result, "secret_scan") is None
 
 
 def test_valid_current_manifest_hits(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    source_hash = _current_hash(repo_root)
-    manifest = _valid_manifest(source_hash)
-    _write_manifest(repo_root, manifest)
-
-    result = _check(repo_root)
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    write_manifest(root, valid_manifest(h))
+    result = run_check(root)
     assert field(result, "hit") is True
     assert field(result, "reason") is None
     assert field(result, "sealed") is True
     assert field(result, "verification_report") == {"overall": "pass"}
-    assert field(result, "owners") == ["pipeline-team", "alice"]
-    assert field(result, "written_at") == "2026-11-02T00:00:00Z"
-    assert field(result, "source_hash") == source_hash
+    assert field(result, "owners") == OWNERS
+    assert field(result, "written_at") == WRITTEN_AT
+    assert field(result, "source_hash") == h
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None
 
 
 def test_manifest_missing(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    _current_hash(repo_root)
-    assert not _manifest_path(repo_root).exists()
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "manifest_missing"
-    assert field(result, "hit") is False
-    assert field(result, "sealed") is True
-    assert field(result, "verification_report") is None
-    assert field(result, "owners") is None
-    assert field(result, "source_hash") is None
-    assert field(result, "written_at") is None
+    root = make_repo(tmp_path / "repo")
+    current_hash(root)
+    assert not manifest_path(root).exists()
+    result = run_check(root)
+    assert_miss(result, "manifest_missing")
 
 
-def _extra_key(m):
-    m["extra"] = 1
-    return m
+def _invalid_variants(h):
+    variants = []
+    variants.append(("not_json", "{this is not json"))
 
+    m = valid_manifest(h)
+    m["extra"] = "x"
+    variants.append(("extra_key", m))
 
-def _lacks_key(m):
+    m = valid_manifest(h)
     del m["written_at"]
-    return m
+    variants.append(("missing_key", m))
 
-
-def _version_true(m):
+    m = valid_manifest(h)
     m["version"] = True
-    return m
+    variants.append(("version_true", m))
 
-
-def _short_hash(m):
+    m = valid_manifest(h)
     m["source_hash"] = "sha256:abc"
-    return m
+    variants.append(("short_hash", m))
 
-
-def _owner_upper(m):
+    m = valid_manifest(h)
     m["owners"] = ["pipeline-team", "Alice"]
-    return m
+    variants.append(("owner_uppercase", m))
 
-
-def _pass_one_of_two(m):
+    m = valid_manifest(h)
     m["characterization"] = {"overall": "pass", "criteria_passed": 1, "criteria_total": 2}
-    return m
+    variants.append(("pass_1_of_2", m))
+    return variants
 
 
-@pytest.mark.parametrize(
-    "mutate",
-    [None, _extra_key, _lacks_key, _version_true, _short_hash, _owner_upper, _pass_one_of_two],
-    ids=["not-json", "extra-key", "lacks-key", "version-true", "short-hash", "owner-Alice", "pass-1-of-2"],
-)
-def test_manifest_invalid(tmp_path, mutate):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    source_hash = _current_hash(repo_root)
-    if mutate is None:
-        _write(_manifest_path(repo_root), "this is not JSON {")
-    else:
-        _write_manifest(repo_root, mutate(_valid_manifest(source_hash)))
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "manifest_invalid"
-    assert field(result, "hit") is False
-    assert field(result, "owners") is None
-    assert field(result, "verification_report") is None
-    assert field(result, "source_hash") is None
-    assert field(result, "written_at") is None
+@pytest.mark.parametrize("index", range(7))
+def test_manifest_invalid(tmp_path, index):
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    name, manifest = _invalid_variants(h)[index]
+    write_manifest(root, manifest)
+    result = run_check(root)
+    assert field(result, "reason") == "manifest_invalid", name
+    assert field(result, "hit") is False, name
+    assert field(result, "owners") is None, name
+    assert field(result, "verification_report") is None, name
+    assert_miss(result, "manifest_invalid")
 
 
-@pytest.mark.parametrize(
-    "key,value",
-    [("component_id", "comp-bar"), ("source_path", "pipeline/other/")],
-)
+@pytest.mark.parametrize("key,value", [
+    ("component_id", "comp-bar"),
+    ("source_path", "pipeline/other/"),
+])
 def test_component_mismatch(tmp_path, key, value):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    manifest = _valid_manifest(_current_hash(repo_root))
-    manifest[key] = value
-    _write_manifest(repo_root, manifest)
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "component_mismatch"
-    assert field(result, "hit") is False
-    assert field(result, "owners") is None
-    assert field(result, "verification_report") is None
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    m = valid_manifest(h)
+    m[key] = value
+    write_manifest(root, m)
+    result = run_check(root)
+    assert_miss(result, "component_mismatch")
 
 
 def test_source_changed(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    current = _current_hash(repo_root)
-    other = "sha256:" + "1" * 64
-    if other == current:
-        other = "sha256:" + "2" * 64
-    _write_manifest(repo_root, _valid_manifest(other))
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "source_changed"
-    assert field(result, "hit") is False
-    assert field(result, "source_hash") is None
-    assert field(result, "verification_report") is None
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    other = "sha256:" + hashlib.sha256(b"different content\n").hexdigest()
+    assert other != h
+    write_manifest(root, valid_manifest(other))
+    result = run_check(root)
+    assert_miss(result, "source_changed")
 
 
-@pytest.mark.parametrize(
-    "owners",
-    [["pipeline-team"], ["alice", "pipeline-team"]],
-    ids=["subset", "reordered"],
-)
+@pytest.mark.parametrize("owners", [
+    ["pipeline-team"],
+    ["alice", "pipeline-team"],
+])
 def test_owners_changed(tmp_path, owners):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    manifest = _valid_manifest(_current_hash(repo_root))
-    manifest["owners"] = owners
-    _write_manifest(repo_root, manifest)
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "owners_changed"
-    assert field(result, "hit") is False
-    assert field(result, "owners") is None
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    m = valid_manifest(h)
+    m["owners"] = owners
+    write_manifest(root, m)
+    result = run_check(root)
+    assert_miss(result, "owners_changed")
 
 
 def test_verifier_changed(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    manifest = _valid_manifest(_current_hash(repo_root))
-    manifest["verifier_version"] = "verifier-orchestrator@1.0.0"
-    _write_manifest(repo_root, manifest)
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "verifier_changed"
-    assert field(result, "hit") is False
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    m = valid_manifest(h)
+    m["verifier_version"] = "verifier-orchestrator@1.0.0"
+    write_manifest(root, m)
+    result = run_check(root)
+    assert_miss(result, "verifier_changed")
 
 
 def test_characterization_failed(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root)
-    manifest = _valid_manifest(_current_hash(repo_root))
-    manifest["characterization"] = {"overall": "fail", "criteria_passed": 1, "criteria_total": 2}
-    _write_manifest(repo_root, manifest)
-
-    result = _check(repo_root)
+    root = make_repo(tmp_path / "repo")
+    h = current_hash(root)
+    m = valid_manifest(h)
+    m["characterization"] = {"overall": "fail", "criteria_passed": 1, "criteria_total": 2}
+    write_manifest(root, m)
+    result = run_check(root)
     assert field(result, "reason") == "characterization_failed"
     assert field(result, "hit") is False
-    assert field(result, "sealed") is True
     assert field(result, "verification_report") is None
     assert field(result, "owners") is None
     assert field(result, "source_hash") is None
     assert field(result, "written_at") is None
+    assert_miss(result, "characterization_failed")
 
 
 def test_not_sealed(tmp_path):
-    repo_root = tmp_path / "repo"
-    _build_repo(repo_root, sealed=False)
-    assert provenance_checker.current_sealed_key("comp-foo", repo_root) is None
-    _write_manifest(repo_root, _valid_manifest("sha256:" + "1" * 64))
-
-    result = _check(repo_root)
-    assert field(result, "reason") == "not_sealed"
-    assert field(result, "hit") is False
-    assert field(result, "sealed") is False
-    assert field(result, "verification_report") is None
-    assert field(result, "owners") is None
+    root = make_repo(tmp_path / "repo", sealed=False)
+    assert provenance_checker.current_sealed_key("comp-foo", root) is None
+    write_manifest(root, valid_manifest("sha256:" + "0" * 64))
+    result = run_check(root)
+    assert_miss(result, "not_sealed", sealed=False)

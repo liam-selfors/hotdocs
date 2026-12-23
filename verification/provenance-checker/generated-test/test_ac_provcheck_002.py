@@ -1,22 +1,26 @@
-# hotdocs-criterion: sha256:5427cf31ba74d8eed1c2d73d13bc7df509a9fc69f395f19ab28a9a5bd7fc711b
-"""AC-PROVCHECK-002: a spec_bundle_hash that differs from the manifest's is a
-definitive miss, with verification_report, license_scan and secret_scan all
-null (R-PROVCHECK-003)."""
+# hotdocs-criterion: sha256:9e8971965250b8f152e63aa33dfebc8c2a8b5d7d4436ebbfe97fa7ef303b15f1
+"""AC-PROVCHECK-002: a different spec_bundle_hash is a definitive miss.
 
-import hashlib
+Given gen/foo/.provenance.json exists with spec_bundle_hash H
+When check_provenance is called for comp-foo with a different
+  spec_bundle_hash
+Then the result's hit is false and verification_report, license_scan,
+  and secret_scan are all null
+"""
+
 import json
 from pathlib import Path
 
 import provenance_checker
 
 
+H = "sha256:" + "a" * 64
+OTHER_H = "sha256:" + "b" * 64
+PK = "sha256:" + "a" * 64
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-PK = "sha256:" + "a" * 64
-H = "sha256:" + "1" * 64
-OTHER_H = "sha256:" + "2" * 64
 
 
 def _write(path, text):
@@ -25,15 +29,8 @@ def _write(path, text):
 
 
 def _plant_python_adapter(repo_root):
-    provision_result = {
-        "ok": True,
-        "reason": "",
-        "versions": {"python": "3.12.4", "packages": PK},
-        "lockfile_sha256": None,
-        "interpreter": "/fake/python",
-    }
     source = (
-        "KIND = " + repr("python") + "\n"
+        'KIND = "python"\n'
         "\n"
         "\n"
         "def guidance():\n"
@@ -41,11 +38,19 @@ def _plant_python_adapter(repo_root):
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return " + repr(provision_result) + "\n"
+        "    return "
+        + repr(
+            {
+                "ok": True,
+                "reason": "",
+                "versions": {"python": "3.12.4", "packages": PK},
+                "lockfile_sha256": None,
+                "interpreter": "/fake/python",
+            }
+        )
+        + "\n"
     )
-    path = repo_root / "gen" / "kind-python" / "kind_python.py"
-    _write(path, source)
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", source)
 
 
 def _plant_component(repo_root):
@@ -59,11 +64,15 @@ def _plant_component(repo_root):
         "---\n"
         "\n"
         "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture component.\n"
     )
     _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
 
-def _manifest(python_entry):
+def _manifest():
     return {
         "spec_bundle_hash": H,
         "spec_bundle_parts": None,
@@ -72,7 +81,7 @@ def _manifest(python_entry):
         "retry_feedback": None,
         "generation": {
             "mode": "single",
-            "generator_version": None,
+            "generator_version": "generator@3.0.0+v11",
             "transcript_sha256": None,
             "turns": 1,
             "tool_calls": 0,
@@ -88,32 +97,33 @@ def _manifest(python_entry):
         "verification_report": {"criteria": []},
         "license_scan": {},
         "secret_scan": {},
-        "assets": [python_entry],
+        "assets": [],
         "drivers": [],
         "code_files": {},
+        "depends_on": [],
     }
+
+
+def _plant_manifest(repo_root):
+    data = json.dumps(_manifest(), indent=2, sort_keys=True)
+    _write(repo_root / "gen" / "foo" / ".provenance.json", data)
+    _write(repo_root / "verification" / "foo" / ".provenance.json", data)
 
 
 def test_ac_provcheck_002_different_spec_bundle_hash_is_definitive_miss(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-
-    pa = _plant_python_adapter(repo_root)
+    _plant_python_adapter(repo_root)
     _plant_component(repo_root)
+    _plant_manifest(repo_root)
 
-    python_entry = {
-        "kind": "python",
-        "path": ".",
-        "definition_sha256": None,
-        "adapter_sha256": pa,
-        "versions": {"python": "3.12.4", "packages": PK},
-        "lockfile_sha256": None,
-    }
-    manifest_text = json.dumps(_manifest(python_entry), indent=2)
-    _write(repo_root / "gen" / "foo" / ".provenance.json", manifest_text)
-    _write(repo_root / "verification" / "foo" / ".provenance.json", manifest_text)
+    # Sanity: the manifest exists with spec_bundle_hash H.
+    manifest_path = repo_root / "gen" / "foo" / ".provenance.json"
+    assert manifest_path.is_file()
+    assert json.loads(manifest_path.read_text(encoding="utf-8"))["spec_bundle_hash"] == H
+    assert OTHER_H != H
 
-    result = provenance_checker.check_provenance("comp-foo", OTHER_H, {}, repo_root)
+    result = provenance_checker.check_provenance("comp-foo", OTHER_H, {}, Path(repo_root))
 
     assert field(result, "hit") is False
     assert field(result, "verification_report") is None

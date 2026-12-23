@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2f3bfaaac08ec59d2930b5a91f45d6a42e797dddedd09ba429e398c2d40177b2
+# hotdocs-criterion: sha256:e6bc59e00529281521e5b13210c1f8b9800f35f918424ccb70fa9b162455bc5e
 import hashlib
 import importlib.util
 import json
@@ -25,25 +25,17 @@ def load_module(path, module_name):
     return module
 
 
-def _load_writer():
+def _writer():
     gen = next(
         p for p in Path(provenance_checker.__file__).resolve().parents
         if p.name == "gen"
     )
-    base = gen / "provenance-writer"
-    path = base / "provenance_writer.py"
-    if not path.is_file():
-        path = base / "provenance_writer" / "__init__.py"
+    path = gen / "provenance-writer" / "provenance_writer.py"
     return load_module(path, "provenance_writer")
 
 
 def _sha(data):
     return "sha256:" + hashlib.sha256(data).hexdigest()
-
-
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def _python_adapter_source():
@@ -54,23 +46,43 @@ def _python_adapter_source():
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    guidance_result = {"generator": "", "test_author": ""}
     return (
         "KIND = " + repr("python") + "\n"
         "\n"
+        "\n"
         "def guidance():\n"
-        "    return " + repr(guidance_result) + "\n"
+        "    return " + repr({"generator": "", "test_author": ""}) + "\n"
+        "\n"
         "\n"
         "def provision(repo_root):\n"
         "    return " + repr(provision_result) + "\n"
+        "\n"
+        "\n"
+        "def layout_errors(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def surface(asset_file):\n"
+        "    return {'names': []}\n"
+        "\n"
+        "\n"
+        "def asset_runner(asset_file):\n"
+        "    def run(entry, args):\n"
+        "        return None\n"
+        "    return run\n"
+        "\n"
+        "\n"
+        "def strength_sites(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def apply_site(asset_file, site):\n"
+        "    return None\n"
     )
 
 
-def _build_repo(repo_root):
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    _write(adapter, _python_adapter_source())
-    _write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
+def _component_md():
+    return (
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -78,10 +90,34 @@ def _build_repo(repo_root):
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
     )
-    _write(repo_root / CODE_REL, "x = 1\n")
-    _write(repo_root / TEST_REL, "def test(): assert f()\n")
+
+
+def _write_both(repo_root, manifest):
+    data = json.dumps(manifest, indent=2, sort_keys=True)
+    (repo_root / "gen" / "foo" / ".provenance.json").write_text(data)
+    (repo_root / "verification" / "foo" / ".provenance.json").write_text(data)
+
+
+def _build(repo_root):
+    repo_root.mkdir(parents=True, exist_ok=True)
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(_python_adapter_source())
+
+    comp = repo_root / "specs" / "components" / "foo" / "component.md"
+    comp.parent.mkdir(parents=True, exist_ok=True)
+    comp.write_text(_component_md())
+
+    code = repo_root / CODE_REL
+    code.parent.mkdir(parents=True, exist_ok=True)
+    code.write_text("x = 1\n")
+
+    test = repo_root / TEST_REL
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text("def test(): assert f()\n")
+
     p_entry = {
         "kind": "python",
         "path": ".",
@@ -90,11 +126,11 @@ def _build_repo(repo_root):
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-    return p_entry
 
+    writer = _writer()
+    code_files = dict(writer.code_files("comp-foo", repo_root))
 
-def _manifest(p_entry, code_files, include_code_files=True):
-    m = {
+    manifest = {
         "spec_bundle_hash": "H",
         "spec_bundle_parts": None,
         "gate_versions": {},
@@ -103,73 +139,56 @@ def _manifest(p_entry, code_files, include_code_files=True):
         "secret_scan": {},
         "assets": [p_entry],
         "drivers": [],
+        "code_files": code_files,
     }
-    if include_code_files:
-        m["code_files"] = code_files
-    return m
+    _write_both(repo_root, manifest)
+    return manifest
 
 
-def _write_both(repo_root, manifest):
-    data = json.dumps(manifest, indent=2, sort_keys=True)
-    _write(repo_root / "gen" / "foo" / ".provenance.json", data)
-    _write(repo_root / "verification" / "foo" / ".provenance.json", data)
+def _check(repo_root, spec_hash="H"):
+    return provenance_checker.check_provenance("comp-foo", spec_hash, {}, repo_root)
 
 
-def _setup(repo_root, include_code_files=True):
-    p_entry = _build_repo(repo_root)
-    writer = _load_writer()
-    code_files = writer.code_files("comp-foo", repo_root)
-    _write_both(repo_root, _manifest(p_entry, dict(code_files), include_code_files))
-    return p_entry
-
-
-def _check(repo_root, h="H"):
-    return provenance_checker.check_provenance("comp-foo", h, {}, repo_root)
-
-
-def test_hit_when_nothing_changed(tmp_path):
+def test_ac_provcheck_021_unchanged_hits(tmp_path):
     repo_root = tmp_path / "repo"
-    _setup(repo_root)
+    _build(repo_root)
     result = _check(repo_root)
     assert field(result, "hit") is True
     assert list(field(result, "code_changes")) == []
 
 
-def test_tests_differ_then_code_differs(tmp_path):
+def test_ac_provcheck_021_tests_differ(tmp_path):
     repo_root = tmp_path / "repo"
-    _setup(repo_root)
-
-    _write(repo_root / TEST_REL, "def test(): assert True\n")
+    _build(repo_root)
+    (repo_root / TEST_REL).write_text("def test(): assert True\n")
     result = _check(repo_root)
     assert field(result, "hit") is False
     assert field(result, "reason") == "tests differ"
     assert list(field(result, "code_changes")) == [TEST_REL]
 
-    with open(repo_root / CODE_REL, "a", encoding="utf-8") as fh:
-        fh.write("y = 2\n")
+
+def test_ac_provcheck_021_code_differs(tmp_path):
+    repo_root = tmp_path / "repo"
+    _build(repo_root)
+    (repo_root / TEST_REL).write_text("def test(): assert True\n")
+    (repo_root / CODE_REL).write_text("x = 1\ny = 2\n")
     result = _check(repo_root)
     assert field(result, "hit") is False
     assert field(result, "reason") == "code differs"
     assert list(field(result, "code_changes")) == [CODE_REL, TEST_REL]
 
 
-def test_records_differ(tmp_path):
+def test_ac_provcheck_021_records_differ(tmp_path):
     repo_root = tmp_path / "repo"
-    _setup(repo_root)
-    other = {
-        "spec_bundle_hash": "HB",
-        "spec_bundle_parts": None,
-        "gate_versions": {},
-        "verification_report": {"criteria": []},
-        "license_scan": {},
-        "secret_scan": {},
-        "assets": [],
-        "drivers": [],
-        "code_files": {"gen/bar/bar.py": "sha256:" + "0" * 64},
+    manifest = _build(repo_root)
+    other = dict(manifest)
+    other["spec_bundle_hash"] = "sha256:" + "b" * 64
+    other["code_files"] = {
+        "gen/bar/bar.py": "sha256:" + "0" * 64,
+        "verification/bar/generated-test/test_ac_bar_001.py": "sha256:" + "1" * 64,
     }
-    _write(
-        repo_root / "verification" / "foo" / ".provenance.json",
-        json.dumps(other, indent=2, sort_keys=True),
+    (repo_root / "verification" / "foo" / ".provenance.json").write_text(
+        json.dumps(other, indent=2, sort_keys=True)
     )
     result = _check(repo_root)
     assert field(result, "hit") is False
@@ -177,20 +196,23 @@ def test_records_differ(tmp_path):
     assert list(field(result, "code_changes")) == []
 
 
-def test_hash_formula_differs_without_code_files(tmp_path):
+def test_ac_provcheck_021_hash_formula_differs(tmp_path):
     repo_root = tmp_path / "repo"
-    _setup(repo_root, include_code_files=False)
+    manifest = _build(repo_root)
+    old = dict(manifest)
+    del old["code_files"]
+    _write_both(repo_root, old)
     result = _check(repo_root)
     assert field(result, "hit") is False
     assert field(result, "reason") == "hash formula differs"
     assert list(field(result, "code_changes")) == []
 
 
-def test_spec_bundle_hash_differs_still_lists_code_changes(tmp_path):
+def test_ac_provcheck_021_spec_hash_differs_lists_code_changes(tmp_path):
     repo_root = tmp_path / "repo"
-    _setup(repo_root)
-    _write(repo_root / TEST_REL, "def test(): assert True\n")
-    result = _check(repo_root, h="OTHER")
+    _build(repo_root)
+    (repo_root / TEST_REL).write_text("def test(): assert True\n")
+    result = _check(repo_root, spec_hash="OTHER")
     assert field(result, "hit") is False
     assert field(result, "reason") == "spec_bundle_hash differs"
     assert list(field(result, "code_changes")) == [TEST_REL]
