@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T04:02:56Z",
+  "generated_at": "2026-12-22T22:09:54Z",
   "verification_run_id": "secret-scanner-attempt-1",
   "verification_report": {
     "component_id": "comp-secret-scanner",
@@ -195,6 +195,7 @@
       "R-SECRET-015": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9322033898305084,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -401,17 +402,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -490,7 +481,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -610,5 +609,33 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/secret-scanner/schemas/allowlist.schema.json": "sha256:b853b98fde63bafa940e4987e3fd363ff72f451f15820973edc845f14b50c92e",
+    "gen/secret-scanner/secret_scanner.py": "sha256:943115a6518c1e7e9dcd65bdafbfbac5454485ca46b59343f6aee0981c01f6fa",
+    "verification/secret-scanner/generated-test/test_ac_secret_001.py": "sha256:4ced957bdb0211312c6e8b8af12d5fac88c965155b20173b9431abfad85d03ed",
+    "verification/secret-scanner/generated-test/test_ac_secret_002.py": "sha256:87437da663b610ee6a1b0ec1aa8fafadfbf344622703d45587969d97268870af",
+    "verification/secret-scanner/generated-test/test_ac_secret_003.py": "sha256:7171f857778343e9333e66c7ce68a7f37ccf3ea32efaee1feded1994f67554cf",
+    "verification/secret-scanner/generated-test/test_ac_secret_004.py": "sha256:8ab1a0ffc1d6cef666d05bb4fb57efe1a2df2e81b519a4aa51d987ebe2259a6d",
+    "verification/secret-scanner/generated-test/test_ac_secret_004b.py": "sha256:d06e06fb750aa221813a2293ff034f1d45a14e471c51f3e8606f258aa27cfa51",
+    "verification/secret-scanner/generated-test/test_ac_secret_004c.py": "sha256:b491931ae545a7257e1f775466a38e7b07f1a77f4b2c76b5fd3be72d4832de2c",
+    "verification/secret-scanner/generated-test/test_ac_secret_005.py": "sha256:5ef99d06dca07093a7b89fbd71fabf14fc2f3f0d56200fc4e476717ef9a9ca76",
+    "verification/secret-scanner/generated-test/test_ac_secret_006.py": "sha256:9302565221dc51a1a3521b6c7b4bb1f50a6d81699970de2c36e72170f9ea67e6",
+    "verification/secret-scanner/generated-test/test_ac_secret_007.py": "sha256:8f24bf3144b547c453beceebf55dcd7c6ea45338e3a6ed93058e56c326842457",
+    "verification/secret-scanner/generated-test/test_ac_secret_008.py": "sha256:97a5d36dcf4b14f58ae3bd52b31ed1b3e8378f1be09e66f2b5a6a8a51834f017",
+    "verification/secret-scanner/generated-test/test_ac_secret_009.py": "sha256:ada23506956d15fc54391c328579d1f57f1f71217926fd9ff4ad428dfb5de83e",
+    "verification/secret-scanner/generated-test/test_ac_secret_010.py": "sha256:1e1f8e03a30a22391d089f0c50edc5bcb487157851ed1cbf62f6ca4f48771c0b",
+    "verification/secret-scanner/generated-test/test_ac_secret_011.py": "sha256:b010858809133f608dc347f20482ab068a1b43a8e7db0c070cb164a50d70e748",
+    "verification/secret-scanner/generated-test/test_ac_secret_012.py": "sha256:e3ca8ab9a20564b6686d623264b04b3836bee9a5dbe41344f2f1fc09b0114725",
+    "verification/secret-scanner/generated-test/test_ac_secret_013.py": "sha256:7a2de1c22b4bd19e1be396c90f089b8d72d738e999951113145ae929cd412466",
+    "verification/secret-scanner/generated-test/test_ac_secret_014.py": "sha256:72b017536cc06d3e0b0eff319d9d691cb0ea74a2d9892ecace4b3cabe0802792",
+    "verification/secret-scanner/generated-test/test_ac_secret_015.py": "sha256:f17dc30a1bc44ad1f9d43fa8ec6b260e0f062f161d28728a6df74afa47c087f4",
+    "verification/secret-scanner/generated-test/test_ac_secret_016.py": "sha256:8e0ac8584634763e5986a76b2229db9e536deba67befc7bc123bd23fc4879914",
+    "verification/secret-scanner/generated-test/test_ac_secret_017.py": "sha256:c53fe804da6aef5cb073cd486dd572f6276e19d9d1b71f77c52f06480eb920e8",
+    "verification/secret-scanner/generated-test/test_ac_secret_018.py": "sha256:91e09fa56b1c9386ebe7ceda28b58f3c1b4435a67251abe63eb0fb9853e658c8",
+    "verification/secret-scanner/generated-test/test_ac_secret_019.py": "sha256:324c71114629657cc5d214b6b215822832b672c4a29fda965d0ea21710bfb808",
+    "verification/secret-scanner/generated-test/test_ac_secret_020.py": "sha256:9f37057e539c65974dcca308d4fa89466212f2ed5f5443541d1b250c39988b46",
+    "verification/secret-scanner/generated-test/test_ac_secret_021.py": "sha256:fa4d417fe76fa6496e7ffe2026ecb68ddf291550bf4bc4dea68c859eadefd167",
+    "verification/secret-scanner/generated-test/test_ac_secret_022.py": "sha256:b17be501803905dc0c9a4a4b3d1fef0c538331eae346e297e09a94615a373b1e"
+  }
 }

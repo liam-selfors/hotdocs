@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T09:15:41Z",
+  "generated_at": "2026-12-22T21:50:06Z",
   "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
@@ -154,7 +154,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -298,16 +298,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -384,7 +374,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -496,5 +494,16 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/mutation-scorer/mutation_scorer.py": "sha256:5b91a65b0dc6a2a05036678e5ffd6e4d5103e8ee1917c086a1699234cc3be27f",
+    "verification/mutation-scorer/generated-test/test_ac_mut_001.py": "sha256:1984128f243e1a26810373b4950a24d27cccb9e69abc095dee49bfbe4362595d",
+    "verification/mutation-scorer/generated-test/test_ac_mut_002.py": "sha256:5527f6bd80c2a5889ba39c1f4adc53d1a6a2eec636d04e0b59ac79068a641856",
+    "verification/mutation-scorer/generated-test/test_ac_mut_003.py": "sha256:bae792fc59167943d0fa0e3fe089eea5daab083c520cc667ac1a18c42298e944",
+    "verification/mutation-scorer/generated-test/test_ac_mut_004.py": "sha256:06c6566c7475e1f03915148c21e9ea19e122abb0883d94da8700370d6d19c64e",
+    "verification/mutation-scorer/generated-test/test_ac_mut_005.py": "sha256:cd379eff2d9cec8204fd49797d4fe5c8de48a6006de7be54d51821ded8506c77",
+    "verification/mutation-scorer/generated-test/test_ac_mut_006.py": "sha256:f8c30e296baecd0ff4822af79cd7b8ea358753ca1f2e963dd7b6b6de591df613",
+    "verification/mutation-scorer/generated-test/test_ac_mut_007.py": "sha256:c1dddaa50ffb652f1794a9cee328c4eaf5907a13b93d5b920c81d50ad4e2aa04",
+    "verification/mutation-scorer/generated-test/test_ac_mut_008.py": "sha256:0ae254f0a9e27a578bd4bf3c65072abfe22ad02de9842abba4e2ce702a501211"
+  }
 }

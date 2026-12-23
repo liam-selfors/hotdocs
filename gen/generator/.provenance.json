@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T05:55:18Z",
+  "generated_at": "2026-12-22T19:46:41Z",
   "verification_run_id": "generator-attempt-1",
   "verification_report": {
     "component_id": "comp-generator",
@@ -36,277 +36,139 @@
         "id": "AC-GEN-001",
         "covers": "R-GEN-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-002",
         "covers": "R-GEN-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-003",
         "covers": "R-GEN-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-004",
         "covers": "R-GEN-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-005",
         "covers": "R-GEN-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-006",
         "covers": "R-GEN-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-008",
         "covers": "R-GEN-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-009",
         "covers": "R-GEN-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-012",
         "covers": "R-GEN-011",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-013",
         "covers": "R-GEN-012",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-014",
         "covers": "R-GEN-013",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-015",
         "covers": "R-GEN-014",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-016",
         "covers": "R-GEN-015",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-017",
         "covers": "R-GEN-016",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-018",
         "covers": "R-GEN-017",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-019",
         "covers": "R-GEN-018",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-020",
         "covers": "R-GEN-019",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-021",
         "covers": "R-GEN-015",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-022",
         "covers": "R-GEN-020",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-023",
         "covers": "R-GEN-021",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-024",
         "covers": "R-GEN-021",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-025",
         "covers": "R-GEN-015",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GEN-026",
         "covers": "R-GEN-021",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -530,16 +392,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -616,7 +468,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -728,5 +588,31 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/generator/generator.py": "sha256:9d2cf882f859c0da1ba0324c2d75d74d5a2e2e952fec1bc56d4619e504043d2d",
+    "verification/generator/generated-test/test_ac_gen_001.py": "sha256:5f066c69fced44fcd5f5fb70d8518d79bf6a785790b3ddb1ae69c1a0e893c886",
+    "verification/generator/generated-test/test_ac_gen_002.py": "sha256:0c15754dd8b709a02e0828f7047324e0ca31e9fdc7f4a8e585a58fcef516a961",
+    "verification/generator/generated-test/test_ac_gen_003.py": "sha256:8dda467e8dae521af3f04dbf090353b04d8e11ec010935551f456dc2a2078468",
+    "verification/generator/generated-test/test_ac_gen_004.py": "sha256:56d4a60704ed7985487eee64adc34b4c0673498f80acba14eb462b5a8a97dde7",
+    "verification/generator/generated-test/test_ac_gen_005.py": "sha256:da7fdfa6cb2974d3030d3a402a8fd151ed78ea5e1e2c7cf7c3accebea5c33ddd",
+    "verification/generator/generated-test/test_ac_gen_006.py": "sha256:1868c38c37b192958ff9356beec8209c6adf883d77fee0ce221831e4cae3a711",
+    "verification/generator/generated-test/test_ac_gen_008.py": "sha256:8267ecfa6393921623b5fefe6f6c602c03a46cc5be1b8f50def3567a9a8a6b9a",
+    "verification/generator/generated-test/test_ac_gen_009.py": "sha256:e82beef6efb343a384fa2dd890bae7b9951f16e759eb0f1a6ec60d87c2408cbd",
+    "verification/generator/generated-test/test_ac_gen_012.py": "sha256:9986e5dd01c15d4e0bd1c11414acfe0648dc93a6bc0a1792ba9bbf6ae064db5d",
+    "verification/generator/generated-test/test_ac_gen_013.py": "sha256:3bba98be1d5b3fa8be586fa8b547d0d98fd80b7443a323a773f57a0c627ccba6",
+    "verification/generator/generated-test/test_ac_gen_014.py": "sha256:b0a81deffc943a90183413fb2fb0bebae15be3a9899df2685d0765d8183918fb",
+    "verification/generator/generated-test/test_ac_gen_015.py": "sha256:83eaf637d5ee92053f973b5898432d9f0bdb1e89cf6cd999739323b079a8894a",
+    "verification/generator/generated-test/test_ac_gen_016.py": "sha256:02b6357ab11657b19da01fd141c7797c5bb560e5c1c5ac1831c0126e730229cd",
+    "verification/generator/generated-test/test_ac_gen_017.py": "sha256:b769c71cfda675fe5df9475a99d63c66d955ce8d2a5d481eec042e2afb01cdc0",
+    "verification/generator/generated-test/test_ac_gen_018.py": "sha256:fd183451d5d5ec7c4f1c9fd6f89da85a52164915d0ce84032a255a35e7727957",
+    "verification/generator/generated-test/test_ac_gen_019.py": "sha256:6611a9016446a1d8753733bf376ce6b6939458705f46ada2ebe5282d881e7b69",
+    "verification/generator/generated-test/test_ac_gen_020.py": "sha256:c4498a35144c712d41d1847b5580c581c559f5ec7b145d50216bfcb05c58b237",
+    "verification/generator/generated-test/test_ac_gen_021.py": "sha256:4ef0abf27b43ddafd981257f87fcb660afd710061cfc1cb2811a2b709912f74f",
+    "verification/generator/generated-test/test_ac_gen_022.py": "sha256:a4a4930ba6c7bea7ab4fb5401bb997a5037d86cd10173eb8a8ffe725971ea45e",
+    "verification/generator/generated-test/test_ac_gen_023.py": "sha256:3a893506d9b8861a610f27c76a04ec45c78f93f738a7cc036cb85d8f71aaa1f6",
+    "verification/generator/generated-test/test_ac_gen_024.py": "sha256:1719bb706747ff5998a0bff5fe1b2f293b3eed92ba2e7ae560ee1adaa757f71a",
+    "verification/generator/generated-test/test_ac_gen_025.py": "sha256:1526eb066600e68706a9dc3bf6e00574519bd66ea695c93812b1f6484a0ad521",
+    "verification/generator/generated-test/test_ac_gen_026.py": "sha256:91db3e084c15b31510aec80d0b1321b5e0162ea1bf647d8e9cdd59619e167f54"
+  }
 }

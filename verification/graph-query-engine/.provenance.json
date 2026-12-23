@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T02:26:38Z",
+  "generated_at": "2026-12-22T19:50:58Z",
   "verification_run_id": "graph-query-engine-attempt-1",
   "verification_report": {
     "component_id": "comp-graph-query-engine",
@@ -87,13 +87,7 @@
         "id": "AC-GQE-008",
         "covers": "R-GQE-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-GQE-009",
@@ -182,11 +176,11 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9463087248322147,
+    "mutation_score": 0.9395973154362416,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 149,
-    "mutation_killed": 141,
+    "mutation_killed": 140,
     "mutation_survivors": [
       "graph_query_engine.py:122: t == 'NULL' -> t != 'NULL'",
       "graph_query_engine.py:105: semi + 1 -> semi - 1",
@@ -195,7 +189,8 @@
       "107: JOIN -> LEFT JOIN",
       "189: 0 -> 1",
       "193: JOIN -> LEFT JOIN",
-      "205: JOIN -> LEFT JOIN"
+      "205: JOIN -> LEFT JOIN",
+      "218: max -> min"
     ],
     "assets": [
       {
@@ -390,17 +385,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -479,7 +464,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -601,5 +594,29 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/graph-query-engine/graph_query_engine.py": "sha256:d4dab069c2a3db22dd65c9f41e70e43d8a22af658f5bf142b82f2c26e0c67e45",
+    "gen/graph-query-engine/sql/views.sql": "sha256:34fc6ac569f797cc58fd6fa62032dee4669c82d571d8b352066a46eb7ddfdcc8",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_001.py": "sha256:84a48c6aae48f09251ff5315e8df076ff9f96fb3ea8be05a19b74b3b910fa05d",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_002.py": "sha256:f537aa0656202a444021725b7683905bf663ffea9dd4217550219e1699eefcde",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_003.py": "sha256:627eb94b78cd1da9b4b6a0f51a89ee53b1c9f8091f9f4eda7616d1867bf69279",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_004.py": "sha256:1d54e850153caf69a9322ad9882c0042192c16c2d18cadbf87d5716dfd2e1b4e",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_005.py": "sha256:f622308131a5a7ec015b727dab1f372b0cf5829711faf03726fa089f7b31ece8",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_006.py": "sha256:5ffcda822503ecee09760927543a44f2319c21d706f32a4304107b7e523c3d0c",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_007.py": "sha256:d97e8da1994d97688cd9e9543cb52a224fe345b9828caa9e7cec4b83c31a79b7",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_008.py": "sha256:628e66fa200382e7f3045b1ba3c9d0e09127e09ea91c9bde3d5100ccbc60bec2",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_009.py": "sha256:b27ab23adac79f22d785ea141231934e7b1519c37a85e36571e4afc3d13d7a48",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_010.py": "sha256:379f90ebfd11ef3b15990a407b586e84056f92530d7a6c8ca51db4b76d5186aa",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_011.py": "sha256:dd481d341952d34c00cca4605b5e9e5e637e806590b69f221ac8513dd24ef353",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_012.py": "sha256:fb7543e88a85807c5d9ae4afa9b5913bef7edd363571179430a7341a7c9adcd0",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_013.py": "sha256:8f00c497f1e316186dd4da6f7be280692a26e44abaed59f6ad57684e8f2ca964",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_014.py": "sha256:ebbd0b92ca5626b537e250c80e78419dbd31d742efe717512f01d98bd8a4c29d",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_015.py": "sha256:688d2b7e8ea3f7176d4fc578b3b36ea554521610826bb986ef2171bc46d75565",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_016.py": "sha256:c3f9a8d84b92c3582b9885940e4749760b143b88d686264692cb4e514d37d49a",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_017.py": "sha256:1ddae90459123c5820b00324c1749ea6d80c0b40193f3acc4b4a2427c4e98047",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_018.py": "sha256:79e81f49b1361f91aa268b6329290ed51571ab1116c2dc57f6236401aa64004d",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_019.py": "sha256:9ae5051aaceac238128215f188bb6e3f977435db4ba830a333d8d6a16636768d",
+    "verification/graph-query-engine/generated-test/test_ac_gqe_020.py": "sha256:b9b16f0b5399936d910076d439511bae20b503cb3fa5d0dafeb0d692faf9dde0"
+  }
 }

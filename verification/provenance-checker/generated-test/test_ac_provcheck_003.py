@@ -1,5 +1,12 @@
-# hotdocs-criterion: sha256:97615f6022dbca57cef1ff3b870c44bab48fae184766758cf1b1fcd65a6812cb
-import json
+# hotdocs-criterion: sha256:879ad7befb82c6c02b77bb0827d9209b2b88a2858f3569266d6d192369e8a123
+"""AC-PROVCHECK-003: no gen/foo/.provenance.json means a definitive miss.
+
+Given gen/foo/.provenance.json does not exist
+When check_provenance is called for comp-foo with any spec_bundle_hash
+Then the result's hit is false
+"""
+
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -7,19 +14,26 @@ import pytest
 import provenance_checker
 
 
-PK = "sha256:" + "a" * 64
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+PK = "sha256:" + "a" * 64
+
+GATE_VERSIONS = {
+    "compiler": "cc@1",
+    "generated_test": "ta@1",
+    "verifier": "vo@1",
+    "license_scanner": "ls@1",
+    "secret_scanner": "ss@1",
+    "generator": "gen@3+v11",
+}
 
 
-def _plant_python_adapter(repo_root):
+def _plant_fixture(repo_root: Path) -> None:
+    # Fake python adapter, so nothing depends on the real environment.
+    kind_dir = repo_root / "gen" / "kind-python"
+    kind_dir.mkdir(parents=True)
     provision_result = {
         "ok": True,
         "reason": "",
@@ -27,23 +41,21 @@ def _plant_python_adapter(repo_root):
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    guidance_result = {"generator": "", "test_author": ""}
-    source = (
+    src = (
         "KIND = " + repr("python") + "\n"
         "\n"
-        "\n"
         "def guidance():\n"
-        "    return " + repr(guidance_result) + "\n"
-        "\n"
+        "    return " + repr({"generator": "", "test_author": ""}) + "\n"
         "\n"
         "def provision(repo_root):\n"
         "    return " + repr(provision_result) + "\n"
     )
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", source)
+    (kind_dir / "kind_python.py").write_text(src, encoding="utf-8")
 
-
-def _plant_component(repo_root):
-    text = (
+    # comp-foo, unsealed, declaring no assets.
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -56,50 +68,40 @@ def _plant_component(repo_root):
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component.\n"
+        "A fixture component.\n",
+        encoding="utf-8",
     )
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
-
-GATE_VERSIONS = {
-    "compiler": "cc@1",
-    "generated_test": "ta@1",
-    "verifier": "vo@1",
-    "license_scanner": "ls@1",
-    "secret_scanner": "ss@1",
-    "generator": "gen@3+v11",
-}
+    # gen/foo/ exists but holds no manifest; neither does verification/foo/.
+    (repo_root / "gen" / "foo").mkdir(parents=True)
+    (repo_root / "verification" / "foo").mkdir(parents=True)
 
 
 @pytest.mark.parametrize(
-    "spec_bundle_hash,make_gen_dir",
+    "spec_bundle_hash",
     [
-        ("sha256:abc", False),
-        ("sha256:" + "0" * 64, True),
-        ("sha256:deadbeef", True),
+        "sha256:abc",
+        "sha256:" + "0" * 64,
+        "sha256:" + hashlib.sha256(b"anything").hexdigest(),
     ],
 )
-def test_ac_provcheck_003_absent_manifest_is_a_miss(tmp_path, spec_bundle_hash, make_gen_dir):
+def test_absent_manifest_is_a_miss(tmp_path, spec_bundle_hash):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _plant_python_adapter(repo_root)
-    _plant_component(repo_root)
-    if make_gen_dir:
-        (repo_root / "gen" / "foo").mkdir(parents=True, exist_ok=True)
+    _plant_fixture(repo_root)
 
-    manifest = repo_root / "gen" / "foo" / ".provenance.json"
-    assert not manifest.exists()
+    assert not (repo_root / "gen" / "foo" / ".provenance.json").exists()
 
     result = provenance_checker.check_provenance(
         "comp-foo", spec_bundle_hash, dict(GATE_VERSIONS), repo_root
     )
 
     assert field(result, "hit") is False
-    assert field(result, "reason") == "no manifest"
-    # A miss never carries partial or best-guess values.
+    # A definitive miss: nothing from any manifest is reported.
     assert field(result, "verification_report") is None
     assert field(result, "license_scan") is None
     assert field(result, "secret_scan") is None
-
-    # The check is read-only: it must not have created a manifest.
-    assert not manifest.exists()
+    assert field(result, "reason") == "no manifest"
+    assert field(result, "code_changes") == []
+    assert field(result, "environment_changes") == []
+    assert field(result, "environment_error") is None

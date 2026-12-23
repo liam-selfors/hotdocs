@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:44:20Z",
+  "generated_at": "2026-12-22T20:21:47Z",
   "verification_run_id": "kind-javascript-attempt-1",
   "verification_report": {
     "component_id": "comp-kind-javascript",
@@ -129,6 +129,7 @@
       "R-KJS-009": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8571428571428571,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -332,17 +333,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -421,7 +412,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -533,5 +532,22 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/kind-javascript/kind_javascript.py": "sha256:a5517072a0f89f92dff24348b759cafc7d83d63f5ed4aeaf1068592983a35cf0",
+    "verification/kind-javascript/generated-test/test_ac_kjs_001.py": "sha256:4a00f717e984e974159c1f4bc0fb5aea69e54d8b33c0bee1c16835a6afe561d1",
+    "verification/kind-javascript/generated-test/test_ac_kjs_002.py": "sha256:1e46e8e6152a385301f8bb395e6f9747be02fde47809db4c07fff145c7850ca8",
+    "verification/kind-javascript/generated-test/test_ac_kjs_003.py": "sha256:7d28aa72fc266219f3445363f61fdf588e31637f765cebd9a6f83102b1b873eb",
+    "verification/kind-javascript/generated-test/test_ac_kjs_004.py": "sha256:c1c92b9b5e6ef205db5f61a5b8c258dedbfe66687cbcde9b8982b27333f1eabb",
+    "verification/kind-javascript/generated-test/test_ac_kjs_005.py": "sha256:1863219d8b677e1e4427f8656c8cb78dc2a98f12e25d61e9ff3e028d2351a824",
+    "verification/kind-javascript/generated-test/test_ac_kjs_006.py": "sha256:e7d908e0a761c27d1184f82d671813ab3c2159dc52466cbd973d3ebb3810e00f",
+    "verification/kind-javascript/generated-test/test_ac_kjs_007.py": "sha256:7ca3040e64644a72216a54cd2bddc75294da714993130a57dbaa018b3e28720e",
+    "verification/kind-javascript/generated-test/test_ac_kjs_008.py": "sha256:8ebd2d0b88a9095c7ad5125d03354b5081819c5301efc80471b118bf1b1ed985",
+    "verification/kind-javascript/generated-test/test_ac_kjs_009.py": "sha256:52bf2480fb4938c67b441c74f22db66416e5dd580bbc1f2fa2054709827d2941",
+    "verification/kind-javascript/generated-test/test_ac_kjs_010.py": "sha256:a883f8864019fde8161c3ef6c3e177c1ae6765d716e1e83e8b3dce7595929ddb",
+    "verification/kind-javascript/generated-test/test_ac_kjs_011.py": "sha256:4d77ac5cc3add0816a2d55e252ea76fa1539999b1e15d669c76fbc664b9469b7",
+    "verification/kind-javascript/generated-test/test_ac_kjs_012.py": "sha256:ea8915489b16b18beecd3d67149726a55d020a117ec01bfd37fed50f10ee5abe",
+    "verification/kind-javascript/generated-test/test_ac_kjs_013.py": "sha256:c66e5ed2416a8fbdae3ee6c829dd4690f6c5e57dc16c2325c4d269688c1c6457",
+    "verification/kind-javascript/generated-test/test_ac_kjs_014.py": "sha256:b87f78fe17478e3c424e02ce621b0117237269dbe91dde599303908cb2ce70a4"
+  }
 }

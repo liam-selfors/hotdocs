@@ -1,124 +1,138 @@
-# hotdocs-criterion: sha256:9bce240030249a3fb286c8e4a8a1d48d8a92f99412a4aba60e81ce1e838b4d5f
+# hotdocs-criterion: sha256:279153d03fe3485c32257928018da4f7a912190f2995aa70d96a230ca5834d17
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _minimal_inputs(component_id):
+    return {
+        "component_id": component_id,
+        "generation_result": {"files": {}},
+        "verification_report": None,
+        "license_scan_result": {},
+        "secret_scan_result": {},
+        "provenance_hit": False,
+        "attempts": 1,
+        "gate_versions": {},
+    }
+
+
+def _different_inputs(component_id):
+    return {
+        "component_id": component_id,
+        "generation_result": {
+            "component_id": component_id,
+            "spec_bundle_hash": "sha256:" + "b" * 64,
+            "model": "claude-other-model",
+            "prompt_version": "v99",
+            "cache_hit": False,
+            "files": {},
+            "model_call_error": {"category": "network", "message": "boom"},
+            "refused": None,
+            "retry_feedback": ["R-BAR-002"],
+            "mode": "agentic",
+            "transcript_sha256": None,
+            "turns": 7,
+            "tool_calls": 3,
+            "isolation": "sandbox",
+            # An extra field an input might carry; it must never become
+            # the manifest's pipeline_version.
+            "pipeline_version": "v-from-generation-result",
+        },
+        "verification_report": None,
+        "license_scan_result": {"component_id": component_id, "blocked": False},
+        "secret_scan_result": {"scope": "full", "flagged": False, "matches": []},
+        "provenance_hit": True,
+        "attempts": 3,
+        "attempt_history": [
+            {
+                "number": 1,
+                "outcome": "verification_failed",
+                "retry_feedback": [],
+                "error_category": None,
+                "failed_requirements": ["R-BAR-002"],
+                "transcript_sha256": None,
+            }
+        ],
+        "gate_versions": {
+            "compiler": "9.9.9",
+            "pipeline": "v-from-gate-versions",
+            "pipeline_version": "v-from-gate-versions",
+        },
+        "spec_bundle_parts": {
+            "spec": "sha256:" + "c" * 64,
+            "dependency_code": "sha256:" + "d" * 64,
+        },
+        "pipeline_version": "v-from-inputs",
+    }
 
 
 def _read_manifests(repo_root, slug):
-    gen_path = Path(repo_root) / "gen" / slug / ".provenance.json"
-    ver_path = Path(repo_root) / "verification" / slug / ".provenance.json"
-    assert gen_path.is_file(), "missing manifest at " + str(gen_path)
-    assert ver_path.is_file(), "missing manifest at " + str(ver_path)
+    gen_path = repo_root / "gen" / slug / ".provenance.json"
+    ver_path = repo_root / "verification" / slug / ".provenance.json"
+    assert gen_path.is_file(), gen_path
+    assert ver_path.is_file(), ver_path
     return (
         json.loads(gen_path.read_text(encoding="utf-8")),
         json.loads(ver_path.read_text(encoding="utf-8")),
     )
 
 
-def test_ac_prov_012_pipeline_version_is_module_constant(tmp_path):
-    inputs_one = {
-        "component_id": "comp-alpha",
-        "generation_result": {
-            "component_id": "comp-alpha",
-            "spec_bundle_hash": "sha256:" + "1" * 64,
-            "model": "claude-sonnet-5",
-            "prompt_version": "v12",
-            "cache_hit": False,
-            "files": {},
-            "model_call_error": {"category": "network", "message": "down"},
-            "refused": None,
-            "retry_feedback": None,
-            "mode": "single",
-            "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
-            "isolation": None,
-        },
-        "verification_report": None,
-        "license_scan_result": {},
-        "secret_scan_result": {},
-        "provenance_hit": False,
-        "attempts": 1,
-        "attempt_history": [],
-        "gate_versions": {},
-        "spec_bundle_parts": None,
-    }
+def test_pipeline_version_is_the_module_constant_for_any_inputs(tmp_path):
+    expected = provenance_writer.PIPELINE_VERSION
+    assert isinstance(expected, str)
 
-    inputs_two = {
-        "component_id": "comp-beta-gamma",
-        "generation_result": {
-            "component_id": "comp-beta-gamma",
-            "spec_bundle_hash": "sha256:" + "2" * 64,
-            "model": "anthropic:other-model",
-            "prompt_version": "v99-pipeline",
-            "cache_hit": True,
-            "files": {"beta_gamma.py": "x = 1\n"},
-            "model_call_error": None,
-            "refused": None,
-            "retry_feedback": ["R-BETA-001"],
-            "mode": "agentic",
-            "transcript_sha256": "sha256:" + "3" * 64,
-            "turns": 7,
-            "tool_calls": 12,
-            "isolation": "sandbox",
-        },
-        "verification_report": {
-            "component_id": "comp-beta-gamma",
-            "criteria": [
-                {"id": "AC-BETA-001", "covers": "R-BETA-001",
-                 "kind": "compiled", "result": "pass"},
-            ],
-            "requirement_results": {"R-BETA-001": "pass"},
-            "interface_drift": False,
-            "mutation_score": 0.9,
-            "mutation_error": None,
-            "assets": [],
-            "drivers": [],
-            "overall": "pass",
-        },
-        "license_scan_result": {"component_id": "comp-beta-gamma", "blocked": False},
-        "secret_scan_result": {"scope": "full", "flagged": False},
-        "provenance_hit": True,
-        "attempts": 3,
-        "attempt_history": [
-            {"number": 1, "outcome": "verification_failed", "retry_feedback": [],
-             "error_category": None, "failed_requirements": ["R-BETA-001"],
-             "transcript_sha256": None},
-        ],
-        "gate_versions": {
-            "compiler": "9.9.9",
-            "pipeline": "pipeline@42.0.0",
-            "pipeline_version": "v-from-inputs",
-        },
-        "spec_bundle_parts": {"spec": "sha256:" + "4" * 64,
-                              "dependency_code": "sha256:" + "5" * 64},
-    }
+    root_a = tmp_path / "repo-a"
+    root_b = tmp_path / "repo-b"
+    root_a.mkdir()
+    root_b.mkdir()
 
-    root_one = tmp_path / "one"
-    root_two = tmp_path / "two"
-    root_one.mkdir()
-    root_two.mkdir()
+    provenance_writer.write_provenance(
+        "comp-foo", _minimal_inputs("comp-foo"), root_a
+    )
+    provenance_writer.write_provenance(
+        "comp-bar", _different_inputs("comp-bar"), root_b
+    )
 
-    provenance_writer.write_provenance("comp-alpha", inputs_one, root_one)
-    provenance_writer.write_provenance("comp-beta-gamma", inputs_two, root_two)
+    a_gen, a_ver = _read_manifests(root_a, "foo")
+    b_gen, b_ver = _read_manifests(root_b, "bar")
 
-    gen_one, ver_one = _read_manifests(root_one, "alpha")
-    gen_two, ver_two = _read_manifests(root_two, "beta-gamma")
+    # The inputs really did differ in what the manifests record.
+    assert a_gen["attempts"] != b_gen["attempts"]
+    assert a_gen["provenance_hit"] != b_gen["provenance_hit"]
 
-    constant = provenance_writer.PIPELINE_VERSION
-    assert isinstance(constant, str)
+    for manifest in (a_gen, a_ver, b_gen, b_ver):
+        assert "pipeline_version" in manifest
+        assert isinstance(manifest["pipeline_version"], str)
 
-    versions = [
-        gen_one["pipeline_version"],
-        ver_one["pipeline_version"],
-        gen_two["pipeline_version"],
-        ver_two["pipeline_version"],
-    ]
-    for version in versions:
-        assert version == constant
-    assert gen_one["pipeline_version"] == gen_two["pipeline_version"]
+    assert a_gen["pipeline_version"] == b_gen["pipeline_version"]
+    assert a_ver["pipeline_version"] == b_ver["pipeline_version"]
+
+    for manifest in (a_gen, a_ver, b_gen, b_ver):
+        assert manifest["pipeline_version"] == expected
+
+    for leaked in (
+        "v-from-generation-result",
+        "v-from-gate-versions",
+        "v-from-inputs",
+        "v99",
+    ):
+        assert b_gen["pipeline_version"] != leaked or expected == leaked
+
+
+def test_pipeline_version_same_across_calls_in_one_repo_root(tmp_path):
+    expected = provenance_writer.PIPELINE_VERSION
+
+    provenance_writer.write_provenance(
+        "comp-alpha", _minimal_inputs("comp-alpha"), tmp_path
+    )
+    provenance_writer.write_provenance(
+        "comp-beta", _different_inputs("comp-beta"), tmp_path
+    )
+
+    alpha_gen, alpha_ver = _read_manifests(tmp_path, "alpha")
+    beta_gen, beta_ver = _read_manifests(tmp_path, "beta")
+
+    assert alpha_gen["pipeline_version"] == beta_gen["pipeline_version"] == expected
+    assert alpha_ver["pipeline_version"] == beta_ver["pipeline_version"] == expected

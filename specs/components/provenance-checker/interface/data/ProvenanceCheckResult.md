@@ -8,7 +8,8 @@
   "license_scan": { "...": "a LicenseScanResult" },
   "secret_scan": { "...": "a SecretScanResult" },
   "environment_changes": [],
-  "environment_error": null
+  "environment_error": null,
+  "code_changes": []
 }
 ```
 
@@ -25,7 +26,9 @@ differs`, `R-PROVCHECK-013`'s `gates differ` or else `gate_versions
 differ`,
 then `R-PROVCHECK-009`'s `environment unavailable`, or
 `R-PROVCHECK-010`'s `environment differs` or else `assets differ` or
-`drivers differ`, then `llm-judge results not trusted`.
+`drivers differ`, then `R-PROVCHECK-015`'s `hash formula differs`,
+`code differs`, `tests differ` and `records differ`, then
+`llm-judge results not trusted`.
 
 `environment_changes` is a list of strings, `[]` except on a miss
 whose `reason` is `environment differs`, where it names each difference
@@ -38,3 +41,13 @@ whose `reason` is `environment differs`, where it names each difference
 `browser environment: launching chromium failed: exit code 1`: the
 current environment could not be set up, so the record was not
 compared at all (`D448`).
+
+`code_changes` is a sorted list of repo-relative paths, never `null`:
+each file under `gen/<slug>/` or `verification/<slug>/generated-test/`
+that was added, removed or changed since the manifest was written
+(`R-PROVCHECK-015`, `D449`), such as
+`verification/foo/generated-test/test_ac_foo_001.py`: a path
+`provenance-writer`'s `code_files` lists, so never a `.provenance.json`
+or anything under `__pycache__`. It is `[]` when
+nothing changed, when there is no manifest, or when the manifest
+records no `code_files`.

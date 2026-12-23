@@ -1,9 +1,11 @@
-# hotdocs-criterion: sha256:4e9bb1b75e9e4115df4b74775734eff6de231567d3bd8d189322883bafc48474
+# hotdocs-criterion: sha256:2621e523667ebdb74b18fb750670b53bbf6388e3b63205f53f9c9aef8c378541
 import hashlib
 import json
 import shutil
 import subprocess
 from pathlib import Path
+
+import pytest
 
 import provenance_checker
 
@@ -11,6 +13,13 @@ import provenance_checker
 H = "sha256:" + "1" * 64
 H2 = "sha256:" + "2" * 64
 PK = "sha256:" + "a" * 64
+
+GIT = [
+    "git",
+    "-c", "user.name=t",
+    "-c", "user.email=t@example.com",
+    "-c", "commit.gpgsign=false",
+]
 
 
 def field(value, name):
@@ -23,8 +32,7 @@ def sha(path):
 
 def git(repo_root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
-         "-c", "commit.gpgsign=false"] + list(args),
+        GIT + list(args),
         cwd=str(repo_root),
         check=True,
         stdout=subprocess.PIPE,
@@ -38,12 +46,8 @@ def write(path, text):
     path.write_text(text)
 
 
-def build_repo(repo_root):
-    repo_root = Path(repo_root)
-    repo_root.mkdir(parents=True, exist_ok=True)
-    git(repo_root, "init", "-q")
-
-    python_src = (
+def python_adapter_source():
+    return (
         "KIND = " + repr("python") + "\n"
         "\n"
         "def guidance():\n"
@@ -58,9 +62,10 @@ def build_repo(repo_root):
             "interpreter": "/fake/python",
         }) + "\n"
     )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", python_src)
 
-    fake_src = (
+
+def fake_adapter_source():
+    return (
         "KIND = " + repr("fake") + "\n"
         "\n"
         "def guidance():\n"
@@ -74,15 +79,28 @@ def build_repo(repo_root):
             "lockfile_sha256": None,
         }) + "\n"
     )
-    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", fake_src)
-    write(
-        repo_root / "specs" / "architecture" / "asset-kind-fake.md",
-        "# Asset kind fake\n\nA fixed definition for tests.\n",
-    )
 
-    comp = repo_root / "specs" / "components" / "foo"
+
+def write_manifest(repo_root, manifest, indent=None):
+    text = json.dumps(manifest, indent=indent)
+    write(repo_root / "gen" / "foo" / ".provenance.json", text)
+    write(repo_root / "verification" / "foo" / ".provenance.json", text)
+
+
+def build_repo(repo_root):
+    repo_root = Path(repo_root)
+    repo_root.mkdir(parents=True, exist_ok=True)
+
+    py_adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    write(py_adapter, python_adapter_source())
+
+    fake_def = repo_root / "specs" / "architecture" / "asset-kind-fake.md"
+    write(fake_def, "# Asset kind fake\n\nA fixed definition text.\n")
+    fake_adapter = repo_root / "gen" / "kind-fake" / "kind_fake.py"
+    write(fake_adapter, fake_adapter_source())
+
     write(
-        comp / "component.md",
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -94,92 +112,106 @@ def build_repo(repo_root):
         "\n"
         "# Foo\n",
     )
-    write(comp / "requirements" / "R-FOO-001.md", "x")
     write(
-        comp / "acceptance" / "AC-FOO-001.md",
+        repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
+        "x",
+    )
+    write(
+        repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
         "# AC-FOO-001\n\nCovers: R-FOO-001\n",
     )
 
-    p_entry = {
+    P = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": sha(repo_root / "gen" / "kind-python" / "kind_python.py"),
+        "adapter_sha256": sha(py_adapter),
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-    fake_entry = {
+    F = {
         "kind": "fake",
         "path": "static/a.fake",
-        "definition_sha256": sha(repo_root / "specs" / "architecture" / "asset-kind-fake.md"),
-        "adapter_sha256": sha(repo_root / "gen" / "kind-fake" / "kind_fake.py"),
+        "definition_sha256": sha(fake_def),
+        "adapter_sha256": sha(fake_adapter),
         "versions": {"fakec": "2.0.0"},
         "lockfile_sha256": None,
     }
-    assets = [p_entry, fake_entry]
+    E = [P, F]
 
     manifest = {
         "spec_bundle_hash": H,
+        "spec_bundle_parts": None,
         "gate_versions": {"verifier": "v@1"},
         "verification_report": {"criteria": []},
         "license_scan": {},
         "secret_scan": {},
-        "assets": assets,
+        "assets": E,
         "drivers": [],
+        "code_files": {},
     }
-    write(
-        repo_root / "gen" / "foo" / ".provenance.json",
-        json.dumps(manifest, indent=2) + "\n",
-    )
+    write_manifest(repo_root, manifest)
 
+    git(repo_root, "init", "-q")
     git(repo_root, "add", "-A")
     git(repo_root, "commit", "-q", "-m", "fixture")
-    return repo_root
+    return repo_root, manifest
 
 
-def test_hash_formula_differs_only_when_git_shows_no_spec_change(tmp_path):
-    # Scenario 1: committed repo, only an allowed gate difference.
-    repo1 = build_repo(tmp_path / "repo1")
+@pytest.fixture(autouse=True)
+def _clean_git_env(monkeypatch):
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+                 "GIT_CEILING_DIRECTORIES", "GIT_OBJECT_DIRECTORY"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_committed_repo_with_only_allowed_gate_difference_is_hash_formula_differs(tmp_path):
+    repo_root, _ = build_repo(tmp_path / "repo")
     result = provenance_checker.check_provenance(
-        "comp-foo", H2, {"verifier": "v@2"}, repo1
+        "comp-foo", H2, {"verifier": "v@2"}, repo_root
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "hash formula differs"
 
-    # Scenario 2: a spec input changed in the working tree, uncommitted.
-    repo2 = build_repo(tmp_path / "repo2")
-    (repo2 / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md").write_text("y")
+
+def test_uncommitted_spec_change_keeps_spec_bundle_hash_differs(tmp_path):
+    repo_root, _ = build_repo(tmp_path / "repo")
+    (repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md").write_text("y")
     result = provenance_checker.check_provenance(
-        "comp-foo", H2, {"verifier": "v@2"}, repo2
+        "comp-foo", H2, {"verifier": "v@2"}, repo_root
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "spec_bundle_hash differs"
 
-    # Scenario 3: generator gate differs; manifest modified; no .git.
-    repo3 = build_repo(tmp_path / "repo3")
-    copy_modified = tmp_path / "repo3_modified"
-    copy_nogit = tmp_path / "repo3_nogit"
-    shutil.copytree(str(repo3), str(copy_modified))
-    shutil.copytree(str(repo3), str(copy_nogit))
 
-    manifest_path = copy_modified / "gen" / "foo" / ".provenance.json"
-    data = json.loads(manifest_path.read_text())
-    manifest_path.write_text(json.dumps(data, indent=4, sort_keys=True) + "\n")
-    assert manifest_path.read_bytes() != (repo3 / "gen" / "foo" / ".provenance.json").read_bytes()
+def test_generator_change_modified_manifest_or_no_git_keeps_spec_bundle_hash_differs(tmp_path):
+    repo_root, manifest = build_repo(tmp_path / "repo")
 
-    shutil.rmtree(str(copy_nogit / ".git"))
-    assert not (copy_nogit / ".git").exists()
+    modified = tmp_path / "modified"
+    shutil.copytree(str(repo_root), str(modified))
+    write_manifest(modified, manifest, indent=2)
 
-    r_generator = provenance_checker.check_provenance(
-        "comp-foo", H2, {"generator": "g@2"}, repo3
+    nogit = tmp_path / "nogit"
+    shutil.copytree(str(repo_root), str(nogit))
+    shutil.rmtree(str(nogit / ".git"))
+    assert not (nogit / ".git").exists()
+
+    reasons = []
+    r1 = provenance_checker.check_provenance(
+        "comp-foo", H2, {"generator": "g@2"}, repo_root
     )
-    r_modified = provenance_checker.check_provenance(
-        "comp-foo", H2, {"verifier": "v@2"}, copy_modified
+    reasons.append(field(r1, "reason"))
+    r2 = provenance_checker.check_provenance(
+        "comp-foo", H2, {"verifier": "v@2"}, modified
     )
-    r_nogit = provenance_checker.check_provenance(
-        "comp-foo", H2, {"verifier": "v@2"}, copy_nogit
+    reasons.append(field(r2, "reason"))
+    r3 = provenance_checker.check_provenance(
+        "comp-foo", H2, {"verifier": "v@2"}, nogit
     )
+    reasons.append(field(r3, "reason"))
 
-    for r in (r_generator, r_modified, r_nogit):
-        assert field(r, "hit") is False
-        assert field(r, "reason") == "spec_bundle_hash differs"
+    assert reasons == [
+        "spec_bundle_hash differs",
+        "spec_bundle_hash differs",
+        "spec_bundle_hash differs",
+    ]

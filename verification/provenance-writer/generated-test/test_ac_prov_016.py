@@ -1,10 +1,11 @@
-# hotdocs-criterion: sha256:6f92849ff28bdd1bea4150a52b437d2b9c1b242108e9443a92903c90e34b84a1
-"""AC-PROV-016: nested scan results given as plain-attribute objects
+# hotdocs-criterion: sha256:3e83104f9e4be5e4fd6f59ca323f5940be89e5010c7d3702decba0fa86461c10
+"""AC-PROV-016: nested upstream values given as plain-attribute objects
 (types.SimpleNamespace, or any object exposing fields as attributes) are
-converted from their public, non-callable attributes into the manifest."""
+converted from their public, non-callable attributes (R-PROV-016)."""
 
 import json
 import types
+from pathlib import Path
 
 import provenance_writer
 
@@ -15,8 +16,8 @@ SLUG = "foo"
 
 def _manifest_paths(repo_root):
     return [
-        repo_root / "gen" / SLUG / ".provenance.json",
-        repo_root / "verification" / SLUG / ".provenance.json",
+        Path(repo_root) / "gen" / SLUG / ".provenance.json",
+        Path(repo_root) / "verification" / SLUG / ".provenance.json",
     ]
 
 
@@ -44,7 +45,7 @@ def _inputs(license_scan_result, secret_scan_result):
 def _license_fields():
     return {
         "component_id": COMPONENT_ID,
-        "gate_version": "license_scanner@4.0.3+9f2c41ab07de",
+        "gate_version": "license_scanner@4.0.0-no-reference-corpus",
         "evaluated": True,
         "reason": None,
         "similarity_score": 0.55,
@@ -67,7 +68,7 @@ def _license_fields():
 def _secret_fields():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
         "flagged": True,
         "matches": [
             {
@@ -78,12 +79,9 @@ def _secret_fields():
             }
         ],
         "allowed": [
-            {
-                "rule_id": "AWS Access Key",
-                "file": "verification/foo/test_x.py",
-                "line": 3,
-            }
+            {"rule_id": "AWS Access Key", "file": "verification/foo/test_x.py", "line": 3}
         ],
+        "digests": [],
         "unused_allowlist_entries": [
             {"file": "verification/foo/old.py", "type": "AWS Access Key"}
         ],
@@ -93,16 +91,17 @@ def _secret_fields():
     }
 
 
-def test_simplenamespace_scan_results_are_written_field_for_field(tmp_path):
+def test_simplenamespace_scan_results_are_written_with_every_field(tmp_path):
     license_fields = _license_fields()
     secret_fields = _secret_fields()
-    license_ns = types.SimpleNamespace(**_license_fields())
-    secret_ns = types.SimpleNamespace(**_secret_fields())
+    license_ns = types.SimpleNamespace(**license_fields)
+    secret_ns = types.SimpleNamespace(**secret_fields)
 
     # Must not raise.
-    provenance_writer.write_provenance(
+    result = provenance_writer.write_provenance(
         COMPONENT_ID, _inputs(license_ns, secret_ns), tmp_path
     )
+    assert result is None
 
     for manifest in _read_manifests(tmp_path):
         license_scan = manifest["license_scan"]
@@ -123,12 +122,15 @@ class _LicenseObject:
         self._cache = {"hidden": 1}
 
     def describe(self):
-        return "a license scan result"
+        return "license scan: blocked=" + repr(self.blocked)
 
 
-def test_plain_object_converted_from_public_non_callable_attributes(tmp_path):
+def test_object_converted_from_public_non_callable_attributes(tmp_path):
+    license_obj = _LicenseObject()
+    secret_ns = types.SimpleNamespace(**_secret_fields())
+
     provenance_writer.write_provenance(
-        COMPONENT_ID, _inputs(_LicenseObject(), {}), tmp_path
+        COMPONENT_ID, _inputs(license_obj, secret_ns), tmp_path
     )
 
     for manifest in _read_manifests(tmp_path):

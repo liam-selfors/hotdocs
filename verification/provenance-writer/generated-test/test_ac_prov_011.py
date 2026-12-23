@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e82fd6bcad2d2fde6842fd9a18e94ecd355b7a7722e419397c45f1475ee2c19f
+# hotdocs-criterion: sha256:c6e30379e822fbffb3e68f013720d03123146075774a7137b082bd914ebbdf32
 import json
 from pathlib import Path
 
@@ -26,12 +26,13 @@ EXPECTED_KEYS = {
     "secret_scan",
     "assets",
     "drivers",
+    "code_files",
 }
 
 
-def _minimal_inputs():
+def _minimal_inputs(component_id):
     return {
-        "component_id": "comp-foo",
+        "component_id": component_id,
         "generation_result": {"files": {}},
         "verification_report": None,
         "license_scan_result": {},
@@ -42,16 +43,19 @@ def _minimal_inputs():
     }
 
 
-def _full_inputs():
+def _full_inputs(component_id):
+    spec_hash = "sha256:" + "a" * 64
+    dep_hash = "sha256:" + "b" * 64
+    adapter_hash = "sha256:" + "c" * 64
     return {
-        "component_id": "comp-foo-bar",
+        "component_id": component_id,
         "generation_result": {
-            "component_id": "comp-foo-bar",
-            "spec_bundle_hash": "sha256:" + "0" * 64,
+            "component_id": component_id,
+            "spec_bundle_hash": spec_hash,
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
-            "files": {"foo_bar.py": "x = 1\n"},
+            "files": {"foo.py": "x = 1\n"},
             "model_call_error": None,
             "refused": None,
             "retry_feedback": ["R-FOO-003"],
@@ -60,33 +64,34 @@ def _full_inputs():
             "turns": 1,
             "tool_calls": 0,
             "isolation": None,
-            "transcript": "should never be written",
+            "transcript": "never written",
             "extra_generation_field": "ignored",
         },
         "verification_report": {
-            "component_id": "comp-foo-bar",
+            "component_id": component_id,
             "criteria": [
-                {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+                {"id": "AC-FOO-001", "covers": "R-FOO-001",
+                 "kind": "compiled", "result": "pass"},
             ],
             "requirement_results": {"R-FOO-001": "pass"},
             "interface_drift": False,
-            "mutation_score": 0.92,
+            "interface_drift_findings": [],
+            "mutation_score": 0.9,
             "mutation_error": None,
+            "mutation_threshold": 0.8,
+            "mutation_mutants": 10,
+            "mutation_killed": 9,
+            "mutation_survivors": [],
             "assets": [
-                {
-                    "kind": "python",
-                    "path": ".",
-                    "definition_sha256": None,
-                    "adapter_sha256": "sha256:" + "a" * 64,
-                    "versions": {"python": "3.12.4"},
-                    "lockfile_sha256": None,
-                }
+                {"kind": "python", "path": ".", "definition_sha256": None,
+                 "adapter_sha256": adapter_hash, "versions": {"python": "3.12.4"},
+                 "lockfile_sha256": None},
             ],
             "drivers": [],
             "overall": "pass",
         },
         "license_scan_result": {
-            "component_id": "comp-foo-bar",
+            "component_id": component_id,
             "gate_version": "license_scanner@4.0.0-no-reference-corpus",
             "evaluated": False,
             "reason": "no-reference-corpus",
@@ -100,10 +105,11 @@ def _full_inputs():
         },
         "secret_scan_result": {
             "scope": "full",
-            "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+            "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
             "flagged": False,
             "matches": [],
             "allowed": [],
+            "digests": [],
             "unused_allowlist_entries": [],
             "notified": False,
             "notification_delivery_error": None,
@@ -112,56 +118,51 @@ def _full_inputs():
         "provenance_hit": False,
         "attempts": 2,
         "attempt_history": [
-            {
-                "number": 1,
-                "outcome": "verification_failed",
-                "retry_feedback": [],
-                "error_category": None,
-                "failed_requirements": ["R-FOO-003"],
-                "transcript_sha256": None,
-            },
-            {
-                "number": 2,
-                "outcome": "passed",
-                "retry_feedback": ["R-FOO-003"],
-                "error_category": None,
-                "failed_requirements": [],
-                "transcript_sha256": None,
-            },
+            {"number": 1, "outcome": "verification_failed", "retry_feedback": [],
+             "error_category": None, "failed_requirements": ["R-FOO-003"],
+             "transcript_sha256": None},
+            {"number": 2, "outcome": "passed", "retry_feedback": ["R-FOO-003"],
+             "error_category": None, "failed_requirements": [],
+             "transcript_sha256": None},
         ],
         "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
-        "spec_bundle_parts": {"spec": "sha256:s", "dependency_code": "sha256:d"},
-        "an_extra_input_key": "never written",
+        "spec_bundle_parts": {"spec": spec_hash, "dependency_code": dep_hash},
+        "unrelated_input_key": "ignored",
     }
 
 
-@pytest.mark.parametrize(
-    "inputs_factory, slug",
-    [(_minimal_inputs, "foo"), (_full_inputs, "foo-bar")],
-    ids=["minimal", "full"],
-)
-def test_written_manifest_parses_as_json_with_exact_key_set(tmp_path, inputs_factory, slug):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    inputs = inputs_factory()
-
-    provenance_writer.write_provenance(inputs["component_id"], inputs, repo_root)
-
-    paths = [
+def _manifest_paths(repo_root, slug):
+    return [
         repo_root / "gen" / slug / ".provenance.json",
         repo_root / "verification" / slug / ".provenance.json",
     ]
-    for path in paths:
-        assert path.is_file(), "manifest not written at " + str(path)
-        text = path.read_text(encoding="utf-8")
-        try:
-            manifest = json.loads(text)
-        except json.JSONDecodeError as exc:
-            pytest.fail("manifest at " + str(path) + " is not valid JSON: " + str(exc))
-        assert isinstance(manifest, dict), "manifest is not a JSON object"
-        keys = set(manifest.keys())
-        missing = EXPECTED_KEYS - keys
-        extra = keys - EXPECTED_KEYS
-        assert not missing, "missing keys in " + str(path) + ": " + repr(sorted(missing))
-        assert not extra, "unexpected keys in " + str(path) + ": " + repr(sorted(extra))
-        assert len(manifest) == len(EXPECTED_KEYS)
+
+
+def _assert_valid_json_with_exact_keys(path):
+    assert path.is_file(), "manifest not written at " + str(path)
+    text = path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:  # pragma: no cover - failure path
+        pytest.fail("manifest at " + str(path) + " is not valid JSON: " + str(exc))
+    assert isinstance(data, dict), "manifest top level is not a JSON object"
+    keys = set(data.keys())
+    missing = EXPECTED_KEYS - keys
+    extra = keys - EXPECTED_KEYS
+    assert not missing, "missing keys: " + repr(sorted(missing))
+    assert not extra, "unexpected keys: " + repr(sorted(extra))
+    assert len(data) == len(EXPECTED_KEYS)
+
+
+def test_minimal_call_manifest_is_valid_json_with_exact_keys(tmp_path):
+    repo_root = Path(tmp_path)
+    provenance_writer.write_provenance("comp-foo", _minimal_inputs("comp-foo"), repo_root)
+    for path in _manifest_paths(repo_root, "foo"):
+        _assert_valid_json_with_exact_keys(path)
+
+
+def test_full_call_manifest_is_valid_json_with_exact_keys(tmp_path):
+    repo_root = Path(tmp_path)
+    provenance_writer.write_provenance("comp-foo", _full_inputs("comp-foo"), repo_root)
+    for path in _manifest_paths(repo_root, "foo"):
+        _assert_valid_json_with_exact_keys(path)

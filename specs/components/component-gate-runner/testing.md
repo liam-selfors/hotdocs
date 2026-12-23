@@ -23,7 +23,8 @@ says otherwise, `current_sealed_key` returns `None` and
 
 ## The committed manifest
 
-`AC-GATE-011` writes `<repo_root>/gen/foo/.provenance.json` holding
+A criterion that names it (`AC-GATE-011`, `AC-GATE-021`) writes
+`<repo_root>/gen/foo/.provenance.json`, and nothing else, holding
 model_pin "m0", prompt_version "v9", retry_feedback null, attempts 2,
 attempt_history [{"number": 1, "outcome": "passed"}] and generation
 {"mode": "agentic", "generator_version": "g@1", "transcript_sha256":

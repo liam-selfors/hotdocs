@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T17:10:51Z",
+  "generated_at": "2026-12-22T20:50:56Z",
   "verification_run_id": "llm-endpoint-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-endpoint",
@@ -81,13 +81,7 @@
         "id": "AC-ENDPOINT-007",
         "covers": "R-ENDPOINT-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-ENDPOINT-008",
@@ -162,6 +156,7 @@
       "R-ENDPOINT-009": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9300699300699301,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -362,17 +357,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -451,7 +436,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -563,5 +556,25 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/llm-endpoint/llm_endpoint.py": "sha256:df34c94eac61ecd59e90281bdca2c81b50038339af16ae736180c47e9972177c",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_001.py": "sha256:a1925dff75cbc61d483c9a0ab115132a2779f05e96494073df5ab19eb208107e",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_002.py": "sha256:a365b959bc40387fe76841b34d4365992a765f6c7f014879da68ca3d1be9c7d1",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_003.py": "sha256:1c0dbbe70bc4859f16bc8c2db0697201a246c052d215803548db9ad0f4ac69c0",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_004.py": "sha256:84af404daabac8d319aa95835f9c49d3e83e2c9957d0db804025909a1373d756",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_005.py": "sha256:518fd5f705b7b8cb4f368dafd1f8d3869394289d751a76164da18b8622dc5fa2",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_006.py": "sha256:30d8539889551d368af8c764f59299b7b76f5bf509a47485658c4d1b06e6463e",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_007.py": "sha256:005e2c587e97ff73821c65c15fa82a6a58f8d5b068d85a76d528fa0132ccb1be",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_008.py": "sha256:cb39589a0636165c7c8104b9a8b22bdc080ab6292e0543f4751b8799db6552ab",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_009.py": "sha256:1fbe5d60fc1658ab21da9f998aa9807ef39356b84b272dc5f0bba98a068ee713",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_010.py": "sha256:2024ed29be98c17948169908667825ef239a08b6446b6e88e82b966a8cb69fcb",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_011.py": "sha256:2fd46b9c53960b8921d5c131f168512eaafc03be11ede8fe89b10bff457c5f71",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_012.py": "sha256:684013bbcf90e102c8ee25ba3b7f0bf25f5d3e9b6f720714d0523e7d5989b3e9",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_013.py": "sha256:d65d225093576914cd667dde50e43774da2890d6800085a28a853e6cb14dcdbf",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_014.py": "sha256:de23dfd68a27c2867d6dd3745449da0c5c57def65d6f53acef468613b80b6585",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_015.py": "sha256:02b04a7dc6502eae1e5a89b6c00129de223baa9268ca2ab435c92e27a833f0c6",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_016.py": "sha256:bcfecd8941d655d241bcb9de64275c2903893b278de71a547391f116f4bbb55b",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_017.py": "sha256:4d57f0f123d9ab2b48b35f945d6b8dbbeeeef5746838dade5fc6e7876c2dfafb"
+  }
 }

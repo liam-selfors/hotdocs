@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T10:47:16Z",
+  "generated_at": "2026-12-22T20:55:14Z",
   "verification_run_id": "llm-vision-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-vision",
@@ -152,7 +152,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -296,16 +296,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -382,7 +372,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -494,5 +492,17 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/llm-vision/llm_vision.py": "sha256:bd6c9e4b08dd3cfe62527453be717bd43442d45f96b134505bb110b3ed7f6509",
+    "verification/llm-vision/generated-test/test_ac_vision_001.py": "sha256:a007fe60de7223487f82ab16835e15584d55df72e8406324bc45dd8ef0a5e016",
+    "verification/llm-vision/generated-test/test_ac_vision_002.py": "sha256:3d71cbc008472aa384aabe737fe3d2d1e77e66636065fc5ffcf442d1d5e7e805",
+    "verification/llm-vision/generated-test/test_ac_vision_003.py": "sha256:e679d9730e8c821524322715356926370e7a523a6e41ab2bf1c4eef4c1324fe8",
+    "verification/llm-vision/generated-test/test_ac_vision_004.py": "sha256:feb8735b20a080b051c67bad815935f289bcf491b48ad8284cfe42e5cf66dcda",
+    "verification/llm-vision/generated-test/test_ac_vision_005.py": "sha256:43090086e2949659a8407e678bb55d41a0bffd8506abc333b0967e74edcf40bd",
+    "verification/llm-vision/generated-test/test_ac_vision_006.py": "sha256:76b4fcd078e1d025dc1b9b02b12034c13c13c34a5413e08e1c2a01fed4d3fdb4",
+    "verification/llm-vision/generated-test/test_ac_vision_007.py": "sha256:bd31f841a25b4e7b49a624e2cd02e42e555fbde43e00f3e33a7aa287ddd591e5",
+    "verification/llm-vision/generated-test/test_ac_vision_008.py": "sha256:3b1fdf99aa807517b5bd43f56c75071e4291b99f8b1a736aa40be72dc593b9bf",
+    "verification/llm-vision/generated-test/test_ac_vision_009.py": "sha256:98132b88064a759e69a96ab26a61b4f22c185ad84c28fb2c41ec56af50afabcc"
+  }
 }

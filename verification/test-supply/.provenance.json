@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T01:29:57Z",
+  "generated_at": "2026-12-23T00:29:15Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -76,6 +76,7 @@
       "R-SUPPLY-004": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9032258064516129,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -269,17 +270,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -358,7 +349,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -470,5 +469,14 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/test-supply/test_supply.py": "sha256:f64241ebfbe254c11ec2a74c1fe6652edf61ec560615b8042d5ca858789c0d43",
+    "verification/test-supply/generated-test/test_ac_supply_001.py": "sha256:e57c0d9f3153d81f3f82a2f22f0c83f5c51ef61600fbeaa750f43bd15ae2e483",
+    "verification/test-supply/generated-test/test_ac_supply_002.py": "sha256:ffbbfa79ddf6102ebe0f9e9245dc9fb264f5d2ee2555ea8d95358f10aec6313b",
+    "verification/test-supply/generated-test/test_ac_supply_003.py": "sha256:0c617eac2ae24f73becd1d78c26aad481d28be85c59feb63ac65a6837b4b0eda",
+    "verification/test-supply/generated-test/test_ac_supply_004.py": "sha256:a477edf4168d3640b7fc784360dd22dd337681e922e785236cc39a52c1479e6e",
+    "verification/test-supply/generated-test/test_ac_supply_005.py": "sha256:846c8d1ad542ec3f809306835578c2da0f6f1cb219c6b6db7295ac9b8e659f76",
+    "verification/test-supply/generated-test/test_ac_supply_006.py": "sha256:b0443c889f2d08e946f024011c5520174b5454917983a9437f74a5b87a5aff06"
+  }
 }

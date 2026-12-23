@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:539acee5511668a59aaa3ebf800bbd05351f2ffa575d60fbb56c87763559dc65
+# hotdocs-criterion: sha256:ed3c8fb949ec8849b760e148bcd792b14ad6f014732526084c9837caa8e999ff
 import dataclasses
 import json
-from pathlib import Path
 
 import provenance_writer
 
@@ -20,10 +19,6 @@ DOCUMENTED_FIELDS = (
 )
 
 
-def _field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def _build_inputs():
     cls = provenance_writer.ProvenanceInputs
     return cls(
@@ -34,39 +29,49 @@ def _build_inputs():
         secret_scan_result={},
         provenance_hit=False,
         attempts=1,
-        attempt_history=[],
-        gate_versions={},
-        spec_bundle_parts=None,
+        attempt_history=[
+            {
+                "number": 1,
+                "outcome": "passed",
+                "retry_feedback": [],
+                "error_category": None,
+                "failed_requirements": [],
+                "transcript_sha256": None,
+            }
+        ],
+        gate_versions={"compiler": "1.0.0"},
+        spec_bundle_parts={
+            "spec": "sha256:" + "a" * 64,
+            "dependency_code": "sha256:" + "b" * 64,
+        },
     )
 
 
-def test_provenance_inputs_is_real_dataclass_with_documented_fields():
+def test_provenance_inputs_is_a_real_dataclass_constructible_by_keyword():
     assert hasattr(provenance_writer, "ProvenanceInputs")
     cls = provenance_writer.ProvenanceInputs
     assert isinstance(cls, type)
     assert dataclasses.is_dataclass(cls)
 
-    inputs = _build_inputs()
-    assert dataclasses.is_dataclass(inputs)
-    assert isinstance(inputs, cls)
-
     field_names = {f.name for f in dataclasses.fields(cls)}
     for name in DOCUMENTED_FIELDS:
         assert name in field_names, name
 
-    assert _field(inputs, "component_id") == "comp-foo"
-    assert _field(inputs, "attempts") == 1
-    assert _field(inputs, "provenance_hit") is False
+    inputs = _build_inputs()
+    assert isinstance(inputs, cls)
+    assert dataclasses.is_dataclass(inputs)
+    assert inputs.component_id == "comp-foo"
+    assert inputs.attempts == 1
 
 
-def test_write_provenance_accepts_provenance_inputs_dataclass(tmp_path):
-    repo_root = Path(tmp_path)
+def test_write_provenance_accepts_provenance_inputs_instance(tmp_path):
     inputs = _build_inputs()
 
-    provenance_writer.write_provenance("comp-foo", inputs, repo_root)
+    result = provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
+    assert result is None
 
-    gen_manifest = repo_root / "gen" / "foo" / ".provenance.json"
-    ver_manifest = repo_root / "verification" / "foo" / ".provenance.json"
+    gen_manifest = tmp_path / "gen" / "foo" / ".provenance.json"
+    ver_manifest = tmp_path / "verification" / "foo" / ".provenance.json"
     assert gen_manifest.is_file()
     assert ver_manifest.is_file()
 

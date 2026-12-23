@@ -4,7 +4,9 @@
   `"environment differs"` (`D345`), `"dependency code differs"`
   (`D379`), `"hash formula differs"` or `"gates differ"` (`D394`), or
   `"spec_bundle_hash differs"` (`D420`: a spec edit, whose changed
-  criteria get freshly authored tests, `R-VERIFY-019`), or hits while
+  criteria get freshly authored tests, `R-VERIFY-019`), `"tests differ"`
+  or `"records differ"` (`D449`), unless `R-GATE-016` forbids it, or
+  hits while
   `reauthor` names a criterion (`R-GATE-012`, `D436`), MUST
   first re-verify the committed
   code without regenerating it: `verify` with `make_closures`' judge and

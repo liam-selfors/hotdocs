@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T03:30:38Z",
+  "generated_at": "2026-12-22T18:38:22Z",
   "verification_run_id": "citation-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-citation-checker",
@@ -71,6 +71,7 @@
       "R-CITE-005": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8461538461538461,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -267,17 +268,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -356,7 +347,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -468,5 +467,13 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/citation-checker/citation_checker.py": "sha256:4f8b26709d576407282dc750a11262198033fff41b37bbb5ef8161279220d497",
+    "verification/citation-checker/generated-test/test_ac_cite_001.py": "sha256:170e0abcc2f86fa051fcc0632d019274982616b0c8f6c22e42cd1ff2e017a29d",
+    "verification/citation-checker/generated-test/test_ac_cite_002.py": "sha256:0ca7fab40c8c55c3c13a5fafad3921b9106a12893f195eac8bcefa6cb7ab7a82",
+    "verification/citation-checker/generated-test/test_ac_cite_003.py": "sha256:d90e3b659a940ee4baf8c8ca163f7036a5ec70a4970352b889f528990028ba3c",
+    "verification/citation-checker/generated-test/test_ac_cite_004.py": "sha256:4b6fa1c32215f35280b4d5ad8e2005f9b6b8b20dcca9c1dc207ea3f679be8cdd",
+    "verification/citation-checker/generated-test/test_ac_cite_005.py": "sha256:a84bf3bc753dfe32fb33b64f9dc8bba6af9c5ab82d45cb1b697a5cf9286c703b"
+  }
 }

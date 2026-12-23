@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T19:47:36Z",
+  "generated_at": "2026-12-22T18:37:34Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -193,6 +193,7 @@
       "R-SCENARIO-010": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.8837209302325582,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -262,7 +263,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -403,17 +404,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -492,7 +483,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -604,5 +603,31 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/capability-scenario-verifier/capability_scenario_verifier.py": "sha256:1704895a4b3931e1414c027f645d9c556a8b291bf44e7d5662a9addad01bac15",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_001.py": "sha256:340664995d78bda1c2b4fd1e6e79ad50e4069d6cb0e3f8b2bd0363fe67b045f8",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_002.py": "sha256:0f8b3b4c2d05c4459a9f22554aaf230fd25515b0e58636f48c0791f2c6574be8",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_003.py": "sha256:c1564628d8b0cf5a5a468f9fba73b10709b68941844512b29e9a234a57c20373",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_004.py": "sha256:05f08999125e61ac1b9d9cca12cc08a049dafc085f111940cbd6f34d1493ef5f",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_005.py": "sha256:f5b3d689bf012f2b40bf3a134c563dbc1cb15352764a97d7005277e6129fbc8b",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_006.py": "sha256:e696faab4a8737aa86e2964699832e0011cf0f07f245afd248e339b66e5be7c5",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_007.py": "sha256:5fe145031ceb534bc67e8b6e698de7cbf54b8461e37ace494475f6718d8546f9",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_008.py": "sha256:4240cfaa7d8fd19061f70e72864b559fa49991fae1e107050dfe900f38b622be",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_009.py": "sha256:e4baed2cfd1b015aa8fee62c1fdde60406683d25549d2a8d4719d7ebe8dd5f30",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_010.py": "sha256:9912b23fa2e386667c2222af61cda4b23403e206f07be5b383bec812c655714d",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_011.py": "sha256:38627fe5367d87eba4b2d68334595aaac0eb40eb421241b60bce9f8a7927d5d2",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_012.py": "sha256:f11c0ea32ed5d1f3a87e41358ccb42647318710db48dfc5e9c27214cf52c5fef",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_013.py": "sha256:d78e96b97a4c0681fdbf52869795433ca85977cab685a9d42436e3616991eca2",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_014.py": "sha256:03ae8b0d6904ebcc0862b58b78c6d2d2e6f97fa9df4ebc9e7791d02bda7cad1d",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_015.py": "sha256:6206c1444541b03a39385b83ca53bb58737ecd5cb3f78f2a28f491b68295b059",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_016.py": "sha256:157609e1f02de38fef25b02626340fc70f21c7fa954deeb0624df21bd6f86cdd",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_017.py": "sha256:80685b260aab1354cb17acc951175227eecf12116f7021401a81e55b90a65da2",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_018.py": "sha256:6eb46fc7b2d6167ca9936e743da41a71ce4a8c110c9baa6b17c3694f33caed32",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_019.py": "sha256:e0e721a280ccbd8f506518f0cfc3bf511875f47a413e07c25359ec5a556c77b6",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_020.py": "sha256:c24f9c73b8cd6fa4ebe3716b54081d2a19f8949076b93911320138b330d722da",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_021.py": "sha256:159389ecf7ffdd9dc1d3e42aea03bc87bf2b3f3d9e7a1f9f3d8a15c9e67b4daf",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_022.py": "sha256:5f847d1d3c54e8e23c99d1d560d2e7bafb95f7d2503f9d883dd8d5c86600da2e",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_023.py": "sha256:14b87aa2655a886d1d0fc61ffe6949ee4687e4ea28c67a1052465e87cbb273cb"
+  }
 }

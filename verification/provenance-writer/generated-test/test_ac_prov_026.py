@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5589bf666a83e0af654b715d4f30380316bc49abca49b8aa580a310302b703fe
+# hotdocs-criterion: sha256:d9efc11307490a9906ef1de544ae88f84135ed1e971827810007f008305f759d
 import json
 
 import provenance_writer
@@ -12,6 +12,7 @@ A = {
     "failed_requirements": [],
     "transcript_sha256": None,
 }
+
 S = {
     "kind": "python",
     "path": ".",
@@ -20,6 +21,7 @@ S = {
     "versions": {"python": "3.14"},
     "lockfile_sha256": None,
 }
+
 D = {
     "name": "browser",
     "definition_sha256": None,
@@ -34,7 +36,7 @@ def _read_manifest(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
+def test_minimal_call_manifest_validates(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",
@@ -46,14 +48,13 @@ def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
         "attempts": 1,
         "gate_versions": {},
     }
-
     provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
 
     manifest = _read_manifest(tmp_path / "gen" / "foo" / ".provenance.json")
     assert run("validate", [manifest]) == []
 
 
-def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path):
+def test_full_call_both_manifests_validate(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",
@@ -69,7 +70,11 @@ def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path
             "tool_calls": 2,
             "isolation": "container",
         },
-        "verification_report": {"overall": "pass", "assets": [S], "drivers": [D]},
+        "verification_report": {
+            "overall": "pass",
+            "assets": [S],
+            "drivers": [D],
+        },
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": True,
@@ -78,12 +83,11 @@ def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path
         "gate_versions": {"generator": "g"},
         "spec_bundle_parts": {"spec": "sha256:s", "dependency_code": "sha256:d"},
     }
-
     provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
 
-    gen_manifest = _read_manifest(tmp_path / "gen" / "foo" / ".provenance.json")
-    ver_manifest = _read_manifest(
-        tmp_path / "verification" / "foo" / ".provenance.json"
-    )
-    assert run("validate", [gen_manifest]) == []
-    assert run("validate", [ver_manifest]) == []
+    for path in (
+        tmp_path / "gen" / "foo" / ".provenance.json",
+        tmp_path / "verification" / "foo" / ".provenance.json",
+    ):
+        manifest = _read_manifest(path)
+        assert run("validate", [manifest]) == [], str(path)

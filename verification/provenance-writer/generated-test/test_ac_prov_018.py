@@ -1,12 +1,8 @@
-# hotdocs-criterion: sha256:e6dbd8fbd3728ad1e5613bada913ccd15d7ba8fc9cd4ece0fc10fda4174a8427
-"""AC-PROV-018: write_sealed_provenance writes exactly one valid sealed
-provenance manifest at <repo_root>/<source_path>/.sealed-provenance.json."""
-
+# hotdocs-criterion: sha256:9d8a406e2272039e6b3efd2e8c0cd8de1d591fdf4608798485449c21e5b8712a
 import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
 
 import provenance_writer
 
@@ -23,95 +19,92 @@ EXPECTED_KEYS = [
     "written_at",
 ]
 
-OWNERS = ["pipeline-team", "alice"]
-SOURCE_PATH = "pipeline/foo/"
-SOURCE_HASH = "sha256:" + "0123456789abcdef" * 4
-VERIFIER_VERSION = "verifier-orchestrator@2.0.0"
 WRITTEN_AT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
 
-
-def _criteria_dicts(results):
-    return [
-        {
-            "id": "AC-FOO-00" + str(i + 1),
-            "covers": "R-FOO-00" + str(i + 1),
-            "kind": "compiled",
-            "result": result,
-        }
-        for i, result in enumerate(results)
-    ]
+OWNERS = ["pipeline-team", "alice"]
+SOURCE_PATH = "pipeline/foo/"
+SOURCE_HASH = "sha256:" + "a" * 64
+VERIFIER_VERSION = "verifier-orchestrator@2.0.0"
 
 
-def _report_dict(overall, results):
+class _Entry:
+    def __init__(self, cid, result):
+        self.id = cid
+        self.covers = "R-FOO-00" + cid[-1]
+        self.kind = "compiled"
+        self.result = result
+
+
+def _report(results, overall):
     return {
         "component_id": "comp-foo",
-        "criteria": _criteria_dicts(results),
+        "criteria": [
+            {
+                "id": "AC-FOO-00" + str(i + 1),
+                "covers": "R-FOO-00" + str(i + 1),
+                "kind": "compiled",
+                "result": r,
+            }
+            for i, r in enumerate(results)
+        ],
         "requirement_results": {},
         "interface_drift": False,
+        "interface_drift_findings": [],
         "mutation_score": None,
         "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
         "overall": overall,
     }
 
 
-def _report_object(overall, results):
-    criteria = [SimpleNamespace(**c) for c in _criteria_dicts(results)]
-    return SimpleNamespace(
+def _dataclass_inputs(report):
+    return provenance_writer.SealedProvenanceInputs(
         component_id="comp-foo",
-        criteria=criteria,
-        requirement_results={},
-        interface_drift=False,
-        mutation_score=None,
-        mutation_error=None,
-        assets=[],
-        drivers=[],
-        overall=overall,
+        owners=list(OWNERS),
+        source_path=SOURCE_PATH,
+        source_hash=SOURCE_HASH,
+        verifier_version=VERIFIER_VERSION,
+        verification_report=report,
     )
 
 
-def _input_fields(report):
-    return {
-        "component_id": "comp-foo",
-        "owners": list(OWNERS),
-        "source_path": SOURCE_PATH,
-        "source_hash": SOURCE_HASH,
-        "verifier_version": VERIFIER_VERSION,
-        "verification_report": report,
-    }
+def _all_files(root):
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
 
 
 def _now():
     return datetime.now(timezone.utc).replace(microsecond=0)
 
 
-def _run(repo_root, inputs):
+def _write_and_read(repo_root, inputs):
     before = _now()
     provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
     after = _now()
     path = repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
-    assert path.is_file(), "manifest not written at " + str(path)
+    assert path.is_file()
     data = json.loads(path.read_text(encoding="utf-8"))
     assert isinstance(data, dict)
     assert list(data.keys()) == EXPECTED_KEYS
-
-    written_at = data["written_at"]
-    assert isinstance(written_at, str) and WRITTEN_AT_RE.match(written_at), written_at
-    ts = datetime.strptime(written_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    assert before <= ts <= after
-
-    # Nothing written under gen/ or verification/, and no other file at all.
+    assert WRITTEN_AT_RE.match(data["written_at"])
+    written = datetime.strptime(data["written_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=timezone.utc
+    )
+    assert before <= written <= after
     assert not (repo_root / "gen").exists()
     assert not (repo_root / "verification").exists()
-    files = sorted(p.relative_to(repo_root).as_posix() for p in repo_root.rglob("*") if p.is_file())
-    assert files == ["pipeline/foo/.sealed-provenance.json"]
+    assert _all_files(repo_root) == ["pipeline/foo/.sealed-provenance.json"]
     return data
 
 
-def _assert_copied_inputs(data):
+def _assert_copied(data):
     assert data["kind"] == "sealed-provenance"
-    assert data["version"] == 1 and type(data["version"]) is int
+    assert data["version"] == 1
+    assert type(data["version"]) is int
     assert data["component_id"] == "comp-foo"
     assert data["owners"] == OWNERS
     assert data["source_path"] == SOURCE_PATH
@@ -119,14 +112,11 @@ def _assert_copied_inputs(data):
     assert data["verifier_version"] == VERIFIER_VERSION
 
 
-def test_all_pass_writes_exact_manifest(tmp_path):
+def test_all_pass_manifest(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    inputs = provenance_writer.SealedProvenanceInputs(
-        **_input_fields(_report_dict("pass", ["pass", "pass", "pass"]))
-    )
-    data = _run(repo_root, inputs)
-    _assert_copied_inputs(data)
+    data = _write_and_read(repo_root, _dataclass_inputs(_report(["pass", "pass", "pass"], "pass")))
+    _assert_copied(data)
     assert data["characterization"] == {
         "overall": "pass",
         "criteria_passed": 3,
@@ -135,14 +125,11 @@ def test_all_pass_writes_exact_manifest(tmp_path):
     assert list(data["characterization"].keys()) == ["overall", "criteria_passed", "criteria_total"]
 
 
-def test_one_failed_criterion_characterized_as_fail(tmp_path):
+def test_one_failing_criterion(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    inputs = provenance_writer.SealedProvenanceInputs(
-        **_input_fields(_report_dict("fail", ["pass", "fail", "pass"]))
-    )
-    data = _run(repo_root, inputs)
-    _assert_copied_inputs(data)
+    data = _write_and_read(repo_root, _dataclass_inputs(_report(["pass", "fail", "pass"], "fail")))
+    _assert_copied(data)
     assert data["characterization"] == {
         "overall": "fail",
         "criteria_passed": 2,
@@ -150,26 +137,32 @@ def test_one_failed_criterion_characterized_as_fail(tmp_path):
     }
 
 
-def test_plain_dict_inputs_and_attribute_criteria_write_same_manifest(tmp_path):
+def test_plain_dict_inputs_and_attribute_entries(tmp_path):
     root_a = tmp_path / "a"
     root_a.mkdir()
+    expected = _write_and_read(root_a, _dataclass_inputs(_report(["pass", "pass", "pass"], "pass")))
+
+    report = _report(["pass", "pass", "pass"], "pass")
+    report["criteria"] = [_Entry("AC-FOO-00" + str(i + 1), "pass") for i in range(3)]
+    inputs = {
+        "component_id": "comp-foo",
+        "owners": list(OWNERS),
+        "source_path": SOURCE_PATH,
+        "source_hash": SOURCE_HASH,
+        "verifier_version": VERIFIER_VERSION,
+        "verification_report": report,
+    }
     root_b = tmp_path / "b"
     root_b.mkdir()
-
-    dataclass_inputs = provenance_writer.SealedProvenanceInputs(
-        **_input_fields(_report_dict("pass", ["pass", "pass", "pass"]))
-    )
-    data_a = _run(root_a, dataclass_inputs)
-
-    dict_inputs = _input_fields(_report_object("pass", ["pass", "pass", "pass"]))
-    data_b = _run(root_b, dict_inputs)
-
-    _assert_copied_inputs(data_b)
-    assert data_b["characterization"] == {
+    data = _write_and_read(root_b, inputs)
+    _assert_copied(data)
+    assert data["characterization"] == {
         "overall": "pass",
         "criteria_passed": 3,
         "criteria_total": 3,
     }
-    strip = lambda d: {k: v for k, v in d.items() if k != "written_at"}
-    assert strip(data_b) == strip(data_a)
-    assert list(data_b.keys()) == list(data_a.keys())
+    expected_cmp = dict(expected)
+    data_cmp = dict(data)
+    del expected_cmp["written_at"]
+    del data_cmp["written_at"]
+    assert data_cmp == expected_cmp

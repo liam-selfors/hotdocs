@@ -20,8 +20,16 @@ None, "transcript_sha256": None, "turns": None, "tool_calls": None,
  "gate_versions": {"generator": "g"}, "provenance_hit": False,
  "generated_at": "2026-01-01T00:00:00Z",
  "verification_run_id": "foo-attempt-1", "verification_report": None,
- "license_scan": {}, "secret_scan": {}, "assets": [S], "drivers": [D]}
+ "license_scan": {}, "secret_scan": {}, "assets": [S], "drivers": [D],
+ "code_files": {"gen/foo/foo.py": "sha256:c"}}
 ```
 
 "M with k: v" is M with key `k`'s value replaced by `v` (or `k` added
 last); "X with every value None" is X with each of its values `None`.
+
+## Hash values
+
+A test builds every hash-shaped value in code from one repeated
+character, such as `"sha256:" + "a" * 64`, never from a literal of
+mixed hex or base64 digits: the
+repository's secret scan reads such literals as secrets.

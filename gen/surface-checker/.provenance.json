@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T04:08:06Z",
+  "generated_at": "2026-12-23T00:18:18Z",
   "verification_run_id": "surface-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-surface-checker",
@@ -91,6 +91,7 @@
       "R-SURF-007": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9222222222222223,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -288,17 +289,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -377,7 +368,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -489,5 +488,16 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/surface-checker/surface_checker.py": "sha256:c8463b909f2a1ffdbac5fc614319ecac7a2ac620344e5678290b42511165de96",
+    "verification/surface-checker/generated-test/test_ac_surf_001.py": "sha256:c31720b3eb1e9ad64f6d120c1e998b09343b1650060f96a89172b245f1ce2df9",
+    "verification/surface-checker/generated-test/test_ac_surf_002.py": "sha256:593d7d9824fafcaef34f45ff6bb1ba7fcad86b3a984874f452932b73f2803fd0",
+    "verification/surface-checker/generated-test/test_ac_surf_003.py": "sha256:81369ba9d4bb16d0ecc53ad40996d0c17844dabf829681792afd6f328eb5e3e7",
+    "verification/surface-checker/generated-test/test_ac_surf_004.py": "sha256:bc5dc50300a64b6a83308d8d239152b4d25a1649f13ef4f0496d166d6d06900c",
+    "verification/surface-checker/generated-test/test_ac_surf_005.py": "sha256:c5598f1cf567c505c03589be3876afe350d97964255fe6982e872ffce38c7045",
+    "verification/surface-checker/generated-test/test_ac_surf_006.py": "sha256:a1aa5dda90452c272136dfdcdb49a39a9ffa6605511898d675a31d72d329c36d",
+    "verification/surface-checker/generated-test/test_ac_surf_007.py": "sha256:3263c04f64e8d80678a7cb97fc799e3cd359fbf656edb621377ce620c3d003cb",
+    "verification/surface-checker/generated-test/test_ac_surf_008.py": "sha256:262b96770a06247f208551e9cadf0a173f7a875f92f41a162c264a1990e85cfa"
+  }
 }

@@ -7,6 +7,20 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a5 (unreleased)
 
+### Changed
+- A component's provenance record holds the hash of each of its generated
+  files and tests, and `hotdocs verify` misses when they changed
+  (`code differs`, `tests differ`) or when the record's two copies
+  differ (`records differ`). `hotdocs generate` authors a changed test
+  afresh and regenerates changed code. Every record misses once after
+  upgrading; `hotdocs generate <component>` re-verifies the committed
+  code with no regeneration (D449, #95).
+
+### Fixed
+- An environment that cannot be set up, such as a browser that fails to
+  launch, is reported as `environment unavailable` with the step that
+  failed, instead of as a missing record (D448, #93).
+
 ## 0.1.0a4 (2026-12-22)
 
 ### Added

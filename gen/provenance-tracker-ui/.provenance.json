@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:d102b22cf1e1d4fc924848a447a4c8c9e182ae6d5c3952f7bf5a9fcb3054a7ab",
+  "spec_bundle_hash": "sha256:3afe664ce66618b05ddb2bb2d2811ccfb7e8dccc0b0cbd56450cca34247ea36c",
   "spec_bundle_parts": {
-    "spec": "sha256:fff321d783ae8b4db10c176caeb2f6101aab43ea2118fc91ef59bd159dd5392f",
+    "spec": "sha256:0b9cad9a5e1d959e87f33b245862c39017e96318165d27df05c2730dadf3639a",
     "dependency_code": "sha256:e5f7876d689192364d4825f0c8f36f2e4ecc543016e2978416a1b2a027ca8f63"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T15:32:00Z",
+  "generated_at": "2026-12-22T21:55:29Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -349,21 +349,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -420,6 +405,10 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
         "type": "Hex High Entropy String"
       },
@@ -436,7 +425,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -569,5 +566,23 @@
       },
       "lockfile_sha256": null
     }
-  ]
+  ],
+  "code_files": {
+    "gen/provenance-tracker-ui/provenance_tracker_ui.py": "sha256:00f594ac92060210cd6df9638d744ff3c22279b38f647c7b4908b4d1c5d320a4",
+    "gen/provenance-tracker-ui/static/app.js": "sha256:3dc5b8b259be506de8e38df7b273345ee88f358b946befcdf60ca1ebe38b7c4e",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_001.py": "sha256:99157ca4cd604df19b6a2cee7106de5a75a5e96cb94db782b3267044aea58653",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_002.py": "sha256:839d308d81ea5dfa746e8b272d8ef71ee4a5a0f67e206a06ec571197f6d99c47",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_003.py": "sha256:b4a6d42a054ae479ee389a349c788373c12edb52b51233de0416df73f0f2db0b",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_004.py": "sha256:465dedd105dd53f5b964f8eaf820e17d4c4f82173534b59db2b79070970299f3",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_005.py": "sha256:5706a7fd1130c88c0243d131adfe435ed69e9f4f92698960a7d7b02f3a2510e5",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_006.py": "sha256:c27f80e2556b7d3723f9b1f5b255e685d78ea4c750de5c3566c27af5a036f7b0",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_007.py": "sha256:41703f6848303da5330bf8b1af905215fb32fbf72930f176a7326b2cbc33c8ff",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_008.py": "sha256:77a9165dab7226d9e3bb64cc433c16f311638503fdbb0664c0f69bd997679ccd",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_009.py": "sha256:c3d48a34000f5cd3264d62b171da501faa92481e227aa9a12736e7cebb97506e",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_010.py": "sha256:55bd654fb3d5436ebf9210c6d100833c97eaf32088d708fd1ab30ee80e31cfae",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_011.py": "sha256:c31bd6a51a137338589b7e800e3cd73fbf8209c161c5cb506677cea6c0591a2b",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_012.py": "sha256:4a35c0250adc759211a41e0f40cabb8f9bfdd25b118a9b9bcf60dc383d8df1a5",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_013.py": "sha256:c57d1d144d1a49249d4570d2877c3a8fa6557dd9251068cb27f86bc14cb6ceec",
+    "verification/provenance-tracker-ui/generated-test/test_ac_ui_014.py": "sha256:38af6549dccbe4b8f450ff067b3b78e7a84cda976f83b046829515d29bd62c64"
+  }
 }

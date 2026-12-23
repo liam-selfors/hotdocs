@@ -1,107 +1,106 @@
 {
-  "description": "The provenance manifest, .provenance.json.",
   "type": "object",
   "properties": {
     "spec_bundle_hash": {
-      "description": "The generation result's spec bundle hash.",
-      "type": ["string", "null"]
+      "type": ["string", "null"],
+      "description": "The spec bundle hash, from the generation result."
     },
     "spec_bundle_parts": {
-      "description": "The provenance key's spec bundle parts.",
       "type": ["object", "null"],
+      "description": "The provenance key's spec bundle parts.",
       "properties": {
         "spec": {
-          "description": "Hash of the spec part.",
-          "type": "string"
+          "type": "string",
+          "description": "Hash of the spec part."
         },
         "dependency_code": {
-          "description": "Hash of the dependency code part.",
-          "type": "string"
+          "type": "string",
+          "description": "Hash of the dependency code part."
         }
       },
       "required": ["spec", "dependency_code"],
       "additionalProperties": false
     },
     "model_pin": {
-      "description": "The generation result's model.",
-      "type": ["string", "null"]
+      "type": ["string", "null"],
+      "description": "The model, from the generation result."
     },
     "prompt_version": {
-      "description": "The generation result's prompt version.",
-      "type": ["string", "null"]
+      "type": ["string", "null"],
+      "description": "The prompt version, from the generation result."
     },
     "retry_feedback": {
-      "description": "The generation result's retry feedback.",
       "type": ["array", "null"],
+      "description": "The retry feedback the generation was given.",
       "items": {"type": "string"}
     },
     "generation": {
-      "description": "How the code was generated.",
       "type": "object",
+      "description": "How the code was generated.",
       "properties": {
         "mode": {
-          "description": "The generation mode.",
-          "type": "string"
+          "type": "string",
+          "description": "The generation mode."
         },
         "generator_version": {
-          "description": "The generator's gate version.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "description": "The generator's gate version."
         },
         "transcript_sha256": {
-          "description": "Hash of the generation transcript.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "description": "Hash of the generation transcript."
         },
         "turns": {
-          "description": "Number of model turns.",
-          "type": ["integer", "null"]
+          "type": ["integer", "null"],
+          "description": "Number of model turns."
         },
         "tool_calls": {
-          "description": "Number of tool calls.",
-          "type": ["integer", "null"]
+          "type": ["integer", "null"],
+          "description": "Number of tool calls."
         },
         "isolation": {
-          "description": "The generation isolation.",
-          "type": ["string", "null"]
+          "type": ["string", "null"],
+          "description": "The isolation the generation ran under."
         }
       },
       "required": ["mode", "generator_version", "transcript_sha256", "turns", "tool_calls", "isolation"],
       "additionalProperties": false
     },
     "attempts": {
-      "description": "Number of attempts made.",
-      "type": "integer"
+      "type": "integer",
+      "description": "Number of attempts of the landing run."
     },
     "attempt_history": {
-      "description": "The landing run's attempts.",
       "type": "array",
+      "description": "The landing run's attempts.",
       "items": {
         "type": "object",
         "properties": {
           "number": {
-            "description": "The attempt's number.",
-            "type": "integer"
+            "type": "integer",
+            "description": "The attempt's number."
           },
           "outcome": {
-            "description": "The attempt's outcome.",
-            "type": "string"
+            "type": "string",
+            "description": "The attempt's outcome."
           },
           "retry_feedback": {
-            "description": "The attempt's retry feedback.",
             "type": "array",
+            "description": "The retry feedback the attempt was given.",
             "items": {"type": "string"}
           },
           "error_category": {
-            "description": "The attempt's error category.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "The attempt's error category."
           },
           "failed_requirements": {
-            "description": "The attempt's failed requirements.",
             "type": "array",
+            "description": "Requirements the attempt failed.",
             "items": {"type": "string"}
           },
           "transcript_sha256": {
-            "description": "Hash of the attempt's transcript.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "Hash of the attempt's transcript."
           }
         },
         "required": ["number", "outcome", "retry_feedback", "error_category", "failed_requirements", "transcript_sha256"],
@@ -109,73 +108,73 @@
       }
     },
     "pipeline_version": {
-      "description": "The writer's pipeline version.",
-      "type": "string"
+      "type": "string",
+      "description": "The provenance writer's pipeline version."
     },
     "gate_versions": {
-      "description": "Each gate's reported version.",
       "type": "object",
+      "description": "Each gate's own reported version.",
       "additionalProperties": {"type": "string"}
     },
     "provenance_hit": {
-      "description": "Whether provenance-checker reported a hit.",
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Whether the provenance checker reported a hit."
     },
     "generated_at": {
-      "description": "The write time.",
       "type": "string",
+      "description": "The write time.",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
     },
     "verification_run_id": {
-      "description": "The verification run id.",
       "type": "string",
+      "description": "The verification run id.",
       "pattern": "-attempt-[0-9]+$"
     },
     "verification_report": {
-      "description": "The verifier-orchestrator's report.",
       "type": ["object", "null"],
+      "description": "The verifier orchestrator's report.",
       "additionalProperties": true
     },
     "license_scan": {
-      "description": "The license scan result.",
       "type": "object",
+      "description": "The license scanner's result.",
       "additionalProperties": true
     },
     "secret_scan": {
-      "description": "The secret scan result.",
       "type": "object",
+      "description": "The secret scanner's result.",
       "additionalProperties": true
     },
     "assets": {
-      "description": "The verification report's assets.",
       "type": "array",
+      "description": "The verification report's assets.",
       "items": {
         "type": "object",
         "properties": {
           "kind": {
-            "description": "The asset's kind.",
-            "type": "string"
+            "type": "string",
+            "description": "The asset kind."
           },
           "path": {
-            "description": "The asset's path.",
-            "type": "string"
+            "type": "string",
+            "description": "The asset path."
           },
           "definition_sha256": {
-            "description": "Hash of the kind's definition.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "Hash of the kind's definition."
           },
           "adapter_sha256": {
-            "description": "Hash of the kind's adapter.",
-            "type": "string"
+            "type": "string",
+            "description": "Hash of the kind's adapter."
           },
           "versions": {
-            "description": "Program versions.",
             "type": "object",
+            "description": "Program versions.",
             "additionalProperties": {"type": "string"}
           },
           "lockfile_sha256": {
-            "description": "Hash of the kind's lockfile.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "Hash of the kind's lockfile."
           }
         },
         "required": ["kind", "path", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"],
@@ -183,36 +182,41 @@
       }
     },
     "drivers": {
-      "description": "The verification report's drivers.",
       "type": "array",
+      "description": "The verification report's drivers.",
       "items": {
         "type": "object",
         "properties": {
           "name": {
-            "description": "The driver's name.",
-            "type": "string"
+            "type": "string",
+            "description": "The driver name."
           },
           "definition_sha256": {
-            "description": "Hash of the kind's definition.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "Hash of the driver's definition."
           },
           "adapter_sha256": {
-            "description": "Hash of the kind's adapter.",
-            "type": "string"
+            "type": "string",
+            "description": "Hash of the driver's adapter."
           },
           "versions": {
-            "description": "Program versions.",
             "type": "object",
+            "description": "Program versions.",
             "additionalProperties": {"type": "string"}
           },
           "lockfile_sha256": {
-            "description": "Hash of the kind's lockfile.",
-            "type": ["string", "null"]
+            "type": ["string", "null"],
+            "description": "Hash of the driver's lockfile."
           }
         },
         "required": ["name", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"],
         "additionalProperties": false
       }
+    },
+    "code_files": {
+      "type": "object",
+      "description": "Hash of each code and test file.",
+      "additionalProperties": {"type": "string"}
     }
   },
   "required": [
@@ -233,7 +237,8 @@
     "license_scan",
     "secret_scan",
     "assets",
-    "drivers"
+    "drivers",
+    "code_files"
   ],
   "additionalProperties": false
 }
