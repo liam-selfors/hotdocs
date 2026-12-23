@@ -1,13 +1,16 @@
-# hotdocs-criterion: sha256:eaf1f575409b92324b1f99fd7fea1249ce32eccbbe7e5d5024f5c77f4d97cccf
+# hotdocs-criterion: sha256:c8548c92774288ff425cfd0247ea99d78f66545ce68212e787123bb4d478a033
 import re
 
 import test_author
 
 
-SIGNATURE = "zq_lookup(x: int, y: str) -> ZqResult"
-RULE_LINE = "a fake MUST return every field, never a bare list, string or number in its place"
+DEP_ID = "comp-zebra-quux"
+DEP_INTERFACE = "zq_lookup(x: int, y: str) -> ZqResult"
+FAKE_RULE = "a fake MUST return every field, never a bare list, string or number in its place"
 
-REPLY_FILE = "def test_placeholder():\n    assert 1 + 1 == 2\n"
+BEGIN_RE = r"-----BEGIN FILE ([0-9a-f]{32})-----"
+
+GOOD_TEST = "def test_ok():\n    assert True\n"
 
 
 def field(value, name):
@@ -20,7 +23,7 @@ def make_bundle(dependency_interfaces):
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
         "criterion_text": "Given a widget\nWhen it is made\nThen it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 - The widget MUST be made.",
+        "requirement_text": "R-WIDGET-MAKER-001 The widget maker MUST make widgets.",
         "interface": "make_widget(name: str) -> dict",
         "glossary": "",
         "dependency_interfaces": dependency_interfaces,
@@ -39,11 +42,19 @@ def plant_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
-        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
+        "        return {\n"
+        "            'ok': self.ok,\n"
+        "            'findings': list(self.findings),\n"
+        "            'tests_run': self.tests_run,\n"
+        "            'tests_reached': self.tests_reached,\n"
+        "        }\n"
         "\n"
         "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, *, timeout=60.0,\n"
+        "          interpreter=None, assets=None, drivers=None, **kwargs):\n"
         "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
         "        fh.write('probe\\n')\n"
         "    return _Report()\n"
@@ -51,13 +62,15 @@ def plant_probe_stand_in(repo_root, log_path):
     (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def make_mock_backend(prompts):
+def make_mock():
+    prompts = []
+
     def backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        nonce = re.findall(BEGIN_RE, prompt)[-1]
         text = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + REPLY_FILE
+            + GOOD_TEST
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
@@ -67,17 +80,17 @@ def make_mock_backend(prompts):
             "model_call_error": None,
         }
 
-    return backend
+    return backend, prompts
 
 
-def run_author(tmp_path, monkeypatch, dependency_interfaces):
-    repo_root = tmp_path / "repo"
+def run_scenario(tmp_path, monkeypatch, name, dependency_interfaces):
+    repo_root = tmp_path / name
     repo_root.mkdir()
+    log_dir = tmp_path / (name + "-logs")
+    log_dir.mkdir()
+    plant_probe_stand_in(repo_root, log_dir / "probe.log")
     monkeypatch.chdir(repo_root)
-    log_path = tmp_path / "probe_calls.log"
-    plant_probe_stand_in(repo_root, log_path)
-    prompts = []
-    backend = make_mock_backend(prompts)
+    backend, prompts = make_mock()
     result = test_author.author_test(
         make_bundle(dependency_interfaces),
         "mock",
@@ -88,21 +101,18 @@ def run_author(tmp_path, monkeypatch, dependency_interfaces):
 
 
 def test_prompt_includes_dependency_interface_and_fake_rule(tmp_path, monkeypatch):
-    result, prompts = run_author(
-        tmp_path, monkeypatch, {"comp-zebra-quux": SIGNATURE}
+    result, prompts = run_scenario(
+        tmp_path, monkeypatch, "with-deps", {DEP_ID: DEP_INTERFACE}
     )
     assert prompts, "the mock model was never called"
     first = prompts[0]
-    assert isinstance(first, str)
-    assert "comp-zebra-quux" in first
-    assert SIGNATURE in first
-    assert RULE_LINE in first
+    assert DEP_ID in first
+    assert DEP_INTERFACE in first
+    assert FAKE_RULE in first
 
 
 def test_empty_dependency_interfaces_adds_no_entry(tmp_path, monkeypatch):
-    result, prompts = run_author(tmp_path, monkeypatch, {})
+    result, prompts = run_scenario(tmp_path, monkeypatch, "no-deps", {})
     assert field(result, "model_call_error") is None
     assert prompts, "the mock model was never called"
-    first = prompts[0]
-    assert isinstance(first, str)
-    assert "comp-zebra-quux" not in first
+    assert DEP_ID not in prompts[0]

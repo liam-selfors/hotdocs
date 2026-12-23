@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:9f0e75c2beaf437d4421936a38523649b2b4bbe9a627da209fe6f89b99d096cc
+# hotdocs-criterion: sha256:282f49becdd01d0152cd327baccb362e24b3ead4ee5374d86d5b4ce23d0cbe11
 import re
+from pathlib import Path
 
 import test_author
 
@@ -14,14 +15,9 @@ def body(content):
 
 
 def _write_probe_stand_in(repo_root, log_path):
-    probe_dir = repo_root / "gen" / "test-probe"
-    probe_dir.mkdir(parents=True, exist_ok=True)
+    target = repo_root / "gen" / "test-probe" / "test_probe.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
     source = (
-        "import json\n"
-        "\n"
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
@@ -31,19 +27,22 @@ def _write_probe_stand_in(repo_root, log_path):
         "\n"
         "    def to_dict(self):\n"
         "        return {\n"
-        "            " + repr("ok") + ": self.ok,\n"
-        "            " + repr("findings") + ": [dict(f) for f in self.findings],\n"
-        "            " + repr("tests_run") + ": self.tests_run,\n"
-        "            " + repr("tests_reached") + ": self.tests_reached,\n"
+        "            'ok': self.ok,\n"
+        "            'findings': list(self.findings),\n"
+        "            'tests_run': self.tests_run,\n"
+        "            'tests_reached': self.tests_reached,\n"
         "        }\n"
         "\n"
         "\n"
+        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "\n"
+        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG_PATH, " + repr("a") + ", encoding=" + repr("utf-8") + ") as f:\n"
-        "        f.write(json.dumps(test_source) + " + repr("\n") + ")\n"
+        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('probe\\n')\n"
         "    return _Report()\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    target.write_text(source, encoding="utf-8")
 
 
 def _bundle():
@@ -51,35 +50,36 @@ def _bundle():
         "component_id": "comp-widget-maker",
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget, When it is made, Then it exists.",
-        "requirement_text": "R-WIDGET-MAKER-001 - make_widget MUST return a widget.",
+        "criterion_text": "Given a widget, When made, Then it exists.",
+        "requirement_text": "R-WIDGET-MAKER-001 widgets MUST be made.",
         "interface": "make_widget() -> dict",
         "glossary": "",
         "dependency_interfaces": {},
     }
 
 
-def test_deleted_test_is_authored_afresh_with_no_cache(tmp_path, monkeypatch):
-    repo_root = tmp_path
+def test_deleted_test_is_authored_afresh_without_cache(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     monkeypatch.chdir(repo_root)
 
-    probe_log = repo_root / "probe_calls.log"
+    probe_log = tmp_path / "probe_calls.log"
     _write_probe_stand_in(repo_root, probe_log)
 
     calls = []
-    contents = ["import x", "import y"]
+    replies = ["import x", "import y"]
 
     def mock_backend(prompt, model, **params):
-        calls.append(prompt)
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-        index = min(len(calls) - 1, len(contents) - 1)
-        reply = (
-            "-----BEGIN FILE " + nonce + "-----\n"
-            + contents[index]
-            + "\n-----END FILE " + nonce + "-----"
+        n = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        index = min(len(calls), len(replies) - 1)
+        calls.append(model)
+        text = (
+            "-----BEGIN FILE " + n + "-----\n"
+            + replies[index]
+            + "\n-----END FILE " + n + "-----"
         )
         return {
-            "text": reply,
+            "text": text,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
@@ -88,19 +88,20 @@ def test_deleted_test_is_authored_afresh_with_no_cache(tmp_path, monkeypatch):
     bundle = _bundle()
 
     first = test_author.author_test(
-        bundle, "mock", repo_root=repo_root, llm_backend=mock_backend
+        bundle, "mock", 0, repo_root=repo_root, llm_backend=mock_backend
     )
     assert field(first, "model_call_error") is None
     first_file = field(first, "file")
     assert first_file is not None
-    written = repo_root / first_file["path"]
-    assert written.is_file()
+    first_path = repo_root / first_file["path"]
+    assert first_path.is_file()
+    assert body(first_file["content"]) == "import x"
 
-    written.unlink()
-    assert not written.exists()
+    first_path.unlink()
+    assert not first_path.exists()
 
     second = test_author.author_test(
-        bundle, "mock", repo_root=repo_root, llm_backend=mock_backend
+        bundle, "mock", 0, repo_root=repo_root, llm_backend=mock_backend
     )
     assert field(second, "model_call_error") is None
 

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9efd72251a5c39a52f640c3ba9fa4aaeccfe026f95d1e0d3c95fc1e7d2a3056a
+# hotdocs-criterion: sha256:394ce0223a6caa6ddbf4043965e4d281697c4020b0d7e8fdc28b00971ab0b401
 import hashlib
 import json
 import re
@@ -7,12 +7,7 @@ from pathlib import Path
 import test_author
 
 
-CRITERION_TEXT = "Given a\nWhen b\nThen c"
-REQUIREMENT_TEXT = "R-X-1 MUST c"
-INTERFACE = "I"
-GLOSSARY = "G"
 HEADER_PREFIX = "# hotdocs-criterion:"
-EXPECTED_PATH = "verification/foo/generated-test/test_ac_foo_001.py"
 
 
 def field(value, name):
@@ -23,23 +18,20 @@ def make_bundle(testing):
     return {
         "component_id": "comp-foo",
         "criterion_id": "AC-FOO-001",
-        "covers": "R-FOO-001",
-        "criterion_text": CRITERION_TEXT,
-        "requirement_text": REQUIREMENT_TEXT,
-        "interface": INTERFACE,
-        "glossary": GLOSSARY,
+        "covers": "R-X-1",
+        "criterion_text": "Given a\nWhen b\nThen c",
+        "requirement_text": "R-X-1 MUST c",
+        "interface": "I",
+        "glossary": "G",
         "dependency_interfaces": {},
         "testing": testing,
     }
 
 
-def expected_hex(testing):
+def expected_hex(bundle):
     payload = {
-        "criterion_text": CRITERION_TEXT,
-        "requirement_text": REQUIREMENT_TEXT,
-        "interface": INTERFACE,
-        "glossary": GLOSSARY,
-        "testing": testing,
+        k: bundle[k]
+        for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")
     }
     text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -69,7 +61,7 @@ def plant_probe(repo_root, log_path):
     (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def make_mock(content):
+def make_backend(content):
     def backend(prompt, model, **params):
         nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
         text = (
@@ -77,60 +69,69 @@ def make_mock(content):
             + content
             + "\n-----END FILE " + nonce + "-----"
         )
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
+        return {
+            "text": text,
+            "model": model,
+            "backend": "mock",
+            "model_call_error": None,
+        }
 
     return backend
 
 
-def run(repo_root, monkeypatch, testing, content):
-    repo_root.mkdir(parents=True, exist_ok=True)
+def run_author(tmp_path, monkeypatch, name, bundle, content):
+    repo_root = tmp_path / name
+    repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    log_path = repo_root.parent / (repo_root.name + "-probe.log")
+    log_path = tmp_path / (name + "-probe.log")
     plant_probe(repo_root, log_path)
     result = test_author.author_test(
-        make_bundle(testing), "mock", repo_root=repo_root, llm_backend=make_mock(content)
+        bundle, "mock", repo_root=repo_root, llm_backend=make_backend(content)
     )
-    assert field(result, "model_call_error") is None
-    assert log_path.is_file()
-    assert log_path.read_text(encoding="utf-8").count("probe\n") >= 1
-    file = field(result, "file")
-    assert file is not None
-    return file
+    return repo_root, result, log_path
 
 
-def test_header_is_computed_from_bundle_and_prefixes_model_content(tmp_path, monkeypatch):
-    repo_root = tmp_path / "s1"
-    file = run(repo_root, monkeypatch, "T", "import x")
-    expected = HEADER_PREFIX + " sha256:" + expected_hex("T") + "\n" + "import x"
-    assert file["content"] == expected
-    assert file["path"] == EXPECTED_PATH
-    written = (repo_root / file["path"]).read_bytes().decode("utf-8")
-    assert written == expected
+def test_ac_author_028_criterion_header(tmp_path, monkeypatch):
+    # Scenario 1: header computed from the bundle, followed by the model's content.
+    bundle1 = make_bundle("T")
+    hex1 = expected_hex(bundle1)
+    repo1, result1, log1 = run_author(tmp_path, monkeypatch, "r1", bundle1, "import x")
 
+    assert field(result1, "model_call_error") is None
+    file1 = field(result1, "file")
+    assert file1 is not None
+    expected1 = "# hotdocs-criterion: sha256:" + hex1 + "\n" + "import x"
+    content1 = field(file1, "content")
+    assert content1 == expected1
+    written1 = (repo1 / field(file1, "path")).read_text(encoding="utf-8")
+    assert written1 == expected1
+    assert log1.is_file()
 
-def test_header_hex_changes_with_testing(tmp_path, monkeypatch):
-    first = run(tmp_path / "s1", monkeypatch, "T", "import x")
-    second = run(tmp_path / "s2", monkeypatch, "T2", "import x")
-    first_line = first["content"].split("\n", 1)[0]
-    second_line = second["content"].split("\n", 1)[0]
-    assert first_line.startswith(HEADER_PREFIX + " sha256:")
-    assert second_line.startswith(HEADER_PREFIX + " sha256:")
-    first_hex = first_line[len(HEADER_PREFIX + " sha256:"):]
-    second_hex = second_line[len(HEADER_PREFIX + " sha256:"):]
-    assert first_hex != second_hex
-    assert second_hex == expected_hex("T2")
+    # Scenario 2: changing testing changes the header's hex.
+    bundle2 = make_bundle("T2")
+    repo2, result2, _ = run_author(tmp_path, monkeypatch, "r2", bundle2, "import x")
+    assert field(result2, "model_call_error") is None
+    file2 = field(result2, "file")
+    assert file2 is not None
+    first2 = field(file2, "content").split("\n", 1)[0]
+    assert first2.startswith("# hotdocs-criterion: sha256:")
+    hex2 = first2[len("# hotdocs-criterion: sha256:"):]
+    assert hex2 == expected_hex(bundle2)
+    assert hex2 != hex1
 
-
-def test_model_supplied_header_is_replaced_not_repeated(tmp_path, monkeypatch):
-    repo_root = tmp_path / "s3"
-    file = run(
-        repo_root, monkeypatch, "T", "# hotdocs-criterion: sha256:0000\nimport x"
+    # Scenario 3: a model-supplied header line is replaced, never repeated.
+    bundle3 = make_bundle("T")
+    repo3, result3, _ = run_author(
+        tmp_path, monkeypatch, "r3", bundle3,
+        "# hotdocs-criterion: sha256:0000\nimport x",
     )
-    content = file["content"]
-    lines = content.split("\n")
-    header_lines = [i for i, line in enumerate(lines) if line.startswith(HEADER_PREFIX)]
-    assert header_lines == [0]
-    assert lines[0] == HEADER_PREFIX + " sha256:" + expected_hex("T")
-    assert content == lines[0] + "\n" + "import x"
-    written = (repo_root / file["path"]).read_bytes().decode("utf-8")
-    assert written == content
+    assert field(result3, "model_call_error") is None
+    file3 = field(result3, "file")
+    assert file3 is not None
+    content3 = field(file3, "content")
+    lines3 = content3.split("\n")
+    header_lines = [ln for ln in lines3 if ln.startswith(HEADER_PREFIX)]
+    assert len(header_lines) == 1
+    assert lines3[0].startswith(HEADER_PREFIX)
+    assert lines3[0] == "# hotdocs-criterion: sha256:" + expected_hex(bundle3)
+    assert content3 == "# hotdocs-criterion: sha256:" + expected_hex(bundle3) + "\nimport x"

@@ -1,22 +1,16 @@
-# hotdocs-criterion: sha256:1854e985b00bdd923e9d3b1128c76a84c92114f56fc136b4f34f22f25ef67fcf
+# hotdocs-criterion: sha256:f5f5b039abfe25ff99e80662fd925ed0af03556dc98afb9698653712b6d1563f
 import re
 
 import test_author
 
 
 EXPECTED_LINE = (
-    "- Every list-valued frontmatter field (`owners`, `depends_on`, `realizes`, `uses_var`) "
-    "uses YAML flow style, such as `owners: [a, b]`, never block style (`- a` lines), "
-    "which the frontmatter reader does not read as a list."
+    "- Every list-valued frontmatter field (`owners`, `depends_on`, `realizes`, "
+    "`uses_var`) uses YAML flow style, such as `owners: [a, b]`, never block style "
+    "(`- a` lines), which the frontmatter reader does not read as a list."
 )
 
-NONCE_RE = re.compile(r"-----BEGIN FILE ([0-9a-f]{32})-----")
-
-MARKED_TEST_FILE = "def test_placeholder():\n    assert 1 + 1 == 2\n"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+TEST_FILE = "def test_placeholder():\n    assert True\n"
 
 
 def _write_probe_stand_in(repo_root, log_path):
@@ -31,16 +25,14 @@ def _write_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
+        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
         "\n"
         "\n"
-        "def probe(test_source, criterion_bundle, module_name, *, timeout=60.0,\n"
-        "          interpreter=None, assets=None, drivers=None, **kwargs):\n"
+        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
         "        fh.write('probe\\n')\n"
         "    return _Report()\n"
@@ -48,13 +40,13 @@ def _write_probe_stand_in(repo_root, log_path):
     (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def _make_mock_backend(prompts):
+def _make_mock(prompts):
     def backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = NONCE_RE.findall(prompt)[-1]
+        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
         text = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + MARKED_TEST_FILE
+            + TEST_FILE
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
@@ -67,7 +59,7 @@ def _make_mock_backend(prompts):
     return backend
 
 
-def test_ac_author_014_prompt_holds_flow_style_block(tmp_path, monkeypatch):
+def test_prompt_holds_flow_style_block_r_author_014(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
@@ -87,10 +79,9 @@ def test_ac_author_014_prompt_holds_flow_style_block(tmp_path, monkeypatch):
     }
 
     prompts = []
-    backend = _make_mock_backend(prompts)
+    mock = _make_mock(prompts)
 
-    test_author.author_test(bundle, "mock", repo_root=repo_root, llm_backend=backend)
+    test_author.author_test(bundle, "mock", repo_root=repo_root, llm_backend=mock)
 
     assert prompts, "the mock model was never called"
-    first_prompt = prompts[0]
-    assert EXPECTED_LINE in first_prompt.splitlines()
+    assert EXPECTED_LINE in prompts[0].splitlines()
