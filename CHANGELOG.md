@@ -5,7 +5,7 @@ All notable changes to hotdocs are listed here. hotdocs follows
 `main` carries the next version with a `.devN` suffix, so a build from a
 checkout never reports the same version as a published release (#78).
 
-## 0.1.0a6 (unreleased)
+## 0.1.0a6 (2026-12-23)
 
 ### Added
 - `hotdocs generate --reverify-only`, with several components or
