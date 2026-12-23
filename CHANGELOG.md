@@ -5,6 +5,8 @@ All notable changes to hotdocs are listed here. hotdocs follows
 `main` carries the next version with a `.devN` suffix, so a build from a
 checkout never reports the same version as a published release (#78).
 
+## 0.1.0a8 (unreleased)
+
 ## 0.1.0a7 (2026-12-23)
 
 ### Fixed
