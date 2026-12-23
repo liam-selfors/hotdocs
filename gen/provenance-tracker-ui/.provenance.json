@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3afe664ce66618b05ddb2bb2d2811ccfb7e8dccc0b0cbd56450cca34247ea36c",
+  "spec_bundle_hash": "sha256:909c83e336eac22437dbcd4ecd3004971bc4310e44457d1e7334045b2ddaae0b",
   "spec_bundle_parts": {
     "spec": "sha256:0b9cad9a5e1d959e87f33b245862c39017e96318165d27df05c2730dadf3639a",
-    "dependency_code": "sha256:e5f7876d689192364d4825f0c8f36f2e4ecc543016e2978416a1b2a027ca8f63"
+    "dependency_code": "sha256:349bd24317ef06d6f6cdebfd604c0d3edbabc4a621fe1ab314f08fbeeba6d8d8"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T21:55:29Z",
+  "generated_at": "2026-12-23T03:23:29Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
