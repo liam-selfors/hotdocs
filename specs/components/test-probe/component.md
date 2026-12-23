@@ -78,3 +78,7 @@ None.
 - `D452`: `R-PROBE-010`, `AC-PROBE-011`: the stub run holds the bundle's
   shared fixtures as `hotdocs_fixtures`, never an unknown import;
   `test-probe@1.6.0`.
+- `D455`: `R-PROBE-001`, `R-PROBE-004`, `AC-PROBE-012`, `AC-PROBE-013`:
+  a string `ast.parse` cannot parse, for any reason, is not embedded
+  code, and an unparsable test is a `syntax_error` finding, never an
+  exception; `test-probe@1.7.0`.

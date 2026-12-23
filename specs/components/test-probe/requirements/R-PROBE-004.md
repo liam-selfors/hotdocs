@@ -7,7 +7,11 @@
   (`dict[str, str]` is one), and `*` alone, `self` and `/` are not
   parameters. A `def` is a fake, and checked, only when it stands in for
   a dependency function: one inside a string literal of the test that
-  parses as Python, a fake module's source; or a top-level `def`, or a
+  parses as Python, a fake module's source. A string literal on which
+  `ast.parse` raises any exception (`SyntaxError`, `ValueError`, such as
+  a `UnicodeEncodeError` for a lone surrogate or a null byte,
+  `RecursionError` or `MemoryError`) is not a module's source and is
+  skipped, never raising out of `probe` (`D455`); or a top-level `def`, or a
   simple `name = other_name` alias of one, installed under a dependency
   function's name by `monkeypatch.setattr(target, "<name>", fn)`,
   `setattr(target, "<name>", fn)` or `target.<name> = fn`, checked as

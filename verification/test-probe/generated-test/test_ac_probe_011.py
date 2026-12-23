@@ -1,9 +1,5 @@
-# hotdocs-criterion: sha256:aec53cae80540f39d946a5d75ed373aaee272d682cbcf19817915a40bf818013
+# hotdocs-criterion: sha256:5d2f0ad0e220d3669565b5f717d9e6c7a3aef68d250c80a2c220489e8f63f417
 import test_probe
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 SOURCE = (
@@ -16,25 +12,35 @@ SOURCE = (
 )
 
 
-def _kinds(report):
-    return [field(f, "kind") for f in field(report, "findings")]
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def test_fixture_import_resolves_when_fixtures_present():
-    bundle = {"fixtures": {"helper": "def two():\n    return 2\n"}}
+def test_fixtures_present_import_resolves_and_fixture_runs():
+    bundle = {
+        "dependency_interfaces": {},
+        "fixtures": {"helper": "def two():\n    return 2\n"},
+    }
     report = test_probe.probe(SOURCE, bundle, "foo")
+
     findings = field(report, "findings")
+    kinds = [field(f, "kind") for f in findings]
+
     assert field(report, "ok") is True, findings
-    assert "unknown_import" not in _kinds(report), findings
+    assert "unknown_import" not in kinds, findings
+    # The fixture is called before the code under test is reached, so the
+    # one test reaching the stub shows the fixture ran and returned 2.
+    assert field(report, "tests_run") == 1, findings
+    assert field(report, "tests_reached") == 1, findings
 
 
-def test_fixture_import_reported_when_fixtures_empty():
-    bundle = {"fixtures": {}}
+def test_fixtures_empty_reports_unknown_import():
+    bundle = {"dependency_interfaces": {}, "fixtures": {}}
     report = test_probe.probe(SOURCE, bundle, "foo")
+
     findings = field(report, "findings")
-    matching = [
-        f for f in findings
-        if field(f, "kind") == "unknown_import"
-        and "hotdocs_fixtures" in field(f, "message")
-    ]
-    assert matching, findings
+    unknown = [f for f in findings if field(f, "kind") == "unknown_import"]
+
+    assert unknown, findings
+    assert any("hotdocs_fixtures" in field(f, "message") for f in unknown), findings
+    assert field(report, "ok") is False

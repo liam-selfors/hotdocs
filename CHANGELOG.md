@@ -11,6 +11,9 @@ checkout never reports the same version as a published release (#78).
 - `hotdocs generate --reverify-only` leaves a sealed component whose
   record is current alone, so a run that finds nothing stale changes no
   file (D453).
+- `hotdocs verify` no longer stops with a traceback when a test holds a
+  string that cannot be parsed as Python, such as a lone surrogate. Such
+  a string is simply not a fake module. A regression in 0.1.0a6 (D455).
 
 ## 0.1.0a6 (2026-12-23)
 
