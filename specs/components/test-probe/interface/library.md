@@ -6,7 +6,7 @@ One module file, `test_probe.py`, never a package.
 probe(test_source: str, criterion_bundle, module_name: str | list[str], *,
       timeout: float = 60.0, interpreter: str | None = None,
       assets: list[str] | None = None, drivers: list[str] | None = None) -> ProbeReport
-GATE_VERSION: str  # "test-probe@1.6.0"
+GATE_VERSION: str  # "test-probe@1.7.0"
 ```
 
 `interpreter` is the Python that runs the component's tests, the
