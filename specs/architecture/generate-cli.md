@@ -82,7 +82,8 @@ next argument.
   `mutation_survivors` (`D427`), and
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
-  access), then `removed <path>` for each of `removed_tests` (`D447`).
+  access), then `removed <path>` for each of `removed_tests` (`D447`),
+  then `note: <text>` for each of `notes` (`D454`).
   With `--reverify-only`, a `reverify_refused` result's first line is
   followed by `miss: <miss_reason>`, then
   `run hotdocs generate <component-id> to regenerate it`; a

@@ -21,7 +21,7 @@ None, "transcript_sha256": None, "turns": None, "tool_calls": None,
  "generated_at": "2026-01-01T00:00:00Z",
  "verification_run_id": "foo-attempt-1", "verification_report": None,
  "license_scan": {}, "secret_scan": {}, "assets": [S], "drivers": [D],
- "code_files": {"gen/foo/foo.py": "sha256:c"}}
+ "code_files": {"gen/foo/foo.py": "sha256:c"}, "depends_on": []}
 ```
 
 "M with k: v" is M with key `k`'s value replaced by `v` (or `k` added

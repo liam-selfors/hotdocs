@@ -15,7 +15,8 @@
   "license_scan": { "...": "a LicenseScanResult" },
   "secret_scan": { "...": "a SecretScanResult" },
   "removed_tests": [],
-  "miss_reason": null
+  "miss_reason": null,
+  "notes": []
 }
 ```
 
@@ -70,6 +71,9 @@ to `repo_root` of the generated tests deleted on this run: those no
 criterion asks for any more (`R-GATE-015`) and those `check_provenance`
 reported changed since they were verified (`R-GATE-016`), together
 sorted as strings, `[]` when none, on every path.
+
+`notes` is `check_provenance`'s `notes` on a non-sealed miss (`[]`
+when absent), and `[]` otherwise (`D454`).
 
 `miss_reason` is `check_provenance`'s `reason` on a non-sealed miss,
 and `null` on a short-circuiting hit or for a sealed component

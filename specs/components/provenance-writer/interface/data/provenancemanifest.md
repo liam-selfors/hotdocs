@@ -29,13 +29,15 @@ The manifest's definition: its top-level keys are exactly these
               "lockfile_sha256": null}],
   "drivers": [],
   "code_files": {"gen/x/x.py": "sha256:...",
-                 "verification/x/generated-test/test_ac_x_001.py": "sha256:..."}
+                 "verification/x/generated-test/test_ac_x_001.py": "sha256:..."},
+  "depends_on": ["comp-bar", "comp-baz"]
 }
 ```
 
 `assets` and `drivers` are the `verification_report`'s, verbatim
 (`R-PROV-022`). `code_files` is `code_files(component_id, repo_root)`
-as the manifest is written (`R-PROV-025`, `D449`).
+as the manifest is written (`R-PROV-025`, `D449`). `depends_on` is a
+sorted list of strings (`R-PROV-026`, `D454`).
 
 **Shape.** Every key shown is always present, in every object, and no
 other key appears in the manifest, `spec_bundle_parts`, `generation`, an
