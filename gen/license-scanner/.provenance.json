@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:295d2fe3b05261d5b1c89505a71ca26c679da5d4d35ae07aedb437996fc234df",
+  "spec_bundle_hash": "sha256:0c3d566be3bdcc06fe08cce64747fc138d16059d5eca9d37f17f823c6adaf127",
   "spec_bundle_parts": {
-    "spec": "sha256:774167bfbf9ee584d0cdbfe6ae4524058e928fe2e3146dd8b635edf37ba58b40",
+    "spec": "sha256:08fac6fb17fbdd14a1f6ff507580cd0fdcc8ed6294a557e7b7a7f6d3ddc9c210",
     "dependency_code": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:44:45Z",
+  "generated_at": "2026-12-23T08:39:19Z",
   "verification_run_id": "license-scanner-attempt-1",
   "verification_report": {
     "component_id": "comp-license-scanner",
@@ -133,6 +142,12 @@
         "covers": "R-LICENSE-012",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LICENSE-016",
+        "covers": "R-LICENSE-012",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -151,24 +166,20 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.84,
+    "mutation_score": 0.8709677419354839,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 75,
-    "mutation_killed": 63,
+    "mutation_mutants": 62,
+    "mutation_killed": 54,
     "mutation_survivors": [
-      "license_scanner.py:71: isinstance(value, (int, float)) and (not isinstance(value, bool)) -> isinstance(value, (int, float)) or not isinstance(value, bool)",
-      "license_scanner.py:169: parent.name == 'gen' -> parent.name != 'gen'",
-      "license_scanner.py:178: tool_root is None -> tool_root is not None",
-      "license_scanner.py:180: tool_root / 'gen' / 'cache-manager' -> tool_root / 'gen' * 'cache-manager'",
-      "license_scanner.py:351: result.reason == NO_CORPUS -> result.reason != NO_CORPUS",
-      "license_scanner.py:89: False -> True",
-      "license_scanner.py:180: tool_root / 'gen' -> tool_root * 'gen'",
-      "license_scanner.py:285: False -> True",
-      "license_scanner.py:376: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
-      "license_scanner.py:220: exc.code in (401, 403) -> exc.code not in (401, 403)",
-      "license_scanner.py:226: str(exc) or 'timed out' -> str(exc) and 'timed out'",
-      "license_scanner.py:255: False -> True"
+      "license_scanner.py:60: isinstance(value, (int, float)) and (not isinstance(value, bool)) -> isinstance(value, (int, float)) or not isinstance(value, bool)",
+      "license_scanner.py:344: result['reason'] == 'no-reference-corpus' -> result['reason'] != 'no-reference-corpus'",
+      "license_scanner.py:212: isinstance(exc, TimeoutError) or isinstance(getattr(exc, 'reason', None), TimeoutError) -> isinstance(exc, TimeoutError) and isinstance(getattr(exc, 'reason', None), TimeoutError)",
+      "license_scanner.py:242: _tool_root() / 'gen' / 'cache-manager' -> _tool_root() / 'gen' * 'cache-manager'",
+      "license_scanner.py:318: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
+      "license_scanner.py:209: exc.code in (401, 403) -> exc.code not in (401, 403)",
+      "license_scanner.py:235: p.name == 'gen' -> p.name != 'gen'",
+      "license_scanner.py:242: _tool_root() / 'gen' -> _tool_root() * 'gen'"
     ],
     "assets": [
       {
@@ -554,7 +565,7 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/license-scanner/license_scanner.py": "sha256:6c6b1c30edb87db6dfa1a99dcb6ae1949e64637807382af47cac55a7c6a8d295",
+    "gen/license-scanner/license_scanner.py": "sha256:5f59a00998cb722c60f9f786149039d22e1a87173797ae5a37dfacb9498b76e1",
     "verification/license-scanner/generated-test/test_ac_license_001.py": "sha256:5d3963d1e9f9618d4d16713a88cb9d600523f733bbab2ab3df92eb863c0bb811",
     "verification/license-scanner/generated-test/test_ac_license_002.py": "sha256:2fe0cdaf33a935b074330e24e34aadf5824e6cb62a7944a221f58449d0eac330",
     "verification/license-scanner/generated-test/test_ac_license_003.py": "sha256:2525da3dcd0996a827a06b7792bd3e2b645204ec0857a63a48420d8f4ee2dc75",
@@ -571,6 +582,7 @@
     "verification/license-scanner/generated-test/test_ac_license_012.py": "sha256:b2575a0dbcfaf3ea73a35c9cfed97f6ded2cf9f453fc7559ac08836dac7c9f10",
     "verification/license-scanner/generated-test/test_ac_license_013.py": "sha256:f17356635372cf37b396919143b9f48e6095adc8dfca2136d27bbeceac0bce30",
     "verification/license-scanner/generated-test/test_ac_license_014.py": "sha256:c509e28316de511b6e84dd5cf2d3288741560c684d8aaec0bf2ec703f1f65cda",
-    "verification/license-scanner/generated-test/test_ac_license_015.py": "sha256:960eb4a546b5841ff4b5a11ad9dd4f151feafb75db2d585d1579437ace9e3709"
+    "verification/license-scanner/generated-test/test_ac_license_015.py": "sha256:2fbad21edfde6fa14f3a8e286d6dbb870e0d141c1ca1fe6f763666486cb26bdd",
+    "verification/license-scanner/generated-test/test_ac_license_016.py": "sha256:4ebd3595b29aa14d2bbbec947c1f2421bebe5c25b93ddb4d43f0c26b11fc5684"
   }
 }
