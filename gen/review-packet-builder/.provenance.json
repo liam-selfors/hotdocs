@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d6d0a60190273f03210f336319d19c46dc1fc36f3325c24c5ed6c097c096b8c4",
+  "spec_bundle_hash": "sha256:587062b96c76ed59deef413ef557a5a0021320f7587cfe766e6670882fb75514",
   "spec_bundle_parts": {
     "spec": "sha256:fa45c856ee82fc3ed9587e0352acad009159a970fb52d23b37cf4bd31d28bdf6",
-    "dependency_code": "sha256:d27fe698a648dd56ccdc367064509fb69eca743bdf8b5d576cf307df0431921e"
+    "dependency_code": "sha256:1c93369d14da1460ebebfc79e412a8bf0ee9803fd2bf8f048503c5384e1cdc59"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T22:03:08Z",
+  "generated_at": "2026-12-23T03:31:24Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",

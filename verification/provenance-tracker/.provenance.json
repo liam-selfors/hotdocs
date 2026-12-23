@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:28425150812b2b40de368312f29676201f90fd10bc7652792a9148c44baa618c",
+  "spec_bundle_hash": "sha256:529ac950a1d82cef3a8ff75b4582abe7f649db80899df6a07d0cf2f139bd1b23",
   "spec_bundle_parts": {
-    "spec": "sha256:801797f4fca90ef1856cfd57d5d7b28695d490628bd73907e2c5c4339f3da02c",
-    "dependency_code": "sha256:8916399c389c9de4159eb42173c228df6f54446b3753b08a64a227b6c4bc8286"
+    "spec": "sha256:19aee5bdbe97ddd596966b20425053d3c7fc50890a088bb813b58c3856a9b834",
+    "dependency_code": "sha256:1d24e36a8e05703ca30f7008162e7bf4dd44cf697197ef51fb65a54f8a0d0e1c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T21:52:15Z",
+  "generated_at": "2026-12-23T03:12:56Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -154,6 +154,12 @@
         "covers": "R-TRACK-017",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-025",
+        "covers": "R-TRACK-009",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -173,22 +179,24 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9047619047619048,
+    "mutation_score": 0.88,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 105,
-    "mutation_killed": 95,
+    "mutation_mutants": 100,
+    "mutation_killed": 88,
     "mutation_survivors": [
-      "provenance_tracker.py:54: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
-      "provenance_tracker.py:86: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "provenance_tracker.py:90: directory / module_name / '__init__.py' -> directory / module_name * '__init__.py'",
-      "provenance_tracker.py:86: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "provenance_tracker.py:90: directory / module_name -> directory * module_name",
-      "provenance_tracker.py:373: True -> False",
-      "provenance_tracker.py:389: True -> False",
-      "provenance_tracker.py:63: not key.startswith('_') and (not callable(item)) -> not key.startswith('_') or not callable(item)",
-      "provenance_tracker.py:80: parent.name == 'gen' -> parent.name != 'gen'",
-      "provenance_tracker.py:44: True -> False"
+      "provenance_tracker.py:65: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+      "provenance_tracker.py:101: parent.name == 'gen' -> parent.name != 'gen'",
+      "provenance_tracker.py:111: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "provenance_tracker.py:114: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
+      "provenance_tracker.py:111: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "provenance_tracker.py:114: base / module_name -> base * module_name",
+      "provenance_tracker.py:399: True -> False",
+      "provenance_tracker.py:407: True -> False",
+      "provenance_tracker.py:74: not key.startswith('_') and (not callable(item)) -> not key.startswith('_') or not callable(item)",
+      "provenance_tracker.py:118: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "provenance_tracker.py:453: True -> False",
+      "provenance_tracker.py:56: True -> False"
     ],
     "assets": [
       {
@@ -232,7 +240,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -574,25 +582,26 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/provenance-tracker/provenance_tracker.py": "sha256:281b270b12eb1f3c145fcb3b8b695a7e72b03c71b53aa112714d0123e86d2e9d",
+    "gen/provenance-tracker/provenance_tracker.py": "sha256:f4bbd7c1eebf4ef876971331b4ad440da91e9952574b52803788221c4088cf68",
     "verification/provenance-tracker/generated-test/test_ac_track_004.py": "sha256:ce64a434250bb8a75dc0f09b5c304137cbf3bf6ca6e65d6d3ef11e4dc0faedcb",
     "verification/provenance-tracker/generated-test/test_ac_track_007.py": "sha256:714c1ef8b74681c198144d2fa326c9a6111a33fd23f10d31f84e0973323b9d6b",
     "verification/provenance-tracker/generated-test/test_ac_track_008.py": "sha256:37b8babddc55172799feea99157906b0831713608fc8bc1536f532c8ec7a9e7c",
-    "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:c5c937a293b5dc3d5f257f1f59f07741b880f6230dc450b5a600c37ec8269bb6",
+    "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:d138721446b33e8cb54cd5a073a166ee717352d2d7c8073efaaa10e20ec3a378",
     "verification/provenance-tracker/generated-test/test_ac_track_010.py": "sha256:f3aa93aa3c71a128ae14433510f8a33c2906b574ebe5ed2ead2335a5e542e48e",
     "verification/provenance-tracker/generated-test/test_ac_track_011.py": "sha256:c23f63eca2bf620594266ab48360b18c6ea37d1b85e3d0c1ba836b22289352d7",
     "verification/provenance-tracker/generated-test/test_ac_track_012.py": "sha256:3de0d39ce86477db4c2cec27e19848b926f3f078216787dfa6e2d7fd31befede",
-    "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:b2f9c6611e3dd77c8bfe6721f818c3cf922522d554c05fcd85c20543e92cd165",
-    "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:19a6f07faf2440424fc76885243276e77c527006520f6822cc2b607bf92166e7",
+    "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:70c440935babf0d0e5305321483972f32398f624fe261cc14aa5fbf923b445f3",
+    "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:bca200cd2bdb3cfac5c89b7e952d26277a82a7340a9decdf98f36f01fdfda2f0",
     "verification/provenance-tracker/generated-test/test_ac_track_015.py": "sha256:bb19d3e4dda39e1d1420e60d4500b882aca7d82037a7df52413af02bdc88a02b",
     "verification/provenance-tracker/generated-test/test_ac_track_016.py": "sha256:ee7d4de697254d7e963cb645986d4023a719fbd749e0b719f364f4366a361f30",
     "verification/provenance-tracker/generated-test/test_ac_track_017.py": "sha256:f944a1aff137dc9ea64c269aff7cbb5e81b91f0edf56138e344b386afcfd06c1",
-    "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:6dc9c9db8a61f91a69dc3a6d7d6587efed9192fbeee6e369fc67b996e32dd4a9",
+    "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:78bc1e9b23a2fb9f918a7108016a912706a80b7387ecf3f892b47e550d9661c4",
     "verification/provenance-tracker/generated-test/test_ac_track_019.py": "sha256:8e7416386e52a381bb2af5b308a3e4b09d68861cf52048bb908126d86605f283",
     "verification/provenance-tracker/generated-test/test_ac_track_020.py": "sha256:2c206398372c0afb574794a377bca165e53cd619baa8438843bd65fe384ce738",
     "verification/provenance-tracker/generated-test/test_ac_track_021.py": "sha256:75da7f2bfaef393928111d5d5362571ffb867afb5c35ff725f8c3f2f02d410b3",
     "verification/provenance-tracker/generated-test/test_ac_track_022.py": "sha256:9fe4e82ea47a4b7dc72c93ed58937be1327cf2ba65da978558f8a3d8acc3b3a8",
     "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:9bc04d43dff6434501ed4d22e37cdaf61f142701fa7d46cdeb563e8b7e322ee8",
-    "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:aed831b1c66acbe7d9fcb349429d44476fdbbc835b52c111c3c1a1fafb422eb7"
+    "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:aed831b1c66acbe7d9fcb349429d44476fdbbc835b52c111c3c1a1fafb422eb7",
+    "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:67d6b5a76252d13728acf7e051e8b7f02e21d5b39545c1f82d9af69e5eb2d680"
   }
 }
