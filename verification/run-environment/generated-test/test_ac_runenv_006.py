@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:df5123f590efea997524410683366a5ce4c723f92ccbc9a7c458594fa260fbe9
+# hotdocs-criterion: sha256:f1e12f095870208b4ee76bf74cca471978705603e4c250d648ced9584446ac83
 import hashlib
 import importlib.util
 import sys
@@ -28,20 +28,27 @@ def python_adapter_path():
 
 
 def expected_python_entry(repo_root):
-    path = python_adapter_path()
-    module = load_module(path, "kind_python_expected_ac_runenv_006")
-    report = module.provision(repo_root)
+    adapter = python_adapter_path()
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        kind_python = load_module(adapter, "kind_python")
+    finally:
+        sys.dont_write_bytecode = previous
+    provisioned = kind_python.provision(repo_root)
+    definition = repo_root / "specs" / "architecture" / "asset-kind-python.md"
     return {
-        "versions": field(report, "versions"),
-        "lockfile_sha256": field(report, "lockfile_sha256"),
-        "adapter_sha256": sha256_of(path),
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": sha256_of(definition) if definition.is_file() else None,
+        "adapter_sha256": sha256_of(adapter),
+        "versions": provisioned["versions"],
+        "lockfile_sha256": provisioned["lockfile_sha256"],
     }
 
 
 def plant_fake_driver(repo_root):
-    driver_dir = repo_root / "gen" / "driver-fake"
-    driver_dir.mkdir(parents=True, exist_ok=True)
-    closed_log = repo_root / "closed.log"
+    log_path = str(repo_root / "closed.log")
     source = (
         "from pathlib import Path\n"
         "\n"
@@ -72,67 +79,66 @@ def plant_fake_driver(repo_root):
         "def open_session(repo_root, work_dir):\n"
         "    return _Session(repo_root)\n"
     )
+    assert log_path  # path the fake writes is under repo_root
+    driver_dir = repo_root / "gen" / "driver-fake"
+    driver_dir.mkdir(parents=True, exist_ok=True)
     (driver_dir / "driver_fake.py").write_text(source)
-    return closed_log
 
 
-def write_product(repo_root, name, product_id, drivers_line):
+def plant_product(repo_root):
     product_dir = repo_root / "specs" / "product"
     product_dir.mkdir(parents=True, exist_ok=True)
-    lines = [
-        "---",
-        "id: " + product_id,
-        "title: Product " + product_id,
-        "status: draft",
-        "owners: [pipeline-team]",
-    ]
-    if drivers_line is not None:
-        lines.append(drivers_line)
-    lines += ["---", "", "# Product " + product_id, ""]
-    (product_dir / name).write_text("\n".join(lines))
+    (product_dir / "x.md").write_text(
+        "---\n"
+        "id: P-X\n"
+        "title: X\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "drivers: [fake]\n"
+        "---\n"
+        "\n"
+        "# X\n"
+    )
 
 
-def check_python_only_assets(env, repo_root):
-    assets = list(field(env, "assets"))
-    assert len(assets) == 1
-    entry = assets[0]
-    expected = expected_python_entry(repo_root)
-    assert field(entry, "kind") == "python"
-    assert field(entry, "path") == "."
-    assert field(entry, "definition_sha256") is None
-    assert field(entry, "adapter_sha256") == expected["adapter_sha256"]
-    assert field(entry, "versions") == expected["versions"]
-    assert field(entry, "lockfile_sha256") == expected["lockfile_sha256"]
-
-
-def test_capability_declaring_fake_driver(tmp_path):
+def build_repo(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     plant_fake_driver(repo_root)
-    write_product(repo_root, "x.md", "P-X", "drivers: [fake]")
+    plant_product(repo_root)
+    return repo_root
 
+
+def as_plain(entry, names):
+    return {name: field(entry, name) for name in names}
+
+
+ASSET_FIELDS = ["kind", "path", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"]
+
+
+def test_capability_declaring_fake_driver(tmp_path):
+    repo_root = build_repo(tmp_path)
     env = run_environment.prepare_capability("P-X", repo_root)
     try:
-        assert field(env, "ok") is True
-        check_python_only_assets(env, repo_root)
+        assert field(env, "ok") is True, field(env, "failure_message")
+
+        assets = list(field(env, "assets"))
+        assert len(assets) == 1
+        assert as_plain(assets[0], ASSET_FIELDS) == expected_python_entry(repo_root)
+
         drivers = list(field(env, "drivers"))
         assert len(drivers) == 1
         assert field(drivers[0], "name") == "fake"
-        assert field(drivers[0], "versions") == {"fakedrv": "2.0"}
+        assert dict(field(drivers[0], "versions")) == {"fakedrv": "2.0"}
     finally:
         env.close()
 
 
-def test_capability_with_no_product_file_has_no_drivers(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    plant_fake_driver(repo_root)
-    write_product(repo_root, "x.md", "P-X", "drivers: [fake]")
-
+def test_capability_without_product_file_declares_no_drivers(tmp_path):
+    repo_root = build_repo(tmp_path)
     env = run_environment.prepare_capability("P-Y", repo_root)
     try:
-        assert field(env, "ok") is True
+        assert field(env, "ok") is True, field(env, "failure_message")
         assert list(field(env, "drivers")) == []
-        check_python_only_assets(env, repo_root)
     finally:
         env.close()

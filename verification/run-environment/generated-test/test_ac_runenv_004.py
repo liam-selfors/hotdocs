@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bd093ef96fe4a2f9394e693bf9fdd07f42b2283fbe5503c48883d915c7d74a63
+# hotdocs-criterion: sha256:602b732f4ff9251da662a967ce432ed84743087e8467911e9ee461ced7531273
 import os
 import subprocess
 from pathlib import Path
@@ -10,25 +10,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "assets: [fake:data/table.txt]\n"
-    "drivers: [fake]\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-)
-
-KIND_FAKE_SRC = (
+KIND_FAKE_SOURCE = (
     "from pathlib import Path\n"
     "\n"
-    "KIND = " + repr("fake") + "\n"
+    "KIND = 'fake'\n"
+    "\n"
+    "\n"
+    "class AssetError(Exception):\n"
+    "    pass\n"
     "\n"
     "\n"
     "def layout_errors(asset_file):\n"
@@ -36,33 +25,26 @@ KIND_FAKE_SRC = (
     "\n"
     "\n"
     "def surface(asset_file):\n"
-    "    return {" + repr("names") + ": []}\n"
+    "    return {'names': []}\n"
     "\n"
     "\n"
     "def provision(repo_root):\n"
-    "    return {\n"
-    "        " + repr("ok") + ": True,\n"
-    "        " + repr("reason") + ": " + repr("") + ",\n"
-    "        " + repr("versions") + ": {" + repr("fake") + ": " + repr("1.0") + "},\n"
-    "        " + repr("lockfile_sha256") + ": None,\n"
-    "        " + repr("interpreter") + ": None,\n"
-    "    }\n"
+    "    return {'ok': True, 'reason': '', 'versions': {'fake': '1.0'},\n"
+    "            'lockfile_sha256': None, 'interpreter': None}\n"
     "\n"
     "\n"
     "def guidance():\n"
-    "    return {" + repr("generator") + ": " + repr("Fake generator text.")
-    + ", " + repr("test_author") + ": " + repr("Fake kind text.") + "}\n"
+    "    return {'generator': 'Fake generator text.', 'test_author': 'Fake kind text.'}\n"
     "\n"
     "\n"
     "def asset_runner(asset_file):\n"
-    "    asset_file = Path(asset_file)\n"
+    "    path = Path(asset_file)\n"
     "\n"
     "    def run(entry, args):\n"
-    "        for line in asset_file.read_text().splitlines():\n"
-    "            key, sep, value = line.partition(" + repr("=") + ")\n"
-    "            if sep and key.strip() == entry:\n"
-    "                return int(value.strip())\n"
-    "        raise KeyError(entry)\n"
+    "        for line in path.read_text().splitlines():\n"
+    "            if line.startswith(entry + '='):\n"
+    "                return int(line[len(entry) + 1:])\n"
+    "        raise AssetError('no entry ' + entry)\n"
     "\n"
     "    return run\n"
     "\n"
@@ -75,34 +57,30 @@ KIND_FAKE_SRC = (
     "    return None\n"
 )
 
-DRIVER_FAKE_SRC = (
+DRIVER_FAKE_SOURCE = (
     "from pathlib import Path\n"
     "\n"
-    "NAME = " + repr("fake") + "\n"
-    "FIXTURE = " + repr("fake_session") + "\n"
-    "\n"
-    "\n"
-    "def guidance():\n"
-    "    return {" + repr("test_author") + ": " + repr("Fake driver text.") + "}\n"
+    "NAME = 'fake'\n"
+    "FIXTURE = 'fake_session'\n"
     "\n"
     "\n"
     "def provision(repo_root):\n"
-    "    return {\n"
-    "        " + repr("ok") + ": True,\n"
-    "        " + repr("reason") + ": " + repr("") + ",\n"
-    "        " + repr("versions") + ": {" + repr("fakedrv") + ": " + repr("2.0") + "},\n"
-    "        " + repr("lockfile_sha256") + ": None,\n"
-    "    }\n"
+    "    return {'ok': True, 'reason': '', 'versions': {'fakedrv': '2.0'},\n"
+    "            'lockfile_sha256': None}\n"
+    "\n"
+    "\n"
+    "def guidance():\n"
+    "    return {'test_author': 'Fake driver text.'}\n"
     "\n"
     "\n"
     "class _Session:\n"
     "    def __init__(self, repo_root):\n"
-    "        self.value = " + repr("open") + "\n"
-    "        self._log = Path(repo_root) / " + repr("closed.log") + "\n"
+    "        self.value = 'open'\n"
+    "        self._log = Path(repo_root) / 'closed.log'\n"
     "\n"
     "    def close(self):\n"
-    "        with open(self._log, " + repr("a") + ") as handle:\n"
-    "            handle.write(" + repr("closed\n") + ")\n"
+    "        with open(self._log, 'a') as handle:\n"
+    "            handle.write('closed\\n')\n"
     "\n"
     "\n"
     "def open_session(repo_root, work_dir):\n"
@@ -113,38 +91,51 @@ EXPECTED_MESSAGE = (
     "asset_runner: 'other.txt' is not a declared asset (declared: data/table.txt)"
 )
 
-INNER_TEST_SRC = (
+INNER_TEST_SOURCE = (
     "import pytest\n"
     "\n"
     "\n"
     "def test_runs_asset_and_driver(asset_runner, fake_session):\n"
-    "    assert asset_runner(" + repr("data/table.txt") + ")(" + repr("b") + ", []) == 2\n"
-    "    assert fake_session.value == " + repr("open") + "\n"
+    "    assert asset_runner('data/table.txt')('b', []) == 2\n"
+    "    assert fake_session.value == 'open'\n"
     "\n"
     "\n"
     "def test_undeclared_asset(asset_runner):\n"
-    "    with pytest.raises(KeyError) as excinfo:\n"
-    "        asset_runner(" + repr("other.txt") + ")\n"
-    "    assert excinfo.value.args[0] == " + repr(EXPECTED_MESSAGE) + "\n"
+    "    with pytest.raises(KeyError) as info:\n"
+    "        asset_runner('other.txt')\n"
+    "    assert info.value.args[0] == " + repr(EXPECTED_MESSAGE) + "\n"
 )
 
 
 def build_corpus(repo_root):
     comp_dir = repo_root / "specs" / "components" / "foo"
     comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(COMPONENT_MD)
+    (comp_dir / "component.md").write_text(
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/foo/\n"
+        "assets: [fake:data/table.txt]\n"
+        "drivers: [fake]\n"
+        "---\n"
+        "\n"
+        "# Foo\n"
+    )
 
     arch = repo_root / "specs" / "architecture"
     arch.mkdir(parents=True)
-    (arch / "asset-kind-fake.md").write_text("# Asset kind: fake\n\nA fake kind.\n")
+    (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nAny text.\n")
 
     kind_dir = repo_root / "gen" / "kind-fake"
     kind_dir.mkdir(parents=True)
-    (kind_dir / "kind_fake.py").write_text(KIND_FAKE_SRC)
+    (kind_dir / "kind_fake.py").write_text(KIND_FAKE_SOURCE)
 
     driver_dir = repo_root / "gen" / "driver-fake"
     driver_dir.mkdir(parents=True)
-    (driver_dir / "driver_fake.py").write_text(DRIVER_FAKE_SRC)
+    (driver_dir / "driver_fake.py").write_text(DRIVER_FAKE_SOURCE)
 
     data_dir = repo_root / "gen" / "foo" / "data"
     data_dir.mkdir(parents=True)
@@ -152,35 +143,35 @@ def build_corpus(repo_root):
 
 
 def test_ac_runenv_004(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = (tmp_path / "repo").resolve()
     repo_root.mkdir()
     build_corpus(repo_root)
 
-    inner_test = repo_root / "test_inner_runenv.py"
-    inner_test.write_text(INNER_TEST_SRC)
+    tests_dir = repo_root / "inner_tests"
+    tests_dir.mkdir()
+    test_file = tests_dir / "test_inner.py"
+    test_file.write_text(INNER_TEST_SOURCE)
 
     env_obj = run_environment.prepare("comp-foo", repo_root)
     plugin_dir = None
+    closed = False
     try:
         assert field(env_obj, "ok") is True, field(env_obj, "failure_message")
         interpreter = field(env_obj, "interpreter")
         plugin_dir = field(env_obj, "plugin_dir")
-        assert interpreter
-        assert plugin_dir
+        assert plugin_dir is not None
         assert Path(plugin_dir).is_dir()
 
         run_env = dict(os.environ)
         run_env.pop("PYTEST_ADDOPTS", None)
+        run_env.pop("PYTEST_PLUGINS", None)
         run_env["PYTHONPATH"] = str(plugin_dir)
-        run_env["PYTHONDONTWRITEBYTECODE"] = "1"
         run_env.update(env_obj.env_for(repo_root / "gen" / "foo"))
 
-        cmd = (
-            [str(interpreter), "-m", "pytest"]
-            + list(env_obj.pytest_args())
-            + ["-p", "no:cacheprovider", str(inner_test)]
-        )
-        proc = subprocess.run(
+        cmd = [str(interpreter), "-m", "pytest"]
+        cmd += list(env_obj.pytest_args())
+        cmd += ["-p", "no:cacheprovider", "-q", str(test_file)]
+        result = subprocess.run(
             cmd,
             cwd=str(repo_root),
             env=run_env,
@@ -188,13 +179,15 @@ def test_ac_runenv_004(tmp_path):
             text=True,
             timeout=300,
         )
-        output = proc.stdout + "\n" + proc.stderr
-        assert proc.returncode == 0, output
+        assert result.returncode == 0, result.stdout + "\n" + result.stderr
 
-        closed_log = repo_root / "closed.log"
-        assert closed_log.is_file(), output
-        assert closed_log.read_text().splitlines() == ["closed"]
+        log = repo_root / "closed.log"
+        assert log.is_file()
+        assert log.read_text().splitlines() == ["closed"]
     finally:
         env_obj.close()
+        closed = True
 
+    assert closed
+    assert plugin_dir is not None
     assert not Path(plugin_dir).exists()
