@@ -8,7 +8,10 @@
   but `generator`) and an `environment differs` (`R-PROVCHECK-010`). The manifest was recorded at `C`, the last commit
   of `gen/<slug>/.provenance.json`
   (`git log -1 --format=%H -- <that path>`), and only when that file is
-  tracked and unmodified in the working tree. The spec inputs are every
+  tracked and unmodified in the working tree, and `C` is not a boundary
+  commit of a shallow repository (`R-PROVCHECK-016`), since a commit
+  whose parents are missing cannot be taken for the one that recorded
+  the manifest (`D454`). The spec inputs are every
   file under `specs/components/<slug>/`, `specs/architecture/` and
   `specs/asset-kinds/`, `specs/glossary.md`, and, for each direct
   dependency, every file under `specs/components/<dep-slug>/interface/`

@@ -12,8 +12,15 @@
   text between the first two `---` lines), `C` the commit
   `R-PROVCHECK-012` names: the last commit of
   `gen/<slug>/.provenance.json` (`git log -1 --format=%H -- <that
-  path>`), used only when that file is tracked and unmodified. When that cannot be read the reason is
-  unchanged, and `notes` is `["couldn't compare depends_on: <why>"]`,
+  path>`), used only when that file is tracked and unmodified. In a
+  shallow repository a boundary commit's parents are missing, so it
+  cannot be taken for the commit that recorded the manifest: when `C`'s
+  full hash is a line of the file `git rev-parse --git-path shallow`
+  names (relative to `repo_root`; no such file means no boundary), the
+  recorded set read at `C` counts only when it differs from the current
+  one, and otherwise the comparison cannot be made, with `<why>`
+  `history before <C> not available (shallow clone)`. When the recorded
+  set cannot be read the reason is unchanged, and `notes` is `["couldn't compare depends_on: <why>"]`,
   `<why>` being `not a git repository`, `manifest not committed` (not
   tracked, or modified in the working tree), or `spec not available at
   <C>` (`git show` fails, as in a shallow clone), `<C>` its first 8 hex

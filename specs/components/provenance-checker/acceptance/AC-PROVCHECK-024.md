@@ -34,6 +34,21 @@ Then reason is "spec_bundle_hash differs" and notes is
   ["couldn't compare depends_on: spec not available at <C>"], <C> the
   first 8 hex digits of that commit
 
+Given instead the fixture committed, then component.md's frontmatter
+  changed to "depends_on: [comp-baz]" and committed, and repo_root then
+  cloned with "git clone -q --depth 1 file://<repo_root> <clone>", so
+  the clone's only commit, a shallow boundary, is the manifests' last
+  commit
+When the same call is made with the clone as repo_root
+Then reason is "spec_bundle_hash differs" and notes is
+  ["couldn't compare depends_on: history before <C> not available (shallow clone)"],
+  <C> the first 8 hex digits of the clone's commit
+
+Given that clone, with component.md's frontmatter then changed in the
+  clone's working tree only to "depends_on: [comp-qux]"
+When the same call is made with the clone as repo_root
+Then reason is "depends_on changed" and notes is []
+
 Given the same files in a repo_root that is not a git repository, the
   call made with GIT_CEILING_DIRECTORIES set to its parent
 When the same call is made
