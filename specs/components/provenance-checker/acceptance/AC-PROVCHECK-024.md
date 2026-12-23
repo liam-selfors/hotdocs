@@ -27,8 +27,8 @@ Then reason is "spec_bundle_hash differs" and notes is
   ["couldn't compare depends_on: manifest not committed"]
 
 Given instead a history whose last commit of the manifests is one in
-  which component.md did not exist, and component.md then written,
-  uncommitted, with "depends_on: [comp-bar]" and reworded prose
+  which component.md did not exist, and a later commit adding
+  component.md with "depends_on: [comp-bar]"
 When the same call is made
 Then reason is "spec_bundle_hash differs" and notes is
   ["couldn't compare depends_on: spec not available at <C>"], <C> the
