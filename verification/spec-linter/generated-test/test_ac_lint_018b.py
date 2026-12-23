@@ -1,5 +1,10 @@
-# hotdocs-criterion: sha256:99f18774c7ffe2bc9e748dd89da818e6ac21d9295331a91b967e359ac69498cf
+# hotdocs-criterion: sha256:88688c7b4e35e8bc0d36ce8326a90226010014eddeef9a4afcbb28b9965b062a
+"""AC-LINT-018b: a depends_on_guarantees entry that resolves to no
+existing G-<comp>-NNN id is a fail-severity R-LINT-018 finding."""
+
+import io
 import json
+import contextlib
 
 import spec_linter
 
@@ -132,51 +137,57 @@ def field(value, name):
 COMPONENT = 'specs/components/foo/component.md'
 
 
-def _write_bad_corpus(repo_root):
+def _bad_component_text():
     original = CLEAN_CORPUS[COMPONENT]
-    assert 'depends_on: []\n' in original
-    changed = original.replace(
-        'depends_on: []\n',
-        'depends_on: []\n' + 'depends_on_guarantees: [G-DOES-NOT-EXIST]\n',
-        1,
+    marker = 'realizes: [P-FOO]\n'
+    assert marker in original
+    return original.replace(
+        marker, marker + 'depends_on_guarantees: [G-DOES-NOT-EXIST]\n', 1
     )
-    write_corpus(repo_root, {COMPONENT: changed})
+
+
+def _write_bad_corpus(repo_root):
+    write_corpus(repo_root, {COMPONENT: _bad_component_text()})
 
 
 def test_clean_corpus_has_no_r_lint_018_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    findings = field(report, "findings")
-    assert not [f for f in findings if field(f, "rule_id") == "R-LINT-018"]
+    assert not [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-018"
+    ]
 
 
-def test_unresolved_guarantee_is_fail_finding_for_r_lint_018(tmp_path):
+def test_unresolvable_guarantee_gives_fail_finding_for_r_lint_018(tmp_path):
     _write_bad_corpus(tmp_path)
+
     report = spec_linter.lint(None, tmp_path)
     findings = field(report, "findings")
-    matching = [
-        f for f in findings
-        if field(f, "rule_id") == "R-LINT-018" and field(f, "severity") == "fail"
-    ]
-    assert matching, [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
-        for f in findings
-    ]
+
+    r018 = [f for f in findings if field(f, "rule_id") == "R-LINT-018"]
+    assert r018, "expected an R-LINT-018 finding, got: " + repr(
+        [(field(f, "rule_id"), field(f, "severity"), field(f, "message"))
+         for f in findings]
+    )
+    assert any(field(f, "severity") == "fail" for f in r018), repr(
+        [(field(f, "severity"), field(f, "message")) for f in r018]
+    )
     assert field(report, "hard_failures") >= 1
-    assert any(
-        str(field(f, "file")).replace("\\", "/").endswith(COMPONENT)
-        for f in matching
-    )
 
 
-def test_cli_json_reports_r_lint_018_fail_and_exits_1(tmp_path, capsys):
+def test_unresolvable_guarantee_in_json_report_and_exit_code(tmp_path):
     _write_bad_corpus(tmp_path)
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 1
-    doc = json.loads(out)
-    assert any(
-        f["rule_id"] == "R-LINT-018" and f["severity"] == "fail"
-        for f in doc["findings"]
-    )
+
+    out = io.StringIO()
+    err = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = spec_linter.main(
+            ["--format=json", "--repo-root=" + str(tmp_path)]
+        )
+
+    assert code == 1, (out.getvalue(), err.getvalue())
+    doc = json.loads(out.getvalue())
+    r018 = [f for f in doc["findings"] if f["rule_id"] == "R-LINT-018"]
+    assert any(f["severity"] == "fail" for f in r018), doc
     assert doc["summary"]["hard_failures"] >= 1

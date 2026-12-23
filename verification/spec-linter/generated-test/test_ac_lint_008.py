@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:076ad60423965595d1719e60efc66834e6da3c21c14927b9626887cb27ac442f
+# hotdocs-criterion: sha256:4e88ecaed463dc5b05d3937c42c379652c436cd4383f04c3b8c9955097194676
 import json
 
 import spec_linter
@@ -132,54 +132,57 @@ def field(value, name):
 REQ_FILE = "specs/components/foo/requirements/R-FOO-001.md"
 
 
-def _uncovered_corpus(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(
-        repo_root,
-        {"specs/components/foo/acceptance/AC-FOO-001.md": None},
-    )
-    return repo_root
-
-
-def _lint008(findings):
-    return [f for f in findings if field(f, "rule_id") == "R-LINT-008"]
+def lint008(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-008"]
 
 
 def test_clean_corpus_has_no_forward_traceability_finding(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root)
-    report = spec_linter.lint(None, repo_root)
-    assert _lint008(field(report, "findings")) == []
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    assert lint008(report) == []
 
 
 def test_uncovered_requirement_is_a_fail_finding_naming_it(tmp_path):
-    repo_root = _uncovered_corpus(tmp_path)
-    report = spec_linter.lint(None, repo_root)
-    findings = _lint008(field(report, "findings"))
-    naming = [f for f in findings if "R-FOO-001" in field(f, "message")]
-    assert naming, findings
-    assert any(field(f, "severity") == "fail" for f in naming)
-    fail = [f for f in naming if field(f, "severity") == "fail"][0]
-    assert field(fail, "file") == REQ_FILE
-    assert field(fail, "line") == 1
-    assert report.hard_failures >= 1
+    write_corpus(tmp_path, {
+        "specs/components/foo/acceptance/AC-FOO-001.md": None,
+    })
+    report = spec_linter.lint(None, tmp_path)
+    found = lint008(report)
+    assert found, "expected an R-LINT-008 finding"
+    naming = [f for f in found if "R-FOO-001" in field(f, "message")]
+    assert len(naming) == 1
+    finding = naming[0]
+    assert field(finding, "severity") == "fail"
+    assert field(finding, "file") == REQ_FILE
+    assert field(finding, "line") == 1
+    assert field(report, "hard_failures") >= 1
 
 
-def test_cli_json_report_contains_fail_finding_and_exits_1(tmp_path, capsys):
-    repo_root = _uncovered_corpus(tmp_path)
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
+def test_uncovered_requirement_json_report_and_exit_code(tmp_path, capsys):
+    write_corpus(tmp_path, {
+        "specs/components/foo/acceptance/AC-FOO-001.md": None,
+    })
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
     assert code == 1
-    data = json.loads(out)
-    findings = [
-        f for f in data["findings"]
-        if f["rule_id"] == "R-LINT-008"
-        and f["severity"] == "fail"
-        and "R-FOO-001" in f["message"]
-    ]
-    assert findings, data
-    assert findings[0]["file"] == REQ_FILE
-    assert findings[0]["line"] == 1
-    assert data["summary"]["hard_failures"] >= 1
+    doc = json.loads(out)
+    matches = [f for f in doc["findings"]
+               if f["rule_id"] == "R-LINT-008" and "R-FOO-001" in f["message"]]
+    assert len(matches) == 1
+    assert matches[0]["severity"] == "fail"
+    assert matches[0]["file"] == REQ_FILE
+    assert matches[0]["line"] == 1
+    assert doc["summary"]["hard_failures"] >= 1
+
+
+def test_readme_under_requirements_is_not_reported(tmp_path):
+    write_corpus(tmp_path, {
+        "specs/components/foo/requirements/README.md": (
+            "# Requirements\n"
+            "\n"
+            "Scaffolding only.\n"
+        ),
+    })
+    report = spec_linter.lint(None, tmp_path)
+    assert lint008(report) == []

@@ -1,8 +1,7 @@
-# hotdocs-criterion: sha256:3db203ee0cbe5f38eb857396827061503ea2184f86c8070e6b682678dd385ec0
-"""AC-LINT-044: the deprecated_status and reference_edges named queries of
-sql/rules.sql return exactly the rows R-LINT-020's SQL defines."""
+# hotdocs-criterion: sha256:554d299feb3ec271b42d6857a832b133c8cdf7773c2831a837846311c0dbeba9
+"""AC-LINT-044: deprecated_status and reference_edges named queries of sql/rules.sql."""
 
-import spec_linter  # noqa: F401  (the component under test)
+import spec_linter  # noqa: F401  (component under test; its asset is run via asset_runner)
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]

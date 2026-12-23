@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:d357758ae1470921f1d2eacdd9c782c1ccc4005d31ba161cbc834f48fb001f90
-"""AC-LINT-004: a depends_on cycle (A -> B -> A) yields a fail-severity
-R-LINT-004 finding naming both components by their comp-<slug> ids."""
-
-import json
+# hotdocs-criterion: sha256:f9f6dd81a33b1a40670bed6b61ecb3e9d7800918b5737de2850aa8bb25db18b0
+"""AC-LINT-004: a depends_on cycle (A -> B, B -> A) yields a fail-severity
+R-LINT-004 finding naming both components."""
 
 import spec_linter
 
@@ -132,24 +130,25 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _cycle_changes():
-    foo_root = CLEAN_CORPUS['specs/components/foo/component.md']
-    foo_cyclic = foo_root.replace('depends_on: []\n', 'depends_on: [comp-bar]\n')
-    bar_root = (
-        foo_root
+def _foo_component(depends_on):
+    return CLEAN_CORPUS['specs/components/foo/component.md'].replace(
+        'depends_on: []\n', 'depends_on: ' + depends_on + '\n'
+    )
+
+
+def _bar_files(depends_on):
+    """A second component mirroring comp-foo, with the given depends_on list."""
+    component = (
+        CLEAN_CORPUS['specs/components/foo/component.md']
         .replace('id: comp-foo\n', 'id: comp-bar\n')
         .replace('title: Foo\n', 'title: Bar\n')
-        .replace('depends_on: []\n', 'depends_on: [comp-foo]\n')
         .replace('# Foo\n', '# Bar\n')
-        .replace('Makes a foo.', 'Makes a bar.')
+        .replace('Makes a foo.\n', 'Makes a bar.\n')
         .replace('making a foo.', 'making a bar.')
+        .replace('depends_on: []\n', 'depends_on: ' + depends_on + '\n')
     )
-    assert 'depends_on: [comp-bar]\n' in foo_cyclic
-    assert 'id: comp-bar\n' in bar_root
-    assert 'depends_on: [comp-foo]\n' in bar_root
     return {
-        'specs/components/foo/component.md': foo_cyclic,
-        'specs/components/bar/component.md': bar_root,
+        'specs/components/bar/component.md': component,
         'specs/components/bar/requirements/R-BAR-001.md': (
             '# R-BAR-001\n'
             '\n'
@@ -184,45 +183,39 @@ def _cycle_changes():
     }
 
 
-def _cycle_findings(findings):
-    out = []
-    for f in findings:
-        if field(f, "rule_id") != "R-LINT-004":
-            continue
-        if field(f, "severity") != "fail":
-            continue
-        message = field(f, "message")
-        if "comp-foo" in message and "comp-bar" in message:
-            out.append(f)
-    return out
+def _cycle_findings(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-004"
+    ]
 
 
-def test_clean_corpus_has_no_cycle_finding(tmp_path):
-    write_corpus(tmp_path)
+def test_two_component_cycle_reports_fail_naming_both(tmp_path):
+    changes = {'specs/components/foo/component.md': _foo_component('[comp-bar]')}
+    changes.update(_bar_files('[comp-foo]'))
+    write_corpus(tmp_path, changes)
+
     report = spec_linter.lint(None, tmp_path)
-    rules = [field(f, "rule_id") for f in field(report, "findings")]
-    assert "R-LINT-004" not in rules
 
-
-def test_lint_reports_cycle_naming_both_components(tmp_path):
-    write_corpus(tmp_path, _cycle_changes())
-    report = spec_linter.lint(None, tmp_path)
-    findings = field(report, "findings")
-    matching = _cycle_findings(findings)
+    matching = [
+        f for f in _cycle_findings(report)
+        if field(f, "severity") == "fail"
+        and "comp-foo" in field(f, "message")
+        and "comp-bar" in field(f, "message")
+    ]
     assert matching, (
-        "expected a fail R-LINT-004 finding naming comp-foo and comp-bar, got: "
+        "expected a fail R-LINT-004 finding naming comp-foo and comp-bar; got "
         + repr([(field(f, "rule_id"), field(f, "severity"), field(f, "message"))
-                for f in findings])
+                for f in field(report, "findings")])
     )
     assert field(report, "hard_failures") >= 1
 
 
-def test_cli_json_reports_cycle_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, _cycle_changes())
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-    out = capsys.readouterr().out
-    doc = json.loads(out)
-    matching = _cycle_findings(doc["findings"])
-    assert matching, "no fail R-LINT-004 finding naming both components: " + out
-    assert doc["summary"]["hard_failures"] >= 1
-    assert code == 1
+def test_acyclic_dependency_reports_no_cycle_finding(tmp_path):
+    changes = {'specs/components/foo/component.md': _foo_component('[comp-bar]')}
+    changes.update(_bar_files('[]'))
+    write_corpus(tmp_path, changes)
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert _cycle_findings(report) == []

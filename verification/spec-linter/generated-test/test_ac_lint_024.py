@@ -1,13 +1,8 @@
-# hotdocs-criterion: sha256:16f38e727041de75ba990d48e8d7d4165943b34f3c3649fbaf1ce04eb9727a05
-"""AC-LINT-024: a component's Purpose section must not cite a decision id.
-
-Covers: R-LINT-024
-"""
-
-import json
+# hotdocs-criterion: sha256:2e0ff999f3de0884cd846d37a1066bec22b107d0c7dc8d31a4033d2cba118df2
+"""AC-LINT-024: a component's Purpose citing a decision id fails with R-LINT-024;
+the same citation moved to the Rationale section produces no R-LINT-024 finding."""
 
 import spec_linter
-
 
 CLEAN_CORPUS = {
     'specs/product/foo.md': (
@@ -134,62 +129,82 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_MD = 'specs/components/foo/component.md'
-CITATION = 'extracted once D30 found a real coupling'
+COMPONENT_PATH = 'specs/components/foo/component.md'
 CLEAN_PURPOSE = '## Purpose\n\nMakes a foo.\n\n'
+CITATION = 'extracted once D30 found a real coupling'
 
 
-def _purpose_cites():
-    text = CLEAN_CORPUS[COMPONENT_MD]
+def _component_with_purpose_citation(citation_text):
+    text = CLEAN_CORPUS[COMPONENT_PATH]
     assert CLEAN_PURPOSE in text
     return text.replace(
         CLEAN_PURPOSE,
-        '## Purpose\n\nMakes a foo, ' + CITATION + '.\n\n',
+        '## Purpose\n\nMakes a foo, ' + citation_text + '.\n\n',
     )
 
 
-def _rationale_cites():
-    text = CLEAN_CORPUS[COMPONENT_MD]
+def _component_with_rationale_citation(citation_text):
+    text = CLEAN_CORPUS[COMPONENT_PATH]
     assert CLEAN_PURPOSE in text
     return text.replace(
         CLEAN_PURPOSE,
-        CLEAN_PURPOSE + '## Rationale\n\nFoo was ' + CITATION + '.\n\n',
+        CLEAN_PURPOSE
+        + '## Rationale\n\nThis component was ' + citation_text + '.\n\n',
     )
 
 
 def _lint024(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-024"]
+    return [f for f in field(report, 'findings')
+            if field(f, 'rule_id') == 'R-LINT-024']
 
 
-def test_clean_corpus_has_no_r_lint_024(tmp_path):
-    write_corpus(tmp_path)
-    report = spec_linter.lint(None, tmp_path)
-    assert _lint024(report) == []
+def test_purpose_with_decision_citation_fails_r_lint_024(tmp_path):
+    repo_root = tmp_path / 'purpose'
+    write_corpus(repo_root, {
+        COMPONENT_PATH: _component_with_purpose_citation(CITATION),
+    })
 
-
-def test_purpose_citing_decision_fails_with_r_lint_024(tmp_path):
-    write_corpus(tmp_path, {COMPONENT_MD: _purpose_cites()})
-    report = spec_linter.lint(None, tmp_path)
+    report = spec_linter.lint(None, repo_root)
     found = _lint024(report)
-    assert len(found) >= 1
+
+    assert len(found) >= 1, field(report, 'findings')
     for f in found:
-        assert field(f, "severity") == "fail"
-        assert field(f, "file") == COMPONENT_MD
-    assert field(report, "hard_failures") >= 1
+        assert field(f, 'severity') == 'fail'
+        assert field(f, 'file').replace('\\', '/').endswith(COMPONENT_PATH)
+    assert field(report, 'hard_failures') >= 1
 
 
-def test_purpose_citing_decision_cli_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {COMPONENT_MD: _purpose_cites()})
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-    out = capsys.readouterr().out
+def test_purpose_with_backticked_decision_citation_fails_r_lint_024(tmp_path):
+    repo_root = tmp_path / 'purpose_bt'
+    write_corpus(repo_root, {
+        COMPONENT_PATH: _component_with_purpose_citation(
+            'extracted once `D30` found a real coupling'),
+    })
+
+    report = spec_linter.lint(None, repo_root)
+    found = _lint024(report)
+
+    assert len(found) >= 1, field(report, 'findings')
+    assert all(field(f, 'severity') == 'fail' for f in found)
+
+
+def test_citation_moved_to_rationale_has_no_r_lint_024(tmp_path):
+    repo_root = tmp_path / 'rationale'
+    write_corpus(repo_root, {
+        COMPONENT_PATH: _component_with_rationale_citation(CITATION),
+    })
+
+    report = spec_linter.lint(None, repo_root)
+
+    assert _lint024(report) == [], field(report, 'findings')
+
+
+def test_cli_exit_code_reflects_purpose_citation(tmp_path):
+    repo_root = tmp_path / 'cli'
+    write_corpus(repo_root, {
+        COMPONENT_PATH: _component_with_purpose_citation(CITATION),
+    })
+
+    code = spec_linter.main(['--format=json', '--repo-root=' + str(repo_root)])
+
     assert code == 1
-    doc = json.loads(out)
-    ids = [(f["rule_id"], f["severity"]) for f in doc["findings"]]
-    assert ("R-LINT-024", "fail") in ids
-
-
-def test_citation_moved_to_rationale_gives_no_r_lint_024(tmp_path):
-    write_corpus(tmp_path, {COMPONENT_MD: _rationale_cites()})
-    report = spec_linter.lint(None, tmp_path)
-    assert _lint024(report) == []

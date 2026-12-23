@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:6a30aa77e7146d78de685b78f60cce32a6c8df72d78b6de8bee1f3db2a322f01
+# hotdocs-criterion: sha256:b837d445509fa8fa1b41a091454eb8a1fbec9bbf75a6473446e577c1bceb4d6c
 """AC-LINT-055 (covers R-LINT-007): every .md file directly in a component's
-requirements/ directory is checked, whatever its name; only README.md is
-skipped, and other file types and files in subdirectories are ignored."""
+requirements/ directory, whatever its name (only README.md skipped), is
+checked; other file types and files in subdirectories are ignored."""
 
 import spec_linter
 
@@ -131,54 +131,57 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+REQ_DIR = "specs/components/foo/requirements/"
+NOTES_TEXT = "# Notes\n\nThese are some loose notes about the foo component.\n"
+
+
 def _describe(findings):
     return [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "file"),
-         field(f, "message"))
+        (field(f, "rule_id"), field(f, "severity"), field(f, "file"), field(f, "message"))
         for f in findings
     ]
 
 
-NOTES_TEXT = "# Notes\n\nThese are some loose notes about foo.\n"
-
-
-def test_misnamed_requirement_file_fails_r_lint_007(tmp_path):
-    misnamed = "specs/components/foo/requirements/zz-R-FOO-001.md"
-    write_corpus(tmp_path, {
-        misnamed: CLEAN_CORPUS["specs/components/foo/requirements/R-FOO-001.md"],
-    })
-
+def test_clean_corpus_has_no_findings(tmp_path):
+    write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
+    assert findings == [], _describe(findings)
 
+
+def test_oddly_named_requirement_file_is_checked(tmp_path):
+    rel = REQ_DIR + "zz-R-FOO-001.md"
+    write_corpus(tmp_path, {rel: CLEAN_CORPUS[REQ_DIR + "R-FOO-001.md"]})
+    report = spec_linter.lint(None, tmp_path)
+    findings = list(field(report, "findings"))
     matching = [
         f for f in findings
         if field(f, "rule_id") == "R-LINT-007"
         and field(f, "severity") == "fail"
-        and field(f, "file") == misnamed
+        and field(f, "file") == rel
     ]
     assert matching, _describe(findings)
+    assert field(report, "hard_failures") >= 1
 
 
-def test_requirements_readme_is_not_a_requirement(tmp_path):
-    write_corpus(tmp_path, {
-        "specs/components/foo/requirements/README.md": NOTES_TEXT,
-    })
-
+def test_readme_in_requirements_is_not_a_requirement(tmp_path):
+    write_corpus(tmp_path, {REQ_DIR + "README.md": NOTES_TEXT})
     report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
-
     assert findings == [], _describe(findings)
+    assert field(report, "hard_failures") == 0
+    assert field(report, "warnings") == 0
 
 
-def test_other_file_types_and_subdirectories_are_ignored(tmp_path):
-    write_corpus(tmp_path, {
-        "specs/components/foo/requirements/notes.txt": NOTES_TEXT,
-        "specs/components/foo/requirements/old/R-FOO-009.md": NOTES_TEXT,
-    })
-
+def test_other_types_and_subdirectories_are_ignored(tmp_path):
+    write_corpus(
+        tmp_path,
+        {
+            REQ_DIR + "notes.txt": NOTES_TEXT,
+            REQ_DIR + "old/R-FOO-009.md": NOTES_TEXT,
+        },
+    )
     report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
-
-    r007 = [f for f in findings if field(f, "rule_id") == "R-LINT-007"]
-    assert r007 == [], _describe(r007)
+    lint007 = [f for f in findings if field(f, "rule_id") == "R-LINT-007"]
+    assert lint007 == [], _describe(lint007)

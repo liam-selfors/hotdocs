@@ -1,7 +1,5 @@
-# hotdocs-criterion: sha256:945f2aea5134e5ceb06727b0336cb7152363b991d45cfdfa86ea89479cd7bc27
-import importlib.util
-import sys
-from pathlib import Path
+# hotdocs-criterion: sha256:469263a47a55a8779040c6217455b3d43dddae280b78ae71503c3448af2577cf
+"""AC-LINT-038: corpus-wide depends_on cycles among architecture docs (R-LINT-004)."""
 
 import spec_linter
 
@@ -131,17 +129,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_spec_linter():
-    gen = next(p for p in Path(spec_linter.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def arch_doc(doc_id, depends_on):
     return (
         '---\n'
@@ -154,46 +141,42 @@ def arch_doc(doc_id, depends_on):
         '\n'
         '# Architecture ' + doc_id + '\n'
         '\n'
-        'An architecture document.\n'
+        'Describes ' + doc_id + '.\n'
     )
 
 
-def _lint_004(report):
-    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-004"]
+def r004_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-004"]
 
 
-def test_cycle_between_arch_a_and_arch_b_reported_once_without_arch_c(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
+def test_cycle_between_arch_a_and_arch_b_is_one_finding_naming_only_cycle_members(tmp_path):
+    write_corpus(tmp_path, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', ['arch-b']),
         'specs/architecture/arch-b.md': arch_doc('arch-b', ['arch-a']),
         'specs/architecture/arch-c.md': arch_doc('arch-c', ['arch-a']),
     })
-    linter = _load_spec_linter()
-    report = linter.lint(None, repo_root)
 
-    findings = [
-        f for f in _lint_004(report)
+    report = spec_linter.lint(None, tmp_path)
+
+    arch_fails = [
+        f for f in r004_findings(report)
         if field(f, "severity") == "fail"
         and str(field(f, "file")).replace("\\", "/").startswith("specs/architecture/")
     ]
-    assert len(findings) == 1, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in field(report, "findings")
-    ]
-    message = field(findings[0], "message")
+    assert len(arch_fails) == 1, [field(f, "message") for f in r004_findings(report)]
+    message = field(arch_fails[0], "message")
     assert "arch-a" in message
     assert "arch-b" in message
     assert "arch-c" not in message
 
 
-def test_no_cycle_gives_no_r_lint_004_finding(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
+def test_acyclic_architecture_dependencies_give_no_r_lint_004_finding(tmp_path):
+    write_corpus(tmp_path, {
         'specs/architecture/arch-a.md': arch_doc('arch-a', []),
         'specs/architecture/arch-c.md': arch_doc('arch-c', ['arch-a']),
     })
-    linter = _load_spec_linter()
-    report = linter.lint(None, repo_root)
 
-    assert _lint_004(report) == []
+    report = spec_linter.lint(None, tmp_path)
+
+    assert r004_findings(report) == []

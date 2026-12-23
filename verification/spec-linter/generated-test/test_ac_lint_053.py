@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:995a552fa21372696065267c3d7ff3622af87b7ee11b5b3fac806601b5fd9d26
+# hotdocs-criterion: sha256:b6ac65d840c832fedbde56f260894f59ebc4bf38e35a8008e8ccbe1f6c5d0f60
 """AC-LINT-053: lint reports upstream-linker's check findings as R-LINT-041."""
 
 from pathlib import Path
@@ -131,46 +131,57 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_stand_in(repo_root, log_path, result):
+def write_stand_in(repo_root, log_path, findings):
     source = (
-        "LOG = " + repr(str(log_path)) + "\n"
-        "RESULT = " + repr(result) + "\n"
+        "class UpstreamError(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "FINDINGS = " + repr(findings) + "\n"
         "\n"
         "\n"
         "def check(repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(repr(repo_root) + '\\n')\n"
-        "    return [dict(item) for item in RESULT]\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(repr(repo_root) + '\\n')\n"
+        "    return [dict(f) for f in FINDINGS]\n"
     )
     path = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(source, encoding="utf-8")
 
 
+def setup(tmp_path, findings):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_corpus(repo_root)
+    log_path = tmp_path / "upstream-check.log"
+    write_stand_in(repo_root, log_path, findings)
+    return repo_root, log_path
+
+
 def read_log_lines(log_path):
-    if not log_path.exists():
-        return []
+    assert log_path.is_file(), "stand-in check was never called"
     return log_path.read_text(encoding="utf-8").splitlines()
 
 
-def test_upstream_findings_reported_in_order(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "upstream_calls.log"
-    write_corpus(repo_root)
+def test_findings_reported_in_order_as_r_lint_041(tmp_path):
     returned = [
         {"file": "hotdocs.toml",
          "message": "upstream up: upfoo is not installed in the python environment"},
         {"file": "gen/up--foo/up__foo.py",
          "message": "run hotdocs upstream sync"},
     ]
-    write_stand_in(repo_root, log_path, returned)
+    repo_root, log_path = setup(tmp_path, returned)
 
     report = spec_linter.lint(None, repo_root)
 
     findings = list(field(report, "findings"))
     upstream = [f for f in findings if field(f, "rule_id") == "R-LINT-041"]
     assert len(upstream) == 2
+    assert len(findings) == 2, [
+        (field(f, "rule_id"), field(f, "file"), field(f, "message")) for f in findings
+    ]
 
     first, second = upstream
     assert field(first, "severity") == "fail"
@@ -185,10 +196,6 @@ def test_upstream_findings_reported_in_order(tmp_path):
     assert field(second, "file") == "gen/up--foo/up__foo.py"
     assert field(second, "message") == "run hotdocs upstream sync"
 
-    assert len(findings) == 2, [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in findings
-    ]
     assert field(report, "hard_failures") == 2
 
     lines = read_log_lines(log_path)
@@ -196,19 +203,14 @@ def test_upstream_findings_reported_in_order(tmp_path):
     assert lines[0].startswith("PosixPath(") or lines[0].startswith("WindowsPath("), lines[0]
 
 
-def test_no_upstream_findings_when_check_returns_empty(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "upstream_calls.log"
-    write_corpus(repo_root)
-    write_stand_in(repo_root, log_path, [])
+def test_empty_check_gives_no_findings(tmp_path):
+    repo_root, log_path = setup(tmp_path, [])
 
     report = spec_linter.lint(None, repo_root)
 
     findings = list(field(report, "findings"))
     assert findings == [], [
-        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in findings
+        (field(f, "rule_id"), field(f, "file"), field(f, "message")) for f in findings
     ]
 
     lines = read_log_lines(log_path)

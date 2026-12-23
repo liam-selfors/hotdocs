@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:6e4d1040c731a57058f1ed177d35ee5efbe4f125f7b2a6eea76829d49f79516b
-"""AC-LINT-040: R-LINT-034 asset-kind definition checks, in entry then rule order."""
+# hotdocs-criterion: sha256:fb831699424f7815cc4e0604864d3a133788a96f79ee57ce6894ad960bf28108
+from pathlib import Path
 
 import spec_linter
 
@@ -145,11 +145,11 @@ WEB_COMPONENT = (
     '\n'
     '## Purpose\n'
     '\n'
-    'Serves the web page.\n'
+    'Serves a page.\n'
     '\n'
     '## Scope\n'
     '\n'
-    '**In scope:** the page. **Out of scope:** everything else.\n'
+    '**In scope:** serving a page. **Out of scope:** everything else.\n'
     '\n'
     '## Definitions\n'
     '\n'
@@ -201,11 +201,11 @@ DEMO_DEFINITION = (
     '\n'
     '## Environment\n'
     '\n'
-    'No programs.\n'
+    'No programs needed.\n'
     '\n'
     '## Running criteria\n'
     '\n'
-    'The runner takes a name and returns a value.\n'
+    'The runner takes a name and a list.\n'
     '\n'
     '## Strength check\n'
     '## Test author guidance\n'
@@ -214,38 +214,60 @@ DEMO_DEFINITION = (
     '\n'
     '## Generator guidance\n'
     '\n'
-    'Write a demo file.\n'
+    'Write the demo file.\n'
 )
 
 
-def test_ac_lint_040_asset_kind_definition_findings(tmp_path):
+def test_ac_lint_040(tmp_path):
     repo_root = tmp_path
     write_corpus(repo_root, {
         'specs/components/web/component.md': WEB_COMPONENT,
+        'specs/components/web/requirements/R-WEB-001.md': (
+            '# R-WEB-001\n'
+            '\n'
+            '**R-WEB-001** — The page MUST be served.\n'
+        ),
+        'specs/components/web/acceptance/AC-WEB-001.md': (
+            '# AC-WEB-001\n'
+            '\n'
+            'Covers: R-WEB-001\n'
+            'Kind: generated-test\n'
+            '\n'
+            '```gherkin\n'
+            'Given nothing\n'
+            'When the page is requested\n'
+            'Then it is served\n'
+            '```\n'
+        ),
+        'specs/components/web/constraints.md': (
+            '# Web — Non-Functional Constraints\n'
+            '\n'
+            '- **Pure.** No I/O.\n'
+        ),
         'specs/architecture/asset-kind-demo.md': DEMO_DEFINITION,
     })
 
-    report = spec_linter.lint(None, repo_root)
+    assets_line = next(
+        i + 1 for i, line in enumerate(WEB_COMPONENT.splitlines())
+        if line.startswith('assets:')
+    )
 
-    web_file = 'specs/components/web/component.md'
-    found = [
-        f for f in field(report, 'findings')
+    report = spec_linter.lint(None, repo_root)
+    findings = field(report, 'findings')
+
+    selected = [
+        f for f in findings
         if field(f, 'rule_id') == 'R-LINT-034'
         and field(f, 'severity') == 'fail'
-        and str(field(f, 'file')).replace('\\', '/') == web_file
+        and field(f, 'file') == 'specs/components/web/component.md'
     ]
 
-    messages = [field(f, 'message') for f in found]
+    messages = [field(f, 'message') for f in selected]
     assert messages == [
         "asset kind 'nosuchkind-x9' has no definition; run hotdocs kind new nosuchkind-x9",
         "asset kind 'demo' definition lacks section 'Surface'",
         "asset kind 'demo' definition has empty section 'Strength check'",
         "asset kind 'demo' is defined in this repository; depends_on must list comp-kind-demo",
     ]
-
-    assets_line = next(
-        i for i, line in enumerate(WEB_COMPONENT.splitlines(), start=1)
-        if line.startswith('assets:')
-    )
-    for f in found:
+    for f in selected:
         assert field(f, 'line') == assets_line

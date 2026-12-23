@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:acfd961450111520ca18e939e0f0970fa9c17dae92ce18918783040a3be39a2d
-"""AC-LINT-020: a depends_on_guarantees entry whose guarantee's owner
-(taken from the guarantee file's path, since guarantee files carry no
-frontmatter) is not listed in depends_on fails with R-LINT-018."""
+# hotdocs-criterion: sha256:63bad648540d0e17080450e9d81a19c2b3cbe75eba66f6df4d0f8150d1b0401d
+"""AC-LINT-020: a depends_on_guarantees entry whose owning component (taken
+from the guarantee file's path, since guarantee files carry no frontmatter)
+is not listed in depends_on fails R-LINT-018."""
 
 import spec_linter
 
@@ -131,15 +131,26 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_BODY = (
+BAR_COMPONENT = (
+    '---\n'
+    'id: comp-bar\n'
+    'title: Bar\n'
+    'status: draft\n'
+    'owners: [team-a]\n'
+    'depends_on: []\n'
+    'sealed: true\n'
+    'source_path: legacy/bar/\n'
+    '---\n'
+    '\n'
+    '# Bar\n'
     '\n'
     '## Purpose\n'
     '\n'
-    'Does its job.\n'
+    'Makes a bar.\n'
     '\n'
     '## Scope\n'
     '\n'
-    '**In scope:** its job. **Out of scope:** everything else.\n'
+    '**In scope:** making a bar. **Out of scope:** everything else.\n'
     '\n'
     '## Definitions\n'
     '\n'
@@ -174,40 +185,8 @@ COMPONENT_BODY = (
     '- Initial draft.\n'
 )
 
-
-def foo_component(depends_on):
-    return (
-        '---\n'
-        'id: comp-foo\n'
-        'title: Foo\n'
-        'status: draft\n'
-        'owners: [team-a]\n'
-        'depends_on: ' + depends_on + '\n'
-        'depends_on_guarantees: [G-BAR-001]\n'
-        'realizes: [P-FOO]\n'
-        'sealed: false\n'
-        '---\n'
-        '\n'
-        '# Foo\n'
-        + COMPONENT_BODY
-    )
-
-
 BAR_FILES = {
-    'specs/components/bar/component.md': (
-        '---\n'
-        'id: comp-bar\n'
-        'title: Bar\n'
-        'status: draft\n'
-        'owners: [team-b]\n'
-        'depends_on: []\n'
-        'realizes: [P-FOO]\n'
-        'sealed: false\n'
-        '---\n'
-        '\n'
-        '# Bar\n'
-        + COMPONENT_BODY
-    ),
+    'specs/components/bar/component.md': BAR_COMPONENT,
     'specs/components/bar/requirements/R-BAR-001.md': (
         '# R-BAR-001\n'
         '\n'
@@ -222,6 +201,11 @@ BAR_FILES = {
         'make_bar() -> str\n'
         '```\n'
     ),
+    'specs/components/bar/interface/guarantees/G-BAR-001.md': (
+        '# G-BAR-001\n'
+        '\n'
+        '**G-BAR-001** — `make_bar()` MUST always return the same value.\n'
+    ),
     'specs/components/bar/acceptance/AC-BAR-001.md': (
         '# AC-BAR-001\n'
         '\n'
@@ -234,11 +218,6 @@ BAR_FILES = {
         'Then the result is "bar"\n'
         '```\n'
     ),
-    'specs/components/bar/interface/guarantees/G-BAR-001.md': (
-        '# G-BAR-001\n'
-        '\n'
-        '**G-BAR-001** — `make_bar()` MUST always return the same value.\n'
-    ),
     'specs/components/bar/constraints.md': (
         '# Bar — Non-Functional Constraints\n'
         '\n'
@@ -247,18 +226,20 @@ BAR_FILES = {
 }
 
 
-def lint_018_fails(report):
-    return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") == "R-LINT-018" and field(f, "severity") == "fail"
-    ]
+def foo_component(depends_on):
+    text = CLEAN_CORPUS['specs/components/foo/component.md']
+    old = 'depends_on: []\n'
+    assert old in text
+    return text.replace(
+        old,
+        'depends_on: ' + depends_on + '\n'
+        'depends_on_guarantees: [G-BAR-001]\n',
+    )
 
 
-def describe(report):
-    return [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "message"))
-        for f in field(report, "findings")
-    ]
+def r018_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-018"]
 
 
 def test_guarantee_owner_not_in_depends_on_fails_r_lint_018(tmp_path):
@@ -268,20 +249,21 @@ def test_guarantee_owner_not_in_depends_on_fails_r_lint_018(tmp_path):
 
     report = spec_linter.lint(None, tmp_path)
 
-    found = lint_018_fails(report)
-    assert len(found) >= 1, describe(report)
+    found = r018_findings(report)
+    assert found, "expected an R-LINT-018 finding, got: " + repr(
+        [(field(f, "rule_id"), field(f, "message")) for f in field(report, "findings")])
+    assert all(field(f, "severity") == "fail" for f in found)
     assert field(report, "hard_failures") >= 1
 
-    assert spec_linter.main(["--repo-root=" + str(tmp_path)]) == 1
+    code = spec_linter.main(["--repo-root=" + str(tmp_path)])
+    assert code == 1
 
 
-def test_guarantee_owner_listed_in_depends_on_has_no_r_lint_018(tmp_path):
-    # Control: with comp-bar listed, the owner taken from the guarantee
-    # file's path is in depends_on, so R-LINT-018 reports nothing.
+def test_guarantee_owner_listed_in_depends_on_passes_r_lint_018(tmp_path):
     changes = dict(BAR_FILES)
     changes['specs/components/foo/component.md'] = foo_component('[comp-bar]')
     write_corpus(tmp_path, changes)
 
     report = spec_linter.lint(None, tmp_path)
 
-    assert lint_018_fails(report) == [], describe(report)
+    assert r018_findings(report) == []

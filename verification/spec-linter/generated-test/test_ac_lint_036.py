@@ -1,15 +1,7 @@
-# hotdocs-criterion: sha256:77e76ce1d2bd320f724bc4f5752fafcf8fb51225978dcb9dcef3548340f5ebae
-"""AC-LINT-036 (covers R-LINT-014).
-
-Given specs/glossary.md and specs/glossary-billing.md, and a file under
-specs/architecture/ whose body records a bounded-context split of the
-glossary, lint(None, repo_root) reports no R-LINT-014 finding.
-
-Given only specs/glossary.md and no such architecture file,
-lint(None, repo_root) reports no R-LINT-014 finding.
-"""
-
-import pytest
+# hotdocs-criterion: sha256:ebeaacd3073fd823cc179b21e25b88e608824932d82d7f762cdce59885854620
+"""AC-LINT-036 (covers R-LINT-014): a glossary split recorded by an
+architecture-level bounded-context decision, or a single glossary, gives
+no R-LINT-014 finding."""
 
 import spec_linter
 
@@ -142,31 +134,30 @@ def field(value, name):
 GLOSSARY = (
     '# Glossary\n'
     '\n'
-    'Canonical vocabulary.\n'
-    '\n'
-    '- **Foo** — a thing that make_foo returns.\n'
+    '- **Foo** — a thing that is made.\n'
 )
 
 GLOSSARY_BILLING = (
     '# Billing glossary\n'
     '\n'
-    '- **Invoice** — a request for payment.\n'
+    '- **Invoice** — a bill sent to a customer.\n'
 )
 
 
-def architecture_doc(body_line):
+def architecture_doc(phrase):
     return (
         '---\n'
         'id: arch-glossary-split\n'
         'title: Glossary Split\n'
         'status: draft\n'
         'owners: [team-a]\n'
-        'depends_on: []\n'
         '---\n'
         '\n'
         '# Glossary Split\n'
         '\n'
-        + body_line + '\n'
+        'Billing and the core pipeline share no vocabulary, so the glossary\n'
+        'is split along a ' + phrase + ' line into `specs/glossary.md` and\n'
+        '`specs/glossary-billing.md`.\n'
     )
 
 
@@ -176,51 +167,40 @@ def lint_014_findings(repo_root):
             if field(f, "rule_id") == "R-LINT-014"]
 
 
-@pytest.mark.parametrize("body_line", [
-    "Billing and core form two bounded contexts: the bounded context "
-    "split gives billing its own glossary.",
-    "Billing is a separate Bounded-Context from the core, so its "
-    "vocabulary lives in its own glossary file.",
-    "The two subsystems are split along a BOUNDED CONTEXT line.",
-])
-def test_two_glossaries_with_bounded_context_split_have_no_finding(tmp_path, body_line):
+def test_split_with_bounded_context_architecture_file_has_no_finding(tmp_path):
     write_corpus(tmp_path, {
         'specs/glossary.md': GLOSSARY,
         'specs/glossary-billing.md': GLOSSARY_BILLING,
-        'specs/architecture/glossary-split.md': architecture_doc(body_line),
+        'specs/architecture/glossary-split.md': architecture_doc('bounded context'),
     })
     assert lint_014_findings(tmp_path) == []
 
 
-def test_only_main_glossary_without_architecture_file_has_no_finding(tmp_path):
-    write_corpus(tmp_path, {'specs/glossary.md': GLOSSARY})
+def test_split_with_hyphenated_mixed_case_bounded_context_has_no_finding(tmp_path):
+    write_corpus(tmp_path, {
+        'specs/glossary.md': GLOSSARY,
+        'specs/glossary-billing.md': GLOSSARY_BILLING,
+        'specs/architecture/glossary-split.md': architecture_doc('Bounded-Context'),
+    })
+    assert lint_014_findings(tmp_path) == []
+
+
+def test_single_glossary_without_architecture_file_has_no_finding(tmp_path):
+    write_corpus(tmp_path, {
+        'specs/glossary.md': GLOSSARY,
+    })
     assert not (tmp_path / 'specs' / 'architecture').exists()
     assert lint_014_findings(tmp_path) == []
 
 
-def test_control_two_glossaries_without_split_decision_are_reported(tmp_path):
-    # Control: the same two glossaries with no bounded-context decision do
-    # trigger R-LINT-014, so the passing cases above are due to the split
-    # decision and not to the rule never running.
+def test_control_split_without_architecture_file_is_flagged(tmp_path):
+    # Control (R-LINT-014): the same split with no bounded-context
+    # architecture file fails, once, for the extra glossary only.
     write_corpus(tmp_path, {
         'specs/glossary.md': GLOSSARY,
         'specs/glossary-billing.md': GLOSSARY_BILLING,
     })
     findings = lint_014_findings(tmp_path)
     assert len(findings) == 1
-    assert str(field(findings[0], "file")).replace("\\", "/").endswith(
-        "specs/glossary-billing.md")
     assert field(findings[0], "severity") == "fail"
-
-
-def test_control_architecture_file_without_phrase_does_not_count(tmp_path):
-    write_corpus(tmp_path, {
-        'specs/glossary.md': GLOSSARY,
-        'specs/glossary-billing.md': GLOSSARY_BILLING,
-        'specs/architecture/glossary-split.md': architecture_doc(
-            "Billing keeps its own vocabulary file for convenience."),
-    })
-    findings = lint_014_findings(tmp_path)
-    assert len(findings) == 1
-    assert str(field(findings[0], "file")).replace("\\", "/").endswith(
-        "specs/glossary-billing.md")
+    assert field(findings[0], "file") == "specs/glossary-billing.md"

@@ -1,7 +1,12 @@
-# hotdocs-criterion: sha256:b22a6b4d1bd4935cec686291f407e960e6aba6abf5b0fbc0d755f3324eb9c999
-"""AC-LINT-013: a secret var declaration carrying a default field fails lint (R-LINT-013)."""
+# hotdocs-criterion: sha256:f5a93b38913604cbc9e62b7b3f91355375cf07b5b14f3b3b9a420cd598e69eb3
+"""AC-LINT-013: a secret var declaration carrying a default fails lint (R-LINT-013)."""
 
+import io
 import json
+from contextlib import redirect_stdout
+from pathlib import Path
+
+import pytest
 
 import spec_linter
 
@@ -131,10 +136,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-VAR_REL = "specs/vars/VAR-FOO-TOKEN.md"
+VAR_REL = 'specs/vars/foo-token.md'
 
 
-def var_text(sensitivity, extra_lines):
+def var_doc(sensitivity, extra_lines):
     return (
         '---\n'
         'id: VAR-FOO-TOKEN\n'
@@ -154,48 +159,59 @@ def var_text(sensitivity, extra_lines):
     )
 
 
-def lint013_findings(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-013"]
+def lint013(report):
+    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-013']
 
 
 def test_secret_var_with_default_fails_r_lint_013(tmp_path):
-    write_corpus(tmp_path, {VAR_REL: var_text("secret", ["- default: abc123"])})
+    write_corpus(tmp_path, {VAR_REL: var_doc('secret', ['- default: hunter2'])})
 
     report = spec_linter.lint(None, tmp_path)
 
-    found = lint013_findings(report)
-    assert found, "expected an R-LINT-013 finding, got: " + repr(field(report, "findings"))
-    fails = [f for f in found if field(f, "severity") == "fail"]
-    assert fails, "R-LINT-013 finding is not fail-severity: " + repr(found)
-    assert any(str(field(f, "file")).replace("\\", "/").endswith(VAR_REL) for f in fails)
-    assert field(report, "hard_failures") >= 1
+    found = lint013(report)
+    assert found, 'expected an R-LINT-013 finding, got: ' + repr(field(report, 'findings'))
+    assert any(field(f, 'severity') == 'fail' for f in found)
+    fail = [f for f in found if field(f, 'severity') == 'fail'][0]
+    assert str(field(fail, 'file')).replace('\\', '/').endswith(VAR_REL)
+    assert field(report, 'hard_failures') >= 1
 
 
-def test_secret_var_with_default_fails_via_cli_json(tmp_path, capsys):
-    write_corpus(tmp_path, {VAR_REL: var_text("secret", ["- default: abc123"])})
-
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-
-    out = capsys.readouterr().out
-    assert code == 1
-    doc = json.loads(out)
-    assert any(f["rule_id"] == "R-LINT-013" and f["severity"] == "fail"
-               for f in doc["findings"])
-    assert doc["summary"]["hard_failures"] >= 1
-
-
-def test_secret_var_without_default_or_example_has_no_r_lint_013(tmp_path):
-    write_corpus(tmp_path, {VAR_REL: var_text("secret", [])})
+def test_secret_var_with_example_fails_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_doc('secret', ['- example: hunter2'])})
 
     report = spec_linter.lint(None, tmp_path)
 
-    assert lint013_findings(report) == []
+    found = lint013(report)
+    assert any(field(f, 'severity') == 'fail' for f in found)
+
+
+def test_secret_var_without_default_has_no_r_lint_013(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_doc('secret', [])})
+
+    report = spec_linter.lint(None, tmp_path)
+
+    assert lint013(report) == []
 
 
 def test_non_secret_var_with_default_has_no_r_lint_013(tmp_path):
-    write_corpus(tmp_path, {VAR_REL: var_text("non-secret", ["- default: abc123"])})
+    write_corpus(tmp_path, {VAR_REL: var_doc('non-secret', ['- default: plain-value'])})
 
     report = spec_linter.lint(None, tmp_path)
 
-    assert lint013_findings(report) == []
+    assert lint013(report) == []
+
+
+def test_cli_json_reports_r_lint_013_fail(tmp_path):
+    write_corpus(tmp_path, {VAR_REL: var_doc('secret', ['- default: hunter2'])})
+
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = spec_linter.main(['--format=json', '--repo-root=' + str(tmp_path)])
+
+    assert code == 1
+    doc = json.loads(out.getvalue())
+    assert any(
+        f['rule_id'] == 'R-LINT-013' and f['severity'] == 'fail'
+        for f in doc['findings']
+    )
+    assert doc['summary']['hard_failures'] >= 1

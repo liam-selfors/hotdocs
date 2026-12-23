@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:078e2fb1ba2e8b4e72079c7c83045e1883ed927361f174c914162fb2bdf900de
-"""AC-LINT-052: context_interfaces items must be transitive, not direct, dependencies (R-LINT-040)."""
+# hotdocs-criterion: sha256:87ab78bc835896e14e5418721eba30ae4b3ddc2d5f52a70ad800e8433bab363e
+"""AC-LINT-052: R-LINT-040 context_interfaces must name transitive, non-direct dependencies."""
 
 import spec_linter
 
@@ -129,31 +129,29 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-TOP_FILE = 'specs/components/top/component.md'
-# Frontmatter lines: 1 '---', 2 id, 3 title, 4 status, 5 owners,
-# 6 depends_on, 7 context_interfaces (when present).
-CONTEXT_LINE_NO = 7
+TOP_FILE = "specs/components/top/component.md"
 
 
-def component_files(slug, depends_on, context_line=None):
+def component_files(slug, depends_on, extra_frontmatter_lines=()):
     upper = slug.upper()
     title = slug.capitalize()
-    fm = (
+    rid = "R-" + upper + "-001"
+    acid = "AC-" + upper + "-001"
+    base = "specs/components/" + slug + "/"
+    component_md = (
         '---\n'
         'id: comp-' + slug + '\n'
         'title: ' + title + '\n'
         'status: draft\n'
         'owners: [team-a]\n'
-        'depends_on: [' + ', '.join(depends_on) + ']\n'
+        'depends_on: [' + ", ".join(depends_on) + ']\n'
+        'sealed: true\n'
+        'source_path: legacy/' + slug + '/\n'
     )
-    if context_line is not None:
-        fm += context_line + '\n'
-    fm += (
-        'realizes: [P-FOO]\n'
-        'sealed: false\n'
+    for line in extra_frontmatter_lines:
+        component_md += line + '\n'
+    component_md += (
         '---\n'
-    )
-    body = (
         '\n'
         '# ' + title + '\n'
         '\n'
@@ -197,16 +195,13 @@ def component_files(slug, depends_on, context_line=None):
         '\n'
         '- Initial draft.\n'
     )
-    base = 'specs/components/' + slug + '/'
-    rid = 'R-' + upper + '-001'
-    acid = 'AC-' + upper + '-001'
-    func = 'make_' + slug + '()'
     return {
-        base + 'component.md': fm + body,
+        base + 'component.md': component_md,
         base + 'requirements/' + rid + '.md': (
             '# ' + rid + '\n'
             '\n'
-            '**' + rid + '** — `' + func + '` MUST return the string `"' + slug + '"`.\n'
+            '**' + rid + '** — `make_' + slug + '()` MUST return the string `"'
+            + slug + '"`.\n'
         ),
         base + 'interface/library.md': (
             '# Library\n'
@@ -225,7 +220,7 @@ def component_files(slug, depends_on, context_line=None):
             '\n'
             '```gherkin\n'
             'Given nothing\n'
-            'When ' + func + ' is called\n'
+            'When make_' + slug + '() is called\n'
             'Then the result is "' + slug + '"\n'
             '```\n'
         ),
@@ -239,50 +234,42 @@ def component_files(slug, depends_on, context_line=None):
 
 def build(repo_root, context_line):
     changes = {}
-    changes.update(component_files('low', []))
-    changes.update(component_files('mid', ['comp-low']))
-    changes.update(component_files('other', []))
-    changes.update(component_files('top', ['comp-mid'], context_line))
+    changes.update(component_files("low", []))
+    changes.update(component_files("mid", ["comp-low"]))
+    changes.update(component_files("other", []))
+    changes.update(component_files("top", ["comp-mid"], [context_line]))
     write_corpus(repo_root, changes)
+    text = changes[TOP_FILE]
+    key_line = text.splitlines().index(context_line) + 1
+    return key_line
 
 
-def r040(report):
-    return [f for f in field(report, 'findings') if field(f, 'rule_id') == 'R-LINT-040']
+def rule_findings(report, rule_id):
+    return [f for f in field(report, "findings") if field(f, "rule_id") == rule_id]
 
 
-def norm(path):
-    return str(path).replace('\\', '/')
-
-
-def test_fixture_without_context_interfaces_is_clean(tmp_path):
-    build(tmp_path, None)
+def test_transitive_context_interface_has_no_finding(tmp_path):
+    build(tmp_path, "context_interfaces: [comp-low]")
     report = spec_linter.lint(None, tmp_path)
-    assert field(report, 'hard_failures') == 0, [
-        (field(f, 'rule_id'), field(f, 'message')) for f in field(report, 'findings')
-    ]
-    assert r040(report) == []
-
-
-def test_transitive_dependency_gives_no_finding(tmp_path):
-    build(tmp_path, 'context_interfaces: [comp-low]')
-    report = spec_linter.lint(None, tmp_path)
-    assert r040(report) == []
-    assert field(report, 'hard_failures') == 0, [
-        (field(f, 'rule_id'), field(f, 'message')) for f in field(report, 'findings')
+    assert rule_findings(report, "R-LINT-040") == []
+    assert field(report, "hard_failures") == 0, [
+        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
+        for f in field(report, "findings")
     ]
 
 
-def test_non_dependency_and_direct_dependency_each_reported_once(tmp_path):
-    build(tmp_path, 'context_interfaces: [comp-other, comp-mid]')
+def test_non_transitive_and_direct_context_interfaces_reported(tmp_path):
+    key_line = build(tmp_path, "context_interfaces: [comp-other, comp-mid]")
     report = spec_linter.lint(None, tmp_path)
-    found = r040(report)
-    assert len(found) == 2, [(field(f, 'file'), field(f, 'message')) for f in found]
+    found = rule_findings(report, "R-LINT-040")
+    assert len(found) == 2, [
+        (field(f, "file"), field(f, "message")) for f in found
+    ]
     for f in found:
-        assert norm(field(f, 'file')) == TOP_FILE
-        assert field(f, 'severity') == 'fail'
-        assert field(f, 'line') == CONTEXT_LINE_NO
-    assert sorted(field(f, 'message') for f in found) == sorted([
+        assert field(f, "file") == TOP_FILE
+        assert field(f, "severity") == "fail"
+        assert field(f, "line") == key_line
+    assert sorted(field(f, "message") for f in found) == sorted([
         "context interface 'comp-other' is not a transitive dependency",
         "context interface 'comp-mid' is already a direct dependency",
     ])
-    assert field(report, 'hard_failures') == 2

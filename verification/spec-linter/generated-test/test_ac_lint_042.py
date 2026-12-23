@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:b9e3d9022ec41d1219e8f072568b0d1b306f74b4017ecb3cd776152b9425e87d
-"""AC-LINT-042 (covers R-LINT-036): drivers frontmatter items are checked."""
-
+# hotdocs-criterion: sha256:9021cc8c6f277795bdb67fa636861a73dd75c285ac0d5d086961ef9b0f3d87f1
 import pytest
 
 import spec_linter
@@ -129,20 +127,17 @@ def write_corpus(repo_root, changes=None):
 
 COMPONENT = 'specs/components/foo/component.md'
 
-MINE_DEFINITION = (
+DRIVER_MINE_DOC = (
     '---\n'
     'id: arch-test-driver-mine\n'
-    'title: Test Driver Mine\n'
+    'title: Test Driver mine\n'
     'status: draft\n'
     'owners: [team-a]\n'
-    'depends_on: []\n'
     '---\n'
     '\n'
-    '# Test Driver Mine\n'
+    '# Test Driver mine\n'
     '\n'
-    '## Purpose\n'
-    '\n'
-    'Drives the mine criteria.\n'
+    'A test driver defined in this repository.\n'
 )
 
 
@@ -151,10 +146,10 @@ def field(value, name):
 
 
 def component_with_drivers(drivers_line):
-    text = CLEAN_CORPUS[COMPONENT]
-    marker = 'sealed: false\n'
-    assert marker in text
-    return text.replace(marker, marker + drivers_line + '\n', 1)
+    original = CLEAN_CORPUS[COMPONENT]
+    anchor = 'realizes: [P-FOO]\n'
+    assert anchor in original
+    return original.replace(anchor, anchor + drivers_line + '\n', 1)
 
 
 def drivers_line_number(text):
@@ -164,22 +159,19 @@ def drivers_line_number(text):
     raise AssertionError('no drivers line')
 
 
-def norm(path):
-    return str(path).replace('\\', '/')
-
-
 def findings_on_line(report, line):
     out = []
     for f in field(report, 'findings'):
-        if norm(field(f, 'file')) == COMPONENT and field(f, 'line') == line:
+        file = str(field(f, 'file')).replace('\\', '/')
+        if file == COMPONENT and field(f, 'line') == line:
             out.append(f)
     return out
 
 
-def test_clean_corpus_has_no_findings(tmp_path):
+def test_clean_corpus_is_lint_clean(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert field(report, 'hard_failures') == 0
+    assert list(field(report, 'findings')) == []
 
 
 @pytest.mark.parametrize(
@@ -189,7 +181,7 @@ def test_clean_corpus_has_no_findings(tmp_path):
         ('nodrv', {}, "test driver 'nodrv' has no definition or adapter"),
         (
             'mine',
-            {'specs/architecture/test-driver-mine.md': MINE_DEFINITION},
+            {'specs/architecture/test-driver-mine.md': DRIVER_MINE_DOC},
             "test driver 'mine' is defined in this repository; "
             "depends_on must list comp-driver-mine",
         ),
@@ -203,29 +195,28 @@ def test_bad_driver_item_gives_one_fail_on_drivers_line(tmp_path, item, extra, e
     line = drivers_line_number(text)
 
     report = spec_linter.lint(None, tmp_path)
-    on_line = findings_on_line(report, line)
 
-    assert len(on_line) == 1, [
-        (field(f, 'rule_id'), field(f, 'message')) for f in on_line
+    on_line = findings_on_line(report, line)
+    fails = [f for f in on_line if field(f, 'severity') == 'fail']
+    assert len(fails) == 1, [
+        (field(f, 'severity'), field(f, 'message')) for f in on_line
     ]
-    finding = on_line[0]
-    assert field(finding, 'severity') == 'fail'
-    assert field(finding, 'message') == expected
+    assert field(fails[0], 'message') == expected
     assert field(report, 'hard_failures') >= 1
 
 
-def test_adapter_only_driver_gives_no_finding(tmp_path):
+def test_driver_with_planted_adapter_has_no_finding(tmp_path):
     text = component_with_drivers('drivers: [fake]')
     write_corpus(tmp_path, {COMPONENT: text})
     adapter = tmp_path / 'gen' / 'driver-fake' / 'driver_fake.py'
     adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text('VALUE = ' + repr('fake driver') + '\n', encoding='utf-8')
+    adapter.write_text('X = 1\n', encoding='utf-8')
     assert not (tmp_path / 'specs' / 'architecture' / 'test-driver-fake.md').exists()
     line = drivers_line_number(text)
 
     report = spec_linter.lint(None, tmp_path)
-    on_line = findings_on_line(report, line)
 
+    on_line = findings_on_line(report, line)
     assert on_line == [], [
-        (field(f, 'rule_id'), field(f, 'message')) for f in on_line
+        (field(f, 'severity'), field(f, 'message')) for f in on_line
     ]

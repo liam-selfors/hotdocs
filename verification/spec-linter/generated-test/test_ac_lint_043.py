@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fcc9a3844d55a8ffab0667a264540475a225762c7d1f9c353d52661c7014078a
+# hotdocs-criterion: sha256:03d857b2c05ac9b04f1197bbc55afc18e759be1b8e0ab362bda5e77e805d28c2
 import spec_linter
 
 
@@ -138,19 +138,17 @@ def test_ac_lint_043_component_dir_without_component_md(tmp_path):
 
     findings = list(field(report, "findings"))
     summary = [
-        (
-            field(f, "rule_id"),
-            field(f, "severity"),
-            field(f, "file"),
-            field(f, "line"),
-            field(f, "message"),
-        )
+        (field(f, "rule_id"), field(f, "severity"), field(f, "file"),
+         field(f, "line"), field(f, "message"))
         for f in findings
     ]
-    assert len(findings) == 1, summary
-    f = findings[0]
-    assert field(f, "rule_id") == "R-LINT-037"
-    assert field(f, "severity") == "fail"
-    assert field(f, "file") == "specs/components/ghost/"
-    assert field(f, "line") == 1
-    assert field(f, "message") == "specs/components/ghost/ has no component.md"
+    assert summary == [(
+        "R-LINT-037",
+        "fail",
+        "specs/components/ghost/",
+        1,
+        "specs/components/ghost/ has no component.md",
+    )]
+    assert field(report, "hard_failures") == 1
+    assert field(report, "warnings") == 0
+    assert field(report, "skipped") == 0
