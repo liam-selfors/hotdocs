@@ -15,9 +15,12 @@
   **Each component is checked by exactly one of two paths, chosen by
   `provenance-checker`'s `current_sealed_key(component_id, repo_root)`**
   (`D170`). If it returns `None`, call `current_provenance_key(component_id,
-  repo_root)` and pass its `spec_bundle_hash` and `gate_versions`,
-  unchanged, to `check_provenance` — never computing either value or the
-  hit/miss logic itself (`D163`). If it returns a key, the component is
+  repo_root)` and pass its `spec_bundle_hash`, `gate_versions` and
+  `spec_bundle_parts`, unchanged, to `check_provenance` as
+  `check_provenance(component_id, spec_bundle_hash, gate_versions,
+  repo_root, spec_bundle_parts)`, so a dependency's code change is
+  reported as `dependency code differs` (`D450`) — never computing any
+  of these values or the hit/miss logic itself (`D163`). If it returns a key, the component is
   sealed: call `check_sealed_provenance(component_id, repo_root)` instead,
   and treat `hit` as the whole verdict — a sealed component's license and
   secret scans are not part of it. Its `components` entry is the
