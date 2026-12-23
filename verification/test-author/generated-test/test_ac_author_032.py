@@ -1,32 +1,28 @@
-# hotdocs-criterion: sha256:1da4fcc491815323cac3953c8db49bf4535eb2ebc9ad4411c202cf000f4980ad
+# hotdocs-criterion: sha256:3c767a768d8de1113741c1062971250a628c8fa60a272562a9ec2cb6750586d0
 import json
 import re
 
 import test_author
 
 
+LOG_NAME = "probe_calls.log"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-TEST_FILE = (
-    "def test_placeholder():\n"
-    "    assert 1 + 1 == 2\n"
-)
-
-
-def mock_backend(prompt, model, **params):
-    nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-    text = (
-        "-----BEGIN FILE " + nonce + "-----\n"
-        + TEST_FILE
-        + "\n-----END FILE " + nonce + "-----"
-    )
+def make_bundle(testing):
     return {
-        "text": text,
-        "model": model,
-        "backend": "mock",
-        "model_call_error": None,
+        "component_id": "comp-widget-maker",
+        "criterion_id": "AC-WIDGET-MAKER-001",
+        "covers": "R-WIDGET-MAKER-001",
+        "criterion_text": "Given a widget, When made, Then it exists.",
+        "requirement_text": "R-WIDGET-MAKER-001 widgets MUST be made.",
+        "interface": "make_widget() -> dict",
+        "glossary": "",
+        "dependency_interfaces": {},
+        "testing": testing,
     }
 
 
@@ -36,17 +32,15 @@ def plant_probe_stand_in(repo_root, log_path):
     source = (
         "import json\n"
         "\n"
-        "GATE_VERSION = 'test-probe@1.5.0'\n"
-        "\n"
         "LOG_PATH = " + repr(str(log_path)) + "\n"
         "\n"
         "\n"
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
+        "class ProbeReport:\n"
+        "    def __init__(self, ok, findings, tests_run, tests_reached):\n"
+        "        self.ok = ok\n"
+        "        self.findings = findings\n"
+        "        self.tests_run = tests_run\n"
+        "        self.tests_reached = tests_reached\n"
         "\n"
         "    def to_dict(self):\n"
         "        return {\n"
@@ -57,32 +51,44 @@ def plant_probe_stand_in(repo_root, log_path):
         "        }\n"
         "\n"
         "\n"
+        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "\n"
+        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    record = {'kwargs': kwargs}\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(kwargs, default=repr) + '\\n')\n"
-        "    return _Report()\n"
+        "        fh.write(json.dumps(record, default=repr) + '\\n')\n"
+        "    return ProbeReport(True, [], 1, 1)\n"
     )
     (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def make_bundle(testing):
+def mock_backend(prompt, model, **params):
+    nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+    test_file = (
+        "import test_author\n"
+        "\n"
+        "\n"
+        "def test_widget():\n"
+        "    assert test_author.make_widget() is not None\n"
+    )
+    text = (
+        "-----BEGIN FILE " + nonce + "-----\n"
+        + test_file
+        + "\n-----END FILE " + nonce + "-----"
+    )
     return {
-        "component_id": "comp-widget-maker",
-        "criterion_id": "AC-WIDGET-MAKER-001",
-        "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget\nWhen it is made\nThen it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 widgets MUST be made.",
-        "interface": "make_widget() -> dict",
-        "glossary": "",
-        "dependency_interfaces": {},
-        "testing": testing,
+        "text": text,
+        "model": model,
+        "backend": "mock",
+        "model_call_error": None,
     }
 
 
 def run_scenario(tmp_path, monkeypatch, name, testing):
     repo_root = tmp_path / name
     repo_root.mkdir()
-    log_path = tmp_path / (name + "-probe-calls.log")
+    log_path = tmp_path / (name + "_" + LOG_NAME)
     plant_probe_stand_in(repo_root, log_path)
     monkeypatch.chdir(repo_root)
 
@@ -91,7 +97,7 @@ def run_scenario(tmp_path, monkeypatch, name, testing):
     )
     assert field(result, "model_call_error") is None
 
-    assert log_path.is_file(), "the test-probe stand-in was never called"
+    assert log_path.is_file(), "test-probe stand-in was never called"
     lines = [
         line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()
     ]
@@ -99,18 +105,17 @@ def run_scenario(tmp_path, monkeypatch, name, testing):
 
 
 def test_drivers_from_testing_driver_heading(tmp_path, monkeypatch):
-    testing = (
-        "# Testing widget-maker\n\nSome mechanics."
-        "\n## Test driver: browser\n\nUse the browser fixture."
-    )
-    calls = run_scenario(tmp_path, monkeypatch, "with-driver", testing)
+    testing = "\n## Test driver: browser\n\nUse the browser fixture."
+    calls = run_scenario(tmp_path, monkeypatch, "with_driver", testing)
     assert len(calls) == 1
-    assert "drivers" in calls[0]
-    assert calls[0]["drivers"] == ["browser"]
+    kwargs = calls[0]["kwargs"]
+    assert "drivers" in kwargs
+    assert kwargs["drivers"] == ["browser"]
 
 
 def test_drivers_empty_when_testing_empty(tmp_path, monkeypatch):
-    calls = run_scenario(tmp_path, monkeypatch, "no-driver", "")
+    calls = run_scenario(tmp_path, monkeypatch, "no_driver", "")
     assert len(calls) == 1
-    assert "drivers" in calls[0]
-    assert calls[0]["drivers"] == []
+    kwargs = calls[0]["kwargs"]
+    assert "drivers" in kwargs
+    assert kwargs["drivers"] == []

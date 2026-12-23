@@ -1,4 +1,13 @@
-# hotdocs-criterion: sha256:297d6109ff90eec94f36dbcea947b646ff4dca3b032434dc2f2e7ea145ec172e
+# hotdocs-criterion: sha256:1a3d4c0b06262b437ba7e1e702924119770871ff21ca38450152c7bfac8db6d2
+"""AC-ASSEMBLE-011: dependency_usage is a mechanically-derived usage card.
+
+Given comp-foo depends_on comp-bar (real code at legacy/bar/bar.py under its
+source_path) and comp-baz (no real code at all), assemble("comp-foo") yields
+dependency_usage["comp-bar"] holding the module name, its directory, the
+public function's name, its inspect.signature text and its docstring's first
+line, and dependency_usage["comp-baz"] == "".
+"""
+
 import importlib.util
 import inspect
 import sys
@@ -60,11 +69,28 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+DOC_FIRST_LINE = "Return the value stored under key."
+
+BAR_SOURCE = (
+    "def bar_get(key: str) -> str:\n"
+    "    " + repr(DOC_FIRST_LINE + "\n\n    A second docstring paragraph.\n    ") + "\n"
+    "    return 'v:' + key\n"
+)
+
+
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -75,17 +101,7 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-BAR_SOURCE = (
-    "def bar_get(key: str) -> str:\n"
-    "    \"\"\"Return the stored value for key.\n"
-    "\n"
-    "    Further detail that is not the first line.\n"
-    "    \"\"\"\n"
-    "    return 'v'\n"
-)
-
-
-def test_dependency_usage_card_from_real_code_and_empty_for_none(tmp_path):
+def test_ac_assemble_011_dependency_usage_card(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     files = {}
@@ -94,23 +110,18 @@ def test_dependency_usage_card_from_real_code_and_empty_for_none(tmp_path):
     files.update(component_files("baz"))
     write_fixture(repo_root, files)
 
-    # comp-bar's real code under its source_path
-    bar_dir = repo_root / "legacy" / "bar"
-    bar_dir.mkdir(parents=True, exist_ok=True)
-    (bar_dir / "bar.py").write_text(BAR_SOURCE, encoding="utf-8")
-    # comp-foo and comp-baz: source_path directories with no file in them
-    (repo_root / "legacy" / "foo").mkdir(parents=True, exist_ok=True)
-    (repo_root / "legacy" / "baz").mkdir(parents=True, exist_ok=True)
+    bar_file = repo_root / "legacy" / "bar" / "bar.py"
+    bar_file.parent.mkdir(parents=True, exist_ok=True)
+    bar_file.write_text(BAR_SOURCE, encoding="utf-8")
+    assert not (repo_root / "legacy" / "baz").exists()
 
-    lint_clean(repo_root)
+    _lint_clean(repo_root)
 
-    namespace = {}
-    exec(compile(BAR_SOURCE, "bar.py", "exec"), namespace)
-    bar_get = namespace["bar_get"]
-    expected_signature = str(inspect.signature(bar_get))
-    expected_doc_first = inspect.getdoc(bar_get).splitlines()[0]
-    assert expected_signature == "(key: str) -> str"
-    assert expected_doc_first == "Return the stored value for key."
+    # Expected facts, from the dependency's own real code via inspect.
+    bar_mod = load_module(bar_file, "ac_assemble_011_expected_bar")
+    expected_sig = str(inspect.signature(bar_mod.bar_get))
+    expected_doc_line = inspect.getdoc(bar_mod.bar_get).splitlines()[0]
+    assert expected_doc_line == DOC_FIRST_LINE
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
     usage = field(bundle, "dependency_usage")
@@ -120,8 +131,7 @@ def test_dependency_usage_card_from_real_code_and_empty_for_none(tmp_path):
     assert "bar" in bar_card
     assert "legacy/bar/" in bar_card
     assert "bar_get" in bar_card
-    assert expected_signature in bar_card
-    assert expected_doc_first in bar_card
+    assert expected_sig in bar_card
+    assert expected_doc_line in bar_card
 
-    assert "comp-baz" in usage
     assert usage["comp-baz"] == ""

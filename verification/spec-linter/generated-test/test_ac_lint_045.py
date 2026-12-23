@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:0256beb0a18cf9fdc0366404c5eabd67e361807950eeb9e26bad2ca71bc3d138
-"""AC-LINT-045: sql/rules.sql's dependency_cycles query (R-LINT-020)."""
+# hotdocs-criterion: sha256:60f58591f03b28cae455e7b4600dc44726e155d8be4948c7cea6ff6eb5f7345c
+"""AC-LINT-045: dependency_cycles returns every pair on a depends_on cycle (R-LINT-020)."""
 
-import spec_linter  # noqa: F401  (the component under test)
+import spec_linter  # noqa: F401  (the component under test; its SQL asset is run below)
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
@@ -33,20 +33,14 @@ def test_dependency_cycles_returns_every_pair_on_the_cycle(asset_runner):
         ),
     }])
     expected = [
-        {"s": "a", "t": "a"},
-        {"s": "a", "t": "b"},
-        {"s": "a", "t": "c"},
-        {"s": "b", "t": "a"},
-        {"s": "b", "t": "b"},
-        {"s": "b", "t": "c"},
-        {"s": "c", "t": "a"},
-        {"s": "c", "t": "b"},
-        {"s": "c", "t": "c"},
+        {"s": x, "t": y}
+        for x in ("a", "b", "c")
+        for y in ("a", "b", "c")
     ]
     assert result == expected
 
 
-def test_dependency_cycles_returns_nothing_for_an_acyclic_chain(asset_runner):
+def test_dependency_cycles_returns_nothing_for_an_acyclic_graph(asset_runner):
     run = asset_runner("sql/rules.sql")
     result = run("dependency_cycles", [{}, {
         "nodes": nodes(),

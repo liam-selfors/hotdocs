@@ -1,81 +1,49 @@
-# hotdocs-criterion: sha256:8bcb835d72ad45af7f9b13ef6824212124ae8f401b4e638fe1556f50c542f2de
+# hotdocs-criterion: sha256:4a2b61cdb9c9e566bc2ed267a1a87e647fd5c9664259820ce3ececfaa45dc368
 import re
 
 import test_author
 
 
-FIRST_FRAGMENT = "(`datetime.now(timezone.utc).replace(microsecond=0)`)"
-SECOND_FRAGMENT = (
-    "never comparing a timestamp truncated on write against "
-    "microsecond-precision bounds."
-)
-
-MARKED_TEST_FILE = (
-    "import test_author\n"
+PROBE_STANDIN = (
+    "import json\n"
+    "import os\n"
     "\n"
     "\n"
-    "def test_placeholder():\n"
-    "    assert test_author is not None\n"
+    "class ProbeReport:\n"
+    "    def __init__(self):\n"
+    "        self.ok = True\n"
+    "        self.findings = []\n"
+    "        self.tests_run = 1\n"
+    "        self.tests_reached = 1\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {\n"
+    "            'ok': self.ok,\n"
+    "            'findings': list(self.findings),\n"
+    "            'tests_run': self.tests_run,\n"
+    "            'tests_reached': self.tests_reached,\n"
+    "        }\n"
+    "\n"
+    "\n"
+    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+    "    log = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'probe_calls.log')\n"
+    "    with open(log, 'a', encoding='utf-8') as fh:\n"
+    "        fh.write(json.dumps({'module_name': module_name}) + '\\n')\n"
+    "    return ProbeReport()\n"
 )
 
+GOOD_TEST = "def test_placeholder():\n    assert True\n"
 
-def _write_probe_stand_in(repo_root, log_path):
-    probe_dir = repo_root / "gen" / "test-probe"
-    probe_dir.mkdir(parents=True, exist_ok=True)
-    source = (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
-        "        fh.write('probe\\n')\n"
-        "    return _Report()\n"
-    )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+MARKER_RE = r"-----BEGIN FILE ([0-9a-f]{32})-----"
 
 
-def _bundle():
-    return {
-        "component_id": "comp-widget-maker",
-        "criterion_id": "AC-WIDGET-MAKER-001",
-        "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget, When made, Then it exists.",
-        "requirement_text": "R-WIDGET-MAKER-001 The maker MUST make widgets.",
-        "interface": "make_widget(name: str) -> dict",
-        "glossary": "",
-        "dependency_interfaces": {},
-    }
-
-
-def test_prompt_holds_write_time_window_precision_block(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
-
-    probe_log = tmp_path / "probe_calls.log"
-    _write_probe_stand_in(repo_root, probe_log)
-
-    prompts = []
-
-    def mock_backend(prompt, model, **params):
+def make_mock(prompts):
+    def backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        nonce = re.findall(MARKER_RE, prompt)[-1]
         text = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + MARKED_TEST_FILE
+            + GOOD_TEST
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
@@ -85,11 +53,38 @@ def test_prompt_holds_write_time_window_precision_block(tmp_path, monkeypatch):
             "model_call_error": None,
         }
 
+    return backend
+
+
+def make_bundle():
+    return {
+        "component_id": "comp-widget-maker",
+        "criterion_id": "AC-WIDGET-MAKER-001",
+        "covers": "R-WIDGET-MAKER-001",
+        "criterion_text": "Given a widget\nWhen it is made\nThen it exists.",
+        "requirement_text": "R-WIDGET-MAKER-001 - widgets MUST be made.",
+        "interface": "make_widget(name: str) -> dict",
+        "glossary": "",
+        "dependency_interfaces": {},
+    }
+
+
+def test_prompt_holds_write_time_window_precision_block(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
+    probe_dir = repo_root / "gen" / "test-probe"
+    probe_dir.mkdir(parents=True)
+    (probe_dir / "test_probe.py").write_text(PROBE_STANDIN, encoding="utf-8")
+    monkeypatch.chdir(repo_root)
+
+    prompts = []
     test_author.author_test(
-        _bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=make_mock(prompts)
     )
 
-    assert prompts, "the mock model was never called"
-    first_prompt = prompts[0]
-    assert FIRST_FRAGMENT in first_prompt
-    assert SECOND_FRAGMENT in first_prompt
+    assert len(prompts) >= 1
+    first = prompts[0]
+    assert "(`datetime.now(timezone.utc).replace(microsecond=0)`)" in first
+    assert (
+        "never comparing a timestamp truncated on write against "
+        "microsecond-precision bounds."
+    ) in first

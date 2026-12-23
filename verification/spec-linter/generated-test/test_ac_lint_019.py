@@ -1,5 +1,10 @@
-# hotdocs-criterion: sha256:634090290c7284d29a29f9d475f1abe5c4e4fe073de3bb2a2b3768f7930779d2
+# hotdocs-criterion: sha256:6cb77d883d43699b53d6c74981f09a373adefa49dd18031e2e01111328cfbef4
+"""AC-LINT-019: a spec line ending in two trailing spaces is a fail-severity
+R-LINT-019 finding naming that line."""
+
 import json
+
+import pytest
 
 import spec_linter
 
@@ -129,84 +134,62 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
-COMP_PATH = 'specs/components/foo/component.md'
+def _norm(path):
+    return str(path).replace("\\", "/")
 
 
-def _req_with_trailing_spaces():
-    return (
-        '# R-FOO-001\n'
-        '\n'
-        '**R-FOO-001** — `make_foo()` MUST return the string `"foo"`.  \n'
-    )
+def _with_trailing_spaces(rel, line_no):
+    """Return `rel`'s clean text with line `line_no` (1-based) ending in two spaces."""
+    lines = CLEAN_CORPUS[rel].split("\n")
+    assert not lines[line_no - 1].endswith((" ", "\t"))
+    lines[line_no - 1] = lines[line_no - 1] + "  "
+    return "\n".join(lines)
 
 
-def _comp_with_trailing_spaces_in_frontmatter():
-    text = CLEAN_CORPUS[COMP_PATH]
-    # line 3 is "title: Foo"
-    return text.replace('title: Foo\n', 'title: Foo  \n', 1)
+def _r019(report):
+    return [f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-019"]
 
 
-def _lint019(report):
-    return [f for f in field(report, "findings")
-            if field(f, "rule_id") == "R-LINT-019"]
+CASES = [
+    # (file, 1-based line number) — a body line and a frontmatter line.
+    ("specs/components/foo/constraints.md", 3),
+    ("specs/components/foo/component.md", 3),
+]
 
 
 def test_clean_corpus_has_no_trailing_whitespace_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert _lint019(report) == []
+    assert _r019(report) == []
+    assert field(report, "hard_failures") == 0
 
 
-def test_trailing_spaces_in_body_line_is_fail_finding_naming_that_line(tmp_path):
-    write_corpus(tmp_path, {REQ_PATH: _req_with_trailing_spaces()})
+@pytest.mark.parametrize("rel,line_no", CASES)
+def test_trailing_spaces_reported_as_fail_naming_line(tmp_path, rel, line_no):
+    write_corpus(tmp_path, {rel: _with_trailing_spaces(rel, line_no)})
+
     report = spec_linter.lint(None, tmp_path)
-    found = _lint019(report)
-    assert len(found) == 1
-    f = found[0]
-    assert field(f, "severity") == "fail"
-    assert field(f, "file") == REQ_PATH
-    assert field(f, "line") == 3
+    found = _r019(report)
+
+    assert len(found) == 1, found
+    finding = found[0]
+    assert field(finding, "severity") == "fail"
+    assert _norm(field(finding, "file")) == rel
+    assert field(finding, "line") == line_no
     assert field(report, "hard_failures") >= 1
 
 
-def test_trailing_spaces_in_frontmatter_line_is_fail_finding(tmp_path):
-    write_corpus(tmp_path, {COMP_PATH: _comp_with_trailing_spaces_in_frontmatter()})
-    report = spec_linter.lint(None, tmp_path)
-    found = _lint019(report)
-    assert len(found) == 1
-    f = found[0]
-    assert field(f, "severity") == "fail"
-    assert field(f, "file") == COMP_PATH
-    assert field(f, "line") == 3
+@pytest.mark.parametrize("rel,line_no", CASES)
+def test_cli_exits_1_and_reports_finding(tmp_path, capsys, rel, line_no):
+    write_corpus(tmp_path, {rel: _with_trailing_spaces(rel, line_no)})
 
-
-def test_strict_off_still_fails(tmp_path):
-    write_corpus(tmp_path, {REQ_PATH: _req_with_trailing_spaces()})
-    report = spec_linter.lint(None, tmp_path, strict=False)
-    found = _lint019(report)
-    assert [field(f, "severity") for f in found] == ["fail"]
-
-
-def test_cli_json_reports_finding_and_exits_1(tmp_path, capsys):
-    write_corpus(tmp_path, {REQ_PATH: _req_with_trailing_spaces()})
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
+
     assert code == 1
     doc = json.loads(out)
     found = [f for f in doc["findings"] if f["rule_id"] == "R-LINT-019"]
-    assert len(found) == 1
+    assert len(found) == 1, found
     assert found[0]["severity"] == "fail"
-    assert found[0]["file"] == REQ_PATH
-    assert found[0]["line"] == 3
-    assert doc["summary"]["hard_failures"] >= 1
-
-
-def test_cli_text_names_that_line(tmp_path, capsys):
-    write_corpus(tmp_path, {REQ_PATH: _req_with_trailing_spaces()})
-    code = spec_linter.main(["--repo-root", str(tmp_path)])
-    out = capsys.readouterr().out
-    assert code == 1
-    lines = [l for l in out.splitlines()
-             if l.startswith(REQ_PATH + ":3: fail R-LINT-019:")]
-    assert len(lines) == 1
+    assert _norm(found[0]["file"]) == rel
+    assert found[0]["line"] == line_no

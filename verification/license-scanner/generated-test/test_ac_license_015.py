@@ -1,10 +1,8 @@
-# hotdocs-criterion: sha256:3a1bd2099a8e337c7086f6be968da60f36f9992881d3810d2fb608404e2c5302
+# hotdocs-criterion: sha256:cf8e684fa9d155173769c6067fcd76d068b3452cbc64802d3aacd1b2348c6518
 import hashlib
 import json
 import re
 from pathlib import Path
-
-import pytest
 
 import license_scanner
 
@@ -14,28 +12,79 @@ def field(value, name):
 
 
 FOO_PY = (
-    "def compute_total(items, factor):\n"
-    "    total = 0\n"
-    "    for item in items:\n"
-    "        value = item * factor\n"
-    "        if value > 10:\n"
-    "            total = total + value\n"
-    "        else:\n"
-    "            total = total - 1\n"
-    "    return total\n"
+    "def alpha_function(first_value, second_value):\n"
+    "    total_amount = first_value + second_value\n"
+    "    scaled_amount = total_amount * 7\n"
+    "    if scaled_amount > 100:\n"
+    "        return scaled_amount - first_value\n"
+    "    return scaled_amount + second_value\n"
     "\n"
     "\n"
-    "def scale_values(values, ratio):\n"
-    "    result = []\n"
-    "    for entry in values:\n"
-    "        result.append(entry * ratio + 3)\n"
-    "    return result\n"
+    "class BetaContainer:\n"
+    "    def __init__(self, items, limit):\n"
+    "        self.items = list(items)\n"
+    "        self.limit = limit\n"
+    "\n"
+    "    def gamma_method(self, extra):\n"
+    "        kept = [item for item in self.items if item < self.limit]\n"
+    "        kept.append(extra)\n"
+    "        return sorted(kept)\n"
+    "\n"
+    "    def delta_method(self, factor):\n"
+    "        return [alpha_function(item, factor) for item in self.items]\n"
 )
+
+VOCAB = [
+    "meadow", "lantern", "harbor", "velvet", "orchard", "glacier", "pebble",
+    "thunder", "violet", "canyon", "whisper", "saffron", "ember", "falcon",
+    "marble", "willow", "nectar", "quarry", "tundra", "breeze", "cobalt",
+    "drizzle", "fjord", "garnet",
+]
+
+
+def prose(n_words):
+    words = []
+    for i in range(n_words):
+        words.append(VOCAB[(i * 7 + i // len(VOCAB)) % len(VOCAB)])
+    lines = []
+    for start in range(0, len(words), 12):
+        lines.append(" ".join(words[start:start + 12]) + ".")
+    return "\n".join(lines) + "\n"
+
+
+def strip_comments(text):
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    text = re.sub(r'""".*?"""', " ", text, flags=re.S)
+    text = re.sub(r"'''.*?'''", " ", text, flags=re.S)
+    text = re.sub(r"//[^\n]*", " ", text)
+    text = re.sub(r"#[^\n]*", " ", text)
+    return text
+
+
+def window_hashes(text):
+    tokens = [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", strip_comments(text))]
+    hashes = set()
+    for i in range(len(tokens) - 9 + 1):
+        joined = "\x1f".join(tokens[i:i + 9])
+        hashes.add(hashlib.sha256(joined.encode("utf-8")).hexdigest())
+    return sorted(hashes)
 
 
 FAKE_CACHE_MANAGER = (
     "from dataclasses import dataclass\n"
-    "from datetime import datetime, timezone\n"
+    "from typing import Any\n"
+    "\n"
+    "\n"
+    "class SchemaValidationError(ValueError):\n"
+    "    pass\n"
+    "\n"
+    "\n"
+    "class Miss:\n"
+    "    def __eq__(self, other):\n"
+    "        return isinstance(other, Miss)\n"
+    "\n"
+    "    def __hash__(self):\n"
+    "        return 0\n"
     "\n"
     "\n"
     "@dataclass\n"
@@ -49,20 +98,8 @@ FAKE_CACHE_MANAGER = (
     "@dataclass\n"
     "class CachedResult:\n"
     "    gate_type: str\n"
-    "    payload: object\n"
+    "    payload: Any\n"
     "    stored_at: str\n"
-    "\n"
-    "\n"
-    "class Miss:\n"
-    "    def __eq__(self, other):\n"
-    "        return isinstance(other, Miss)\n"
-    "\n"
-    "    def __hash__(self):\n"
-    "        return 0\n"
-    "\n"
-    "\n"
-    "class SchemaValidationError(ValueError):\n"
-    "    pass\n"
     "\n"
     "\n"
     "def get(cache_key, *, repo_root=None):\n"
@@ -74,7 +111,8 @@ FAKE_CACHE_MANAGER = (
     "\n"
     "\n"
     "def now_iso():\n"
-    "    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
+    "    import datetime\n"
+    "    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
     "\n"
     "\n"
     "def stats(*, repo_root=None):\n"
@@ -82,64 +120,23 @@ FAKE_CACHE_MANAGER = (
 )
 
 
-def _tokens(text):
-    return [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", text)]
-
-
-def _window_hashes(text):
-    toks = _tokens(text)
-    out = set()
-    for i in range(len(toks) - 8):
-        joined = "\x1f".join(toks[i:i + 9])
-        out.add(hashlib.sha256(joined.encode("utf-8")).hexdigest())
-    return out
-
-
-def _prose(n_words, seed):
-    vocab = [
-        "meadow", "lantern", "harbor", "velvet", "orchard", "glacier",
-        "thimble", "sparrow", "copper", "willow", "nebula", "quarry",
-    ]
-    words = []
-    for i in range(n_words):
-        words.append(vocab[i % len(vocab)] + seed + str(i))
-    return " ".join(words) + "\n"
-
-
-def _setup_repo(repo_root, monkeypatch):
-    # Fake cache-manager that always misses, so every scan is fresh.
+def setup_repo(repo_root, monkeypatch):
     cm = repo_root / "gen" / "cache-manager"
     cm.mkdir(parents=True)
-    (cm / "cache_manager.py").write_text(FAKE_CACHE_MANAGER, encoding="utf-8")
-
-    comp_spec = repo_root / "specs" / "components" / "foo"
-    comp_spec.mkdir(parents=True)
-    (comp_spec / "component.md").write_text(
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "---\n"
-        "\n"
-        "# Foo\n",
-        encoding="utf-8",
-    )
+    (cm / "cache_manager.py").write_text(FAKE_CACHE_MANAGER)
 
     foo = repo_root / "gen" / "foo"
     foo.mkdir(parents=True)
-    (foo / "foo.py").write_text(FOO_PY, encoding="utf-8")
+    (foo / "foo.py").write_text(FOO_PY)
 
-    hashes = sorted(_window_hashes(FOO_PY))
-    assert len(hashes) > 0
+    hashes = window_hashes(FOO_PY)
+    assert len(hashes) > 10
     corpus = {
         "corpus_version": 1,
         "block_threshold": 0.7,
         "entries": [
             {
-                "reference_id": "ref-001",
+                "reference_id": "ref-foo",
                 "license_family": "GPL",
                 "risk_tier": "low",
                 "hashes": hashes,
@@ -147,7 +144,7 @@ def _setup_repo(repo_root, monkeypatch):
         ],
     }
     corpus_path = repo_root / "corpus.json"
-    corpus_path.write_text(json.dumps(corpus), encoding="utf-8")
+    corpus_path.write_text(json.dumps(corpus))
 
     monkeypatch.setenv("VAR_LICENSE_CORPUS_PATH", str(corpus_path))
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
@@ -158,37 +155,37 @@ def _setup_repo(repo_root, monkeypatch):
 def test_excluded_files_do_not_change_score(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    foo = _setup_repo(repo_root, monkeypatch)
+    foo = setup_repo(repo_root, monkeypatch)
 
     before = license_scanner.scan("comp-foo", repo_root)
     assert field(before, "evaluated") is True
-    assert abs(field(before, "similarity_score") - 1.0) < 1e-9
+    assert field(before, "similarity_score") == 1.0
     assert field(before, "blocked") is True
 
-    (foo / ".provenance.json").write_text(_prose(3000, "p"), encoding="utf-8")
-    (foo / ".overrides.json").write_text("{}", encoding="utf-8")
-    (foo / "__pycache__").mkdir()
-    (foo / "__pycache__" / "foo.cpython-314.pyc").write_text(
-        _prose(3000, "c"), encoding="utf-8"
-    )
-    (foo / ".cache").mkdir()
-    (foo / ".cache" / "x.py").write_text(_prose(3000, "x"), encoding="utf-8")
+    text = prose(3000)
+    (foo / ".provenance.json").write_text(text)
+    (foo / ".overrides.json").write_text("{}")
+    pycache = foo / "__pycache__"
+    pycache.mkdir()
+    (pycache / "foo.cpython-314.pyc").write_text(text)
+    dotcache = foo / ".cache"
+    dotcache.mkdir()
+    (dotcache / "x.py").write_text(text)
 
     after = license_scanner.scan("comp-foo", repo_root)
     assert field(after, "evaluated") is True
     assert field(after, "blocked") is True
-    assert abs(field(after, "similarity_score") - 1.0) < 1e-9
-    assert field(after, "blocked") == field(before, "blocked")
-    assert field(after, "similarity_score") == field(before, "similarity_score")
+    assert field(after, "similarity_score") == 1.0
 
 
 def test_declared_asset_is_content(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    foo = _setup_repo(repo_root, monkeypatch)
+    foo = setup_repo(repo_root, monkeypatch)
 
-    (foo / "static").mkdir()
-    (foo / "static" / "app.js").write_text(_prose(300, "s"), encoding="utf-8")
+    static = foo / "static"
+    static.mkdir()
+    (static / "app.js").write_text(prose(300))
 
     result = license_scanner.scan("comp-foo", repo_root)
     assert field(result, "evaluated") is True

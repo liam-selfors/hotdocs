@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5ed4af64cedc3a88f1085adcc463a0677bd507eeb092667791142c173140f1f4
+# hotdocs-criterion: sha256:1040aff3eaf443be4bbf2be72d76cd0bd4f8ec104c3f057c80cea6236e5a3e7e
 import hashlib
 import json
 from pathlib import Path
@@ -8,8 +8,6 @@ import test_supply
 
 COMPONENT_ID = "comp-foo"
 CRITERION_ID = "AC-FOO-001"
-ASSETS = ["static/app.js"]
-DRIVERS = ["browser"]
 
 
 def field(value, name):
@@ -41,9 +39,9 @@ def _header():
 
 
 def _write_assembler(repo_root):
-    d = repo_root / "gen" / "spec-bundle-assembler"
-    d.mkdir(parents=True, exist_ok=True)
-    src = (
+    base = repo_root / "gen" / "spec-bundle-assembler"
+    base.mkdir(parents=True, exist_ok=True)
+    source = (
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return {\n"
         "        'component_id': component_id,\n"
@@ -53,26 +51,25 @@ def _write_assembler(repo_root):
         "        'requirement_text': 'r',\n"
         "        'interface': 'i',\n"
         "        'glossary': 'g',\n"
-        "        'dependency_interfaces': {},\n"
         "        'testing': '',\n"
         "    }\n"
     )
-    (d / "spec_bundle_assembler.py").write_text(src, encoding="utf-8")
+    (base / "spec_bundle_assembler.py").write_text(source, encoding="utf-8")
 
 
-def _write_probe(repo_root, mode):
-    d = repo_root / "gen" / "test-probe"
-    d.mkdir(parents=True, exist_ok=True)
-    log_path = str(repo_root / "probe.log")
-    src = (
+def _write_probe(repo_root, mode, committed_source, findings):
+    base = repo_root / "gen" / "test-probe"
+    base.mkdir(parents=True, exist_ok=True)
+    source = (
         "import json\n"
         "\n"
-        "LOG_PATH = " + repr(log_path) + "\n"
+        "LOG = " + repr(str(repo_root / "probe.log")) + "\n"
+        "COMMITTED = " + repr(committed_source) + "\n"
         "MODE = " + repr(mode) + "\n"
-        "MARKER = " + repr("COMMITTED_MARKER") + "\n"
+        "FINDINGS = " + repr(findings) + "\n"
         "\n"
         "\n"
-        "class _Report:\n"
+        "class ProbeReport:\n"
         "    def __init__(self, ok, findings):\n"
         "        self.ok = ok\n"
         "        self.findings = findings\n"
@@ -84,47 +81,31 @@ def _write_probe(repo_root, mode):
         "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
         "\n"
         "\n"
-        "def _finding(kind):\n"
-        "    return {'kind': kind, 'severity': 'error', 'line': 1, 'message': kind + ' found'}\n"
-        "\n"
-        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps({'module_name': module_name, 'kwargs': kwargs}, default=str) + '\\n')\n"
-        "    if MODE == 'committed_fails':\n"
-        "        if MARKER in test_source:\n"
-        "            return _Report(False, [_finding('undefined_name')])\n"
-        "        return _Report(True, [])\n"
-        "    return _Report(False, [_finding('undefined_name'), _finding('syntax_error'),\n"
-        "                           _finding('undefined_name')])\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'module_name': module_name, 'kwargs': kwargs}, default=str) + '\\n')\n"
+        "    if MODE == 'all' or test_source == COMMITTED:\n"
+        "        return ProbeReport(False, [dict(x) for x in FINDINGS])\n"
+        "    return ProbeReport(True, [])\n"
     )
-    (d / "test_probe.py").write_text(src, encoding="utf-8")
+    (base / "test_probe.py").write_text(source, encoding="utf-8")
 
 
 def _write_committed(repo_root):
+    content = _header() + "\n\n\ndef test_committed():\n    assert True\n"
     d = repo_root / "verification" / "foo" / "generated-test"
     d.mkdir(parents=True, exist_ok=True)
-    content = (
-        _header() + "\n"
-        "# COMMITTED_MARKER\n"
-        "def test_committed():\n"
-        "    assert True\n"
-    )
     (d / "test_ac_foo_001.py").write_text(content, encoding="utf-8")
+    return content
 
 
 def _make_author(repo_root):
-    log_path = repo_root / "author.log"
-    content = (
-        _header() + "\n"
-        "# AUTHORED\n"
-        "def test_authored():\n"
-        "    assert True\n"
-    )
+    log = repo_root / "author.log"
+    content = _header() + "\n\n\ndef test_authored():\n    assert True\n"
 
     def author(bundle):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
+        with open(log, "a", encoding="utf-8") as f:
+            f.write("call\n")
         return {
             "model": "m",
             "seed": 0,
@@ -143,16 +124,26 @@ def _lines(path):
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def test_committed_test_failing_probe_is_authored_once_and_probe_gets_assets_drivers(tmp_path):
-    repo_root = tmp_path
+def test_committed_failing_probe_is_authored_once_and_probe_gets_assets_and_drivers(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     _write_assembler(repo_root)
-    _write_probe(repo_root, "committed_fails")
-    _write_committed(repo_root)
+    committed = _write_committed(repo_root)
+    _write_probe(
+        repo_root,
+        "committed",
+        committed,
+        [{"kind": "undefined_name", "severity": "error", "line": 4, "message": "undefined name 'x'"}],
+    )
     author = _make_author(repo_root)
 
     result = test_supply.supply(
-        COMPONENT_ID, CRITERION_ID, repo_root,
-        test_author=author, assets=list(ASSETS), drivers=list(DRIVERS),
+        COMPONENT_ID,
+        CRITERION_ID,
+        repo_root,
+        test_author=author,
+        assets=["static/app.js"],
+        drivers=["browser"],
     )
 
     assert len(_lines(repo_root / "author.log")) == 1
@@ -160,24 +151,38 @@ def test_committed_test_failing_probe_is_authored_once_and_probe_gets_assets_dri
     assert field(result, "failure_origin") is None
 
     probe_lines = _lines(repo_root / "probe.log")
-    assert len(probe_lines) >= 1
+    assert probe_lines
     for line in probe_lines:
         entry = json.loads(line)
         assert entry["module_name"] == "foo"
-        assert list(entry["kwargs"]["assets"]) == ASSETS
-        assert list(entry["kwargs"]["drivers"]) == DRIVERS
+        assert entry["kwargs"]["assets"] == ["static/app.js"]
+        assert entry["kwargs"]["drivers"] == ["browser"]
 
 
-def test_authored_test_still_failing_probe_gives_test_failure(tmp_path):
-    repo_root = tmp_path
+def test_authored_test_still_failing_gives_test_failure_with_distinct_kinds(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     _write_assembler(repo_root)
-    _write_probe(repo_root, "always_fails")
-    _write_committed(repo_root)
+    committed = _write_committed(repo_root)
+    _write_probe(
+        repo_root,
+        "all",
+        committed,
+        [
+            {"kind": "undefined_name", "severity": "error", "line": 1, "message": "undefined name 'a'"},
+            {"kind": "syntax_error", "severity": "error", "line": 2, "message": "invalid syntax"},
+            {"kind": "undefined_name", "severity": "error", "line": 3, "message": "undefined name 'b'"},
+        ],
+    )
     author = _make_author(repo_root)
 
     result = test_supply.supply(
-        COMPONENT_ID, CRITERION_ID, repo_root,
-        test_author=author, assets=list(ASSETS), drivers=list(DRIVERS),
+        COMPONENT_ID,
+        CRITERION_ID,
+        repo_root,
+        test_author=author,
+        assets=["static/app.js"],
+        drivers=["browser"],
     )
 
     assert len(_lines(repo_root / "author.log")) == 1

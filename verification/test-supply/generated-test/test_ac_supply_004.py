@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9ad315de27634a1cf0462e2ef8af33927ce27c04ee2a504c064b82b628357d0f
+# hotdocs-criterion: sha256:308add6f15ae0b4fc375ec9d5fe4a5e3dcc4f6e0ebc83c451f61e18651348e6d
 import hashlib
 import json
 from pathlib import Path
@@ -11,18 +11,19 @@ ASSEMBLER_SOURCE = (
     "    return {\n"
     "        'component_id': component_id,\n"
     "        'criterion_id': criterion_id,\n"
-    "        'covers': " + repr("R-FOO-001") + ",\n"
-    "        'criterion_text': " + repr("c") + ",\n"
-    "        'requirement_text': " + repr("r") + ",\n"
-    "        'interface': " + repr("i") + ",\n"
-    "        'glossary': " + repr("g") + ",\n"
+    "        'covers': 'R-FOO-001',\n"
+    "        'criterion_text': 'c',\n"
+    "        'requirement_text': 'r',\n"
+    "        'interface': 'i',\n"
+    "        'glossary': 'g',\n"
     "        'dependency_interfaces': {},\n"
-    "        'testing': " + repr("") + ",\n"
+    "        'testing': '',\n"
+    "        'fixtures': {},\n"
     "    }\n"
 )
 
 
-def probe_source(log_path):
+def _probe_source(log_path):
     return (
         "import json\n"
         "\n"
@@ -40,13 +41,13 @@ def probe_source(log_path):
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
         "        fh.write(json.dumps({'module_name': module_name, 'kwargs': kwargs}, default=str) + '\\n')\n"
         "    return _Report()\n"
     )
 
 
-def correct_header():
+def _header():
     bundle = {
         "criterion_text": "c",
         "requirement_text": "r",
@@ -63,41 +64,40 @@ def correct_header():
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def build_repo(repo_root):
+def _build_repo(repo_root):
     assembler_dir = repo_root / "gen" / "spec-bundle-assembler"
     assembler_dir.mkdir(parents=True)
-    (assembler_dir / "spec_bundle_assembler.py").write_text(ASSEMBLER_SOURCE, encoding="utf-8")
+    (assembler_dir / "spec_bundle_assembler.py").write_text(ASSEMBLER_SOURCE)
 
     probe_dir = repo_root / "gen" / "test-probe"
     probe_dir.mkdir(parents=True)
-    (probe_dir / "test_probe.py").write_text(probe_source(repo_root / "probe.log"), encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(_probe_source(repo_root / "probe.log"))
 
-    committed_dir = repo_root / "verification" / "foo" / "generated-test"
-    committed_dir.mkdir(parents=True)
-    committed = committed_dir / "test_ac_foo_001.py"
+    test_dir = repo_root / "verification" / "foo" / "generated-test"
+    test_dir.mkdir(parents=True)
+    committed = test_dir / "test_ac_foo_001.py"
     committed.write_text(
-        correct_header() + "\n"
-        "import test_foo\n"
+        _header() + "\n"
+        "import foo\n"
         "\n"
         "\n"
-        "def test_something():\n"
-        "    assert test_foo.thing() == 1\n",
-        encoding="utf-8",
+        "def test_foo():\n"
+        "    foo.run()\n"
     )
     return committed
 
 
-def test_discard_deletes_committed_test_and_second_call_raises_nothing(tmp_path):
+def test_discard_deletes_committed_test_and_is_idempotent(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    committed = build_repo(repo_root)
+    committed = _build_repo(repo_root)
     assert committed.is_file()
 
-    first = test_supply.discard("comp-foo", "AC-FOO-001", repo_root)
-    assert first is None
+    result = test_supply.discard("comp-foo", "AC-FOO-001", repo_root)
+    assert result is None
     assert not committed.exists()
 
-    # Second call: the file is already gone; it must do nothing and raise nothing.
+    # A second call, with the file already gone, raises nothing.
     second = test_supply.discard("comp-foo", "AC-FOO-001", repo_root)
     assert second is None
     assert not committed.exists()

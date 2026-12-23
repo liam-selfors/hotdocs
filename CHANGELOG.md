@@ -12,6 +12,12 @@ checkout never reports the same version as a published release (#78).
   `--all-stale`, re-verifies the committed code and never generates: a
   failed re-verification, or a miss such as a changed spec, is reported
   and changes nothing (D451, #101).
+- Shared test fixtures: a component's `acceptance/fixtures/*.py` are
+  shown to the test author and imported by its tests as
+  `hotdocs_fixtures.<name>`, never copied into each test. A fixture that
+  fails to import is reported by name as an environment failure, so
+  good code is never regenerated because of it. Components without
+  fixtures are unchanged (D452, #75).
 
 ### Fixed
 - `hotdocs verify` reports a component whose dependency's code changed as

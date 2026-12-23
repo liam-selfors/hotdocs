@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:c76f9c8cf2f8ddd4efa986ff3673ad424e6a85f38826601e4f00b16391ad8da6",
+  "spec_bundle_hash": "sha256:b931a758a951794f7eed9ba091ca86a78c987b7c07d1acd07b28348e6be33862",
   "spec_bundle_parts": {
-    "spec": "sha256:c76f9c8cf2f8ddd4efa986ff3673ad424e6a85f38826601e4f00b16391ad8da6",
+    "spec": "sha256:b931a758a951794f7eed9ba091ca86a78c987b7c07d1acd07b28348e6be33862",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T00:28:33Z",
+  "generated_at": "2026-12-23T06:29:22Z",
   "verification_run_id": "test-probe-attempt-1",
   "verification_report": {
     "component_id": "comp-test-probe",
@@ -91,6 +100,12 @@
         "covers": "R-PROBE-009",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-PROBE-011",
+        "covers": "R-PROBE-010",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -102,27 +117,28 @@
       "R-PROBE-006": "pass",
       "R-PROBE-007": "pass",
       "R-PROBE-008": "pass",
-      "R-PROBE-009": "pass"
+      "R-PROBE-009": "pass",
+      "R-PROBE-010": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8735632183908046,
+    "mutation_score": 0.872093023255814,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 87,
-    "mutation_killed": 76,
+    "mutation_mutants": 86,
+    "mutation_killed": 75,
     "mutation_survivors": [
-      "test_probe.py:181: False -> True",
-      "test_probe.py:428: not testcases or any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case)) -> not testcases and any((c.tag == 'error' and c.get('message') == 'collection failure' for case in testcases for c in case))",
-      "test_probe.py:212: True -> False",
-      "test_probe.py:272: params_text is None or not re.match('\\\\s*->', text[end:]) -> params_text is None and (not re.match('\\\\s*->', text[end:]))",
-      "test_probe.py:178: isinstance(t, ast.Name) and t.id in _IMPORT_ERRORS -> isinstance(t, ast.Name) or t.id in _IMPORT_ERRORS",
-      "test_probe.py:312: isinstance(node.func, ast.Attribute) and node.func.attr == 'setattr' -> isinstance(node.func, ast.Attribute) or node.func.attr == 'setattr'",
-      "test_probe.py:321: node.value.id in resolvable -> node.value.id not in resolvable",
-      "test_probe.py:435: True -> False",
-      "test_probe.py:138: f['line'] or 0 -> f['line'] and 0",
+      "test_probe.py:226: depth == 0 -> depth != 0",
+      "test_probe.py:207: True -> False",
+      "test_probe.py:310: isinstance(f, ast.Name) and f.id == 'setattr' -> isinstance(f, ast.Name) or f.id == 'setattr'",
       "test_probe.py:416: True -> False",
-      "test_probe.py:429: c.tag == 'error' -> c.tag != 'error'"
+      "test_probe.py:141: f['line'] is None -> f['line'] is not None",
+      "test_probe.py:141: f['line'] or 0 -> f['line'] and 0",
+      "test_probe.py:365: True -> False",
+      "test_probe.py:379: child.tag == 'error' -> child.tag != 'error'",
+      "test_probe.py:254: i - 1 -> i + 1",
+      "test_probe.py:371: proc.stdout or '' -> proc.stdout and ''",
+      "test_probe.py:392: c.tag == 'skipped' -> c.tag != 'skipped'"
     ],
     "assets": [
       {
@@ -508,16 +524,17 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/test-probe/test_probe.py": "sha256:1f81e68aa031e24d8d7a56b4fc625fb10c1a10876de82ed50bae16e01e04f028",
-    "verification/test-probe/generated-test/test_ac_probe_001.py": "sha256:6970f53960e2c6add422c7438e380d6a21d806237b9cd4ed8a6992aa4e78389e",
-    "verification/test-probe/generated-test/test_ac_probe_002.py": "sha256:017dc337443d58ed2c3b82205b6cd83609f9198bbc673a3a7f5b813cdbc5c3cf",
-    "verification/test-probe/generated-test/test_ac_probe_003.py": "sha256:3d299373bd65bde9d58141d027c6ed7c0acc33a386e02cbaebf5d02ba7475165",
-    "verification/test-probe/generated-test/test_ac_probe_004.py": "sha256:6ec8a8c3d2e54a22d2e35fef51b00552a11b7ce80f4a0289fb6ee9aa9b6a353f",
-    "verification/test-probe/generated-test/test_ac_probe_005.py": "sha256:a5a41506feda5b6af1fb74632f46d812ec1c5bc4c29d383057a050148c769759",
-    "verification/test-probe/generated-test/test_ac_probe_006.py": "sha256:cb668e5f1a752ea12a4bc5a38ef168abf536f1048f4c2c03439402c077e3d523",
-    "verification/test-probe/generated-test/test_ac_probe_007.py": "sha256:8b82c61642d7112352c90e4ac0575e3f28478d314fe869609829ba59b647b4cd",
-    "verification/test-probe/generated-test/test_ac_probe_008.py": "sha256:b0e43fbdc4f81d1cf5c24e5e52951579e8eb77c2a69c856c102bdde97d6eb25f",
-    "verification/test-probe/generated-test/test_ac_probe_009.py": "sha256:2ee3e80a2fef41389e153bcff5b959c2995717ea046e9a03f08b1a95d5fd8564",
-    "verification/test-probe/generated-test/test_ac_probe_010.py": "sha256:8cdf3b66945bbee1819559eeaf635cf7d7e74ff61bbf90e15f647af1f1d3888d"
+    "gen/test-probe/test_probe.py": "sha256:62cc83d39528b0d6100657df20bdf394adaacb9817da90dbebffcca565233de9",
+    "verification/test-probe/generated-test/test_ac_probe_001.py": "sha256:37c946177f1972baa85febc3f3f5ab8f58a4d0c9171b7a8fbece7da487c9fc83",
+    "verification/test-probe/generated-test/test_ac_probe_002.py": "sha256:e7bcd36b31620b0b9857d163345b33fee2a8eaee9e019c9b8a1c1c9c33a8ac1b",
+    "verification/test-probe/generated-test/test_ac_probe_003.py": "sha256:395bf6a75c421a3a769423f83cddaf558706c2c763299cf33dae694376afd8ec",
+    "verification/test-probe/generated-test/test_ac_probe_004.py": "sha256:3d6d7733eeebb3449a49a6bd7181b88c5fb1e392720ab5de3fed4f0d28edb2b4",
+    "verification/test-probe/generated-test/test_ac_probe_005.py": "sha256:a09b59e2a723fd9795a897e205356c3baf5e39de07437b95cbcd9d208dbf1b62",
+    "verification/test-probe/generated-test/test_ac_probe_006.py": "sha256:4359fc46ca3bfa3bfabc04005e542e4a66c3dd94f1ff154fba29c5c41a2c7b77",
+    "verification/test-probe/generated-test/test_ac_probe_007.py": "sha256:bb6d2aa713af4498b3e43958c1c22a326ccdef1a797cb156aab901149d95a874",
+    "verification/test-probe/generated-test/test_ac_probe_008.py": "sha256:b92a891212c7e7853b5a819eff91b5e2d43ef13f69168316e9d51d6185fbec04",
+    "verification/test-probe/generated-test/test_ac_probe_009.py": "sha256:5edf33fe6c40a0c8bb2ef27947fe228821d97d9a75435b8eed71a9fadf106711",
+    "verification/test-probe/generated-test/test_ac_probe_010.py": "sha256:b49260474e95dfa2417f0416ce7011cb576b1d2b3ed152d1aceab90d377aae17",
+    "verification/test-probe/generated-test/test_ac_probe_011.py": "sha256:5d443c3d0ef8dec22b4af988d30b60ad8ef7aeb43208c829d10f6f2073689c02"
   }
 }

@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:10c6a3fca6543df16cafcfb8cf94577a496d8b5fbd71dbfaa12870cb5549eaf7
-"""AC-LINT-054 (covers R-LINT-003): a qualified depends_on entry
-(containing ':') names an upstream project's component and is never
-resolved against the corpus, so R-LINT-003 reports nothing for it."""
+# hotdocs-criterion: sha256:cd5d31d3e000f30f58f651bb263118d317f53f34881d727b00a1d68e031bb991
+"""AC-LINT-054: a qualified depends_on entry (containing ':') is never
+resolved against the corpus and gets no R-LINT-003 finding (R-LINT-003)."""
 
 import spec_linter
 
@@ -127,56 +126,49 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
+STAND_IN = "def check(repo_root):\n    return []\n"
+COMPONENT_PATH = 'specs/components/foo/component.md'
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_PATH = 'specs/components/foo/component.md'
-STAND_IN_SOURCE = "def check(repo_root):\n    return []\n"
-
-
-def _component_with(depends_on_line):
-    original = CLEAN_CORPUS[COMPONENT_PATH]
-    assert 'depends_on: []\n' in original
-    return original.replace('depends_on: []\n', depends_on_line + '\n', 1)
-
-
-def _write_stand_in(repo_root):
+def write_stand_in(repo_root):
     path = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(STAND_IN_SOURCE, encoding="utf-8")
+    path.write_text(STAND_IN, encoding="utf-8")
 
 
-def _lint003(report):
+def corpus_with_depends_on(repo_root, line):
+    original = CLEAN_CORPUS[COMPONENT_PATH]
+    assert 'depends_on: []\n' in original
+    changed = original.replace('depends_on: []\n', line + '\n', 1)
+    write_corpus(repo_root, {COMPONENT_PATH: changed})
+    write_stand_in(repo_root)
+
+
+def lint003(report):
     return [f for f in field(report, "findings")
             if field(f, "rule_id") == "R-LINT-003"]
 
 
 def test_qualified_id_alone_is_not_resolved(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
-        COMPONENT_PATH: _component_with('depends_on: ["up:comp-thing"]'),
-    })
-    _write_stand_in(repo_root)
+    corpus_with_depends_on(tmp_path, 'depends_on: ["up:comp-thing"]')
 
-    report = spec_linter.lint(None, repo_root)
+    report = spec_linter.lint(None, tmp_path)
 
-    assert _lint003(report) == []
+    assert lint003(report) == []
     assert field(report, "hard_failures") == 0
 
 
-def test_unqualified_dangling_entry_is_reported_but_qualified_is_not(tmp_path):
-    repo_root = tmp_path
-    write_corpus(repo_root, {
-        COMPONENT_PATH: _component_with(
-            'depends_on: ["up:comp-thing", comp-nope]'),
-    })
-    _write_stand_in(repo_root)
+def test_only_unqualified_dangling_entry_is_reported(tmp_path):
+    corpus_with_depends_on(tmp_path, 'depends_on: ["up:comp-thing", comp-nope]')
 
-    report = spec_linter.lint(None, repo_root)
+    report = spec_linter.lint(None, tmp_path)
 
-    found = _lint003(report)
-    assert len(found) == 1, found
+    found = lint003(report)
+    assert len(found) == 1
     message = field(found[0], "message")
     assert "comp-nope" in message
     assert "up:comp-thing" not in message

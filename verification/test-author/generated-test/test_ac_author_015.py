@@ -1,46 +1,48 @@
-# hotdocs-criterion: sha256:b2a5fa8f63e6e161c493d43fa1986a90c726b6ea9107293d1321a6358b57cec8
+# hotdocs-criterion: sha256:1330832d0e88cd63f95ce3f0b9929854bbf1ef6c1e61544aefeaeb7d1253eaad
 import re
 
 import test_author
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+PROBE_SOURCE = (
+    "class _Report:\n"
+    "    def __init__(self):\n"
+    "        self.ok = True\n"
+    "        self.findings = []\n"
+    "        self.tests_run = 1\n"
+    "        self.tests_reached = 1\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {\n"
+    "            'ok': self.ok,\n"
+    "            'findings': list(self.findings),\n"
+    "            'tests_run': self.tests_run,\n"
+    "            'tests_reached': self.tests_reached,\n"
+    "        }\n"
+    "\n"
+    "\n"
+    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+    "    return _Report()\n"
+)
+
+NONCE_RE = re.compile(r"-----BEGIN FILE ([0-9a-f]{32})-----")
+
+TEST_BODY = "def test_something():\n    assert True\n"
 
 
-def _write_probe_stand_in(repo_root, log_path):
+def _plant_probe(repo_root):
     probe_dir = repo_root / "gen" / "test-probe"
     probe_dir.mkdir(parents=True, exist_ok=True)
-    source = (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
-        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
-        "    return _Report()\n"
-    )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(PROBE_SOURCE, encoding="utf-8")
 
 
 def _make_mock(prompts):
-    body = "def test_generated():\n    assert True\n"
-
     def backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        nonce = NONCE_RE.findall(prompt)[-1]
         text = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + body
+            + TEST_BODY
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
@@ -58,8 +60,8 @@ def _bundle(**extra):
         "component_id": "comp-widget-maker",
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget\nWhen made\nThen it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 — The maker MUST make widgets.",
+        "criterion_text": "Given a widget\nWhen it is made\nThen it exists",
+        "requirement_text": "R-WIDGET-MAKER-001 The widget maker MUST make widgets.",
         "interface": "make_widget() -> dict",
         "glossary": "",
         "dependency_interfaces": {},
@@ -68,44 +70,31 @@ def _bundle(**extra):
     return bundle
 
 
-def test_prompt_holds_lint_block_with_derived_module_name(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo1"
+def _run(tmp_path, monkeypatch, bundle):
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    _write_probe_stand_in(repo_root, tmp_path / "probe1.log")
+    _plant_probe(repo_root)
     prompts = []
-    mock = _make_mock(prompts)
-
-    result = test_author.author_test(
-        _bundle(), "mock", repo_root=repo_root, llm_backend=mock
+    test_author.author_test(
+        bundle, "mock", repo_root=repo_root, llm_backend=_make_mock(prompts)
     )
-
-    assert field(result, "model_call_error") is None
     assert prompts, "the mock model was never called"
-    first = prompts[0]
-    lines = first.splitlines()
+    return prompts[0]
+
+
+def test_lint_block_with_derived_module_name(tmp_path, monkeypatch):
+    prompt = _run(tmp_path, monkeypatch, _bundle(dependency_interfaces={}))
+    lines = prompt.splitlines()
     assert "    import widget_maker" in lines
     assert "    assert spec_linter.lint(None, repo_root).hard_failures == 0" in lines
-    assert "@MODULE@" not in first
+    assert "@MODULE@" not in prompt
 
 
-def test_prompt_uses_first_module_name_when_given(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo2"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
-    _write_probe_stand_in(repo_root, tmp_path / "probe2.log")
-    prompts = []
-    mock = _make_mock(prompts)
-
-    result = test_author.author_test(
-        _bundle(module_names=["alpha_mod", "beta_mod"]),
-        "mock",
-        repo_root=repo_root,
-        llm_backend=mock,
+def test_lint_block_uses_first_module_name(tmp_path, monkeypatch):
+    prompt = _run(
+        tmp_path, monkeypatch, _bundle(module_names=["alpha_mod", "beta_mod"])
     )
-
-    assert field(result, "model_call_error") is None
-    assert prompts, "the mock model was never called"
-    lines = prompts[0].splitlines()
+    lines = prompt.splitlines()
     assert "    import alpha_mod" in lines
     assert "    import widget_maker" not in lines

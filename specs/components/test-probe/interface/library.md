@@ -6,7 +6,7 @@ One module file, `test_probe.py`, never a package.
 probe(test_source: str, criterion_bundle, module_name: str | list[str], *,
       timeout: float = 60.0, interpreter: str | None = None,
       assets: list[str] | None = None, drivers: list[str] | None = None) -> ProbeReport
-GATE_VERSION: str  # "test-probe@1.5.0"
+GATE_VERSION: str  # "test-probe@1.6.0"
 ```
 
 `interpreter` is the Python that runs the component's tests, the
@@ -19,8 +19,10 @@ declares, such as `["browser"]` (`specs/architecture/test-drivers.md`).
 
 `criterion_bundle` is a `CriterionBundle` or a mapping with its keys
 (`spec-bundle-assembler`'s `interface/data/CriterionBundle.md`); only
-`dependency_interfaces` is read, a dict from component id to that
-component's `interface/` text, and a missing key means `{}`.
+`dependency_interfaces` and `fixtures` are read: the first a dict from
+component id to that component's `interface/` text, the second a dict
+from shared fixture name to its Python text (`R-PROBE-010`), each with
+dual dict-or-attribute access, a missing key meaning `{}`.
 `module_name` is the importable name of the component's module, such as
 `slugify`, or a list of such names, such as a capability scenario's
 realizing modules `["slugify", "url_tools"]`; a string is read as a
@@ -33,7 +35,8 @@ The checks run in this order, each giving only these kinds:
 1. syntax (`R-PROBE-001`): `syntax_error`; on one, nothing else runs;
 2. pyflakes (`R-PROBE-002`): `undefined_name` only; every other pyflakes
    message, such as an unused import, gives no finding of any kind;
-3. imports (`R-PROBE-003`): `unknown_import`;
+3. imports (`R-PROBE-003`): `unknown_import`, message
+   `cannot import '<part>'`, `<part>` the import's first dotted part;
 4. fake arity (`R-PROBE-004`): `fake_signature_mismatch`;
 5. the stub run (`R-PROBE-005`): `collection_error`, `test_bug`,
    `probe_timeout`, `vacuous`.
@@ -58,8 +61,10 @@ arguments.
 
 The stub run executes, in a fresh temporary directory holding only the
 test file (named `test_probe_target.py`), one stub module per name
-of `module_name` (`<name>.py`, each with the source below) and the
-asset plugin `hotdocs_probe_assets.py` (`R-PROBE-007`):
+of `module_name` (`<name>.py`, each with the source below), the
+asset plugin `hotdocs_probe_assets.py` (`R-PROBE-007`) and, when the
+bundle's `fixtures` is not empty, the package `hotdocs_fixtures/`
+(`R-PROBE-010`):
 
 ```
 <interpreter> -m pytest -q -p no:cacheprovider --noconftest

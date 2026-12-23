@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:097e0d28a0a443882f5457d6d1796b8d1c074f69d4e00190da7b6350985c92a8
+# hotdocs-criterion: sha256:811d5b716bb4fc84e77c1401ce0de373ff316c37fe43504b9a4ef622e41fdfe5
+"""AC-MUT-001: score runs baseline and mutants in the sandbox, with
+--noconftest, leaves the committed code untouched, and runs nothing
+when there are no tests."""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -29,8 +33,8 @@ def _run_environment_module():
 
 def _write_component(repo_root):
     comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
+    comp_dir.mkdir(parents=True, exist_ok=True)
+    text = (
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
@@ -42,58 +46,61 @@ def _write_component(repo_root):
         "\n"
         "# Qux\n"
     )
+    (comp_dir / "component.md").write_text(text)
 
 
-QUX_WITH_BAZ = (
-    "import runpy\n"
-    "from pathlib import Path\n"
-    "\n"
-    "_baz = runpy.run_path(str(Path(__file__).resolve().parents[1] / "
-    + repr("baz")
-    + " / "
-    + repr("baz.py")
-    + "))["
-    + repr("baz")
-    + "]\n"
-    "\n"
-    "\n"
-    "def qux():\n"
-    "    return 2 * _baz()\n"
-)
-
-BAZ = "def baz():\n    return 2\n"
-
-QUX_TEST_4 = (
-    "import qux\n"
-    "\n"
-    "\n"
-    "def test_qux_is_four():\n"
-    "    assert qux.qux() == 4\n"
-)
+def _write_qux_with_baz(repo_root):
+    baz_dir = repo_root / "gen" / "baz"
+    baz_dir.mkdir(parents=True, exist_ok=True)
+    (baz_dir / "baz.py").write_text(
+        "def baz():\n"
+        "    return 2\n"
+    )
+    qux_dir = repo_root / "gen" / "qux"
+    qux_dir.mkdir(parents=True, exist_ok=True)
+    qux_source = (
+        "import importlib.util\n"
+        "from pathlib import Path\n"
+        "\n"
+        "_baz_path = Path(__file__).resolve().parents[1] / \"baz\" / \"baz.py\"\n"
+        "_spec = importlib.util.spec_from_file_location(\"baz\", _baz_path)\n"
+        "_baz = importlib.util.module_from_spec(_spec)\n"
+        "_spec.loader.exec_module(_baz)\n"
+        "baz = _baz.baz\n"
+        "\n"
+        "\n"
+        "def qux():\n"
+        "    return 2 * baz()\n"
+    )
+    qux_file = qux_dir / "qux.py"
+    qux_file.write_text(qux_source)
+    return qux_file
 
 
 def _prepare(repo_root):
     run_environment = _run_environment_module()
     environment = run_environment.prepare("comp-qux", repo_root)
-    assert field(environment, "ok") is True
+    assert field(environment, "ok") is True, field(environment, "failure_message")
     return environment
 
 
-def test_dependency_loaded_by_path_scores_full_and_leaves_code_unchanged(tmp_path):
+def test_baz_loaded_by_path_scores_one_and_copy_is_untouched(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_component(repo_root)
-    (repo_root / "gen" / "qux").mkdir(parents=True)
-    (repo_root / "gen" / "baz").mkdir(parents=True)
-    qux_file = repo_root / "gen" / "qux" / "qux.py"
-    qux_file.write_text(QUX_WITH_BAZ)
-    (repo_root / "gen" / "baz" / "baz.py").write_text(BAZ)
-    original = qux_file.read_bytes()
+    qux_file = _write_qux_with_baz(repo_root)
+    original_bytes = qux_file.read_bytes()
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_four.py"
-    test_file.write_text(QUX_TEST_4)
+    test_file = tests_dir / "test_qux.py"
+    test_file.write_text(
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux():\n"
+        "    assert qux.qux() == 4\n"
+    )
 
     environment = _prepare(repo_root)
     try:
@@ -105,10 +112,10 @@ def test_dependency_loaded_by_path_scores_full_and_leaves_code_unchanged(tmp_pat
 
     assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
-    assert qux_file.read_bytes() == original
+    assert qux_file.read_bytes() == original_bytes
 
 
-def test_conftest_beside_test_is_not_used(tmp_path):
+def test_conftest_beside_test_is_not_loaded(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_component(repo_root)
@@ -116,25 +123,24 @@ def test_conftest_beside_test_is_not_used(tmp_path):
     qux_dir.mkdir(parents=True)
     (qux_dir / "qux.py").write_text(
         "def qux(a, b):\n"
-        "    return a + b\n"
+        "    return a - b\n"
     )
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    (tests_dir / "conftest.py").write_text(
+    conftest_source = (
         "import sys\n"
-        "\n"
-        "sys.path.insert(0, " + repr(str(qux_dir.resolve())) + ")\n"
-        "\n"
+        "sys.path.insert(0, " + repr(str((repo_root / "gen" / "qux").resolve())) + ")\n"
         "import qux\n"
     )
-    test_file = tests_dir / "test_qux_sum.py"
+    (tests_dir / "conftest.py").write_text(conftest_source)
+    test_file = tests_dir / "test_qux.py"
     test_file.write_text(
         "import qux\n"
         "\n"
         "\n"
-        "def test_qux_sum():\n"
-        "    assert qux.qux(2, 3) == 5\n"
+        "def test_qux():\n"
+        "    assert qux.qux(7, 3) == 4\n"
     )
 
     environment = _prepare(repo_root)
@@ -153,11 +159,7 @@ def test_no_tests_runs_nothing(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_component(repo_root)
-    (repo_root / "gen" / "qux").mkdir(parents=True)
-    (repo_root / "gen" / "qux" / "qux.py").write_text(
-        "def qux(a, b):\n"
-        "    return a + b\n"
-    )
+    _write_qux_with_baz(repo_root)
 
     environment = _prepare(repo_root)
     try:

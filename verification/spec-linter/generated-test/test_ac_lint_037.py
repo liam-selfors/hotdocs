@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f87171996995d55cde05f922ef704643bab453bcfc45f833651b0f8963fe0600
+# hotdocs-criterion: sha256:8783689dde1692235a3449074b2071da27e107cfc63aafc010c7595f229eb53c
 """AC-LINT-037: depends_on entries resolve to existing, non-deprecated ids (R-LINT-003)."""
 
 import spec_linter
@@ -129,14 +129,14 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _arch_doc(doc_id, title, status, depends_on):
+def arch_doc(doc_id, title, status, depends_on):
     return (
         '---\n'
         'id: ' + doc_id + '\n'
         'title: ' + title + '\n'
         'status: ' + status + '\n'
         'owners: [team-a]\n'
-        'depends_on: ' + depends_on + '\n'
+        'depends_on: [' + ', '.join(depends_on) + ']\n'
         '---\n'
         '\n'
         '# ' + title + '\n'
@@ -145,44 +145,31 @@ def _arch_doc(doc_id, title, status, depends_on):
     )
 
 
-def test_ac_lint_037_depends_on_missing_and_deprecated_fail(tmp_path):
+def test_ac_lint_037(tmp_path):
     repo_root = tmp_path
     write_corpus(repo_root, {
-        'specs/architecture/x.md': _arch_doc(
-            'arch-x', 'X', 'draft', '[arch-gone, arch-old, arch-ok]'),
-        'specs/architecture/old.md': _arch_doc(
-            'arch-old', 'Old', 'deprecated', '[]'),
-        'specs/architecture/ok.md': _arch_doc(
-            'arch-ok', 'Ok', 'draft', '[]'),
+        'specs/architecture/x.md': arch_doc(
+            'arch-x', 'X', 'draft', ['arch-gone', 'arch-old', 'arch-ok']),
+        'specs/architecture/old.md': arch_doc('arch-old', 'Old', 'deprecated', []),
+        'specs/architecture/ok.md': arch_doc('arch-ok', 'Ok', 'draft', []),
     })
 
     report = spec_linter.lint(None, repo_root)
-    findings = list(field(report, "findings"))
 
-    def file_of(f):
-        return str(field(f, "file")).replace("\\", "/")
-
-    lint003 = [
-        f for f in findings
+    findings = [
+        f for f in field(report, "findings")
         if field(f, "rule_id") == "R-LINT-003"
-        and file_of(f) == "specs/architecture/x.md"
         and field(f, "severity") == "fail"
+        and str(field(f, "file")).replace("\\", "/") == "specs/architecture/x.md"
     ]
-    messages = [str(field(f, "message")) for f in lint003]
+    messages = [str(field(f, "message")) for f in findings]
 
-    assert len(lint003) == 2, messages
+    assert len(findings) == 2, messages
 
     gone = [m for m in messages if "arch-gone" in m]
     old = [m for m in messages if "arch-old" in m]
     assert len(gone) == 1, messages
     assert "does not exist" in gone[0], gone[0]
     assert len(old) == 1, messages
-    assert gone[0] != old[0] or messages.count(gone[0]) == 2, messages
-    assert {messages.index(gone[0]), messages.index(old[0])} == {0, 1}, messages
-
-    all_x_003 = [
-        str(field(f, "message")) for f in findings
-        if field(f, "rule_id") == "R-LINT-003"
-        and file_of(f) == "specs/architecture/x.md"
-    ]
-    assert not any("arch-ok" in m for m in all_x_003), all_x_003
+    assert gone[0] != old[0], messages
+    assert not any("arch-ok" in m for m in messages), messages

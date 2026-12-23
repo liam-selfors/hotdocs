@@ -1,9 +1,5 @@
-# hotdocs-criterion: sha256:76423764076a6d3daea98933f3f1acf0e2b701e284452f630a0c5bab392c5089
-"""AC-LINT-005: a component with sealed: true and no source_path fails R-LINT-005."""
-
-import io
+# hotdocs-criterion: sha256:6932e151584f3006d3b04dc275a24c9f94cdc807687e5fe34b7dd679a0b069c5
 import json
-import contextlib
 
 import spec_linter
 
@@ -135,58 +131,44 @@ def field(value, name):
 
 COMPONENT = 'specs/components/foo/component.md'
 
-SEALED_NO_SOURCE = CLEAN_CORPUS[COMPONENT].replace(
-    'sealed: false\n', 'sealed: true\n'
-)
+
+def sealed_without_source_path():
+    original = CLEAN_CORPUS[COMPONENT]
+    assert 'sealed: false\n' in original
+    text = original.replace('sealed: false\n', 'sealed: true\n')
+    assert 'source_path' not in text
+    return {COMPONENT: text}
 
 
-def _lint005(findings):
-    return [f for f in findings if field(f, "rule_id") == "R-LINT-005"]
+def r005_findings(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") == "R-LINT-005"]
 
 
-def test_clean_corpus_has_no_r_lint_005(tmp_path):
+def test_clean_corpus_has_no_r_lint_005_finding(tmp_path):
     write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    assert _lint005(field(report, "findings")) == []
+    assert r005_findings(report) == []
 
 
-def test_sealed_without_source_path_fails_r_lint_005(tmp_path):
-    assert 'sealed: true\n' in SEALED_NO_SOURCE
-    assert 'source_path' not in SEALED_NO_SOURCE
-    write_corpus(tmp_path, {COMPONENT: SEALED_NO_SOURCE})
-
+def test_sealed_true_without_source_path_fails_r_lint_005(tmp_path):
+    write_corpus(tmp_path, sealed_without_source_path())
     report = spec_linter.lint(None, tmp_path)
-    findings = _lint005(field(report, "findings"))
-    fails = [f for f in findings if field(f, "severity") == "fail"]
-    assert fails, "expected a fail-severity R-LINT-005 finding, got %r" % (
-        field(report, "findings"),
-    )
-    assert any(
-        str(field(f, "file")).replace("\\", "/").endswith(COMPONENT)
-        for f in fails
-    )
+    found = r005_findings(report)
+    assert found, "expected an R-LINT-005 finding"
+    fails = [f for f in found if field(f, "severity") == "fail"]
+    assert fails, "expected a fail-severity R-LINT-005 finding"
+    assert any(field(f, "file") == COMPONENT for f in fails)
     assert field(report, "hard_failures") >= 1
 
-    as_json = report.to_json()
-    assert isinstance(as_json, dict)
-    assert any(
-        f["rule_id"] == "R-LINT-005" and f["severity"] == "fail"
-        for f in as_json["findings"]
-    )
 
-
-def test_cli_reports_r_lint_005_and_exits_1(tmp_path):
-    write_corpus(tmp_path, {COMPONENT: SEALED_NO_SOURCE})
-
-    out = io.StringIO()
-    err = io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
-
+def test_sealed_true_without_source_path_json_and_exit_code(tmp_path, capsys):
+    write_corpus(tmp_path, sealed_without_source_path())
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
+    out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out.getvalue())
-    assert any(
-        f["rule_id"] == "R-LINT-005" and f["severity"] == "fail"
-        for f in doc["findings"]
-    )
+    doc = json.loads(out)
+    fails = [f for f in doc["findings"]
+             if f["rule_id"] == "R-LINT-005" and f["severity"] == "fail"]
+    assert fails
     assert doc["summary"]["hard_failures"] >= 1

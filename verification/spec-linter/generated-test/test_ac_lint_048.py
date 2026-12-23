@@ -1,11 +1,9 @@
-# hotdocs-criterion: sha256:4f966dc0b32aa714475d7ea2aec9c48903755e77f3a24136ea575ae0531b897d
-"""AC-LINT-048 (covers R-LINT-021): the `dangling_covers` named query of
-`sql/rules.sql` returns each distinct `covers` edge whose target is no
-`requirement` or `capability` node, with its source's owner when the source
-is an `acceptance` or `capability_scenario` node, ordered by source_id then
-target_id."""
+# hotdocs-criterion: sha256:e38d2a0c891dda0962c2eddfe96f3b9bee2024df775b795c0700146ab97654e1
+"""AC-LINT-048: dangling_covers reports each covers edge whose target is
+no requirement or capability node, with its source's owner when the
+source is an acceptance or capability_scenario node (R-LINT-021)."""
 
-import spec_linter  # noqa: F401  (the component under test)
+import spec_linter  # noqa: F401  (module under test)
 
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
@@ -22,31 +20,36 @@ def edges(*rows):
             "rows": [dict(zip(EDGE_COLUMNS, r)) for r in rows]}
 
 
+def _tables():
+    return {
+        "nodes": nodes(
+            ("AC-A-001", None, None, "acceptance", "comp-a"),
+            ("AC-A-002", None, None, "acceptance", "comp-a"),
+            ("CS-X-001", None, None, "capability_scenario", None),
+            ("R-A-001", None, None, "requirement", "comp-a"),
+            ("P-X", "X", "draft", "capability", None),
+            ("comp-a", "A", "draft", "component", None),
+        ),
+        "edges": edges(
+            ("AC-A-001", "R-A-001", "covers"),
+            ("AC-A-002", "R-NOPE", "covers"),
+            ("AC-A-002", "R-NOPE", "covers"),
+            ("CS-X-001", "P-NOPE", "covers"),
+            ("CS-X-001", "P-X", "covers"),
+            ("AC-GONE-001", "comp-a", "covers"),
+            ("comp-a", "R-MISSING", "depends_on"),
+        ),
+    }
+
+
 def test_ac_lint_048_dangling_covers(asset_runner):
     run = asset_runner("sql/rules.sql")
-
-    node_table = nodes(
-        ("AC-A-001", None, None, "acceptance", "comp-a"),
-        ("AC-A-002", None, None, "acceptance", "comp-a"),
-        ("CS-X-001", None, None, "capability_scenario", None),
-        ("R-A-001", None, None, "requirement", "comp-a"),
-        ("P-X", "X", "draft", "capability", None),
-        ("comp-a", "A", "draft", "component", None),
-    )
-    edge_table = edges(
-        ("AC-A-001", "R-A-001", "covers"),
-        ("AC-A-002", "R-NOPE", "covers"),
-        ("AC-A-002", "R-NOPE", "covers"),
-        ("CS-X-001", "P-NOPE", "covers"),
-        ("CS-X-001", "P-X", "covers"),
-        ("AC-GONE-001", "comp-a", "covers"),
-        ("comp-a", "R-MISSING", "depends_on"),
-    )
-
-    result = run("dangling_covers", [{}, {"nodes": node_table, "edges": edge_table}])
-
+    result = run("dangling_covers", [{}, _tables()])
     assert result == [
-        {"source_id": "AC-A-002", "target_id": "R-NOPE", "owner_component_id": "comp-a"},
-        {"source_id": "AC-GONE-001", "target_id": "comp-a", "owner_component_id": None},
-        {"source_id": "CS-X-001", "target_id": "P-NOPE", "owner_component_id": None},
+        {"source_id": "AC-A-002", "target_id": "R-NOPE",
+         "owner_component_id": "comp-a"},
+        {"source_id": "AC-GONE-001", "target_id": "comp-a",
+         "owner_component_id": None},
+        {"source_id": "CS-X-001", "target_id": "P-NOPE",
+         "owner_component_id": None},
     ]

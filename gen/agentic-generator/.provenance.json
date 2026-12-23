@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:38a5c04380c5492807a5944e5b6690af628df2af1d74d764cb8fc072552e7828",
+  "spec_bundle_hash": "sha256:bcb075161d07af960b84b494ab8069ecd6c498948d86f8336fa0c2584e8a0557",
   "spec_bundle_parts": {
-    "spec": "sha256:a59bfff3796fc3aa015b3f19e5376e8e6163c9369a04e8319ab17faba00678b9",
+    "spec": "sha256:3b3d403a80d860a87bdbecc4e44840d88a58d913b5ea63c2ed2987c69ef0b751",
     "dependency_code": "sha256:b67fd07d930b3632f622000fbaef8ad6c71ebf89e13ebd43ea05bd20325b7d09"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T18:17:15Z",
+  "generated_at": "2026-12-23T11:10:12Z",
   "verification_run_id": "agentic-generator-attempt-1",
   "verification_report": {
     "component_id": "comp-agentic-generator",
@@ -109,6 +109,18 @@
         "covers": "R-AGENT-010",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-AGENT-014",
+        "covers": "R-AGENT-011",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -121,7 +133,8 @@
       "R-AGENT-007": "pass",
       "R-AGENT-008": "pass",
       "R-AGENT-009": "pass",
-      "R-AGENT-010": "pass"
+      "R-AGENT-010": "pass",
+      "R-AGENT-011": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
@@ -569,6 +582,7 @@
     "verification/agentic-generator/generated-test/test_ac_agent_010.py": "sha256:895425b29afd969a25aef03abd2a45c92b50cf2c8e8731fd4de5bf8335ea8731",
     "verification/agentic-generator/generated-test/test_ac_agent_011.py": "sha256:2ddbae8776b2b78067deeb3e2890f03d2564f1d45092a2234506904bbf64adaa",
     "verification/agentic-generator/generated-test/test_ac_agent_012.py": "sha256:f811d271c2765e175495e7ced9abf146e586d2aad51f54e010e9353bc2b1eb7d",
-    "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:1c7ff278d395d192408cf566cab79fdc3666875ffc65e0f8c29befa2ab6723b8"
+    "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:1c7ff278d395d192408cf566cab79fdc3666875ffc65e0f8c29befa2ab6723b8",
+    "verification/agentic-generator/generated-test/test_ac_agent_014.py": "sha256:dffd0571bae4f5e5cd991f390e531ab614012069bdb71a3a55c86565c6b1689e"
   }
 }

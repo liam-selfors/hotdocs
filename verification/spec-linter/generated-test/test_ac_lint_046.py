@@ -1,7 +1,8 @@
-# hotdocs-criterion: sha256:2c3ecd9572ad682764d9768198cde62bc907fa10aa2cc7d5bda7dcbdc45fcf5a
-"""AC-LINT-046: guarantee_references resolves each depends_on_guarantees edge
-to its guarantee and owner, and reports whether the owner is listed in the
-source's depends_on (R-LINT-020)."""
+# hotdocs-criterion: sha256:f93174385b6a2bd814c4ebe75c1ef31b9a92453b9b784e30af51163894e883ea
+"""AC-LINT-046: guarantee_references resolves each depends_on_guarantees edge.
+
+Covers: R-LINT-020
+"""
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
@@ -35,8 +36,7 @@ def test_ac_lint_046_guarantee_references(asset_runner):
         ("comp-foo", "comp-baz", "realizes"),
     )
 
-    result = run("guarantee_references",
-                 [{}, {"nodes": node_table, "edges": edge_table}])
+    result = run("guarantee_references", [{}, {"nodes": node_table, "edges": edge_table}])
 
     assert result == [
         {"source_id": "comp-foo", "target_id": "G-BAR-001",

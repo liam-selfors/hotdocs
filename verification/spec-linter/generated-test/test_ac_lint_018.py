@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d1fc396afb2a9b1086300faef946869cbfec21bd3b2b7d7fa2ecb2e00266904f
+# hotdocs-criterion: sha256:56f447b50e04bf3db757cc53fbb95085f4b35bfb698e3adc23fecf311e608df7
 import json
 
 import spec_linter
@@ -129,22 +129,58 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def foo_component(depends_on):
-    original = CLEAN_CORPUS['specs/components/foo/component.md']
-    return original.replace(
-        'depends_on: []\n',
-        'depends_on: ' + depends_on + '\n'
-        'depends_on_guarantees: [G-BAR-001]\n',
-    )
-
-
 BAR_COMPONENT = (
-    CLEAN_CORPUS['specs/components/foo/component.md']
-    .replace('id: comp-foo\n', 'id: comp-bar\n')
-    .replace('title: Foo\n', 'title: Bar\n')
-    .replace('# Foo\n', '# Bar\n')
-    .replace('Makes a foo.\n', 'Makes a bar.\n')
-    .replace('making a foo.', 'making a bar.')
+    '---\n'
+    'id: comp-bar\n'
+    'title: Bar\n'
+    'status: draft\n'
+    'owners: [team-a]\n'
+    'depends_on: []\n'
+    'sealed: true\n'
+    'source_path: legacy/bar/\n'
+    '---\n'
+    '\n'
+    '# Bar\n'
+    '\n'
+    '## Purpose\n'
+    '\n'
+    'Makes a bar.\n'
+    '\n'
+    '## Scope\n'
+    '\n'
+    '**In scope:** making a bar. **Out of scope:** everything else.\n'
+    '\n'
+    '## Definitions\n'
+    '\n'
+    'No deltas from `specs/glossary.md`.\n'
+    '\n'
+    '## Behavior\n'
+    '\n'
+    'See `requirements/`.\n'
+    '\n'
+    '## Interfaces\n'
+    '\n'
+    'See `interface/`.\n'
+    '\n'
+    '## Data\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Acceptance criteria\n'
+    '\n'
+    'See `acceptance/`.\n'
+    '\n'
+    '## Non-functional constraints\n'
+    '\n'
+    'See `constraints.md`.\n'
+    '\n'
+    '## Open questions\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Change log\n'
+    '\n'
+    '- Initial draft.\n'
 )
 
 BAR_FILES = {
@@ -188,6 +224,16 @@ BAR_FILES = {
 }
 
 
+def foo_component(depends_on):
+    original = CLEAN_CORPUS['specs/components/foo/component.md']
+    assert 'depends_on: []\n' in original
+    return original.replace(
+        'depends_on: []\n',
+        'depends_on: ' + depends_on + '\n'
+        'depends_on_guarantees: [G-BAR-001]\n',
+    )
+
+
 def build(repo_root, depends_on):
     changes = dict(BAR_FILES)
     changes['specs/components/foo/component.md'] = foo_component(depends_on)
@@ -198,7 +244,7 @@ def lint018(findings):
     return [f for f in findings if field(f, "rule_id") == "R-LINT-018"]
 
 
-def test_guarantee_owner_missing_from_depends_on_fails(tmp_path):
+def test_missing_owning_dependency_is_fail_naming_comp_bar(tmp_path):
     build(tmp_path, '[]')
     report = spec_linter.lint(None, tmp_path)
     found = lint018(field(report, "findings"))
@@ -213,14 +259,13 @@ def test_guarantee_owner_missing_from_depends_on_fails(tmp_path):
     assert field(report, "hard_failures") >= 1
 
 
-def test_guarantee_owner_listed_gives_no_finding(tmp_path):
+def test_listed_owning_dependency_gives_no_lint_018(tmp_path):
     build(tmp_path, '[comp-bar]')
     report = spec_linter.lint(None, tmp_path)
-    found = lint018(field(report, "findings"))
-    assert [f for f in found if field(f, "severity") == "fail"] == []
+    assert lint018(field(report, "findings")) == []
 
 
-def test_cli_reports_finding_and_exits_1(tmp_path, capsys):
+def test_cli_json_reports_finding_and_exits_1(tmp_path, capsys):
     build(tmp_path, '[]')
     code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out

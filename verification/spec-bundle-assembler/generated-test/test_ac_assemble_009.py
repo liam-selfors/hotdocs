@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:8a142bebbb179c75a47d8cc9f86430f3d08f3025bbbfd1784f794f2373a7bc6f
+# hotdocs-criterion: sha256:4a07b799ad42b8c769bf2d74f8edf964012e2770dc87ebd4e2191b0b94a0881c
 import dataclasses
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -64,12 +65,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-GEN_MARKER = "GENCODEMARKERQX7"
-OTHER_REQ_MARKER = "OTHERREQMARKERQX7"
-CONSTRAINTS_MARKER = "CONSTRAINTSMARKERQX7"
-
-
-def _lint_clean(repo_root):
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -80,34 +76,52 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def _all_strings(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for k, v in value.items():
-            yield from _all_strings(k)
-            yield from _all_strings(v)
-    elif isinstance(value, (list, tuple, set)):
-        for v in value:
-            yield from _all_strings(v)
+GEN_MARKER = "GENMARKERZQ5521"
+OTHER_REQ_MARKER = "OTHERREQMARKERZQ7713"
+CONSTRAINTS_MARKER = "CONSTRAINTMARKERZQ9902"
+
+KNOWN_FIELDS = [
+    "component_id",
+    "criterion_id",
+    "covers",
+    "criterion_text",
+    "requirement_text",
+    "interface",
+    "glossary",
+    "dependency_interfaces",
+    "testing",
+    "fixtures",
+]
 
 
-def _field_names(bundle):
+def bundle_field_names(bundle):
+    names = []
     if dataclasses.is_dataclass(bundle):
-        return [f.name for f in dataclasses.fields(bundle)]
-    return list(bundle.keys())
+        names = [f.name for f in dataclasses.fields(bundle)]
+    elif isinstance(bundle, dict):
+        names = list(bundle.keys())
+    for name in KNOWN_FIELDS:
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def as_text(value):
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, default=str, ensure_ascii=False)
 
 
 def test_ac_assemble_009(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files("foo")
     files["specs/components/foo/constraints.md"] = (
-        "# Constraints\n\n" + CONSTRAINTS_MARKER + " no global state.\n"
+        "# Constraints\n\n" + CONSTRAINTS_MARKER + " must be honored.\n"
     )
     files["specs/components/foo/requirements/R-FOO-002.md"] = (
         "# R-FOO-002\n"
         "\n"
-        "**R-FOO-002** — `foo(x)` MUST log " + OTHER_REQ_MARKER + " on every call.\n"
+        "**R-FOO-002** — `foo(x)` MUST log " + OTHER_REQ_MARKER + ".\n"
     )
     files["specs/components/foo/acceptance/AC-FOO-002.md"] = (
         "# AC-FOO-002\n"
@@ -118,49 +132,47 @@ def test_ac_assemble_009(tmp_path):
         "```gherkin\n"
         "Given x = 3\n"
         "When foo(x) is called\n"
-        "Then a log line is written\n"
+        "Then the log is written\n"
         "```\n"
     )
     write_fixture(repo_root, files)
-    gen_file = repo_root / "gen" / "foo" / "foo.py"
-    gen_file.parent.mkdir(parents=True, exist_ok=True)
-    gen_file.write_text(
+
+    gen_dir = repo_root / "gen" / "foo"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    (gen_dir / "foo.py").write_text(
         "# " + GEN_MARKER + "\n"
         "def foo(x):\n"
-        "    return 2 * x\n",
+        "    return 2 * x  # " + GEN_MARKER + "\n",
         encoding="utf-8",
     )
 
-    _lint_clean(repo_root)
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
 
-    criterion_text = field(bundle, "criterion_text")
-    requirement_text = field(bundle, "requirement_text")
-    interface = field(bundle, "interface")
-    glossary = field(bundle, "glossary")
-
-    # That criterion's text.
-    assert "Given x = 2" in criterion_text
-    assert "Then it returns 4" in criterion_text
+    assert field(bundle, "criterion_id") == "AC-FOO-001"
     assert field(bundle, "covers") == "R-FOO-001"
-    # Its covered requirement's text.
-    assert "`foo(x)` MUST return `2 * x`" in requirement_text
-    # The interface.
+
+    criterion_text = field(bundle, "criterion_text")
+    assert "Given x = 2" in criterion_text
+    assert "When foo(x) is called" in criterion_text
+    assert "Then it returns 4" in criterion_text
+
+    requirement_text = field(bundle, "requirement_text")
+    assert "`foo(x)` MUST return `2 * x`." in requirement_text
+
+    interface = field(bundle, "interface")
     assert "foo(x: int) -> int" in interface
-    # The glossary.
+
+    glossary = field(bundle, "glossary")
     assert "a test term" in glossary
 
-    # No field derived from gen/<component>/, other requirements, or constraints.md.
-    names = _field_names(bundle)
-    for forbidden in ("constraints", "hint_code", "spec"):
-        assert forbidden not in names
-
-    if dataclasses.is_dataclass(bundle):
-        values = [getattr(bundle, n) for n in names]
-    else:
-        values = [bundle[n] for n in names]
-    texts = list(_all_strings(values))
-    for marker in (GEN_MARKER, OTHER_REQ_MARKER, CONSTRAINTS_MARKER):
-        for text in texts:
-            assert marker not in text, marker
+    for name in bundle_field_names(bundle):
+        try:
+            value = field(bundle, name)
+        except (KeyError, AttributeError):
+            continue
+        text = as_text(value)
+        assert GEN_MARKER not in text, "field " + repr(name) + " carries gen/ content"
+        assert OTHER_REQ_MARKER not in text, "field " + repr(name) + " carries another requirement"
+        assert CONSTRAINTS_MARKER not in text, "field " + repr(name) + " carries constraints.md"

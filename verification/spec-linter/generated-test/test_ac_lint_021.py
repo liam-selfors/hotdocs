@@ -1,13 +1,6 @@
-# hotdocs-criterion: sha256:b38d320dbe4f75e2803eeaf98d4627d04b93a1a034a435fe422c511ac0a1f25b
-"""AC-LINT-021: R-LINT-008 / R-LINT-009 are the named queries
-`uncovered_requirements` and `dangling_covers` over nodes/edges.
-
-Given comp-foo has R-FOO-001 with no covering criterion, and comp-bar has
-R-BAR-001 covered by AC-BAR-001 plus AC-BAR-002 covering the nonexistent
-R-BAR-999, the linter's only R-LINT-008/009 findings are a fail R-LINT-008
-for R-FOO-001 and a fail R-LINT-009 for AC-BAR-002, and the rules' SQL
-queries over nodes/edges yield exactly those rows.
-"""
+# hotdocs-criterion: sha256:c1b77ecc3014b620863164c979e30151969dec817ff29d85ff1ea103c3d70eff
+"""AC-LINT-021: R-LINT-008/R-LINT-009 come from the named queries
+`uncovered_requirements` and `dangling_covers` over `nodes`/`edges`."""
 
 import spec_linter
 
@@ -152,18 +145,63 @@ def field(value, name):
 
 
 BAR_COMPONENT = (
-    CLEAN_CORPUS['specs/components/foo/component.md']
-    .replace('id: comp-foo\n', 'id: comp-bar\n')
-    .replace('title: Foo\n', 'title: Bar\n')
-    .replace('# Foo\n', '# Bar\n')
-    .replace('Makes a foo.\n', 'Makes a bar.\n')
-    .replace('making a foo.', 'making a bar.')
+    '---\n'
+    'id: comp-bar\n'
+    'title: Bar\n'
+    'status: draft\n'
+    'owners: [team-a]\n'
+    'depends_on: []\n'
+    'realizes: [P-FOO]\n'
+    'sealed: false\n'
+    '---\n'
+    '\n'
+    '# Bar\n'
+    '\n'
+    '## Purpose\n'
+    '\n'
+    'Makes a bar.\n'
+    '\n'
+    '## Scope\n'
+    '\n'
+    '**In scope:** making a bar. **Out of scope:** everything else.\n'
+    '\n'
+    '## Definitions\n'
+    '\n'
+    'No deltas from `specs/glossary.md`.\n'
+    '\n'
+    '## Behavior\n'
+    '\n'
+    'See `requirements/`.\n'
+    '\n'
+    '## Interfaces\n'
+    '\n'
+    'See `interface/`.\n'
+    '\n'
+    '## Data\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Acceptance criteria\n'
+    '\n'
+    'See `acceptance/`.\n'
+    '\n'
+    '## Non-functional constraints\n'
+    '\n'
+    'See `constraints.md`.\n'
+    '\n'
+    '## Open questions\n'
+    '\n'
+    'None.\n'
+    '\n'
+    '## Change log\n'
+    '\n'
+    '- Initial draft.\n'
 )
 
-CHANGES = {
-    # comp-foo: R-FOO-001 stays, but no acceptance file covers it.
+SCENARIO_CHANGES = {
+    # comp-foo: R-FOO-001 with no acceptance file covering it.
     'specs/components/foo/acceptance/AC-FOO-001.md': None,
-    # comp-bar: exactly one requirement, covered once, plus a dangling criterion.
+    # comp-bar: one requirement, covered by AC-BAR-001; AC-BAR-002 dangles.
     'specs/components/bar/component.md': BAR_COMPONENT,
     'specs/components/bar/requirements/R-BAR-001.md': (
         '# R-BAR-001\n'
@@ -211,80 +249,79 @@ CHANGES = {
 }
 
 
-def _traceability_findings(report):
-    return [
-        f for f in field(report, "findings")
-        if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")
-    ]
+def _traceability(report):
+    return [f for f in field(report, "findings")
+            if field(f, "rule_id") in ("R-LINT-008", "R-LINT-009")]
 
 
-def _mentions(finding, text):
-    return text in str(field(finding, "message")) or text in str(field(finding, "file"))
+def _mentions(finding, ident):
+    return (ident in str(field(finding, "message"))
+            or ident in str(field(finding, "file")))
 
 
-def test_lint_reports_only_expected_traceability_findings(tmp_path):
-    write_corpus(tmp_path, CHANGES)
-
+def test_clean_corpus_has_no_traceability_findings(tmp_path):
+    write_corpus(tmp_path)
     report = spec_linter.lint(None, tmp_path)
-    found = _traceability_findings(report)
+    assert _traceability(report) == []
 
-    summary = [
-        (field(f, "rule_id"), field(f, "severity"), field(f, "file"), field(f, "message"))
+
+def test_only_uncovered_and_dangling_findings(tmp_path):
+    write_corpus(tmp_path, SCENARIO_CHANGES)
+    report = spec_linter.lint(None, tmp_path)
+    found = _traceability(report)
+
+    assert len(found) == 2, [
+        (field(f, "rule_id"), field(f, "file"), field(f, "message"))
         for f in found
     ]
-    assert len(found) == 2, summary
 
-    forward = [f for f in found if field(f, "rule_id") == "R-LINT-008"]
-    backward = [f for f in found if field(f, "rule_id") == "R-LINT-009"]
-    assert len(forward) == 1, summary
-    assert len(backward) == 1, summary
+    r008 = [f for f in found if field(f, "rule_id") == "R-LINT-008"]
+    r009 = [f for f in found if field(f, "rule_id") == "R-LINT-009"]
+    assert len(r008) == 1
+    assert len(r009) == 1
 
-    f008 = forward[0]
-    assert field(f008, "severity") == "fail"
-    assert _mentions(f008, "R-FOO-001"), summary
-    assert not _mentions(f008, "R-BAR-001"), summary
+    assert field(r008[0], "severity") == "fail"
+    assert _mentions(r008[0], "R-FOO-001")
+    assert not _mentions(r008[0], "R-BAR-001")
 
-    f009 = backward[0]
-    assert field(f009, "severity") == "fail"
-    assert _mentions(f009, "AC-BAR-002"), summary
-    assert not _mentions(f009, "AC-BAR-001"), summary
+    assert field(r009[0], "severity") == "fail"
+    assert _mentions(r009[0], "AC-BAR-002")
+    assert not _mentions(r009[0], "AC-BAR-001")
 
-    # Both are fail-severity, so the run has hard failures.
     assert field(report, "hard_failures") >= 2
 
 
-def _scenario_tables():
-    return {
-        "nodes": nodes(
-            ("P-FOO", "Foo works", "draft", "capability", None),
-            ("CS-FOO-001", None, None, "capability_scenario", None),
-            ("comp-foo", "Foo", "draft", "component", None),
-            ("comp-bar", "Bar", "draft", "component", None),
-            ("R-FOO-001", None, None, "requirement", "comp-foo"),
-            ("R-BAR-001", None, None, "requirement", "comp-bar"),
-            ("AC-BAR-001", None, None, "acceptance", "comp-bar"),
-            ("AC-BAR-002", None, None, "acceptance", "comp-bar"),
-        ),
-        "edges": edges(
-            ("comp-foo", "P-FOO", "realizes"),
-            ("comp-bar", "P-FOO", "realizes"),
-            ("CS-FOO-001", "P-FOO", "covers"),
-            ("AC-BAR-001", "R-BAR-001", "covers"),
-            ("AC-BAR-002", "R-BAR-999", "covers"),
-        ),
-    }
+# The same scenario as nodes/edges rows, run through the named queries.
+SCENARIO_NODES = nodes(
+    ("P-FOO", "Foo works", "draft", "capability", None),
+    ("CS-FOO-001", None, None, "capability_scenario", None),
+    ("comp-foo", "Foo", "draft", "component", None),
+    ("comp-bar", "Bar", "draft", "component", None),
+    ("R-FOO-001", None, None, "requirement", "comp-foo"),
+    ("R-BAR-001", None, None, "requirement", "comp-bar"),
+    ("AC-BAR-001", None, None, "acceptance", "comp-bar"),
+    ("AC-BAR-002", None, None, "acceptance", "comp-bar"),
+)
+
+SCENARIO_EDGES = edges(
+    ("comp-foo", "P-FOO", "realizes"),
+    ("comp-bar", "P-FOO", "realizes"),
+    ("CS-FOO-001", "P-FOO", "covers"),
+    ("AC-BAR-001", "R-BAR-001", "covers"),
+    ("AC-BAR-002", "R-BAR-999", "covers"),
+)
 
 
-def test_uncovered_requirements_query_yields_only_r_foo_001(asset_runner):
+def test_uncovered_requirements_query(asset_runner):
     run = asset_runner("sql/rules.sql")
-    rows = run("uncovered_requirements", [{}, _scenario_tables()])
+    rows = run("uncovered_requirements",
+               [{}, {"nodes": SCENARIO_NODES, "edges": SCENARIO_EDGES}])
     assert rows == [{"id": "R-FOO-001", "owner_component_id": "comp-foo"}]
 
 
-def test_dangling_covers_query_yields_only_ac_bar_002(asset_runner):
+def test_dangling_covers_query(asset_runner):
     run = asset_runner("sql/rules.sql")
-    rows = run("dangling_covers", [{}, _scenario_tables()])
-    assert rows == [
-        {"source_id": "AC-BAR-002", "target_id": "R-BAR-999",
-         "owner_component_id": "comp-bar"},
-    ]
+    rows = run("dangling_covers",
+               [{}, {"nodes": SCENARIO_NODES, "edges": SCENARIO_EDGES}])
+    assert rows == [{"source_id": "AC-BAR-002", "target_id": "R-BAR-999",
+                     "owner_component_id": "comp-bar"}]

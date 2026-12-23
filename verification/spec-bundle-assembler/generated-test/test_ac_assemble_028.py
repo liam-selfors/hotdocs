@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:274e1a7a4cb34d409902b5d5a334627b6d95065e29073711fee60c6a5dfd61ed
+# hotdocs-criterion: sha256:04e5483b7d84bc4acee280f62dbd720077f9dc6bc8ead253b9621a83c6a18c0a
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _lint_clean(repo_root):
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,57 +74,64 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-BAR_OWN_MARKER = "bar_first() -> Zebra"
-BAR_LIBRARY = (
-    "# Library\n"
-    "\n"
-    "```\n"
-    "bar_first() -> Zebra\n"
-    "bar_second() -> Apple\n"
-    "```\n"
-)
-APPLE_MARKER = "A fruit record, red or green."
-ZEBRA_MARKER = "A striped record, black and white."
+BAR_OWN_FIRST = "bar(x: int) -> Zebra"
+BAR_OWN_LAST = "The result may also hold an Apple."
+APPLE_BODY = "Apples are crisp and round."
+ZEBRA_BODY = "Zebras have black and white stripes."
 
 
-def _build(repo_root):
+def build(repo_root):
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar]"))
-    files.update(component_files("bar"))
-    files.update(component_files("baz"))
-    files["specs/components/bar/interface/library.md"] = BAR_LIBRARY
-    files["specs/components/baz/interface/data/Zebra.md"] = (
-        "# Zebra\n\n" + ZEBRA_MARKER + "\n"
+    bar = component_files("bar")
+    bar["specs/components/bar/interface/library.md"] = (
+        "# Library\n"
+        "\n"
+        "```\n"
+        + BAR_OWN_FIRST + "\n"
+        "```\n"
+        "\n"
+        + BAR_OWN_LAST + "\n"
     )
-    files["specs/components/baz/interface/data/Apple.md"] = (
-        "# Apple\n\n" + APPLE_MARKER + "\n"
-    )
+    files.update(bar)
+    baz = component_files("baz")
+    baz["specs/components/baz/interface/data/Zebra.md"] = "# Zebra\n\n" + ZEBRA_BODY + "\n"
+    baz["specs/components/baz/interface/data/Apple.md"] = "# Apple\n\n" + APPLE_BODY + "\n"
+    files.update(baz)
     write_fixture(repo_root, files)
 
 
-def _assert_order(entry):
-    assert isinstance(entry, str)
-    bar_idx = entry.find(BAR_OWN_MARKER)
-    apple_idx = entry.find(APPLE_MARKER)
-    zebra_idx = entry.find(ZEBRA_MARKER)
-    assert bar_idx >= 0, entry
-    assert apple_idx >= 0, entry
-    assert zebra_idx >= 0, entry
-    assert bar_idx < apple_idx < zebra_idx, entry
+def check_order(text):
+    assert isinstance(text, str)
+    first = text.find(BAR_OWN_FIRST)
+    last = text.find(BAR_OWN_LAST)
+    apple = text.find(APPLE_BODY)
+    zebra = text.find(ZEBRA_BODY)
+    assert first != -1, text
+    assert last != -1, text
+    assert apple != -1, text
+    assert zebra != -1, text
+    # comp-bar's own content comes first
+    assert text.lstrip().startswith("# Library"), text
+    assert first < last < apple < zebra, text
+    # appended sections are labeled with the real owner, after bar's own content
+    assert "comp-baz" in text[last:apple], text
+    assert "Apple" in text[last:apple], text
+    assert "Zebra" in text[apple:zebra], text
 
 
 def test_ac_assemble_028(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _build(repo_root)
-    _lint_clean(repo_root)
+    build(repo_root)
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
     deps = field(bundle, "dependency_interfaces")
     assert "comp-bar" in deps
-    _assert_order(deps["comp-bar"])
+    check_order(deps["comp-bar"])
 
     cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     cdeps = field(cbundle, "dependency_interfaces")
     assert "comp-bar" in cdeps
-    _assert_order(cdeps["comp-bar"])
+    check_order(cdeps["comp-bar"])

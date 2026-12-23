@@ -15,7 +15,9 @@ these (`D381`).
 
 ## Format
 
-Each file under a component's `acceptance/` directory (or, for a product
+Each `.md` file under a component's `acceptance/` directory (its
+`fixtures/` holds shared test helpers, never criteria:
+`specs/architecture/test-reuse.md`, `D452`) (or, for a product
 capability, each capability scenario inline in its one file) is a **Given/
 When/Then block**, written in Gherkin syntax, with a required `Covers:` tag
 (`@covers:<id>`) and a required `kind`. `Covers:` takes an `R-<id>` for a

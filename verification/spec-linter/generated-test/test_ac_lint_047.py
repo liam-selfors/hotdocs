@@ -1,6 +1,9 @@
-# hotdocs-criterion: sha256:b62c69be011b1377ed47f5ec2bd4a723e1fae86b31e3343e33a529d40dc3093d
-"""AC-LINT-047: uncovered_requirements returns each requirement node that no
-covers edge targets, once, ordered by owner then id (R-LINT-021)."""
+# hotdocs-criterion: sha256:6a9d97c9be8775fa7fafdec4b566a8d227c163b69da66f8a8cea7951a59dba69
+"""AC-LINT-047: uncovered_requirements returns each requirement node that is
+the target of no covers edge, de-duplicated and ordered by owner then id."""
+
+import spec_linter  # noqa: F401  (module under test; the query runs via its asset)
+
 
 NODE_COLUMNS = ["id", "title", "status", "kind", "owner_component_id"]
 EDGE_COLUMNS = ["source_id", "target_id", "edge_type"]
@@ -18,6 +21,7 @@ def edges(*rows):
 
 def test_ac_lint_047_uncovered_requirements(asset_runner):
     run = asset_runner("sql/rules.sql")
+
     node_table = nodes(
         ("R-A-001", None, None, "requirement", "comp-a"),
         ("R-A-002", None, None, "requirement", "comp-a"),

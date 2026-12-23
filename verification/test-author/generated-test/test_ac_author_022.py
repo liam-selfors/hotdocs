@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:16aafbb44d2c8c13618f7d8a9995ce0b497824ae7749449053e0e08594d86cf0
+# hotdocs-criterion: sha256:d1183a4bba884c7c5e3a63d860c07baade682cac56e4e7ef4667ce42eeb9d25c
 import re
 
 import test_author
@@ -9,6 +9,8 @@ EXPECTED_LINE = (
     "under a guessed key: real loaders key modules dynamically, often by "
     "`repo_root` or a hash, so any guess is unreliable."
 )
+
+NONCE_RE = r"-----BEGIN FILE ([0-9a-f]{32})-----"
 
 
 def field(value, name):
@@ -37,13 +39,26 @@ def write_probe_stand_in(repo_root, log_path):
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('called\\n')\n"
+        "        fh.write('probe\\n')\n"
         "    return _Report()\n"
     )
     (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def test_prompt_contains_r_author_022_block_line(tmp_path, monkeypatch):
+def make_bundle():
+    return {
+        "component_id": "comp-widget-maker",
+        "criterion_id": "AC-WIDGET-MAKER-001",
+        "covers": "R-WIDGET-MAKER-001",
+        "criterion_text": "Given a widget, When made, Then it exists.",
+        "requirement_text": "R-WIDGET-MAKER-001 - The maker MUST make widgets.",
+        "interface": "make_widget() -> dict",
+        "glossary": "",
+        "dependency_interfaces": {},
+    }
+
+
+def test_first_prompt_contains_sys_modules_rule_line(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
@@ -52,20 +67,20 @@ def test_prompt_contains_r_author_022_block_line(tmp_path, monkeypatch):
     write_probe_stand_in(repo_root, probe_log)
 
     prompts = []
+    file_body = (
+        "import widget_maker\n"
+        "\n"
+        "\n"
+        "def test_widget():\n"
+        "    assert widget_maker.make_widget() is not None\n"
+    )
 
     def mock_backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-        body = (
-            "import test_author\n"
-            "\n"
-            "\n"
-            "def test_placeholder():\n"
-            "    assert test_author.author_test is not None\n"
-        )
+        nonce = re.findall(NONCE_RE, prompt)[-1]
         text = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + body
+            + file_body
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
@@ -75,22 +90,10 @@ def test_prompt_contains_r_author_022_block_line(tmp_path, monkeypatch):
             "model_call_error": None,
         }
 
-    bundle = {
-        "component_id": "comp-widget-maker",
-        "criterion_id": "AC-WIDGET-MAKER-001",
-        "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget, When it is made, Then it exists.",
-        "requirement_text": "R-WIDGET-MAKER-001 The maker MUST make widgets.",
-        "interface": "make_widget(name: str) -> dict",
-        "glossary": "",
-        "dependency_interfaces": {},
-    }
-
     result = test_author.author_test(
-        bundle, "mock", repo_root=repo_root, llm_backend=mock_backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
     )
 
+    assert prompts, "the mock model was never called"
     assert field(result, "model_call_error") is None
-    assert len(prompts) >= 1
-    first_prompt = prompts[0]
-    assert EXPECTED_LINE in first_prompt.splitlines()
+    assert EXPECTED_LINE in prompts[0].splitlines()

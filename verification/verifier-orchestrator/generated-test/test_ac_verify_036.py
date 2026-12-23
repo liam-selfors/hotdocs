@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b6848ac8740c3b541dca28f2405cdc58eec627d84d06f22f604af69658fc6727
+# hotdocs-criterion: sha256:1be720f66503cbee668611b2d3e8f0b80b70591629745ea3e076ec48919ca359
 import hashlib
 import json
 from pathlib import Path
@@ -6,8 +6,8 @@ from pathlib import Path
 import verifier_orchestrator
 
 
-CRITERION_TEXT = "Given a foo\nWhen run is called\nThen it returns 1"
-REQUIREMENT_TEXT = "R-FOO: run() returns 1."
+CRITERION_TEXT = "Given foo When run Then it returns 1"
+REQUIREMENT_TEXT = "R-FOO-002 run() returns 1."
 INTERFACE_TEXT = "# Library\n\n```\nrun()\n```"
 GLOSSARY_TEXT = "# Glossary"
 TESTING_TEXT = ""
@@ -17,7 +17,12 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def header_hash():
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def header_for_bundle():
     bundle = {
         "criterion_text": CRITERION_TEXT,
         "requirement_text": REQUIREMENT_TEXT,
@@ -25,65 +30,64 @@ def header_hash():
         "glossary": GLOSSARY_TEXT,
         "testing": TESTING_TEXT,
     }
-    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
-    text = json.dumps(
-        {k: bundle[k] for k in keys},
+    payload = json.dumps(
+        {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def assembler_source():
     return (
+        "COVERS = {'AC-FOO-001': 'R-FOO-001', 'AC-FOO-002': 'R-FOO-002'}\n"
+        "\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    covers = 'R-FOO-001' if criterion_id == 'AC-FOO-001' else 'R-FOO-002'\n"
         "    return {\n"
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
-        "        'covers': covers,\n"
+        "        'covers': COVERS.get(criterion_id, 'R-FOO-001'),\n"
         "        'criterion_text': " + repr(CRITERION_TEXT) + ",\n"
         "        'requirement_text': " + repr(REQUIREMENT_TEXT) + ",\n"
         "        'interface': " + repr(INTERFACE_TEXT) + ",\n"
         "        'glossary': " + repr(GLOSSARY_TEXT) + ",\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': " + repr(TESTING_TEXT) + ",\n"
+        "        'fixtures': {},\n"
         "    }\n"
     )
 
 
 def probe_source():
     return (
-        "class _Report:\n"
+        "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
+        "\n"
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
+        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
+        "    return ProbeReport()\n"
     )
 
 
-def committed_test_source(repo_root):
-    ran = str((repo_root / "ran.txt").resolve())
+def acceptance(cid, covers, kind):
     return (
-        "# hotdocs-criterion: sha256:" + header_hash() + "\n"
-        "from pathlib import Path\n"
+        "# " + cid + "\n"
         "\n"
-        "import foo\n"
+        "Covers: " + covers + "\n"
+        "Kind: " + kind + "\n"
         "\n"
-        "\n"
-        "def test_run_writes_marker():\n"
-        "    Path(" + repr(ran) + ").write_text('ran\\n')\n"
-        "    assert foo.run() == 1\n"
+        "```gherkin\n"
+        "Given the foo component\n"
+        "When run is called\n"
+        "Then it returns 1\n"
+        "```\n"
     )
 
 
@@ -106,6 +110,14 @@ def build_fixture(repo_root):
         "\n"
         "Returns one.\n",
     )
+    write(comp / "requirements" / "R-FOO-001.md",
+          "# R-FOO-001\n\n**R-FOO-001** — foo MUST be clear.\n")
+    write(comp / "requirements" / "R-FOO-002.md",
+          "# R-FOO-002\n\n**R-FOO-002** — run() MUST return 1.\n")
+    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(comp / "acceptance" / "AC-FOO-001.md", acceptance("AC-FOO-001", "R-FOO-001", "llm-judge"))
+    write(comp / "acceptance" / "AC-FOO-002.md", acceptance("AC-FOO-002", "R-FOO-002", "generated-test"))
     write(
         repo_root / "specs" / "product" / "foo.md",
         "---\n"
@@ -119,71 +131,44 @@ def build_fixture(repo_root):
         "\n"
         "Foo returns one.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — `run()` MUST be clearly documented.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n\n**R-FOO-002** — `run()` MUST return 1.\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n\n```\nrun()\n```\n\n`run()` returns 1.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\n"
-        "Covers: R-FOO-001\n"
-        "Kind: llm-judge\n\n"
-        "```gherkin\n"
-        "Given the foo interface\n"
-        "When a reviewer reads it\n"
-        "Then run() is clearly documented\n"
-        "```\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        "# AC-FOO-002\n\n"
-        "Covers: R-FOO-002\n"
-        "Kind: generated-test\n\n"
-        "```gherkin\n"
-        "Given the foo module\n"
-        "When run() is called\n"
-        "Then it returns 1\n"
-        "```\n",
-    )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
+
     write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
-    )
+    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
     write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
-    write(
-        repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_002.py",
-        committed_test_source(repo_root),
-    )
 
-
-def test_llm_judge_runs_after_generated_test_and_order_kept(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
     ran = repo_root / "ran.txt"
+    committed = (
+        header_for_bundle() + "\n"
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
+        "def test_writes_ran():\n"
+        "    Path(" + repr(str(ran)) + ").write_text('ran\\n')\n"
+        "    assert True\n"
+    )
+    write(repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_002.py", committed)
+    return ran
+
+
+def test_ac_verify_036(tmp_path):
+    repo_root = tmp_path.resolve()
+    ran = build_fixture(repo_root)
     assert not ran.exists()
 
-    calls = []
+    judge_log = tmp_path / "judge.log"
 
     def judge(bundle):
-        calls.append(ran.exists())
+        with open(judge_log, "a", encoding="utf-8") as fh:
+            fh.write(("exists" if (repo_root / "ran.txt").exists() else "missing") + "\n")
         return {"result": "pass", "rationale": "ok"}
 
     report = verifier_orchestrator.verify("comp-foo", repo_root, judge=judge)
 
+    assert judge_log.exists(), "judge was never called"
+    calls = judge_log.read_text(encoding="utf-8").splitlines()
     assert len(calls) == 1, calls
-    assert calls[0] is True, "ran.txt did not exist when the judge was called"
+    assert calls[0] == "exists", "ran.txt did not exist when the judge was called"
 
     criteria = field(report, "criteria")
     ids = [field(c, "id") for c in criteria]

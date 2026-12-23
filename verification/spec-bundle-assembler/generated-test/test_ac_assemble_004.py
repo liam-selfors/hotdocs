@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:72d780cba15f4e562ea0a1d599e58e7abcaf3a833a797b9a786168f1f9479b08
+# hotdocs-criterion: sha256:b2c96c9d5f068d602eb35ee46ac7c2dd9574bce7f56f295d66c797b8c001d719
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def _load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,70 +74,47 @@ def load_spec_linter():
     return spec_linter
 
 
-def assert_lint_clean(repo_root):
-    spec_linter = load_spec_linter()
+def _assert_lint_clean(repo_root):
+    spec_linter = _load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-# Glossary texts with no leading or trailing whitespace, so the file's
-# content and its body are the same text whatever whitespace handling
-# applies, and only the content itself is under test.
-GLOSSARY_A = (
-    "# Glossary\n"
-    "\n"
-    "Canonical vocabulary for the fixture.\n"
-    "\n"
-    "- **Foo** — a test term,\n"
-    "  continued on a second line."
-)
-
-GLOSSARY_B = (
-    "# Glossary\n"
-    "\n"
-    "Revised vocabulary for the fixture.\n"
-    "\n"
-    "- **Foo** — a revised test term, with `code` and a\n"
-    "  second line that differs from before."
-)
-
-
-def build_corpus(repo_root):
-    files = dict(component_files("foo"))
+def test_ac_assemble_004_glossary_is_current_glossary_content(tmp_path):
+    repo_root = tmp_path / "repo"
+    files = component_files("foo")
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
 
+    glossary_path = repo_root / "specs" / "glossary.md"
 
-def write_glossary(repo_root, text):
-    (repo_root / "specs" / "glossary.md").write_text(text, encoding="utf-8")
-
-
-def test_glossary_equals_current_glossary_content_for_any_component(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_corpus(repo_root)
-
-    write_glossary(repo_root, GLOSSARY_A)
-    assert_lint_clean(repo_root)
+    # Content with no leading or trailing whitespace, so it is the same
+    # whether or not the assembler strips the document's body.
+    first = (
+        "# Glossary\n"
+        "\n"
+        "- **Foo** — a test term.\n"
+        "- **Widget** — a second term, first version."
+    )
+    glossary_path.write_text(first, encoding="utf-8")
+    _assert_lint_clean(repo_root)
 
     for component_id in ("comp-foo", "comp-baz"):
         bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == GLOSSARY_A
-        assert field(bundle, "glossary") == (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8")
+        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
+        assert field(bundle, "glossary") == first
 
+    # The bundle reflects the glossary's *current* content, not a cached one.
+    second = (
+        "# Glossary\n"
+        "\n"
+        "- **Foo** — a test term.\n"
+        "- **Widget** — a second term, revised.\n"
+        "- **Gadget** — a third term."
+    )
+    glossary_path.write_text(second, encoding="utf-8")
+    _assert_lint_clean(repo_root)
 
-def test_glossary_reflects_current_content_after_change(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_corpus(repo_root)
-
-    write_glossary(repo_root, GLOSSARY_A)
-    assert_lint_clean(repo_root)
-    first = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    assert field(first, "glossary") == GLOSSARY_A
-
-    write_glossary(repo_root, GLOSSARY_B)
-    assert_lint_clean(repo_root)
     for component_id in ("comp-foo", "comp-baz"):
         bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == GLOSSARY_B
-        assert field(bundle, "glossary") != GLOSSARY_A
+        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
+        assert field(bundle, "glossary") == second

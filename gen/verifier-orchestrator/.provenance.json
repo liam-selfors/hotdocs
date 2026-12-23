@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ba393f37ce4e3afb44c65571d96780788752c55aeab1d1c0ece9619f6ad8c64a",
+  "spec_bundle_hash": "sha256:bd3b9293d7456d4315f4a113d25f87627d85b814f4afab890eee5657e7800f85",
   "spec_bundle_parts": {
-    "spec": "sha256:ce76c9fdb2294920280ce59d814c30722b74bef2d07fb8d7e915c0038e7dc832",
-    "dependency_code": "sha256:a5a981d425ea1348ace6c97bd6ac0e38d13dfe91ceb7f4d2ee921446828cf503"
+    "spec": "sha256:505a5d962bc379bc3e88ab43833579f53361f8000c8a238a25ec2bb8b24da159",
+    "dependency_code": "sha256:b05ebbabb9ce04773d97695b96aa9f0214c850a92a8be5ce7c2d2625d8c34c03"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T02:12:19Z",
+  "generated_at": "2026-12-23T10:58:41Z",
   "verification_run_id": "verifier-orchestrator-attempt-1",
   "verification_report": {
     "component_id": "comp-verifier-orchestrator",
@@ -45,169 +45,349 @@
         "id": "AC-VERIFY-001",
         "covers": "R-VERIFY-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-002",
         "covers": "R-VERIFY-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-003",
         "covers": "R-VERIFY-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-004",
         "covers": "R-VERIFY-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-005",
         "covers": "R-VERIFY-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-006",
         "covers": "R-VERIFY-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-007",
         "covers": "R-VERIFY-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-008",
         "covers": "R-VERIFY-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-010",
         "covers": "R-VERIFY-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-011",
         "covers": "R-VERIFY-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-012",
         "covers": "R-VERIFY-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-013",
         "covers": "R-VERIFY-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-014",
         "covers": "R-VERIFY-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-017",
         "covers": "R-VERIFY-015",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-018",
         "covers": "R-VERIFY-016",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-019",
         "covers": "R-VERIFY-017",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-021",
         "covers": "R-VERIFY-018",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-027",
         "covers": "R-VERIFY-019",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-028",
         "covers": "R-VERIFY-014",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-029",
         "covers": "R-VERIFY-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-030",
         "covers": "R-VERIFY-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-031",
         "covers": "R-VERIFY-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-033",
         "covers": "R-VERIFY-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-034",
         "covers": "R-VERIFY-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-035",
         "covers": "R-VERIFY-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-036",
         "covers": "R-VERIFY-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-037",
         "covers": "R-VERIFY-019",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-VERIFY-038",
         "covers": "R-VERIFY-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
+      },
+      {
+        "id": "AC-VERIFY-039",
+        "covers": "R-VERIFY-020",
+        "kind": "generated-test",
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -260,9 +440,9 @@
       "verifier_orchestrator.py:274: True -> False",
       "verifier_orchestrator.py:307: token in value.split(':') -> token not in value.split(':')",
       "verifier_orchestrator.py:316: entry / 'environ' -> entry * 'environ'",
+      "verifier_orchestrator.py:446: authoring is not None -> authoring is None",
       "verifier_orchestrator.py:528: c.kind == 'generated-test' -> c.kind != 'generated-test'",
-      "verifier_orchestrator.py:300: True -> False",
-      "verifier_orchestrator.py:347: start + 1 -> start - 1"
+      "verifier_orchestrator.py:300: True -> False"
     ],
     "assets": [
       {
@@ -306,7 +486,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -649,33 +829,34 @@
   "drivers": [],
   "code_files": {
     "gen/verifier-orchestrator/verifier_orchestrator.py": "sha256:fe11096c0f3ffc8006668a648f4f4391caa7def61378e01ef42ddf5b557604e7",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_001.py": "sha256:7e0ae29e284cc512aec11ac993817626f89f5679fde18e292e024610796f4b28",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_002.py": "sha256:12390988e749f2d1fe4e6271a8f47c69ab145515e8844a321cf4b2eef903c99a",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_003.py": "sha256:d24c96a72fda3424f633818e502841b50243db636cedeb9252fc63c2a401c856",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_004.py": "sha256:332d143ed02b895e45e29aa518cd4228c68d001e038374e9f0ef2b3bf8838c1f",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_005.py": "sha256:d11888e082c30e013d0234f15f170e767134c53c69c9775ae12afc6278e342f8",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_006.py": "sha256:5f0bbb1794bd82d6273bc449260935a90028c7a1dffff1c4a5e703e2c67b0d1b",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_007.py": "sha256:48c8fec46e757c2a3ef1183f8a26308ca641820604eff39c9dbd77b23eeb23e8",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_008.py": "sha256:3fc47941218a23155f24bca40b0aaaea34edc5ee5e9e90b68006cbba7c23d837",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_010.py": "sha256:f91c8d80b287ad797c4b581694d9092ff5efc25ee84a915e66d4eb55ffed8204",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_011.py": "sha256:ac5001c15ebcfafabe8802eb37d45813ba411eaa1df06d1eac0f9946fbcc4022",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_012.py": "sha256:2878c36d80ee21f000a4f338106292f43ccf334ee3b166377b8b40c870dc5177",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_013.py": "sha256:1ba73fcb456e172e97e3d20a725554732bb12f8b81f0e3b8de01bd922e45c477",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_014.py": "sha256:3190a7dfbf09fbfedd8ff2b5dd81b44d65fb48d84b52e9c259667ae5faf11a8d",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_017.py": "sha256:38f23400121ee0dec989c3ecf44582132eb8eda8a58a96cd45ef693d08632e78",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_018.py": "sha256:4a9096ee357cf23ff1921eb0e3e940f43dacd3b9df59df6b45a06797df08e107",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_019.py": "sha256:faff402e5d8c9f3402a425776072c4e00f8e1ca91c11d4b355ac913d3b089b63",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_021.py": "sha256:43af414ba65dbf96479bb4855a64a271b92331cd3818d773ef3290e621cedf6f",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_027.py": "sha256:e584c6e5b1c06ddb786db807225a2b0227cbb348d4850a878dd8d08d211ee3f6",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_028.py": "sha256:38602e9ba922dff4f4512ce8d86b4dff456c8c682cf5db130b0fc2a301a653ba",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_029.py": "sha256:4bb4a426726448166409fa8c5446244d293d06bd38a3dc8a51678eb4f0d7b9c1",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_030.py": "sha256:ec4e858582cf274b6aafa43997b296cc1f397c9fbbc3b5558c65782d5771d8da",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_031.py": "sha256:a7322825b48c3d88908ef42107620e6f8bf1e1b271a86481dae190d8b9becc49",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_033.py": "sha256:91bfe0f935f463261c7c4250e72769be84f930b050e19c1c5bd599f8f36b4ae0",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_034.py": "sha256:37647647ae803e1290397ad6d400d0ad9cab15d3a3203f18c527856f67c377c9",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_035.py": "sha256:f4eaf8d75a41968b144c8bfa4eac732bf9eb22a13d91d8a37d77660e4bc69beb",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_036.py": "sha256:c20bb9144aab6ddcddee9e4079d97ccdcb1b1991f37e99842d0215a726feb39d",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_037.py": "sha256:fbf5c3a7675ae0d3740c5d6d59cf9bb2862c635fa7c66481e464404f0d43e1bd",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_038.py": "sha256:45ce35c02dbd023fe04a71a6e643c00827918d2bc2b55320751b9cc4a38c8c45"
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_001.py": "sha256:ee88dcd429cbb672ce9808490dacb9ff7f2cb91d69de6c7bb2d7b783a26002ce",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_002.py": "sha256:4cc3c00e0e0ac951f48aa96e3ca711a2371ae922c1c98ebcf5c908abe80412b5",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_003.py": "sha256:1edefbea153d67d06a1a05f92805ab366635127cfe78fb17a600902ba75269dc",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_004.py": "sha256:2ee74b1caf4a87eedda2c2148d2754e9c3d03f68e39e96a751fa3edb2cb62a30",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_005.py": "sha256:aa2f3ab363134ad6930ed5a7e6df34185ea7fdb5660927d0f7dca8f49c24711b",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_006.py": "sha256:114a0125c3d0238f0ce6ac527e7462f5c4aaaf0018dc8e7e9d3ba774ac661f96",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_007.py": "sha256:aa3e921238c30aa3b23645459f36024dcc5dc67e49503dc774743c7fea848d02",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_008.py": "sha256:dc4e024a668739352beb0730ca74f5cc8a7c279c219d895b902757abee2c0ed2",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_010.py": "sha256:29acc3749aebf823cc568610e3b01c3b1f9eb16564132025813a26e9fb982b32",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_011.py": "sha256:4810573becbc6952cde2bda751548c1e99b547ef81e54b6462498ee6c433fcf1",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_012.py": "sha256:ac1b2c6f8dbe04421572f144ba0d5aea4cbfeda1dfac12a8f598f8cb015194a9",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_013.py": "sha256:769b5076bf228ad8fe4231f55501fe1535ff1f3a2000d5be18b965d5f93b2ff9",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_014.py": "sha256:09fada884e21e305eeec6ee697a6d8aa1892523359d53098b6eb20de2a57dcac",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_017.py": "sha256:50832809da39dbb5b281f6efdfb8ccaf58690791202090ae97424e99091b8e2e",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_018.py": "sha256:54283107fba06af08fcaf86ec09515b1c889803558a6fc0772cf7e489ad0a6c1",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_019.py": "sha256:80270be8c221f51e1f3a1a053f2bcec80b5bfe1824b03a05e300ba88131c889d",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_021.py": "sha256:5bd6b9a88717df63f10dee0777d92ac99d0ba2330150f7fd959106a5b2c543a2",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_027.py": "sha256:e975a41a4e2cd0cf68885a1ff0c56ea0341b1130ff85cff66e71c25195110994",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_028.py": "sha256:fb7c0d57ace51733ee9f909fb24e8eb5e7fef865e52f5bcd7d4a0bf639876925",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_029.py": "sha256:42375e7eded5742fb785d764bca835d9cc8d0c5b6f9266a51dd783f0d56f6a1c",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_030.py": "sha256:00fa961b2070dd82d319b15eeb3c0aa52a1398e12e5f9d9cf4b316842ea8041c",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_031.py": "sha256:b08a14fed3a5c6f3569bacff44899dca62128f68a7bff9ea8f3742ccb524359b",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_033.py": "sha256:1122383837eeae2c4a1c5b3b7b0839bd23190f6cce78ed444eb6df0286ea3634",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_034.py": "sha256:17ad4f9074b8b81037e11595081ac167d04996dcd6744298dc2d327917c59a56",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_035.py": "sha256:fdd40d68b1604e4e4be833449ff28377239230d89859ddf17728b6145b3000ec",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_036.py": "sha256:c40007d60240657f3ce7152266eb568fd7404fa6ef747926ad484cfd30b696cc",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_037.py": "sha256:96df443fa6fd1808e24bfdc9a562316d56824f117f8da446332bccfe86d8fbf9",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_038.py": "sha256:6e4ec20d005058671d6fd44d96e3ebd3495531a9db6340e5c4f81fb3d342a6a2",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_039.py": "sha256:abb020ac53104ddc5403f18ba2bc6220358df11b1bdfd7a3798a709ca5e1fe06"
   }
 }

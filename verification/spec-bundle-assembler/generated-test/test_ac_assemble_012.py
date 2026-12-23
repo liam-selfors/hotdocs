@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:5eeaaa6b36d061026b869b817032f82e694599145dc429028cb8db26c82d3387
-"""AC-ASSEMBLE-012: the target's component.md drops its Rationale, Open
-questions and Change log sections from SpecBundle.spec, keeping Purpose and
-Scope (R-ASSEMBLE-001)."""
-
+# hotdocs-criterion: sha256:bf2193d0cac950ada142820e1eb6ef9d0ed703a38aa7af5873f468a264a20728
 import importlib.util
 import sys
 from pathlib import Path
@@ -78,14 +74,14 @@ def load_spec_linter():
     return spec_linter
 
 
-PURPOSE_TEXT = "Foo doubles a number, purposemarkerqx7731."
-SCOPE_TEXT = "Only the scopemarkerqx4412 fixture."
-RATIONALE_TEXT = "Chosen for rationalemarkerqx9093 reasons."
-OPEN_QUESTIONS_TEXT = "Whether openquestionmarkerqx5527 holds."
-CHANGE_LOG_TEXT = "Changed once, changelogmarkerqx2068."
+PURPOSE_TEXT = "Foo doubles a number."
+SCOPE_TEXT = "Scopemarker zebra quokka only doubling."
+RATIONALE_TEXT = "Rationalemarker platypus wombat reasons."
+OPEN_QUESTIONS_TEXT = "Openquestionmarker narwhal axolotl pending."
+CHANGE_LOG_TEXT = "Changelogmarker pangolin okapi history."
 
 
-def test_ac_assemble_012_component_md_excludes_rationale_open_questions_change_log(tmp_path):
+def test_ac_assemble_012(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     write_fixture(repo_root, component_files("foo", purpose=PURPOSE_TEXT))
@@ -103,12 +99,10 @@ def test_ac_assemble_012_component_md_excludes_rationale_open_questions_change_l
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
-    spec_text = field(bundle, "spec")
-    assert isinstance(spec_text, str)
+    spec = field(bundle, "spec")
 
-    assert PURPOSE_TEXT in spec_text
-    assert SCOPE_TEXT in spec_text
-
-    assert "rationalemarkerqx9093" not in spec_text
-    assert "openquestionmarkerqx5527" not in spec_text
-    assert "changelogmarkerqx2068" not in spec_text
+    assert PURPOSE_TEXT in spec
+    assert SCOPE_TEXT in spec
+    assert RATIONALE_TEXT not in spec
+    assert OPEN_QUESTIONS_TEXT not in spec
+    assert CHANGE_LOG_TEXT not in spec

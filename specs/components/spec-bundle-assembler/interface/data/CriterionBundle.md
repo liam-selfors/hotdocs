@@ -10,11 +10,13 @@
   "interface": "<interface/ content>",
   "glossary": "<specs/glossary.md body>",
   "dependency_interfaces": { "comp-bar": "<bar/interface/ content>" },
-  "testing": "<testing.md, its Uses: documents and asset-kind test author guidance (R-ASSEMBLE-016), or \"\">"
+  "testing": "<testing.md, its Uses: documents and asset-kind test author guidance (R-ASSEMBLE-016), or \"\">",
+  "fixtures": { "pdf": "<acceptance/fixtures/pdf.py text>" }
 }
 ```
 
 A dataclass with these fields in this order, `dependency_interfaces`
-defaulting to `{}` and `testing` to `""`, that also reads as a mapping (`bundle["covers"]`,
+defaulting to `{}`, `testing` to `""` and `fixtures` to `{}`
+(`R-ASSEMBLE-020`), that also reads as a mapping (`bundle["covers"]`,
 `bundle.get("covers")`), as `SpecBundle` does.
 

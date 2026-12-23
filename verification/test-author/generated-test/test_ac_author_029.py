@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2df1f9bd0743621e2b632fd2360e9ced809452da7996c5f4d3b7d500685a912f
+# hotdocs-criterion: sha256:f25d81bf93a00964ab2a3313e8f4e7f8f208928d64b7602ae58619c6d3f9022a
 import dataclasses
 import json
 
@@ -7,8 +7,12 @@ import pytest
 import test_author
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 @dataclasses.dataclass
-class StubResult:
+class FakeTestAuthoringResult:
     component_id: str
     criterion_id: str
     model: str
@@ -26,107 +30,129 @@ FIXED_BUNDLE = {
     "criterion_id": "AC-FOO-001",
     "covers": "R-FOO-001",
     "criterion_text": "Given x When y Then z",
-    "requirement_text": "R-FOO-001 text",
-    "interface": "",
+    "requirement_text": "R-FOO-001 MUST do z.",
+    "interface": "foo() -> None",
     "glossary": "",
     "dependency_interfaces": {},
     "testing": "",
+    "fixtures": {},
 }
 
 
-def make_root(tmp_path, name, monkeypatch):
-    root = tmp_path / name
+def _plant_assembler(root):
     base = root / "gen" / "spec-bundle-assembler"
-    base.mkdir(parents=True)
+    base.mkdir(parents=True, exist_ok=True)
     source = (
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def assemble(component_id, repo_root, mode='cold'):\n"
+        "    raise PreconditionFailure('not used in this test')\n"
+        "\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return dict(" + repr(FIXED_BUNDLE) + ")\n"
     )
     (base / "spec_bundle_assembler.py").write_text(source, encoding="utf-8")
-    monkeypatch.chdir(root)
-    return root
 
 
-def install_stub(monkeypatch, model_call_error=None):
-    calls = []
+class Scenario:
+    def __init__(self, tmp_path, monkeypatch):
+        self.tmp_path = tmp_path
+        self.monkeypatch = monkeypatch
+        self.count = 0
+        self.calls = []
+        self.model_call_error = None
+        self.file = {"path": "p.py", "content": "x"}
 
-    def stub(bundle, model, seed=0, *args, repo_root=None, llm_backend=None, **kwargs):
-        calls.append({"bundle": bundle, "model": model, "seed": seed, "repo_root": repo_root})
-        return StubResult(
-            component_id="comp-foo",
-            criterion_id="AC-FOO-001",
-            model=model,
-            seed=seed,
-            prompt_version="v1",
-            cache_hit=False,
-            file={"path": "p.py", "content": "x"},
-            model_call_error=model_call_error,
-            repair_attempts=0,
-            probe_findings=[],
-        )
+        def stub(bundle, model, seed=0, *, repo_root=None, llm_backend=None):
+            self.calls.append({"bundle": bundle, "model": model, "seed": seed,
+                               "repo_root": repo_root})
+            return FakeTestAuthoringResult(
+                component_id="comp-foo",
+                criterion_id="AC-FOO-001",
+                model=model,
+                seed=seed,
+                prompt_version="v1",
+                cache_hit=False,
+                file=self.file,
+                model_call_error=self.model_call_error,
+                repair_attempts=0,
+                probe_findings=[],
+            )
 
-    monkeypatch.setattr(test_author, "author_test", stub)
-    return calls
+        monkeypatch.setattr(test_author, "author_test", stub)
+
+    def fresh_root(self):
+        self.count += 1
+        root = self.tmp_path / ("repo" + str(self.count))
+        root.mkdir()
+        _plant_assembler(root)
+        self.monkeypatch.chdir(root)
+        return root
 
 
-def valid_argv(root):
+@pytest.fixture
+def scenario(tmp_path, monkeypatch):
+    return Scenario(tmp_path, monkeypatch)
+
+
+def _valid_argv(root):
     return ["comp-foo", "AC-FOO-001", "--model", "m", "--repo-root", str(root)]
 
 
-def test_text_success(tmp_path, monkeypatch, capsys):
-    root = make_root(tmp_path, "text_ok", monkeypatch)
-    calls = install_stub(monkeypatch)
+def test_text_output_success(scenario, capsys):
+    root = scenario.fresh_root()
     capsys.readouterr()
-    code = test_author.main(valid_argv(root))
-    out = capsys.readouterr().out
+    code = test_author.main(_valid_argv(root))
+    out = capsys.readouterr()
     assert code == 0
-    assert out == "AC-FOO-001: wrote p.py\n"
-    assert len(calls) == 1
-    assert calls[0]["seed"] == 0
-    assert isinstance(calls[0]["seed"], int)
+    assert out.out == "AC-FOO-001: wrote p.py\n"
+    assert len(scenario.calls) == 1
+    assert scenario.calls[0]["seed"] == 0
 
 
-def test_json_success(tmp_path, monkeypatch, capsys):
-    root = make_root(tmp_path, "json_ok", monkeypatch)
-    install_stub(monkeypatch)
+def test_json_output_success(scenario, capsys):
+    root = scenario.fresh_root()
     capsys.readouterr()
-    code = test_author.main(valid_argv(root) + ["--format=json"])
-    out = capsys.readouterr().out
+    code = test_author.main(_valid_argv(root) + ["--format=json"])
+    out = capsys.readouterr()
     assert code == 0
-    doc = json.loads(out)
-    assert doc["criterion_id"] == "AC-FOO-001"
+    doc = json.loads(out.out)
+    assert field(doc, "criterion_id") == "AC-FOO-001"
 
 
-def test_model_call_error(tmp_path, monkeypatch, capsys):
-    root = make_root(tmp_path, "err", monkeypatch)
-    install_stub(monkeypatch, model_call_error={"category": "network", "message": "down"})
+def test_model_call_error_output(scenario, capsys):
+    scenario.model_call_error = {"category": "network", "message": "down"}
+    scenario.file = None
+    root = scenario.fresh_root()
     capsys.readouterr()
-    code = test_author.main(valid_argv(root))
-    out = capsys.readouterr().out
+    code = test_author.main(_valid_argv(root))
+    out = capsys.readouterr()
     assert code == 1
-    assert out == "AC-FOO-001: model_call_error network: down\n"
+    assert out.out == "AC-FOO-001: model_call_error network: down\n"
 
 
 @pytest.mark.parametrize(
-    "case, extra, cause",
+    "extra, cause",
     [
-        ("positional", None, "expected <component-id> and <criterion-id>"),
-        ("format", ["--format=xml"], "--format must be json or text"),
-        ("seed", ["--seed=x"], "--seed must be an integer"),
-        ("bogus", ["--bogus"], "unknown argument --bogus"),
-        ("final_model", ["--model"], "--model requires a value"),
+        (None, "expected <component-id> and <criterion-id>"),
+        (["--format=xml"], "--format must be json or text"),
+        (["--seed=x"], "--seed must be an integer"),
+        (["--bogus"], "unknown argument --bogus"),
+        (["--model"], "--model requires a value"),
     ],
 )
-def test_usage_errors(tmp_path, monkeypatch, capsys, case, extra, cause):
-    root = make_root(tmp_path, "usage_" + case, monkeypatch)
-    install_stub(monkeypatch)
+def test_usage_errors(scenario, capsys, extra, cause):
+    root = scenario.fresh_root()
     if extra is None:
         argv = ["comp-foo"]
     else:
-        argv = valid_argv(root) + extra
+        argv = _valid_argv(root) + extra
     capsys.readouterr()
     code = test_author.main(argv)
-    captured = capsys.readouterr()
+    out = capsys.readouterr()
     assert code == 2
-    assert captured.out == ""
-    assert captured.err.startswith("usage error: " + cause)
+    assert out.out == ""
+    assert out.err.startswith("usage error: " + cause)

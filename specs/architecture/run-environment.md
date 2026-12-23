@@ -19,7 +19,17 @@ writes the plugin; its callers add the plugin to each run.
 ## The plugin
 
 Each `prepare` call writes a fresh temporary directory `<plug>` holding
-only `hotdocs_run_plugins.py`. Every run that uses it gets
+only `hotdocs_run_plugins.py` and, for a component with shared fixtures
+(`specs/architecture/test-reuse.md`), the package
+`<plug>/hotdocs_fixtures/`: an empty `__init__.py` and a copy of each
+fixture file (`D452`). A shared fixture is each `*.py` file directly in
+`specs/components/<slug>/acceptance/fixtures/`, imported by a test as
+`hotdocs_fixtures.<file name without .py>`. `prepare` imports each
+once, `<interpreter> -B` with `<plug>` alone on `PYTHONPATH`; when one
+raises it returns `ok` false with `failure_message`
+`fixture <path> failed to import: <type(exc).__name__>: <str(exc)>`,
+`<path>` the file's repo-relative path with `/`, such as
+`specs/components/qux/acceptance/fixtures/broken.py`. Every run that uses it gets
 `-p hotdocs_run_plugins`, `<plug>` as the last `PYTHONPATH` entry, and
 the environment variables `HOTDOCS_ASSETS` and `HOTDOCS_DRIVERS`, each a
 JSON list:

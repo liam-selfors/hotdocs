@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:2bee52f4deacadfde4ea3eff2208943f81f35350bd7b35d63eaf93d55e83a04c
-"""AC-ASSEMBLE-027: a component's own acceptance criteria are hashed
-(spec part only); a dependency's criteria are not hashed (R-ASSEMBLE-007)."""
-
+# hotdocs-criterion: sha256:a1a8fbb9a2830731436b672fc97633c67bf4d4cc0c3df5876f10cd1259abc04b
 import importlib.util
 import sys
 from pathlib import Path
@@ -68,7 +65,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def assert_lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -76,55 +73,49 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def build_fixture(repo_root):
-    repo_root.mkdir(parents=True, exist_ok=True)
-    files = {}
-    files.update(component_files("foo"))
+def build(repo_root):
+    files = dict(component_files("foo"))
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
-    return repo_root
+    assert_lint_clean(repo_root)
 
 
-def acceptance_dir(repo_root):
-    return repo_root / "specs" / "components" / "foo" / "acceptance"
+ACCEPTANCE = Path("specs") / "components" / "foo" / "acceptance"
 
 
-def edit_append_line(repo_root):
-    path = acceptance_dir(repo_root) / "AC-FOO-001.md"
+def append_line(repo_root):
+    path = repo_root / ACCEPTANCE / "AC-FOO-001.md"
     text = path.read_text(encoding="utf-8")
     if not text.endswith("\n"):
         text += "\n"
     path.write_text(text + "And nothing else.\n", encoding="utf-8")
 
 
-def edit_add_criterion(repo_root):
-    src = acceptance_dir(repo_root) / "AC-FOO-001.md"
-    text = src.read_text(encoding="utf-8")
-    dst = acceptance_dir(repo_root) / "AC-FOO-099.md"
-    dst.write_text(text.replace("AC-FOO-001", "AC-FOO-099"), encoding="utf-8")
+def add_copy(repo_root):
+    src = repo_root / ACCEPTANCE / "AC-FOO-001.md"
+    text = src.read_text(encoding="utf-8").replace("AC-FOO-001", "AC-FOO-099")
+    (repo_root / ACCEPTANCE / "AC-FOO-099.md").write_text(text, encoding="utf-8")
 
 
 def snapshot(bundle):
     parts = field(bundle, "spec_bundle_parts")
     return {
         "hash": field(bundle, "spec_bundle_hash"),
-        "parts_spec": parts["spec"],
-        "parts_dependency_code": parts["dependency_code"],
+        "parts_spec": field(parts, "spec"),
+        "parts_dep": field(parts, "dependency_code"),
         "spec": field(bundle, "spec"),
         "interface": field(bundle, "interface"),
         "constraints": field(bundle, "constraints"),
     }
 
 
-@pytest.mark.parametrize("edit", [edit_append_line, edit_add_criterion],
-                         ids=["append-line", "add-criterion"])
-def test_own_acceptance_edit_changes_spec_hash_only(tmp_path, edit):
-    repo_root = build_fixture(tmp_path / "repo")
+@pytest.mark.parametrize("edit", [append_line, add_copy], ids=["append-line", "new-criterion"])
+def test_criterion_edit_changes_spec_hash_only(tmp_path, edit):
+    repo_root = tmp_path / "repo"
+    build(repo_root)
 
     before = snapshot(spec_bundle_assembler.assemble("comp-foo", repo_root))
     edit(repo_root)
@@ -133,19 +124,19 @@ def test_own_acceptance_edit_changes_spec_hash_only(tmp_path, edit):
     assert before["hash"].startswith("sha256:")
     assert after["hash"] != before["hash"]
     assert after["parts_spec"] != before["parts_spec"]
-    assert after["parts_dependency_code"] == before["parts_dependency_code"]
+    assert after["parts_dep"] == before["parts_dep"]
     assert after["spec"] == before["spec"]
     assert after["interface"] == before["interface"]
     assert after["constraints"] == before["constraints"]
 
 
-def test_dependency_acceptance_edit_does_not_change_dependent_hash(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo")
+def test_dependency_criteria_not_hashed(tmp_path):
+    repo_root = tmp_path / "repo"
+    build(repo_root)
 
-    before = spec_bundle_assembler.assemble("comp-baz", repo_root)
-    before_hash = field(before, "spec_bundle_hash")
-    edit_append_line(repo_root)
-    after = spec_bundle_assembler.assemble("comp-baz", repo_root)
+    before = field(spec_bundle_assembler.assemble("comp-baz", repo_root), "spec_bundle_hash")
+    append_line(repo_root)
+    after = field(spec_bundle_assembler.assemble("comp-baz", repo_root), "spec_bundle_hash")
 
-    assert before_hash.startswith("sha256:")
-    assert field(after, "spec_bundle_hash") == before_hash
+    assert before.startswith("sha256:")
+    assert after == before

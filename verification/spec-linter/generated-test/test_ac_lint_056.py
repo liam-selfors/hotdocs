@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d96608cd104942a2938c70af484d1771562095a4120e6f7aef4ff01672608be3
+# hotdocs-criterion: sha256:c435fbb8bf1d60814d2a57d5a1edd17d946ce3303c12eefec5524916175d7969
 import json
 
 import spec_linter
@@ -136,31 +136,35 @@ CLI_PATH = 'specs/components/foo/interface/cli.md'
 def build_corpus(repo_root):
     ac_without_kind = CLEAN_CORPUS[AC_PATH].replace('Kind: generated-test\n', '')
     assert ac_without_kind != CLEAN_CORPUS[AC_PATH]
-    cli_text = (
-        '# CLI\n'
-        '\n'
-        '```\n'
-        'foo [--bar]\n'
-        '```\n'
-    )
-    write_corpus(repo_root, {AC_PATH: ac_without_kind, CLI_PATH: cli_text})
+    changes = {
+        CLI_PATH: (
+            '# CLI\n'
+            '\n'
+            '```\n'
+            'foo [--bar]\n'
+            '```\n'
+        ),
+        AC_PATH: ac_without_kind,
+    }
+    write_corpus(repo_root, changes)
 
 
-def test_text_output_lists_each_finding_then_summary(tmp_path, capsys):
-    repo_root = tmp_path
-    build_corpus(repo_root)
+def test_text_output_lists_findings_then_summary_and_exits_1(tmp_path, capsys):
+    build_corpus(tmp_path)
 
-    report = spec_linter.lint(None, repo_root)
+    report = spec_linter.lint(None, tmp_path)
     findings = list(field(report, "findings"))
     h = field(report, "hard_failures")
     w = field(report, "warnings")
     s = field(report, "skipped")
+    # The fixture yields one warn and one fail finding.
     assert h == 1
     assert w == 1
-    assert len(findings) >= 2
-    capsys.readouterr()
+    severities = sorted(str(field(f, "severity")) for f in findings)
+    assert severities == ["fail", "warn"]
 
-    code = spec_linter.main(["--repo-root=" + str(repo_root)])
+    capsys.readouterr()
+    code = spec_linter.main(["--repo-root=" + str(tmp_path)])
     out = capsys.readouterr().out
 
     assert code == 1
@@ -168,33 +172,27 @@ def test_text_output_lists_each_finding_then_summary(tmp_path, capsys):
     expected = []
     for f in findings:
         expected.append(
-            str(field(f, "file")) + ":" + str(field(f, "line")) + ": "
-            + str(field(f, "severity")) + " " + str(field(f, "rule_id"))
-            + ": " + str(field(f, "message"))
+            f"{field(f, 'file')}:{field(f, 'line')}: "
+            f"{field(f, 'severity')} {field(f, 'rule_id')}: {field(f, 'message')}"
         )
         rationale = field(f, "rationale")
         if rationale:
             expected.append("    rationale: " + str(rationale))
-    expected.append(
-        str(h) + " hard failure(s), " + str(w) + " warning(s), "
-        + str(s) + " skipped"
-    )
+    expected.append(f"{h} hard failure(s), {w} warning(s), {s} skipped")
 
-    lines = out.splitlines()
-    assert lines == expected
-    assert lines[-1] == "1 hard failure(s), 1 warning(s), " + str(s) + " skipped"
+    assert out.splitlines() == expected
+    assert out.splitlines()[-1] == "1 hard failure(s), 1 warning(s), " + str(s) + " skipped"
 
 
-def test_json_output_is_exactly_report_to_json(tmp_path, capsys):
-    repo_root = tmp_path
-    build_corpus(repo_root)
+def test_json_output_is_report_to_json_with_indent_2(tmp_path, capsys):
+    build_corpus(tmp_path)
 
-    report = spec_linter.lint(None, repo_root)
+    report = spec_linter.lint(None, tmp_path)
     expected = json.dumps(report.to_json(), indent=2) + "\n"
-    capsys.readouterr()
 
-    code = spec_linter.main(["--repo-root=" + str(repo_root), "--format=json"])
+    capsys.readouterr()
+    code = spec_linter.main(["--repo-root=" + str(tmp_path), "--format=json"])
     out = capsys.readouterr().out
 
-    assert code == 1
     assert out == expected
+    assert code == 1

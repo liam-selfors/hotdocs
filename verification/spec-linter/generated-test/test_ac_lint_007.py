@@ -1,6 +1,9 @@
-# hotdocs-criterion: sha256:ad4f169c123a72c50703d5fa773e21afdd21b23750cc5f559eab1ea9f67fd510
+# hotdocs-criterion: sha256:f3ca96b0dfa29d5da1e7576dec2e321b7dbb46eae57e7cee705d606e11c40629
+"""AC-LINT-007: a requirement with no RFC 2119 keyword fails lint under R-LINT-007."""
+
+import io
 import json
-from pathlib import Path
+from contextlib import redirect_stdout
 
 import spec_linter
 
@@ -130,63 +133,65 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
+
+# Same requirement bullet, with no RFC 2119 keyword in any case.
 NO_KEYWORD_REQUIREMENT = (
     '# R-FOO-001\n'
     '\n'
     '**R-FOO-001** — `make_foo()` returns the string `"foo"`.\n'
 )
 
-REQ_PATH = 'specs/components/foo/requirements/R-FOO-001.md'
 
-
-def _lint_findings(repo_root):
-    report = spec_linter.lint(None, repo_root)
-    return report, list(field(report, "findings"))
-
-
-def _r007_fails(findings):
+def _r007_fails(report):
     return [
-        f for f in findings
-        if field(f, "rule_id") == "R-LINT-007"
-        and field(f, "severity") == "fail"
+        f for f in field(report, "findings")
+        if field(f, "rule_id") == "R-LINT-007" and field(f, "severity") == "fail"
     ]
 
 
 def test_clean_corpus_has_no_r_lint_007_finding(tmp_path):
-    repo_root = tmp_path.resolve()
-    write_corpus(repo_root)
-    report, findings = _lint_findings(repo_root)
-    assert [f for f in findings if field(f, "rule_id") == "R-LINT-007"] == []
+    write_corpus(tmp_path)
+    report = spec_linter.lint(None, tmp_path)
+    assert not [
+        f for f in field(report, "findings") if field(f, "rule_id") == "R-LINT-007"
+    ]
     assert field(report, "hard_failures") == 0
 
 
-def test_requirement_without_rfc2119_keyword_is_fail_r_lint_007(tmp_path):
-    repo_root = tmp_path.resolve()
-    write_corpus(repo_root, {REQ_PATH: NO_KEYWORD_REQUIREMENT})
-    report, findings = _lint_findings(repo_root)
+def test_requirement_without_rfc2119_keyword_fails_r_lint_007(tmp_path):
+    write_corpus(tmp_path, {REQ_PATH: NO_KEYWORD_REQUIREMENT})
+    report = spec_linter.lint(None, tmp_path)
 
-    fails = _r007_fails(findings)
-    assert len(fails) >= 1, findings
+    fails = _r007_fails(report)
+    assert fails, "expected a fail-severity R-LINT-007 finding, got: " + repr(
+        [(field(f, "rule_id"), field(f, "severity"), field(f, "file"))
+         for f in field(report, "findings")]
+    )
     assert any(
-        str(field(f, "file")).replace("\\", "/").endswith(
-            "requirements/R-FOO-001.md")
-        for f in fails
-    ), fails
+        str(field(f, "file")).replace("\\", "/").endswith(REQ_PATH) for f in fails
+    )
     assert field(report, "hard_failures") >= 1
 
 
-def test_requirement_without_keyword_reported_in_json_cli(tmp_path, monkeypatch, capsys):
-    repo_root = tmp_path.resolve()
-    write_corpus(repo_root, {REQ_PATH: NO_KEYWORD_REQUIREMENT})
-    monkeypatch.chdir(repo_root)
+def test_requirement_without_keyword_json_report_and_exit_code(tmp_path):
+    write_corpus(tmp_path, {REQ_PATH: NO_KEYWORD_REQUIREMENT})
 
-    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
-    out = capsys.readouterr().out
+    report = spec_linter.lint(None, tmp_path)
+    data = report.to_json()
+    assert isinstance(data, dict)
+    assert any(
+        f["rule_id"] == "R-LINT-007" and f["severity"] == "fail"
+        for f in data["findings"]
+    )
+    assert data["summary"]["hard_failures"] >= 1
+
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = spec_linter.main(["--format=json", "--repo-root=" + str(tmp_path)])
     assert code == 1
-    doc = json.loads(out)
-    fails = [
-        f for f in doc["findings"]
-        if f["rule_id"] == "R-LINT-007" and f["severity"] == "fail"
-    ]
-    assert len(fails) >= 1, doc
-    assert doc["summary"]["hard_failures"] >= 1
+    printed = json.loads(buf.getvalue())
+    assert any(
+        f["rule_id"] == "R-LINT-007" and f["severity"] == "fail"
+        for f in printed["findings"]
+    )

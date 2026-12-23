@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8152fed554dea3d5d1c6de3f73f164f91d71c8da83cce280308e4eb41e113b6c
+# hotdocs-criterion: sha256:7e1291edac4b0a64290031046162082c65ada05d3238f3a9fb47f07cff23d090
 import hashlib
 import json
 import sys
@@ -8,11 +8,7 @@ import capability_scenario_verifier
 
 
 SCENARIO_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
-RECORD_PATH = "verification/capabilities/P-X/.provenance.json"
-EXPECTED_TESTING = (
-    "\n## Test driver: alpha\n\nUse the alpha fixture."
-    "\n## Test driver: zeta\n\nUse zeta."
-)
+PASSING_BODY = "def test_x():\n    assert True\n"
 
 
 def field(value, name):
@@ -34,47 +30,7 @@ KIND_PYTHON_SRC = (
 )
 
 
-def make_author_src(log_path):
-    return (
-        "import json\n"
-        "from pathlib import Path\n"
-        "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(bundle, default=str) + '\\n')\n"
-        "    sid = bundle['criterion_id']\n"
-        "    _ = bundle['criterion_text']\n"
-        "    path = 'verification/capabilities/P-X/generated-test/test_' + sid.lower().replace('-', '_') + '.py'\n"
-        "    content = 'def test_x():\\n    assert True\\n'\n"
-        "    if repo_root is not None:\n"
-        "        target = Path(repo_root) / path\n"
-        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
-        "        target.write_text(content, encoding='utf-8')\n"
-        "    return {\n"
-        "        'component_id': bundle.get('component_id'),\n"
-        "        'criterion_id': sid,\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {'path': path, 'content': content},\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
-        "    }\n"
-    )
-
-
-LLM_ENDPOINT_SRC = (
-    "def complete(prompt, model, *, backend=None, **params):\n"
-    "    return {'text': 'ok', 'model': model, 'backend': 'fake', 'model_call_error': None}\n"
-)
-
-
-RUN_ENV_SRC = (
+FAKE_RUN_ENVIRONMENT_SRC = (
     "import json\n"
     "import shutil\n"
     "import sys\n"
@@ -82,18 +38,16 @@ RUN_ENV_SRC = (
     "from pathlib import Path\n"
     "\n"
     "\n"
-    "class _Env:\n"
+    "class RunEnvironment:\n"
     "    def __init__(self):\n"
+    "        plug = tempfile.mkdtemp()\n"
+    "        (Path(plug) / 'hotdocs_run_plugins.py').write_text('', encoding='utf-8')\n"
     "        self.ok = True\n"
     "        self.failure_message = None\n"
     "        self.interpreter = sys.executable\n"
-    "        d = tempfile.mkdtemp()\n"
-    "        Path(d, 'hotdocs_run_plugins.py').write_text('', encoding='utf-8')\n"
-    "        self.plugin_dir = d\n"
-    "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-    "                        'adapter_sha256': 'sha256:' + '0' * 64,\n"
-    "                        'versions': {'python': '3'}, 'lockfile_sha256': None}]\n"
+    "        self.assets = []\n"
     "        self.drivers = []\n"
+    "        self.plugin_dir = plug\n"
     "\n"
     "    def pytest_args(self):\n"
     "        return ['-p', 'hotdocs_run_plugins']\n"
@@ -105,9 +59,9 @@ RUN_ENV_SRC = (
     "        return {'HOTDOCS_ASSETS': json.dumps([]), 'HOTDOCS_DRIVERS': json.dumps([])}\n"
     "\n"
     "    def close(self):\n"
-    "        if self.plugin_dir:\n"
+    "        if self.plugin_dir is not None:\n"
     "            shutil.rmtree(self.plugin_dir, ignore_errors=True)\n"
-    "        self.plugin_dir = None\n"
+    "            self.plugin_dir = None\n"
     "\n"
     "    def to_dict(self):\n"
     "        return {'ok': self.ok, 'failure_message': self.failure_message,\n"
@@ -116,51 +70,69 @@ RUN_ENV_SRC = (
     "\n"
     "\n"
     "def prepare(component_id, repo_root):\n"
-    "    return _Env()\n"
+    "    return RunEnvironment()\n"
     "\n"
     "\n"
     "def prepare_capability(capability_id, repo_root):\n"
-    "    return _Env()\n"
+    "    return RunEnvironment()\n"
 )
 
 
-def driver_src(fixture, guidance_text):
+FAKE_LLM_ENDPOINT_SRC = (
+    "def complete(prompt, model, *, backend=None, **params):\n"
+    "    return {\"text\": \"ok\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
+)
+
+
+def fake_author_src(log_path):
     return (
-        "FIXTURE = " + repr(fixture) + "\n"
+        "import json\n"
+        "\n"
+        "GATE_VERSION = 'generated_test@3.0.0'\n"
         "\n"
         "\n"
-        "class _Session:\n"
-        "    def close(self):\n"
-        "        pass\n"
-        "\n"
-        "\n"
-        "def open_session(repo_root, tmp_path):\n"
-        "    return _Session()\n"
-        "\n"
-        "\n"
-        "def guidance():\n"
-        "    return {'test_author': " + repr(guidance_text) + "}\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(dict(bundle), sort_keys=True, default=str) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': bundle['component_id'],\n"
+        "        'criterion_id': bundle['criterion_id'],\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': 'v1',\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': " + repr(SCENARIO_PATH) + ", 'content': " + repr(PASSING_BODY) + "},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n"
     )
 
 
-def make_repo(tmp_path, drivers_line, plant_drivers):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    log = tmp_path / "author.log"
+def driver_src(name, text):
+    return (
+        "FIXTURE = " + repr(name + "_session") + "\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {\"test_author\": " + repr(text) + "}\n"
+    )
 
-    write(repo / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SRC)
-    write(repo / "gen" / "test-author" / "test_author.py", make_author_src(log))
-    write(repo / "gen" / "llm-endpoint" / "llm_endpoint.py", LLM_ENDPOINT_SRC)
-    write(repo / "gen" / "run-environment" / "run_environment.py", RUN_ENV_SRC)
 
+def build_repo(repo_root, log_path, drivers_line, plant_drivers=True):
+    write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SRC)
+    write(repo_root / "gen" / "run-environment" / "run_environment.py", FAKE_RUN_ENVIRONMENT_SRC)
+    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_LLM_ENDPOINT_SRC)
+    write(repo_root / "gen" / "test-author" / "test_author.py", fake_author_src(log_path))
     if plant_drivers:
-        write(repo / "gen" / "driver-alpha" / "driver_alpha.py",
-              driver_src("alpha_session", "  Use the alpha fixture.  "))
-        write(repo / "gen" / "driver-zeta" / "driver_zeta.py",
-              driver_src("zeta_session", "Use zeta."))
+        write(repo_root / "gen" / "driver-alpha" / "driver_alpha.py",
+              driver_src("alpha", "  Use the alpha fixture.  "))
+        write(repo_root / "gen" / "driver-zeta" / "driver_zeta.py",
+              driver_src("zeta", "Use zeta."))
 
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Widget** — a thing.\n")
     write(
-        repo / "specs" / "components" / "widget" / "component.md",
+        repo_root / "specs" / "components" / "widget" / "component.md",
         "---\n"
         "id: comp-widget\n"
         "title: Widget\n"
@@ -173,13 +145,12 @@ def make_repo(tmp_path, drivers_line, plant_drivers):
         "# Widget\n",
     )
     write(
-        repo / "specs" / "components" / "widget" / "interface" / "library.md",
-        "# Library\n\n```\nrun() -> int\n```\n",
+        repo_root / "specs" / "components" / "widget" / "interface" / "library.md",
+        "# Library\n\n```\nping() -> int\n```\n",
     )
-    write(repo / "gen" / "widget" / "widget.py", "def run():\n    return 1\n")
-
+    write(repo_root / "gen" / "widget" / "widget.py", "def ping():\n    return 1\n")
     write(
-        repo / "specs" / "product" / "x.md",
+        repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
         "title: X\n"
@@ -190,6 +161,8 @@ def make_repo(tmp_path, drivers_line, plant_drivers):
         "\n"
         "# X\n"
         "\n"
+        "The widget answers ping.\n"
+        "\n"
         "### CS-X-001\n"
         "\n"
         "Covers: P-X\n"
@@ -197,80 +170,79 @@ def make_repo(tmp_path, drivers_line, plant_drivers):
         "\n"
         "```gherkin\n"
         "Given a widget\n"
-        "When it runs\n"
-        "Then it returns one\n"
+        "When ping is called\n"
+        "Then it returns 1\n"
         "```\n",
     )
-    write(repo / "specs" / "glossary.md", "# Glossary\n\n- **Widget** — a thing.\n")
-    return repo, log
 
 
-def read_log(log):
-    if not log.exists():
+def read_log(log_path):
+    if not log_path.exists():
         return []
-    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def criterion_hash(bundle, testing):
-    data = {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary")}
-    data["testing"] = testing
-    payload = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+def header_hash(bundle, testing):
+    payload = {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary")}
+    payload["testing"] = testing
+    text = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def run(repo):
-    return capability_scenario_verifier.run_capability_gates("P-X", repo, "m")
-
-
-def first_run_bundle(tmp_path):
-    repo, log = make_repo(tmp_path, "[zeta, alpha]", True)
-    run(repo)
-    calls = read_log(log)
-    assert len(calls) == 1
-    return repo, log, calls[0]
-
-
-def commit_test_and_reset(repo, log, header_hex):
-    record = repo / RECORD_PATH
-    if record.exists():
-        record.unlink()
-    write(
-        repo / SCENARIO_PATH,
-        "# hotdocs-criterion: sha256:" + header_hex + "\n"
-        "def test_x():\n    assert True\n",
-    )
-    log.write_text("", encoding="utf-8")
-
-
-def test_testing_text_joins_sorted_driver_guidance(tmp_path):
-    repo, log, bundle = first_run_bundle(tmp_path)
-    assert bundle["testing"] == EXPECTED_TESTING
-
-
-def test_current_committed_test_is_reused(tmp_path):
-    repo, log, bundle = first_run_bundle(tmp_path)
-    assert bundle["testing"] == EXPECTED_TESTING
-    commit_test_and_reset(repo, log, criterion_hash(bundle, bundle["testing"]))
-    run(repo)
-    assert read_log(log) == []
-
-
-def test_committed_test_hashing_empty_testing_is_reauthored(tmp_path):
-    repo, log, bundle = first_run_bundle(tmp_path)
-    commit_test_and_reset(repo, log, criterion_hash(bundle, ""))
-    run(repo)
-    assert len(read_log(log)) == 1
-
-
-def test_unknown_driver_fails_scenario_without_authoring(tmp_path):
-    repo, log = make_repo(tmp_path, "[nosuch]", False)
-    result = run(repo)
+def scenario_entry(result):
     report = field(result, "capability_scenario_report")
     cap = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
     scenarios = field(cap, "scenarios")
-    assert len(scenarios) == 1
-    scenario = scenarios[0]
-    assert field(scenario, "id") == "CS-X-001"
-    assert field(scenario, "result") == "fail"
-    assert field(scenario, "reason") == "unknown test driver: nosuch"
-    assert read_log(log) == []
+    return scenarios[0]
+
+
+EXPECTED_TESTING = (
+    "\n## Test driver: alpha\n\nUse the alpha fixture.\n## Test driver: zeta\n\nUse zeta."
+)
+
+
+def test_ac_scenario_015(tmp_path):
+    logs = tmp_path / "logs"
+    logs.mkdir()
+
+    # 1. testing assembled from sorted drivers' guidance
+    repo1 = tmp_path / "repo1"
+    log1 = logs / "author1.jsonl"
+    build_repo(repo1, log1, "[zeta, alpha]")
+    capability_scenario_verifier.run_capability_gates("P-X", repo1, "m")
+    calls = read_log(log1)
+    assert len(calls) == 1
+    bundle = calls[0]
+    assert bundle["testing"] == EXPECTED_TESTING
+
+    # 2. committed test whose header hashes that testing: author never called
+    repo2 = tmp_path / "repo2"
+    log2 = logs / "author2.jsonl"
+    build_repo(repo2, log2, "[zeta, alpha]")
+    write(
+        repo2 / SCENARIO_PATH,
+        "# hotdocs-criterion: sha256:" + header_hash(bundle, EXPECTED_TESTING) + "\n" + PASSING_BODY,
+    )
+    capability_scenario_verifier.run_capability_gates("P-X", repo2, "m")
+    assert read_log(log2) == []
+
+    # 3. committed test whose header hashes testing "": author called once
+    repo3 = tmp_path / "repo3"
+    log3 = logs / "author3.jsonl"
+    build_repo(repo3, log3, "[zeta, alpha]")
+    write(
+        repo3 / SCENARIO_PATH,
+        "# hotdocs-criterion: sha256:" + header_hash(bundle, "") + "\n" + PASSING_BODY,
+    )
+    capability_scenario_verifier.run_capability_gates("P-X", repo3, "m")
+    assert len(read_log(log3)) == 1
+
+    # 4. unknown driver: scenario fails, author never called
+    repo4 = tmp_path / "repo4"
+    log4 = logs / "author4.jsonl"
+    build_repo(repo4, log4, "[nosuch]", plant_drivers=False)
+    result = capability_scenario_verifier.run_capability_gates("P-X", repo4, "m")
+    entry = scenario_entry(result)
+    assert field(entry, "result") == "fail"
+    assert field(entry, "reason") == "unknown test driver: nosuch"
+    assert read_log(log4) == []

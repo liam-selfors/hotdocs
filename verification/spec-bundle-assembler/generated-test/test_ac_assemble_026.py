@@ -1,9 +1,16 @@
-# hotdocs-criterion: sha256:0db0d55f59abf7ed93af0cbb4ec324d8f209dd69158f7aa276494ebc5754d74c
+# hotdocs-criterion: sha256:22b204d0564a2b651a56f06d9c19e65392e36ccc21bad436e738507f5417be12
+"""AC-ASSEMBLE-026: context_interfaces add dependency_interfaces entries to a
+CriterionBundle, after the direct dependencies, but never to a SpecBundle."""
+
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -59,10 +66,6 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
 def load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
@@ -103,11 +106,11 @@ def test_ac_assemble_026(tmp_path):
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
-    bundle = spec_bundle_assembler.assemble_criterion("comp-top", "AC-TOP-001", repo_root)
-    dep_ifaces = field(bundle, "dependency_interfaces")
-    assert list(dep_ifaces.keys()) == ["comp-mid", "comp-low"]
-    assert LOW_LINE in dep_ifaces["comp-low"]
+    criterion_bundle = spec_bundle_assembler.assemble_criterion("comp-top", "AC-TOP-001", repo_root)
+    deps = field(criterion_bundle, "dependency_interfaces")
+    assert list(deps.keys()) == ["comp-mid", "comp-low"]
+    assert LOW_LINE in deps["comp-low"]
 
     spec_bundle = spec_bundle_assembler.assemble("comp-top", repo_root=repo_root, mode="cold")
-    spec_dep_ifaces = field(spec_bundle, "dependency_interfaces")
-    assert "comp-low" not in spec_dep_ifaces
+    spec_deps = field(spec_bundle, "dependency_interfaces")
+    assert "comp-low" not in spec_deps

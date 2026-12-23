@@ -1,9 +1,5 @@
-# hotdocs-criterion: sha256:bbe4d854783fb7c3e7f771937ca82db40e7a502f96e9eb77c3d3464af9324097
+# hotdocs-criterion: sha256:97d7e963d2d7cbac9fc6765f783bcef1e81d3622d5ff2c1a157dc9366a32057d
 import test_probe
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 FIRST_SOURCE = (
@@ -12,31 +8,33 @@ FIRST_SOURCE = (
     "    assert run('filterNodes', [[], 'gen']) == []\n"
 )
 
-LOOKUP_SOURCE = (
+SECOND_SOURCE = (
     "def test_lookup(asset_runner):\n"
     "    run = asset_runner('static/other.js')\n"
     "    assert callable(run)\n"
 )
 
-
-def _findings(report):
-    return list(field(report, "findings"))
+THIRD_SOURCE = FIRST_SOURCE.replace("'static/app.js'", "'gen/app/static/app.js'")
 
 
-def test_asset_call_reaches_code_under_test():
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def test_calling_declared_asset_reaches_code_under_test():
     report = test_probe.probe(FIRST_SOURCE, {}, "app")
     assert field(report, "ok") is True
-    assert _findings(report) == []
+    assert list(field(report, "findings")) == []
     assert field(report, "tests_run") == 1
     assert field(report, "tests_reached") == 1
 
 
 def test_only_looking_up_asset_is_vacuous():
-    report = test_probe.probe(LOOKUP_SOURCE, {}, "app")
+    report = test_probe.probe(SECOND_SOURCE, {}, "app")
     assert field(report, "ok") is True
     assert field(report, "tests_run") == 1
     assert field(report, "tests_reached") == 0
-    findings = _findings(report)
+    findings = list(field(report, "findings"))
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "vacuous"
@@ -46,13 +44,12 @@ def test_only_looking_up_asset_is_vacuous():
     )
 
 
-def test_gen_prefixed_path_is_undeclared_with_assets_none():
-    source = FIRST_SOURCE.replace("'static/app.js'", "'gen/app/static/app.js'")
-    assert "'gen/app/static/app.js'" in source
-    report = test_probe.probe(source, {}, "app")
+def test_gen_prefixed_path_is_undeclared_without_assets():
+    assert "'gen/app/static/app.js'" in THIRD_SOURCE
+    report = test_probe.probe(THIRD_SOURCE, {}, "app")
     assert field(report, "ok") is False
     assert field(report, "tests_reached") == 0
-    findings = _findings(report)
+    findings = list(field(report, "findings"))
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "test_bug"
@@ -62,18 +59,18 @@ def test_gen_prefixed_path_is_undeclared_with_assets_none():
     assert "is not a declared asset path" in message
 
 
-def test_path_not_in_declared_assets_is_test_bug():
+def test_path_not_in_given_assets_is_undeclared():
     report = test_probe.probe(FIRST_SOURCE, {}, "app", assets=["static/other.js"])
     assert field(report, "ok") is False
-    findings = _findings(report)
+    findings = list(field(report, "findings"))
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "test_bug"
     assert "'static/app.js' is not a declared asset path" in field(finding, "message")
 
 
-def test_path_in_declared_assets_reaches():
+def test_path_in_given_assets_is_declared_and_reached():
     report = test_probe.probe(FIRST_SOURCE, {}, "app", assets=["static/app.js"])
     assert field(report, "ok") is True
-    assert _findings(report) == []
+    assert list(field(report, "findings")) == []
     assert field(report, "tests_reached") == 1

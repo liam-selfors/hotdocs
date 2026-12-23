@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ee88abcc3c7c88397536428b1f5ec8687110d529913509d1c47801245a60c230
+# hotdocs-criterion: sha256:b820530a04b0ed39cb347fef6afa097e7cf230744a055b0c4aadd903579a1924
 import hashlib
 import json
 from pathlib import Path
@@ -6,28 +6,31 @@ from pathlib import Path
 import capability_scenario_verifier
 
 
-KIND_PYTHON_SRC = (
-    "import sys\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-    "            \"interpreter\": sys.executable}\n"
-)
-
 TEST_REL = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
-TEST_BODY = "def test_x():\n    assert True\n"
+TEST_CONTENT = "def test_x():\n    assert True\n"
 
 
 def _write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def _build_fixture(repo_root):
     repo_root = Path(repo_root)
-    calls = repo_root / "calls.jsonl"
 
+    # Planted python kind adapter, as the test spec gives it.
+    _write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+        "            \"interpreter\": sys.executable}\n",
+    )
+
+    # The realizing component comp-foo.
     _write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -45,8 +48,12 @@ def _build_fixture(repo_root):
         repo_root / "specs" / "components" / "foo" / "interface" / "library.md",
         "FOO_IFACE",
     )
-    _write(repo_root / "gen" / "foo" / "foo.py", "VALUE = 1\n")
+    _write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
+
+    # Glossary.
     _write(repo_root / "specs" / "glossary.md", "GLOSS")
+
+    # The capability P-X with one generated-test scenario.
     _write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
@@ -69,8 +76,9 @@ def _build_fixture(repo_root):
         "Then it passes\n"
         "```\n",
     )
-    _write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SRC)
 
+    # Fake test-author: logs each bundle as JSON, returns the fixed result.
+    log = repo_root / "calls.jsonl"
     result = {
         "component_id": "capabilities/P-X",
         "criterion_id": "CS-X-001",
@@ -78,84 +86,104 @@ def _build_fixture(repo_root):
         "seed": 0,
         "prompt_version": "v1",
         "cache_hit": False,
-        "file": {"path": TEST_REL, "content": TEST_BODY},
+        "file": {"path": TEST_REL, "content": TEST_CONTENT},
         "model_call_error": None,
         "repair_attempts": 0,
         "probe_findings": [],
     }
-    author_src = (
+    _write(
+        repo_root / "gen" / "test-author" / "test_author.py",
         "import json\n"
         "\n"
-        "CALLS = " + repr(str(calls)) + "\n"
-        "RESULT = " + repr(result) + "\n"
+        "GATE_VERSION = 'generated_test@3.0.0'\n"
+        "LOG = " + repr(str(log)) + "\n"
         "\n"
         "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(CALLS, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(bundle) + '\\n')\n"
-        "    out = dict(RESULT)\n"
-        "    out['file'] = dict(RESULT['file'])\n"
-        "    out['model'] = model\n"
-        "    out['seed'] = seed\n"
-        "    return out\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(dict(bundle), default=str) + '\\n')\n"
+        "    return " + repr(result) + "\n",
     )
-    _write(repo_root / "gen" / "test-author" / "test_author.py", author_src)
 
-    endpoint_src = (
+    # Fake llm-endpoint (never expected to be needed here).
+    response = {
+        "text": "ok",
+        "model": "m",
+        "backend": "fake",
+        "model_call_error": None,
+    }
+    _write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
         "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {'text': 'ok', 'model': model, 'backend': 'fake',\n"
-        "            'model_call_error': None}\n"
+        "    return " + repr(response) + "\n",
     )
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", endpoint_src)
-    return calls
+
+    # No file under verification/capabilities/P-X/.
+    assert not (repo_root / "verification" / "capabilities" / "P-X").exists()
+    return log
 
 
-def _read_calls(calls):
-    if not calls.exists():
+def _read_bundles(log):
+    if not Path(log).exists():
         return []
-    return [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [
+        json.loads(line)
+        for line in Path(log).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 def _criterion_hex(bundle):
-    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
-    text = json.dumps(
-        {k: bundle[k] for k in keys},
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    keyed = {
+        k: bundle[k]
+        for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")
+    }
+    text = json.dumps(keyed, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _run(tmp_path, header_for):
-    repo_root = Path(tmp_path)
-    calls = _build_fixture(repo_root)
+def _run_steps(repo_root, header_for):
+    repo_root = Path(repo_root)
+    log = _build_fixture(repo_root)
 
     capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m")
-    recorded = _read_calls(calls)
-    assert len(recorded) == 1, recorded
-    bundle = recorded[0]
 
-    header = header_for(bundle)
+    bundles = _read_bundles(log)
+    assert len(bundles) >= 1
+    header = header_for(bundles[0])
+
     test_path = repo_root / TEST_REL
     test_path.parent.mkdir(parents=True, exist_ok=True)
-    test_path.write_text(header + "\n" + TEST_BODY, encoding="utf-8")
+    test_path.write_text(header + "\n" + TEST_CONTENT, encoding="utf-8")
 
     prov = repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
-    prov.unlink(missing_ok=True)
+    if prov.exists():
+        prov.unlink()
 
     capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m")
-    return _read_calls(calls)
+
+    return _read_bundles(log)
 
 
 def test_current_committed_test_is_reused(tmp_path):
-    bundles = _run(
-        tmp_path,
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    bundles = _run_steps(
+        repo_root,
         lambda bundle: "# hotdocs-criterion: sha256:" + _criterion_hex(bundle),
     )
+
     assert len(bundles) == 1
 
 
 def test_stale_committed_test_is_authored_again(tmp_path):
-    bundles = _run(tmp_path, lambda bundle: "# hotdocs-criterion: sha256:0000")
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    bundles = _run_steps(
+        repo_root,
+        lambda bundle: "# hotdocs-criterion: sha256:0000",
+    )
+
     assert len(bundles) == 2

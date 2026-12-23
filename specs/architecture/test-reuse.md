@@ -36,6 +36,8 @@ exactly
     text + "".join(f"\n## Uses: {path}\n\n{doc}" for path, doc in uses)
          + "".join(f"\n## Asset kind: {kind}\n\n{guide}" for kind, guide in kinds)
          + "".join(f"\n## Test driver: {name}\n\n{guide}" for name, guide in drivers)
+         + "".join(f"\n## Fixture: hotdocs_fixtures.{name}\n\nImport it; never copy it.\n\n{source}"
+                   for name, source in fixtures)
 
 with `text` the file's full text as read, `""` when the component has no
 `testing.md`; `uses` each `Uses:` path in order with that file's full
@@ -43,8 +45,24 @@ text; and `kinds` each asset kind the component declares, sorted, with
 its adapter's `guidance()["test_author"]`, stripped
 (`specs/architecture/asset-kinds.md`); and `drivers` each declared test
 driver, sorted, with its adapter's `guidance()["test_author"]`
-(`specs/architecture/test-drivers.md`). `SpecBundle` never includes it, so the generator never
-sees it.
+(`specs/architecture/test-drivers.md`); and `fixtures` each shared
+fixture (below), by sorted file name, with its file's full text.
+`SpecBundle` never includes it, so the generator never sees it.
+
+## Shared fixtures
+
+A component may hold `specs/components/<slug>/acceptance/fixtures/`: Python files,
+hand-written, holding test mechanics only (fixture-file builders,
+fakes, loopback servers), never a requirement (`D452`). A fixture is
+each `*.py` file directly in that directory; its name is the file name
+without `.py`. A test imports one as `hotdocs_fixtures.<name>`, never
+copying it: `CriterionBundle.fixtures` maps each name to its text,
+`run-environment` makes the package importable in criterion and
+mutation runs (`specs/architecture/run-environment.md`), and
+`test-probe` in its stub run. The generator never sees a fixture, and
+no agentic generation can read or import one. A component without that
+directory has no fixtures, and its bundles, headers and hashes are as
+they were.
 
 ## The criterion header
 

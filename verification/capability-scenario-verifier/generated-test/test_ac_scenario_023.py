@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:fde64dab92732a3c186de520d69bef85e576fc59b2c79bee6cd79c7547ceff9f
+# hotdocs-criterion: sha256:bc5f265d75fde4360e2758dd429e2132f660a4616ebe1431c3dcc66c0924354f
 import json
-import sys
+import os
 from pathlib import Path
 
 import pytest
@@ -12,7 +12,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-KIND_PYTHON = (
+KIND_PYTHON_SRC = (
     "import sys\n"
     "\n"
     "\n"
@@ -22,37 +22,38 @@ KIND_PYTHON = (
 )
 
 
-FAKE_AUTHOR_TAIL = r'''
+LLM_ENDPOINT_SRC = (
+    "def complete(prompt, model, *, backend=None, **params):\n"
+    "    return {\"text\": \"ok\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
+)
+
+
+AUTHOR_BODY = r'''
 
 def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):
     cid = bundle["criterion_id"]
+    log = Path(LOG)
+    prior = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     with open(LOG, "a", encoding="utf-8") as fh:
         fh.write(cid + "\n")
-    with open(LOG, encoding="utf-8") as fh:
-        calls = [line.strip() for line in fh if line.strip()]
-    payload = json.dumps(
-        {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
-        sort_keys=True, ensure_ascii=False, separators=(",", ":"),
-    )
-    header = "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    if cid == "CS-X-002" and calls.count("CS-X-002") == 1:
+    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
+    blob = json.dumps({k: bundle.get(k) for k in keys}, sort_keys=True,
+                      ensure_ascii=False, separators=(",", ":"))
+    digest = hashlib.sha256(blob.encode("utf-8")).hexdigest()
+    header = "# hotdocs-criterion: sha256:" + digest + "\n"
+    name = "test_" + cid.lower().replace("-", "_") + ".py"
+    path = "verification/capabilities/P-X/generated-test/" + name
+    body = "def test_x():\n    assert True\n"
+    if cid == "CS-X-002" and cid not in prior:
         body = "def test_x():\n    assert False\n"
-    else:
-        body = "def test_x():\n    assert True\n"
-    rel = "verification/capabilities/P-X/generated-test/test_" + cid.lower().replace("-", "_") + ".py"
-    content = header + "\n" + body
-    if repo_root is not None:
-        target = Path(repo_root) / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
     return {
-        "component_id": "P-X",
+        "component_id": bundle.get("component_id"),
         "criterion_id": cid,
         "model": model,
         "seed": seed,
         "prompt_version": "v1",
         "cache_hit": False,
-        "file": {"path": rel, "content": content},
+        "file": {"path": path, "content": header + body},
         "model_call_error": None,
         "repair_attempts": 0,
         "probe_findings": [],
@@ -60,50 +61,49 @@ def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):
 '''
 
 
-FAKE_ENDPOINT = (
-    "def complete(prompt, model, *, backend=None, **params):\n"
-    "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
-)
-
-
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def build_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log = tmp_path / "author_log.txt"
-    log.write_text("", encoding="utf-8")
+def _build_repo(repo_root, log_path):
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON_SRC)
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", LLM_ENDPOINT_SRC)
+    author_src = (
+        "import hashlib\n"
+        "import json\n"
+        "from pathlib import Path\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        + AUTHOR_BODY
+    )
+    _write(repo_root / "gen" / "test-author" / "test_author.py", author_src)
 
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", KIND_PYTHON)
-
-    write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
+    _write(
+        repo_root / "specs" / "components" / "x" / "component.md",
         "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
+        "id: comp-x\n"
+        "title: X\n"
         "status: draft\n"
         "owners: [team]\n"
         "realizes: [P-X]\n"
         "sealed: false\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# X\n",
     )
-    write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
+    _write(repo_root / "gen" / "x" / "x.py", "def f():\n    return 1\n")
 
-    write(
+    _write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
-        "title: X\n"
+        "title: Capability X\n"
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
         "\n"
-        "# X\n"
+        "# Capability X\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -111,9 +111,9 @@ def build_repo(tmp_path):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a foo\n"
-        "When it runs\n"
-        "Then it returns one\n"
+        "Given a thing\n"
+        "When it is used\n"
+        "Then it works\n"
         "```\n"
         "\n"
         "### CS-X-002\n"
@@ -122,78 +122,73 @@ def build_repo(tmp_path):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given another foo\n"
-        "When it runs twice\n"
-        "Then it still returns one\n"
+        "Given another thing\n"
+        "When it is used too\n"
+        "Then it also works\n"
         "```\n",
     )
 
-    write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "import hashlib\n"
-        "import json\n"
-        "from pathlib import Path\n"
-        "\n"
-        "LOG = " + repr(str(log)) + "\n"
-        + FAKE_AUTHOR_TAIL,
-    )
-    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_ENDPOINT)
-    return repo_root, log
+
+def _log_lines(log_path):
+    if not log_path.exists():
+        return []
+    return log_path.read_text(encoding="utf-8").splitlines()
 
 
-def read_log(log):
-    return [line.strip() for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+def _record(repo_root):
+    path = repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def record_path(repo_root):
-    return repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
+def _results(report):
+    entry = report["P-X"]
+    return {s["id"]: s["result"] for s in entry["scenarios"]}
 
 
-def results_by_id(report):
-    entry = field(report, "P-X")
-    return {field(s, "id"): field(s, "result") for s in field(entry, "scenarios")}
+def test_ac_scenario_023(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "author.log"
+    _build_repo(repo_root, log_path)
 
-
-def test_ac_scenario_023_rerun_sets_aside_failed_tests_and_requires_model(tmp_path):
-    repo_root, log = build_repo(tmp_path)
-
-    # Given: a first run makes the record, with CS-X-001 pass and CS-X-002 fail.
+    # Precondition: one run, giving a record with CS-X-001 pass and CS-X-002 fail.
     capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m")
-    rec_file = record_path(repo_root)
-    assert rec_file.is_file()
-    record = json.loads(rec_file.read_text(encoding="utf-8"))
-    assert results_by_id(record["capability_scenario_report"]) == {
+    assert sorted(_log_lines(log_path)) == ["CS-X-001", "CS-X-002"]
+
+    check = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
+    assert field(check, "hit") is True
+    rec = _record(repo_root)
+    assert _results(rec["capability_scenario_report"]) == {
         "CS-X-001": "pass",
         "CS-X-002": "fail",
     }
-    check = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
-    assert field(check, "hit") is True
-    calls_before = len(read_log(log))
 
-    # When: rerun with "m2".
+    # Scenario 1: rerun with model m2.
+    before = len(_log_lines(log_path))
     result = capability_scenario_verifier.run_capability_gates(
         "P-X", repo_root, "m2", rerun=True
     )
-
-    # Then: author_test called again for CS-X-002 only.
-    assert read_log(log)[calls_before:] == ["CS-X-002"]
+    assert _log_lines(log_path)[before:] == ["CS-X-002"]
     assert field(result, "hit") is False
     assert field(result, "reason") == "rerun requested"
     report = field(result, "capability_scenario_report")
-    assert field(field(report, "P-X"), "overall") == "pass"
-    record = json.loads(rec_file.read_text(encoding="utf-8"))
-    assert record["capability_scenario_report"] == report
-    assert record["model"] == "m2"
+    assert report["P-X"]["overall"] == "pass"
+    rec = _record(repo_root)
+    assert rec["capability_scenario_report"] == report
+    assert rec["model"] == "m2"
 
-    # Given that passing record, when rerun with "m3": no author call.
-    calls_before = len(read_log(log))
-    capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m3", rerun=True)
-    assert read_log(log)[calls_before:] == []
-    record = json.loads(rec_file.read_text(encoding="utf-8"))
-    assert record["model"] == "m3"
+    # Scenario 2: rerun again on the passing record with model m3.
+    before = len(_log_lines(log_path))
+    capability_scenario_verifier.run_capability_gates(
+        "P-X", repo_root, "m3", rerun=True
+    )
+    assert _log_lines(log_path)[before:] == []
+    rec = _record(repo_root)
+    assert rec["model"] == "m3"
 
-    # Given that record, rerun with no model raises and changes nothing.
-    before_bytes = rec_file.read_bytes()
+    # Scenario 3: rerun with no model.
+    record_path = repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
+    snapshot = record_path.read_bytes()
     with pytest.raises(capability_scenario_verifier.ModelRequiredError):
         capability_scenario_verifier.run_capability_gates("P-X", repo_root, rerun=True)
-    assert rec_file.read_bytes() == before_bytes
+    assert record_path.read_bytes() == snapshot

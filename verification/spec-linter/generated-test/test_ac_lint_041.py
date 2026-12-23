@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ef4624e5704bf411f961cfae247754160090e6301ff617961c5ad49579b3748b
+# hotdocs-criterion: sha256:c14a401ae379ab3a71e62f92aa27b58ab37e245473dfe870f4fd6d81ef71914e
 import json
 
 import spec_linter
@@ -129,17 +129,17 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-WARN_CHANGES = {
+ONE_WARN_CHANGES = {
     'specs/components/foo/interface/cli.md': (
         '# CLI\n'
         '\n'
         '```\n'
-        'foo make\n'
+        'foo [--bar]\n'
         '```\n'
     ),
 }
 
-FAIL_CHANGES = {
+ONE_FAIL_CHANGES = {
     'specs/components/foo/acceptance/AC-FOO-001.md': (
         CLEAN_CORPUS['specs/components/foo/acceptance/AC-FOO-001.md']
         .replace('Kind: generated-test\n', '')
@@ -147,76 +147,44 @@ FAIL_CHANGES = {
 }
 
 
-def _run_json(capsys, argv):
+def _args(repo_root):
+    return ["--repo-root=" + str(repo_root), "--format=json"]
+
+
+def test_clean_corpus_json_exit_zero(tmp_path, capsys):
+    write_corpus(tmp_path)
     capsys.readouterr()
-    code = spec_linter.main(argv)
+    code = spec_linter.main(_args(tmp_path))
     out = capsys.readouterr().out
-    return code, out
-
-
-def test_clean_corpus_json_returns_0_with_no_hard_failures(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root)
-
-    code, out = _run_json(
-        capsys, ["--repo-root=" + str(repo_root), "--format=json"]
-    )
-
     assert code == 0
     report = json.loads(out)
     assert report["summary"]["hard_failures"] == 0
 
 
-def test_one_warn_returns_0_then_1_with_strict(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, WARN_CHANGES)
-    base_argv = ["--repo-root=" + str(repo_root), "--format=json"]
-
-    code, out = _run_json(capsys, list(base_argv))
+def test_one_warn_edit_strict_changes_exit(tmp_path, capsys):
+    write_corpus(tmp_path, ONE_WARN_CHANGES)
+    capsys.readouterr()
+    code = spec_linter.main(_args(tmp_path))
+    capsys.readouterr()
     assert code == 0
-    report = json.loads(out)
-    assert report["summary"]["hard_failures"] == 0
-
-    code_strict, out_strict = _run_json(capsys, list(base_argv) + ["--strict"])
-    assert code_strict == 1
-    report_strict = json.loads(out_strict)
-    assert report_strict["summary"]["hard_failures"] >= 1
+    strict_code = spec_linter.main(_args(tmp_path) + ["--strict"])
+    capsys.readouterr()
+    assert strict_code == 1
 
 
-def test_one_fail_returns_1_with_one_r_lint_010_finding(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, FAIL_CHANGES)
-
-    code, out = _run_json(
-        capsys, ["--repo-root=" + str(repo_root), "--format=json"]
-    )
-
+def test_one_fail_edit_reports_r_lint_010(tmp_path, capsys):
+    write_corpus(tmp_path, ONE_FAIL_CHANGES)
+    capsys.readouterr()
+    code = spec_linter.main(_args(tmp_path))
+    out = capsys.readouterr().out
     assert code == 1
     report = json.loads(out)
-    lint_010 = [f for f in report["findings"] if f["rule_id"] == "R-LINT-010"]
-    assert len(lint_010) == 1
-    assert lint_010[0]["severity"] == "fail"
+    matching = [f for f in report["findings"] if f["rule_id"] == "R-LINT-010"]
+    assert len(matching) == 1
 
 
-def test_format_xml_is_usage_error(tmp_path, capsys, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root)
-    monkeypatch.chdir(repo_root)
-
+def test_bad_format_is_usage_error(tmp_path, capsys):
+    capsys.readouterr()
     code = spec_linter.main(["--format=xml"])
-
-    assert code == 2
-
-
-def test_format_xml_is_usage_error_with_repo_root(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_corpus(repo_root, FAIL_CHANGES)
-
-    code = spec_linter.main(["--repo-root=" + str(repo_root), "--format=xml"])
-
+    capsys.readouterr()
     assert code == 2

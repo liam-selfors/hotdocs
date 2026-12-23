@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4d6514e7c695836ddf2ba25d47a4134fe6e32458b4cb4cfb4748606f566f18d0
+# hotdocs-criterion: sha256:c40aa955050958586695caf81b23f1fda7521395e809601671bb43a06a6b1cdc
 import json
 from pathlib import Path
 
@@ -9,147 +9,148 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-GENERATOR_BODY = '''
-def _log(entry):
-    with open(LOG, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry) + "\\n")
-
-
-def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):
-    _log({
-        "call": "generate",
-        "feedback": None if retry_feedback is None else list(retry_feedback),
-        "args": repr((bundle, model, retry_feedback, repo_root, llm_backend)),
-    })
-    return {
-        "component_id": "comp-w",
-        "spec_bundle_hash": "sha256:abc",
-        "model": model,
-        "prompt_version": "v12",
-        "cache_hit": False,
-        "files": {"w.py": "x = 1\\n"},
-        "model_call_error": None,
-        "refused": None,
-        "retry_feedback": None if retry_feedback is None else list(retry_feedback),
-        "mode": "single",
-        "transcript_sha256": None,
-        "turns": 1,
-        "tool_calls": 0,
-        "isolation": None,
-    }
-
-
-def commit_cache(result, repo_root=None):
-    _log({"call": "commit_cache"})
-'''
-
-SURFACE_BODY = '''
-def check_surface(component_id, repo_root, code_dir=None):
-    with open(LOG, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"call": "check_surface", "component_id": component_id}) + "\\n")
-    return {"ok": True, "findings": []}
-'''
-
-VERIFY_BODY = '''
-def verify(component_id, repo_root, judge=None, test_author=None):
-    with open(COUNTER, "a", encoding="utf-8") as fh:
-        fh.write("x\\n")
-    with open(COUNTER, "r", encoding="utf-8") as fh:
-        n = len(fh.read().splitlines())
-    idx = min(n - 1, len(REPORTS) - 1)
-    overall, criteria = REPORTS[idx]
-    with open(LOG, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"call": "verify", "index": idx}) + "\\n")
-    return {
-        "component_id": component_id,
-        "criteria": copy.deepcopy(criteria),
-        "requirement_results": {},
-        "interface_drift": False,
-        "interface_drift_findings": [],
-        "mutation_score": 0.9,
-        "mutation_error": None,
-        "mutation_threshold": 0.8,
-        "mutation_mutants": 10,
-        "mutation_killed": 9,
-        "mutation_survivors": [],
-        "assets": [],
-        "drivers": [],
-        "overall": overall,
-    }
-'''
-
-
 def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def test_ac_loop_003(tmp_path):
+def _verification_report(overall, criteria):
+    passed = overall == "pass"
+    return {
+        "component_id": "comp-w",
+        "criteria": criteria,
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0 if passed else None,
+        "mutation_error": None,
+        "mutation_threshold": 0.8 if passed else None,
+        "mutation_mutants": 10 if passed else None,
+        "mutation_killed": 10 if passed else None,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "overall": overall,
+    }
+
+
+def test_ac_loop_003_feedback_accumulates_failed_requirements(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log = tmp_path / "calls.log"
-    counter = tmp_path / "verify_count.txt"
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    gen_log = logs / "generate.log"
+    verify_log = logs / "verify.log"
+    verify_counter = logs / "verify_counter.txt"
 
     reports = [
-        ("fail", [
-            {"id": "AC-W-3", "covers": "R-W-3", "kind": "generated-test",
-             "result": "fail", "failure_origin": "implementation"},
-            {"id": "AC-W-1", "covers": "R-W-1", "kind": "generated-test",
-             "result": "fail", "failure_origin": "test"},
-            {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
+        _verification_report("fail", [
+            {"id": "AC-W-003", "covers": "R-W-3", "kind": "compiled",
+             "result": "fail", "failure_origin": "implementation",
+             "failure_detail": {"message": "w3 failed"}},
+            {"id": "AC-W-001", "covers": "R-W-1", "kind": "compiled",
+             "result": "fail", "failure_origin": "test",
+             "failure_detail": {"message": "w1 failed"}},
+            {"id": "AC-W-002", "covers": "R-W-2", "kind": "compiled",
              "result": "pass"},
         ]),
-        ("fail", [
-            {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
+        _verification_report("fail", [
+            {"id": "AC-W-002", "covers": "R-W-2", "kind": "compiled",
              "result": "fail", "failure_origin": "implementation",
              "failure_detail": {"message": "secret detail"}},
         ]),
-        ("pass", [
-            {"id": "AC-W-2", "covers": "R-W-2", "kind": "generated-test",
-             "result": "pass"},
+        _verification_report("pass", [
+            {"id": "AC-W-001", "covers": "R-W-1", "kind": "compiled", "result": "pass"},
+            {"id": "AC-W-002", "covers": "R-W-2", "kind": "compiled", "result": "pass"},
+            {"id": "AC-W-003", "covers": "R-W-3", "kind": "compiled", "result": "pass"},
         ]),
     ]
 
-    _write(
-        repo_root / "gen" / "generator" / "generator.py",
-        "import json\n" + "LOG = " + repr(str(log)) + "\n" + GENERATOR_BODY,
+    generator_src = (
+        "import json\n"
+        "GEN_LOG = " + repr(str(gen_log)) + "\n"
+        "\n"
+        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
+        "    with open(GEN_LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({\n"
+        "            'feedback': retry_feedback,\n"
+        "            'all': repr((bundle, model, retry_feedback, repo_root, llm_backend)),\n"
+        "        }) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': 'comp-w',\n"
+        "        'spec_bundle_hash': 'sha256:00',\n"
+        "        'model': model,\n"
+        "        'prompt_version': 'v12',\n"
+        "        'cache_hit': False,\n"
+        "        'files': {'w.py': 'x = 1\\n'},\n"
+        "        'model_call_error': None,\n"
+        "        'refused': None,\n"
+        "        'retry_feedback': retry_feedback,\n"
+        "        'mode': 'single',\n"
+        "        'transcript_sha256': None,\n"
+        "        'turns': 1,\n"
+        "        'tool_calls': 0,\n"
+        "        'isolation': None,\n"
+        "    }\n"
+        "\n"
+        "def commit_cache(result, repo_root=None):\n"
+        "    return None\n"
     )
-    _write(
-        repo_root / "gen" / "surface-checker" / "surface_checker.py",
-        "import json\n" + "LOG = " + repr(str(log)) + "\n" + SURFACE_BODY,
-    )
-    _write(
-        repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py",
-        "import copy\nimport json\n"
-        + "LOG = " + repr(str(log)) + "\n"
-        + "COUNTER = " + repr(str(counter)) + "\n"
-        + "REPORTS = " + repr(reports) + "\n"
-        + VERIFY_BODY,
-    )
+    _write(repo_root / "gen" / "generator" / "generator.py", generator_src)
 
-    bundle = {"component_id": "comp-w", "spec_bundle_hash": "sha256:abc"}
+    surface_src = (
+        "def check_surface(component_id, repo_root, code_dir=None):\n"
+        "    return {'ok': True, 'findings': []}\n"
+    )
+    _write(repo_root / "gen" / "surface-checker" / "surface_checker.py", surface_src)
+
+    verify_src = (
+        "import json\n"
+        "import os\n"
+        "REPORTS = " + repr(reports) + "\n"
+        "COUNTER = " + repr(str(verify_counter)) + "\n"
+        "VLOG = " + repr(str(verify_log)) + "\n"
+        "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
+        "DEFAULT_TEST_TIMEOUT = 300.0\n"
+        "\n"
+        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
+        "    n = 0\n"
+        "    if os.path.exists(COUNTER):\n"
+        "        with open(COUNTER, encoding='utf-8') as f:\n"
+        "            n = int(f.read().strip() or '0')\n"
+        "    with open(COUNTER, 'w', encoding='utf-8') as f:\n"
+        "        f.write(str(n + 1))\n"
+        "    with open(VLOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'call': n + 1, 'component_id': component_id}) + '\\n')\n"
+        "    return REPORTS[min(n, len(REPORTS) - 1)]\n"
+    )
+    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verify_src)
 
     result = generation_loop.run_attempts(
-        "comp-w", bundle, repo_root, "claude-sonnet-5",
-        max_attempts=3, retry_feedback=["R-W-9", "R-W-9"],
+        "comp-w",
+        {"component_id": "comp-w"},
+        repo_root,
+        "mock-model",
+        max_attempts=3,
+        retry_feedback=["R-W-9", "R-W-9"],
     )
 
-    entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    gen_calls = [e for e in entries if e["call"] == "generate"]
-
-    assert [e["feedback"] for e in gen_calls] == [
+    lines = [json.loads(l) for l in gen_log.read_text(encoding="utf-8").splitlines() if l.strip()]
+    feedbacks = [entry["feedback"] for entry in lines]
+    assert feedbacks == [
         ["R-W-9"],
         ["R-W-3", "R-W-9"],
         ["R-W-2", "R-W-3", "R-W-9"],
     ]
 
     attempts = field(result, "attempts")
-    assert [field(a, "failed_requirements") for a in attempts] == [
+    assert len(attempts) == 3
+    assert [list(field(a, "failed_requirements")) for a in attempts] == [
         ["R-W-3"],
         ["R-W-2"],
         [],
     ]
 
-    for e in gen_calls:
-        assert "secret detail" not in e["args"]
-        assert "secret detail" not in json.dumps(e["feedback"])
+    for entry in lines:
+        assert "secret detail" not in entry["all"]
+        assert "secret detail" not in json.dumps(entry["feedback"])

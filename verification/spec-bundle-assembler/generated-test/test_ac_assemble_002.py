@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e0f8dced53fccdaac0da000d34417ff040ca4a6e146dbf3dd2775aed61b25b35
+# hotdocs-criterion: sha256:25bc42a81e4cf9c4ebd7e79e0b924edc66b70803c600591db7c44d5f886be092
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_fixture(repo_root):
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,41 +74,50 @@ def lint_fixture(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_002_dependency_interfaces_holds_interface_only(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    files = {}
-    files.update(component_files("foo"))
-    files.update(component_files("baz", depends_on="[comp-foo]"))
+PURPOSE_MARKER = "PURPOSEMARKERFOO"
+REQ_MARKER = "REQMARKERFOO"
+CONSTRAINT_MARKER = "CONSTRAINTMARKERFOO"
+INTERFACE_MARKER = "INTERFACEMARKERFOO"
+
+
+def test_dependency_interfaces_holds_only_interface_content(tmp_path):
+    repo_root = tmp_path
+    files = component_files("foo", purpose="Foo doubles a number. " + PURPOSE_MARKER + ".")
+    foo_base = "specs/components/foo/"
+    files[foo_base + "requirements/R-FOO-001.md"] = (
+        files[foo_base + "requirements/R-FOO-001.md"] + "\n" + REQ_MARKER + "\n"
+    )
+    files[foo_base + "constraints.md"] = "# Constraints\n\n" + CONSTRAINT_MARKER + ".\n"
+    files[foo_base + "interface/library.md"] = (
+        "# Library\n\n" + INTERFACE_MARKER + "\n\n```\nfoo(x: int) -> int\n```\n"
+    )
+    files.update(component_files("baz", depends_on="[comp-foo]", purpose="Baz uses foo."))
     write_fixture(repo_root, files)
 
-    lint_fixture(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-baz", repo_root)
+    deps = field(bundle, "dependency_interfaces")
 
-    dep = field(bundle, "dependency_interfaces")
-    assert set(dep.keys()) == {"comp-foo"}
-    text = dep["comp-foo"]
-    assert isinstance(text, str)
+    assert set(deps.keys()) == {"comp-foo"}
+    text = deps["comp-foo"]
 
-    # The dependency's interface/ content is present.
+    # The dependency's interface/ content is there.
+    assert INTERFACE_MARKER in text
     assert "foo(x: int) -> int" in text
 
-    # Never its requirements/ content.
-    assert "R-FOO-001" not in text
-    assert "MUST return" not in text
-    assert "2 * x" not in text
-
-    # Never its constraints.md content.
-    assert "# Constraints" not in text
-    assert "None." not in text
-
-    # Never any part of its component.md (frontmatter, heading, Purpose).
-    assert "id: comp-foo" not in text
+    # Its component.md is not.
+    assert PURPOSE_MARKER not in text
     assert "source_path" not in text
-    assert "sealed" not in text
-    assert "owners" not in text
-    assert "depends_on" not in text
+    assert "legacy/foo/" not in text
+    assert "sealed: true" not in text
+    assert "owners: [team-a]" not in text
     assert "## Purpose" not in text
-    assert "Foo doubles a number." not in text
-    assert "# Foo" not in text
+
+    # Its requirements/ are not.
+    assert REQ_MARKER not in text
+    assert "MUST return" not in text
+
+    # Its constraints.md is not.
+    assert CONSTRAINT_MARKER not in text
+    assert "# Constraints" not in text

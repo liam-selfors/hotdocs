@@ -1,7 +1,11 @@
-# hotdocs-criterion: sha256:332920e21b26427717c54422825336dc51e49b4834524c9548af8048bf8f290a
+# hotdocs-criterion: sha256:af9056b3756fc0335120e9110e012b1415de4f6593375a060cc37ef4a9b1ab13
 from pathlib import Path
 
 import spec_linter
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 CLEAN_CORPUS = {
@@ -125,14 +129,8 @@ def write_corpus(repo_root, changes=None):
             path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def component_files(slug, upper, missing_dep):
+def component_files(slug, upper, missing):
     root = 'specs/components/' + slug + '/'
-    req_id = 'R-' + upper + '-001'
-    ac_id = 'AC-' + upper + '-001'
     return {
         root + 'component.md': (
             '---\n'
@@ -140,7 +138,7 @@ def component_files(slug, upper, missing_dep):
             'title: Component ' + upper + '\n'
             'status: draft\n'
             'owners: [team-a]\n'
-            'depends_on: [' + missing_dep + ']\n'
+            'depends_on: [' + missing + ']\n'
             'sealed: true\n'
             'source_path: legacy/' + slug + '/\n'
             '---\n'
@@ -153,7 +151,7 @@ def component_files(slug, upper, missing_dep):
             '\n'
             '## Scope\n'
             '\n'
-            '**In scope:** the thing. **Out of scope:** everything else.\n'
+            '**In scope:** a thing. **Out of scope:** everything else.\n'
             '\n'
             '## Definitions\n'
             '\n'
@@ -187,28 +185,28 @@ def component_files(slug, upper, missing_dep):
             '\n'
             '- Initial draft.\n'
         ),
-        root + 'requirements/' + req_id + '.md': (
-            '# ' + req_id + '\n'
+        root + 'requirements/R-' + upper + '-001.md': (
+            '# R-' + upper + '-001\n'
             '\n'
-            '**' + req_id + '** — `thing()` MUST return the string `"x"`.\n'
+            '**R-' + upper + '-001** — `thing()` MUST return `1`.\n'
         ),
         root + 'interface/library.md': (
             '# Library\n'
             '\n'
             '```\n'
-            'thing() -> str\n'
+            'thing() -> int\n'
             '```\n'
         ),
-        root + 'acceptance/' + ac_id + '.md': (
-            '# ' + ac_id + '\n'
+        root + 'acceptance/AC-' + upper + '-001.md': (
+            '# AC-' + upper + '-001\n'
             '\n'
-            'Covers: ' + req_id + '\n'
+            'Covers: R-' + upper + '-001\n'
             'Kind: generated-test\n'
             '\n'
             '```gherkin\n'
             'Given nothing\n'
             'When thing() is called\n'
-            'Then the result is "x"\n'
+            'Then the result is 1\n'
             '```\n'
         ),
         root + 'constraints.md': (
@@ -226,41 +224,41 @@ def build(repo_root):
     write_corpus(repo_root, changes)
 
 
-def norm(value):
-    return str(value).replace('\\', '/')
+def findings_of(report):
+    return list(field(report, 'findings'))
 
 
-def test_lint_directory_path_limits_findings_to_directory(tmp_path, monkeypatch):
+def test_lint_directory_path_limits_findings_to_component_a(tmp_path, monkeypatch):
     repo_root = tmp_path
     build(repo_root)
     monkeypatch.chdir(repo_root)
 
     report = spec_linter.lint([Path("specs/components/a")], repo_root)
-    findings = list(field(report, "findings"))
+    findings = findings_of(report)
 
     assert findings, "expected at least one finding"
     for f in findings:
-        assert norm(field(f, "file")).startswith("specs/components/a/"), (
-            "finding outside specs/components/a/: %r" % (f,)
-        )
+        file = str(field(f, 'file')).replace('\\', '/')
+        assert file.startswith('specs/components/a/'), (file, findings)
+
     assert any(
-        field(f, "rule_id") == "R-LINT-003"
-        and norm(field(f, "file")) == "specs/components/a/component.md"
+        field(f, 'rule_id') == 'R-LINT-003'
+        and str(field(f, 'file')).replace('\\', '/') == 'specs/components/a/component.md'
         for f in findings
     ), findings
 
 
-def test_lint_file_path_limits_findings_to_file(tmp_path, monkeypatch):
+def test_lint_file_path_limits_findings_to_that_file(tmp_path, monkeypatch):
     repo_root = tmp_path
     build(repo_root)
     monkeypatch.chdir(repo_root)
 
     report = spec_linter.lint([Path("specs/components/b/component.md")], repo_root)
-    findings = list(field(report, "findings"))
+    findings = findings_of(report)
 
     assert findings, "expected at least one finding"
     for f in findings:
-        assert norm(field(f, "file")) == "specs/components/b/component.md", (
-            "finding outside specs/components/b/component.md: %r" % (f,)
-        )
-    assert any(field(f, "rule_id") == "R-LINT-003" for f in findings), findings
+        file = str(field(f, 'file')).replace('\\', '/')
+        assert file == 'specs/components/b/component.md', (file, findings)
+
+    assert any(field(f, 'rule_id') == 'R-LINT-003' for f in findings), findings

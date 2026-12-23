@@ -1,13 +1,10 @@
-# hotdocs-criterion: sha256:a5e5a73e453f3c7e7390f9e83aaf5c46db0312ece0c919c4c997740709d43dca
+# hotdocs-criterion: sha256:b5f79168e4b2e7f16b10447e6d3714ab8c1fbc8d3e9817c0f0fb5d2c01b65404
+# AC-ASSEMBLE-021: spec_bundle_hash covers the project-kind adapter and the asset interface file.
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -63,64 +60,8 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def kind_component_files():
-    raw = component_files("kind-javascript")
-    out = {}
-    for rel, text in raw.items():
-        rel = rel.replace("KIND-JAVASCRIPT", "KJS")
-        text = text.replace("KIND-JAVASCRIPT", "KJS").replace("Kind-javascript", "Kind javascript")
-        out[rel] = text
-    return out
-
-
-def definition_text():
-    text = (
-        "---\n"
-        "id: kind-javascript\n"
-        "title: Asset kind javascript\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Asset kind javascript\n"
-        "\n"
-    )
-    for name in ["Layout", "Environment", "Surface", "Running criteria",
-                 "Strength check", "Test author guidance", "Generator guidance"]:
-        text += "## " + name + "\n\n" + name + " text.\n\n"
-    return text
-
-
-APP_JS_MD = "# app.js\n\n```\nexport function double(x)\n```\n"
-
-
-def adapter_source(generator_text):
-    return (
-        "KIND = \"javascript\"\n"
-        "\n"
-        "\n"
-        "def guidance():\n"
-        "    return {\"generator\": " + repr(generator_text) + ",\n"
-        "            \"test_author\": " + repr("Test author guidance text.\n") + "}\n"
-    )
-
-
-def build_project_kind_fixture(repo_root):
-    files = {}
-    files.update(component_files(
-        "foo",
-        depends_on="[comp-kind-javascript]",
-        extra_frontmatter="assets: [javascript:static/app.js]\n",
-    ))
-    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
-    files.update(kind_component_files())
-    files["specs/architecture/asset-kind-javascript.md"] = definition_text()
-    write_fixture(repo_root, files)
-    adapter = repo_root / "gen" / "kind-javascript" / "kind_javascript.py"
-    adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text(adapter_source("Generator guidance text.\n"), encoding="utf-8")
-    return adapter
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def lint_clean(repo_root):
@@ -134,37 +75,99 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def bundle_hash(repo_root):
-    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    value = field(bundle, "spec_bundle_hash")
-    assert isinstance(value, str) and value.startswith("sha256:")
-    return value
+APP_JS_MD = "# app.js\n\n```\nexport function double(x)\n```\n"
+
+SECTIONS = [
+    "Layout",
+    "Environment",
+    "Surface",
+    "Running criteria",
+    "Strength check",
+    "Test author guidance",
+    "Generator guidance",
+]
 
 
-def test_adapter_guidance_change_changes_hash(tmp_path):
+def kind_definition():
+    text = (
+        "---\n"
+        "id: kind-javascript\n"
+        "title: Asset kind javascript\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Asset kind javascript\n"
+        "\n"
+    )
+    for name in SECTIONS:
+        text += "## " + name + "\n\n" + name + " text.\n\n"
+    return text
+
+
+def kind_component_files():
+    raw = component_files("kind-javascript")
+    files = {}
+    for rel, text in raw.items():
+        new_rel = rel.replace("KIND-JAVASCRIPT", "KJS")
+        new_text = text.replace("KIND-JAVASCRIPT", "KJS")
+        new_text = new_text.replace("Kind-javascript", "Kind javascript")
+        files[new_rel] = new_text
+    return files
+
+
+def adapter_source(generator_text):
+    return (
+        "KIND = " + repr("javascript") + "\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {" + repr("generator") + ": " + repr(generator_text) + ",\n"
+        "            " + repr("test_author") + ": " + repr("Test author guidance text.\n") + "}\n"
+    )
+
+
+def build_project_kind_fixture(repo_root):
+    files = {}
+    files.update(component_files(
+        "foo",
+        depends_on="[comp-kind-javascript]",
+        extra_frontmatter="assets: [javascript:static/app.js]\n",
+    ))
+    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
+    files["specs/architecture/asset-kind-javascript.md"] = kind_definition()
+    files.update(kind_component_files())
+    write_fixture(repo_root, files)
+    adapter = repo_root / "gen" / "kind-javascript" / "kind_javascript.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(adapter_source("Generator guidance text.\n"), encoding="utf-8")
+    return adapter
+
+
+def test_ac_assemble_021(tmp_path):
+    sys.dont_write_bytecode = True
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     adapter = build_project_kind_fixture(repo_root)
     lint_clean(repo_root)
 
-    first = bundle_hash(repo_root)
-    adapter.write_text(adapter_source("Other text.\n"), encoding="utf-8")
-    second = bundle_hash(repo_root)
-
+    # Adapter guidance text changes -> hash changes.
+    first = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
+    source = adapter.read_text(encoding="utf-8")
+    assert "Generator guidance text." in source
+    adapter.write_text(source.replace("Generator guidance text.", "Other text."), encoding="utf-8")
+    second = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
+    assert isinstance(first, str) and first.startswith("sha256:")
+    assert isinstance(second, str) and second.startswith("sha256:")
     assert first != second
 
-
-def test_asset_interface_change_changes_hash(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_project_kind_fixture(repo_root)
-    lint_clean(repo_root)
-
-    first = bundle_hash(repo_root)
-    asset_md = repo_root / "specs" / "components" / "foo" / "interface" / "assets" / "app.js.md"
-    text = asset_md.read_text(encoding="utf-8")
+    # Asset interface file changes -> hash changes.
+    third = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
+    app_md = repo_root / "specs" / "components" / "foo" / "interface" / "assets" / "app.js.md"
+    text = app_md.read_text(encoding="utf-8")
     assert "double" in text
-    asset_md.write_text(text.replace("double", "triple"), encoding="utf-8")
-    second = bundle_hash(repo_root)
-
-    assert first != second
+    app_md.write_text(text.replace("double", "triple"), encoding="utf-8")
+    lint_clean(repo_root)
+    fourth = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
+    assert third != fourth
