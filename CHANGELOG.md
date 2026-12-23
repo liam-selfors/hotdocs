@@ -5,7 +5,7 @@ All notable changes to hotdocs are listed here. hotdocs follows
 `main` carries the next version with a `.devN` suffix, so a build from a
 checkout never reports the same version as a published release (#78).
 
-## 0.1.0a5 (unreleased)
+## 0.1.0a5 (2026-12-22)
 
 ### Changed
 - A component's provenance record holds the hash of each of its generated
