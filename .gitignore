@@ -13,7 +13,8 @@
 /.hotdocs/
 
 # Local editor and agent config — not a spec-driven artifact.
-/.claude/
+/.claude/*
+!/.claude/settings.json
 
 # Dependency + build dirs (per-prototype; refine later)
 node_modules/
