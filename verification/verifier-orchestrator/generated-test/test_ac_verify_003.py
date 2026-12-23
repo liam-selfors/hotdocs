@@ -1,21 +1,24 @@
-# hotdocs-criterion: sha256:32e54c56479a0b4acb63e6be4809a1236000f2d3adc1957e82de4101c07997b8
-import os
+# hotdocs-criterion: sha256:9c22c04ea7defe73db6706518891abe579a0e3969864224a0efd68fc11ab2f29
 import socket
-import stat
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-SLUG = "foo-thing"
-COMPONENT_ID = "comp-foo-thing"
-MODULE = "foo_thing"
-CRITERION_ID = "AC-FOO-001"
-REQUIREMENT_ID = "R-FOO-001"
+COMPONENT_ID = "comp-qux"
+SLUG = "qux"
+CRITERION_ID = "AC-QUX-001"
+REQUIREMENT_ID = "R-QUX-001"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def has_field(value, name):
+    if isinstance(value, dict):
+        return name in value
+    return hasattr(value, name)
 
 
 def write(path, text):
@@ -23,204 +26,210 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def read_lines(path):
-    if not path.exists():
-        return []
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+def assembler_source(log_path):
+    return (
+        "from pathlib import Path\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('assemble_criterion ' + str(component_id) + ' ' + str(criterion_id) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': " + repr(REQUIREMENT_ID) + ",\n"
+        "        'criterion_text': 'Given a qux module\\nWhen it is read\\nThen it is clear',\n"
+        "        'requirement_text': 'The qux module MUST be clear.',\n"
+        "        'interface': '# Library',\n"
+        "        'glossary': '# Glossary',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
+    )
+
+
+def probe_source(log_path):
+    return (
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "class _Report:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('probe\\n')\n"
+        "    return _Report()\n"
+    )
+
+
+def tripwire_source(log_path, label):
+    # A tripwire module: any import or call of it is recorded, so the test
+    # can show verify never reached for a model on its own.
+    return (
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "with open(LOG, 'a', encoding='utf-8') as _fh:\n"
+        "    _fh.write(" + repr(label + " imported\n") + ")\n"
+        "\n"
+        "\n"
+        "def _record(name):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(" + repr(label + " ") + " + name + '\\n')\n"
+        "\n"
+        "\n"
+        "def complete(*args, **kwargs):\n"
+        "    _record('complete')\n"
+        "    raise RuntimeError('model call made by verify')\n"
+        "\n"
+        "\n"
+        "def author_test(*args, **kwargs):\n"
+        "    _record('author_test')\n"
+        "    raise RuntimeError('model call made by verify')\n"
+    )
 
 
 def build_fixture(repo_root, logs):
-    comp_dir = repo_root / "specs" / "components" / SLUG
-
     write(
-        repo_root / "specs" / "product" / "foo.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "---\n"
-        "\n"
-        "# Foo capability\n"
-        "\n"
-        "A capability the fixture component realizes.\n",
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Qux** — a fixture component.\n",
     )
-
     write(
-        comp_dir / "component.md",
+        repo_root / "specs" / "product" / "qux-capability.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux Capability\n"
+        "status: draft\n"
+        "owners: [fixture-team]\n"
+        "---\n"
+        "\n"
+        "# Qux Capability\n"
+        "\n"
+        "A fixture capability realized by comp-qux.\n",
+    )
+    comp = repo_root / "specs" / "components" / SLUG
+    write(
+        comp / "component.md",
         "---\n"
         "id: " + COMPONENT_ID + "\n"
-        "title: Foo thing\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [test-team]\n"
-        "realizes: [P-FOO]\n"
+        "owners: [fixture-team]\n"
+        "depends_on: []\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Foo thing\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component with one llm-judge criterion.\n",
+        "A fixture component whose only criterion is judged.\n",
     )
-
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        comp_dir / "requirements" / (REQUIREMENT_ID + ".md"),
+        comp / "requirements" / (REQUIREMENT_ID + ".md"),
         "# " + REQUIREMENT_ID + "\n"
         "\n"
-        "**" + REQUIREMENT_ID + "** - The component's documentation MUST be clear.\n",
+        "**" + REQUIREMENT_ID + "** — The qux module MUST be clear.\n",
     )
-
     write(
-        comp_dir / "interface" / "library.md",
+        comp / "interface" / "library.md",
         "# Library\n"
         "\n"
-        "```\n"
-        "bar(x)\n"
-        "```\n",
+        "The module `qux` defines no public callables.\n",
     )
-
     write(
-        comp_dir / "acceptance" / (CRITERION_ID + ".md"),
+        comp / "acceptance" / (CRITERION_ID + ".md"),
         "# " + CRITERION_ID + "\n"
         "\n"
         "Covers: " + REQUIREMENT_ID + "\n"
         "Kind: llm-judge\n"
         "\n"
         "```gherkin\n"
-        "Given the component's documentation\n"
-        "When a reader reads it\n"
+        "Given the qux module\n"
+        "When a reviewer reads it\n"
         "Then it is clear\n"
         "```\n",
     )
+    write(repo_root / "gen" / SLUG / "qux.py", "")
 
-    # Code under test: one function, no tests import it.
-    write(
-        repo_root / "gen" / SLUG / (MODULE + ".py"),
-        "def bar(x):\n"
-        "    return x\n",
-    )
-
-    # Fake spec-bundle-assembler: logs each call, returns a full CriterionBundle mapping.
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "from pathlib import Path\n"
-        "\n"
-        "LOG = " + repr(str(logs["assembler"])) + "\n"
-        "\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(str(component_id) + ' ' + str(criterion_id) + '\\n')\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': " + repr(REQUIREMENT_ID) + ",\n"
-        "        'criterion_text': 'Given the docs\\nWhen read\\nThen clear',\n"
-        "        'requirement_text': 'The documentation MUST be clear.',\n"
-        "        'interface': 'bar(x)',\n"
-        "        'glossary': '',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "    }\n",
+        assembler_source(logs["assembler"]),
     )
-
-    # Fake test-probe: always ok, so nothing fails on probing.
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n",
+        probe_source(logs["probe"]),
     )
-
-    # Fake llm-endpoint: records any model call verify might make through it.
     write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "LOG = " + repr(str(logs["llm"])) + "\n"
-        "\n"
-        "def complete(*args, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('called\\n')\n"
-        "    raise RuntimeError('verify must not call a model itself')\n",
+        tripwire_source(logs["model"], "llm_endpoint"),
     )
-
-    # Fake test-author: records any call.
     write(
         repo_root / "gen" / "test-author" / "test_author.py",
-        "LOG = " + repr(str(logs["author"])) + "\n"
-        "GATE_VERSION = 'generated_test@3.0.0'\n"
-        "\n"
-        "def author_test(*args, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('called\\n')\n"
-        "    raise RuntimeError('verify must not author a test here')\n",
+        tripwire_source(logs["model"], "test_author"),
     )
 
-    # Fake `claude` CLI on PATH: records any invocation of a CLI-backed model.
-    bin_dir = repo_root / "fakebin"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    for prog in ("claude", "ollama"):
-        script = bin_dir / prog
-        script.write_text(
-            "#!/bin/sh\n"
-            "echo called >> " + str(logs["cli"]) + "\n"
-            "exit 1\n",
-            encoding="utf-8",
-        )
-        script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return bin_dir
+
+def read_log(path):
+    if not Path(path).exists():
+        return []
+    return [line for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def test_llm_judge_criterion_skipped_with_null_rationale_and_no_model_call(tmp_path, monkeypatch):
+def test_llm_judge_criterion_skipped_with_null_rationale_without_judge(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
     logs = {
         "assembler": log_dir / "assembler.log",
-        "llm": log_dir / "llm.log",
-        "author": log_dir / "author.log",
-        "cli": log_dir / "cli.log",
+        "probe": log_dir / "probe.log",
+        "model": log_dir / "model.log",
     }
-    bin_dir = build_fixture(repo_root, logs)
+    build_fixture(repo_root, logs)
 
-    # No credentials for any hosted model, and a CLI model that only records.
-    for var in (
+    # No model credentials are available, so a model call could only be
+    # attempted, never silently succeed.
+    for name in (
         "ANTHROPIC_API_KEY",
         "OPENAI_API_KEY",
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY",
-        "OPENAI_BASE_URL",
-        "OLLAMA_HOST",
+        "VAR_ANTHROPIC_API_KEY",
     ):
-        monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+        monkeypatch.delenv(name, raising=False)
 
-    # Record and refuse any in-process network connection (a direct model call).
+    # Record any outbound network connection made in-process by verify.
     network_attempts = []
     real_connect = socket.socket.connect
+    real_connect_ex = socket.socket.connect_ex
 
     def guarded_connect(self, address):
         if self.family in (socket.AF_INET, socket.AF_INET6):
             network_attempts.append(address)
-            raise OSError("network disabled in test")
+            raise OSError("network disabled during verify test")
         return real_connect(self, address)
 
-    def guarded_create_connection(address, *args, **kwargs):
-        network_attempts.append(address)
-        raise OSError("network disabled in test")
+    def guarded_connect_ex(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6):
+            network_attempts.append(address)
+            return 111
+        return real_connect_ex(self, address)
 
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
-    monkeypatch.setattr(socket, "create_connection", guarded_create_connection)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
 
-    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root, judge=None)
+    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root)
 
     criteria = field(report, "criteria")
     matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
@@ -229,14 +238,9 @@ def test_llm_judge_criterion_skipped_with_null_rationale_and_no_model_call(tmp_p
 
     assert field(entry, "kind") == "llm-judge"
     assert field(entry, "result") == "skipped"
-    if isinstance(entry, dict):
-        assert "rationale" in entry, entry
-        assert entry["rationale"] is None
-    else:
-        assert getattr(entry, "rationale") is None
+    assert has_field(entry, "rationale"), entry
+    assert field(entry, "rationale") is None
 
     # verify did not call a model itself to produce that result.
-    assert read_lines(logs["llm"]) == []
-    assert read_lines(logs["author"]) == []
-    assert read_lines(logs["cli"]) == []
+    assert read_log(logs["model"]) == []
     assert network_attempts == []

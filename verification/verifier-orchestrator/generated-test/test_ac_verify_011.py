@@ -1,32 +1,35 @@
-# hotdocs-criterion: sha256:d13b2b9ac205c23fc72ee64f5b12082be0379f293670f6071e14b26a025f4c2b
-"""AC-VERIFY-011: requirement_results is a pure R-id -> pass/fail projection.
+# hotdocs-criterion: sha256:a8bab34c06590eb0f6e032596b9d1863857c707afc871b12e291b1116607cf48
+"""AC-VERIFY-011: requirement_results is the per-R-id pass/fail projection.
 
-Given a component with two criteria covering R-FOO-001 (both pass) and one
-criterion covering R-FOO-002 (fails), plus an llm-judge criterion covering
-R-FOO-003 that is skipped (no model configured), when verify runs,
-requirement_results is {"R-FOO-001": "pass", "R-FOO-002": "fail",
-"R-FOO-003": "fail"} and contains no Gherkin text, rationale, or
-expected/actual values anywhere in it.
+Two criteria cover R-QUX-001 (both pass), one covers R-QUX-002 (fails), and an
+llm-judge criterion covers R-QUX-003 and is skipped (no judge configured).
+requirement_results must be exactly
+{"R-QUX-001": "pass", "R-QUX-002": "fail", "R-QUX-003": "fail"} and hold
+nothing but R-id keys and pass/fail values.
 """
 
 import json
-import re
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-MARKER = "zebracornquux"
+SLUG = "qux"
+COMPONENT_ID = "comp-qux"
 
 CRITERIA = [
-    ("AC-FOO-001", "R-FOO-001", "generated-test"),
-    ("AC-FOO-002", "R-FOO-001", "generated-test"),
-    ("AC-FOO-003", "R-FOO-002", "generated-test"),
-    ("AC-FOO-004", "R-FOO-003", "llm-judge"),
+    ("AC-QUX-001", "R-QUX-001", "generated-test"),
+    ("AC-QUX-002", "R-QUX-001", "generated-test"),
+    ("AC-QUX-003", "R-QUX-002", "generated-test"),
+    ("AC-QUX-004", "R-QUX-003", "llm-judge"),
 ]
 
-PASSING_TEST = "def test_passes():\n    assert 1 == 1\n"
-FAILING_TEST = "def test_fails():\n    assert 1 == 2, 'expected 1 actual 2'\n"
+GIVEN_MARK = "Given a qux widget marker"
+WHEN_MARK = "When the qux widget is poked marker"
+THEN_MARK = "Then the qux widget answers marker"
+
+PASSING_TEST = "def test_passes():\n    assert 1 + 1 == 2\n"
+FAILING_TEST = "def test_fails():\n    assert 1 + 1 == 3\n"
 
 
 def field(value, name):
@@ -38,85 +41,47 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def criterion_gherkin(criterion_id):
-    return (
-        "Given a " + MARKER + " widget for " + criterion_id + "\n"
-        "When the " + MARKER + " widget is examined\n"
-        "Then the " + MARKER + " widget is expected to behave\n"
-    )
-
-
-def assembler_source(log_path):
-    mapping = {cid: covers for cid, covers, _kind in CRITERIA}
-    texts = {cid: criterion_gherkin(cid) for cid, _covers, _kind in CRITERIA}
-    return (
-        "import json\n"
-        "\n"
-        "COVERS = " + repr(mapping) + "\n"
-        "TEXTS = " + repr(texts) + "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(criterion_id + '\\n')\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': COVERS.get(criterion_id, ''),\n"
-        "        'criterion_text': TEXTS.get(criterion_id, ''),\n"
-        "        'requirement_text': 'Requirement text for ' + COVERS.get(criterion_id, ''),\n"
-        "        'interface': '# Library\\n\\nNo callables.\\n',\n"
-        "        'glossary': '# Glossary\\n',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "    }\n"
-    )
-
-
-def probe_source(log_path):
-    return (
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "class ProbeReport:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
-        "    return ProbeReport()\n"
-    )
-
-
 def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "foo"
+    comp = repo_root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [qux-team]\n"
         "depends_on: []\n"
-        "realizes: [P-FOO]\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Foo\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component.\n",
+        "A fixture component for verification.\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "qux.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "---\n"
+        "\n"
+        "# P-QUX\n"
+        "\n"
+        "The qux capability.\n",
     )
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(comp / "interface" / "library.md", "# Library\n\nNo callables.\n")
-    for rid in ("R-FOO-001", "R-FOO-002", "R-FOO-003"):
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\nThe module `qux` exposes nothing callable yet.\n",
+    )
+    for rid in ("R-QUX-001", "R-QUX-002", "R-QUX-003"):
         write(
             comp / "requirements" / (rid + ".md"),
-            "# " + rid + "\n\n**" + rid + "** — The widget MUST behave.\n",
+            "# " + rid + "\n\n**" + rid + "** - The qux widget MUST behave.\n",
         )
     for cid, covers, kind in CRITERIA:
         write(
@@ -127,94 +92,137 @@ def build_fixture(repo_root):
             "Kind: " + kind + "\n"
             "\n"
             "```gherkin\n"
-            + criterion_gherkin(cid)
-            + "```\n",
+            + GIVEN_MARK + " " + cid + "\n"
+            + WHEN_MARK + " " + cid + "\n"
+            + THEN_MARK + " " + cid + "\n"
+            "```\n",
         )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Qux** - a widget.\n")
+
+    # Code under test: empty module (tests import nothing from it).
+    write(repo_root / "gen" / SLUG / "qux.py", "")
+
+    # spec-bundle-assembler stand-in.
+    covers_map = {cid: covers for cid, covers, _ in CRITERIA}
     write(
-        repo_root / "specs" / "product" / "foo.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "---\n"
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        "COVERS = " + repr(covers_map) + "\n"
         "\n"
-        "# Foo capability\n"
         "\n"
-        "A fixture capability.\n",
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': COVERS.get(criterion_id, ''),\n"
+        "        'criterion_text': " + repr(GIVEN_MARK) + " + ' ' + criterion_id,\n"
+        "        'requirement_text': 'The qux widget MUST behave.',\n"
+        "        'interface': '# Library',\n"
+        "        'glossary': '# Glossary',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
-    write(repo_root / "gen" / "foo" / "foo.py", "")
+
+    # test-probe stand-in: always ok, no findings.
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        "class ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return ProbeReport()\n",
+    )
+
+
+def make_test_author(log_path):
+    def bundle_value(bundle, name):
+        try:
+            return bundle[name]
+        except (TypeError, KeyError):
+            return getattr(bundle, name)
+
+    def test_author_stand_in(bundle):
+        cid = bundle_value(bundle, "criterion_id")
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(str(cid) + "\n")
+        content = FAILING_TEST if cid == "AC-QUX-003" else PASSING_TEST
+        filename = "test_" + str(cid).lower().replace("-", "_") + ".py"
+        return {
+            "model": "fake-model",
+            "seed": 0,
+            "prompt_version": "v1",
+            "cache_hit": False,
+            "model_call_error": None,
+            "file": {
+                "path": "verification/qux/generated-test/" + filename,
+                "content": content,
+            },
+        }
+
+    return test_author_stand_in
+
+
+def contains_forbidden_text(value):
+    """True if any string anywhere in value carries Gherkin/rationale text."""
+    if isinstance(value, dict):
+        return any(contains_forbidden_text(k) or contains_forbidden_text(v) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(contains_forbidden_text(v) for v in value)
+    if isinstance(value, str):
+        lowered = value.lower()
+        for bad in ("given", "when ", "then", "marker", "rationale", "expected", "actual", "qux widget"):
+            if bad in lowered:
+                return True
+    return False
 
 
 def test_requirement_results_projection(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
-
-    assembler_log = tmp_path / "assembler.log"
-    probe_log = tmp_path / "probe.log"
-    author_log = tmp_path / "author.log"
-
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(assembler_log),
-    )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source(probe_log))
-
-    def test_author(bundle):
-        criterion_id = bundle["criterion_id"] if isinstance(bundle, dict) else getattr(bundle, "criterion_id")
-        with open(author_log, "a", encoding="utf-8") as fh:
-            fh.write(criterion_id + "\n")
-        content = FAILING_TEST if criterion_id == "AC-FOO-003" else PASSING_TEST
-        filename = "test_" + criterion_id.lower().replace("-", "_") + ".py"
-        return {
-            "component_id": "comp-foo",
-            "criterion_id": criterion_id,
-            "model": "fake-model",
-            "seed": 0,
-            "prompt_version": "v1",
-            "cache_hit": False,
-            "file": {
-                "path": "verification/foo/generated-test/" + filename,
-                "content": content,
-            },
-            "model_call_error": None,
-            "repair_attempts": 0,
-            "probe_findings": [],
-        }
+    log_path = tmp_path / "author_calls.log"
 
     report = verifier_orchestrator.verify(
-        "comp-foo", repo_root, judge=None, test_author=test_author
+        COMPONENT_ID,
+        repo_root,
+        judge=None,
+        test_author=make_test_author(log_path),
     )
 
-    # Sanity: the per-criterion results are what the Given describes.
-    results = {}
-    for c in field(report, "criteria"):
-        results[field(c, "id")] = field(c, "result")
-    assert results.get("AC-FOO-001") == "pass", results
-    assert results.get("AC-FOO-002") == "pass", results
-    assert results.get("AC-FOO-003") == "fail", results
-    assert results.get("AC-FOO-004") == "skipped", results
+    # Sanity: the criteria came out as the Given clause describes.
+    criteria = field(report, "criteria")
+    by_id = {field(c, "id"): field(c, "result") for c in criteria}
+    assert by_id.get("AC-QUX-001") == "pass", by_id
+    assert by_id.get("AC-QUX-002") == "pass", by_id
+    assert by_id.get("AC-QUX-003") == "fail", by_id
+    assert by_id.get("AC-QUX-004") == "skipped", by_id
 
-    expected = {"R-FOO-001": "pass", "R-FOO-002": "fail", "R-FOO-003": "fail"}
+    expected = {"R-QUX-001": "pass", "R-QUX-002": "fail", "R-QUX-003": "fail"}
 
     rr = field(report, "requirement_results")
     assert isinstance(rr, dict)
     assert rr == expected
+    assert set(rr.keys()) == {"R-QUX-001", "R-QUX-002", "R-QUX-003"}
+    for key, value in rr.items():
+        assert isinstance(key, str) and key.startswith("R-")
+        assert value in ("pass", "fail")
+        assert not isinstance(value, (dict, list))
+    assert not contains_forbidden_text(rr)
 
+    # The JSON form carries the same projection, and nothing more.
     as_dict = report.to_dict()
-    rr_json = as_dict["requirement_results"]
-    assert rr_json == expected
-
-    for mapping in (rr, rr_json):
-        for key, value in mapping.items():
-            assert isinstance(key, str)
-            assert re.fullmatch(r"R-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d+", key), key
-            assert value in ("pass", "fail"), value
-            assert isinstance(value, str)
-
-    dumped = json.dumps(rr_json)
-    for forbidden in (MARKER, "Given", "When", "Then", "rationale", "expected", "actual",
-                      "failure_detail", "message", "assert"):
-        assert forbidden not in dumped, forbidden
+    json_rr = as_dict["requirement_results"]
+    assert json_rr == expected
+    assert json.loads(json.dumps(json_rr)) == expected
+    assert not contains_forbidden_text(json_rr)

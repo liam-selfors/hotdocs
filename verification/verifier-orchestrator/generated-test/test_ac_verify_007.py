@@ -1,19 +1,12 @@
-# hotdocs-criterion: sha256:b7ce82faa523e11c3c9b667f0ce032c20a788346374974979b8d586af233b752
-"""AC-VERIFY-007: verify produces exactly one VerificationReport holding
-per-criterion results, mutation_score, interface_drift and overall."""
-
+# hotdocs-criterion: sha256:97140a89d9ca498b7c3fdb3dcbb5d7d85a66d3d962f05809681c7b31ce54e953
 import json
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-SLUG = "widget"
-COMPONENT_ID = "comp-" + SLUG
-CRITERIA = {
-    "AC-WIDGET-001": ("R-WIDGET-001", "generated-test"),
-    "AC-WIDGET-002": ("R-WIDGET-002", "llm-judge"),
-}
+VALID_RESULTS = ("pass", "fail", "skipped")
+VALID_OVERALL = ("pass", "fail")
 
 
 def field(value, name):
@@ -26,27 +19,33 @@ def write(path, text):
 
 
 def assembler_source():
-    covers = {cid: cov for cid, (cov, _kind) in CRITERIA.items()}
+    bundle = {
+        "component_id": "comp-qux",
+        "criterion_id": "AC-QUX-001",
+        "covers": "R-QUX-001",
+        "criterion_text": "Given the qux module\nWhen it is imported\nThen nothing fails",
+        "requirement_text": "**R-QUX-001** — The qux module MUST be importable.",
+        "interface": "# Library\n\nThe module qux declares no callables.",
+        "glossary": "",
+        "dependency_interfaces": {},
+        "testing": "",
+        "fixtures": {},
+    }
     return (
-        "COVERS = " + repr(covers) + "\n"
+        "BUNDLE = " + repr(bundle) + "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': COVERS.get(criterion_id, ''),\n"
-        "        'criterion_text': 'Given a widget When it runs Then it works',\n"
-        "        'requirement_text': 'The widget MUST work.',\n"
-        "        'interface': '# Library',\n"
-        "        'glossary': '# Glossary',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "    }\n"
+        "    result = dict(BUNDLE)\n"
+        "    result['component_id'] = component_id\n"
+        "    result['criterion_id'] = criterion_id\n"
+        "    return result\n"
     )
 
 
-def probe_source():
+def probe_source(log_path):
     return (
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
         "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
@@ -55,186 +54,175 @@ def probe_source():
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
-        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('probe\\n')\n"
         "    return ProbeReport()\n"
     )
 
 
-def build_fixture(root):
-    write(
-        root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Widget** — a fixture thing.\n",
-    )
-    write(
-        root / "specs" / "product" / "P-WIDGET.md",
-        "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# Widget capability\n"
-        "\n"
-        "A user can use a widget.\n",
-    )
-    comp = root / "specs" / "components" / SLUG
+def build_fixture(repo_root, log_dir):
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Widget\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [qux-team]\n"
         "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component.\n",
+        "A fixture component for verification.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n"
+        "\n"
+        "**R-QUX-001** — The qux module MUST be importable.\n",
+    )
     write(
         comp / "interface" / "library.md",
-        "# Library\n\nThe module `widget` documents no callables.\n",
+        "# Library\n"
+        "\n"
+        "The module qux declares no callables.\n",
     )
-    for cid, (cov, kind) in CRITERIA.items():
-        write(
-            comp / "requirements" / (cov + ".md"),
-            "# " + cov + "\n\n**" + cov + "** — The widget MUST work.\n",
-        )
-        write(
-            comp / "acceptance" / (cid + ".md"),
-            "# " + cid + "\n"
-            "\n"
-            "Covers: " + cov + "\n"
-            "Kind: " + kind + "\n"
-            "\n"
-            "```gherkin\n"
-            "Given a widget\n"
-            "When it runs\n"
-            "Then it works\n"
-            "```\n",
-        )
-    write(root / "gen" / SLUG / "widget.py", "")
     write(
-        root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        comp / "acceptance" / "AC-QUX-001.md",
+        "# AC-QUX-001\n"
+        "\n"
+        "Covers: R-QUX-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given the qux module\n"
+        "When it is imported\n"
+        "Then nothing fails\n"
+        "```\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "qux.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "---\n"
+        "\n"
+        "# Qux capability\n"
+        "\n"
+        "Qux exists.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(repo_root / "gen" / "qux" / "qux.py", "")
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         assembler_source(),
     )
-    write(root / "gen" / "test-probe" / "test_probe.py", probe_source())
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        probe_source(log_dir / "probe.log"),
+    )
 
 
 def make_test_author(log_path):
-    def author(bundle):
+    content = "def test_qux_module_is_importable():\n    assert True\n"
+
+    def test_author_stub(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
-        cid = field(bundle, "criterion_id")
+            fh.write("author\n")
         return {
-            "component_id": COMPONENT_ID,
-            "criterion_id": cid,
+            "component_id": "comp-qux",
+            "criterion_id": "AC-QUX-001",
             "model": "fake-model",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
-            "model_call_error": None,
             "file": {
-                "path": "verification/widget/generated-test/"
-                + "test_" + cid.lower().replace("-", "_") + ".py",
-                "content": "def test_ok():\n    assert True\n",
+                "path": "verification/qux/generated-test/test_ac_qux_001.py",
+                "content": content,
             },
+            "model_call_error": None,
             "repair_attempts": 0,
             "probe_findings": [],
         }
 
-    return author
-
-
-def make_judge(log_path):
-    def judge(bundle):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("judged\n")
-        return {"result": "pass", "rationale": "fixture judge"}
-
-    return judge
+    return test_author_stub
 
 
 def check_report_dict(d):
     assert isinstance(d, dict)
-    assert d["component_id"] == COMPONENT_ID
+    assert d["component_id"] == "comp-qux"
 
     criteria = d["criteria"]
     assert isinstance(criteria, list)
-    ids = [c["id"] for c in criteria]
-    assert sorted(ids) == sorted(CRITERIA), ids
-    assert len(ids) == len(set(ids)), "each criterion appears exactly once"
-    for c in criteria:
-        assert c["result"] in ("pass", "fail", "skipped"), c
-        cov, kind = CRITERIA[c["id"]]
-        assert c["kind"] == kind
-        assert c["covers"] == cov
+    assert len(criteria) == 1
+    entry = criteria[0]
+    assert entry["id"] == "AC-QUX-001"
+    assert entry["result"] in VALID_RESULTS
 
     assert "mutation_score" in d
-    ms = d["mutation_score"]
-    assert ms is None or (isinstance(ms, (int, float)) and 0.0 <= ms <= 1.0), ms
+    score = d["mutation_score"]
+    assert score is None or isinstance(score, (int, float))
 
     assert "interface_drift" in d
     assert isinstance(d["interface_drift"], bool)
-    assert isinstance(d["interface_drift_findings"], list)
-    assert (d["interface_drift_findings"] == []) == (d["interface_drift"] is False)
 
-    assert "assets" in d
-    assert isinstance(d["assets"], list)
-
-    assert d["overall"] in ("pass", "fail")
+    assert d["overall"] in VALID_OVERALL
 
 
-def test_verify_returns_one_report_with_required_fields(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    build_fixture(root)
-    log = tmp_path / "calls.log"
+def test_verify_produces_exactly_one_report(tmp_path):
+    repo_root = tmp_path / "repo"
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    repo_root.mkdir()
+    build_fixture(repo_root, log_dir)
+    author_log = log_dir / "author.log"
 
     report = verifier_orchestrator.verify(
-        COMPONENT_ID,
-        root,
-        judge=make_judge(log),
-        test_author=make_test_author(log),
+        "comp-qux", repo_root, test_author=make_test_author(author_log)
     )
 
-    # Exactly one report: a single object, not a collection of reports.
+    # Exactly one report object, not a collection of reports.
     assert report is not None
     assert not isinstance(report, (list, tuple, set))
     assert hasattr(report, "to_dict")
 
-    d = report.to_dict()
-    # The JSON form is one serializable document.
-    json.loads(json.dumps(d))
-    check_report_dict(d)
+    overall = field(report, "overall")
+    criteria = field(report, "criteria")
+    assert overall in VALID_OVERALL
+    assert isinstance(criteria, list)
+    assert len(criteria) == 1
+    assert field(criteria[0], "id") == "AC-QUX-001"
+    assert field(criteria[0], "result") in VALID_RESULTS
 
-    # Attribute access agrees with the JSON form.
-    assert field(report, "overall") == d["overall"]
-    assert field(report, "mutation_score") == d["mutation_score"]
-    assert field(report, "interface_drift") == d["interface_drift"]
-    attr_ids = sorted(c["id"] for c in field(report, "criteria"))
-    assert attr_ids == sorted(CRITERIA)
+    d = report.to_dict()
+    check_report_dict(d)
+    assert d["overall"] == overall
+    assert [c["id"] for c in d["criteria"]] == ["AC-QUX-001"]
+    # The report is one JSON-serializable document.
+    assert json.loads(json.dumps(d))["component_id"] == "comp-qux"
 
 
 def test_cli_json_prints_exactly_one_report(tmp_path, capsys):
-    root = tmp_path / "repo"
-    root.mkdir()
-    build_fixture(root)
+    repo_root = tmp_path / "repo"
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    repo_root.mkdir()
+    build_fixture(repo_root, log_dir)
 
     code = verifier_orchestrator.main(
-        [COMPONENT_ID, "--repo-root", str(root), "--format=json"]
+        ["comp-qux", "--repo-root=" + str(repo_root), "--format=json"]
     )
     out = capsys.readouterr().out
-    assert code in (0, 1), code
 
-    # json.loads fails on trailing data, so this checks one document only.
+    assert code in (0, 1)
+    # The whole of stdout is exactly one JSON document.
     d = json.loads(out)
     check_report_dict(d)
-    assert code == (0 if d["overall"] == "pass" else 1)
+    assert (code == 0) == (d["overall"] == "pass")
