@@ -3,7 +3,14 @@
 **R-GATE-017** — With `reverify_only` true, `run_component_gates` MUST
   never call `spec-bundle-assembler`'s `assemble` or `generation-loop`'s
   `run_attempts`, on any path (`D451`). A short-circuiting hit is
-  returned as usual, and a sealed component runs as `R-GATE-007` says.
+  returned as usual. A sealed component whose
+  `provenance-checker`'s `check_sealed_provenance(component_id,
+  repo_root)` result has `hit` true is a short-circuiting hit
+  (`D453`): `provenance_hit` true, `blocked` false, `verification`
+  that result's `verification_report`, and `verify` and
+  `write_sealed_provenance` never called, so a run that finds nothing
+  stale changes no file. Any other sealed component runs as `R-GATE-007`
+  says.
   A hit `R-GATE-012` sends on, or a non-sealed miss whose `reason` is
   `environment differs`, `dependency code differs`, `hash formula
   differs`, `gates differ`, `tests differ` or `records differ` and none

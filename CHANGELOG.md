@@ -7,6 +7,11 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a7 (unreleased)
 
+### Fixed
+- `hotdocs generate --reverify-only` leaves a sealed component whose
+  record is current alone, so a run that finds nothing stale changes no
+  file (D453).
+
 ## 0.1.0a6 (2026-12-23)
 
 ### Added
