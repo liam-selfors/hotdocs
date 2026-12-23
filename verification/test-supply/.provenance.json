@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:05126f12e6ac9127683ccced6d9c21babfcb3678ea1457d786b851dfe81b7408",
+  "spec_bundle_hash": "sha256:37f90781f3e90be872fe20d667c5bd8648c69acab06a27e735f08faa3f8cc434",
   "spec_bundle_parts": {
-    "spec": "sha256:5e22515b5906e98c4881b0b4d38e83419b9e0b53ef8254278e10f6eabe76d801",
-    "dependency_code": "sha256:c5093c22362fe15d9f5e34ea4db44bb4a47d0282b862b7bc004d61e1af907697"
+    "spec": "sha256:d6ad1a45681310ada046484ff34cec230e455f07d2e0c44f33285883f58804d4",
+    "dependency_code": "sha256:18ac2a4debc540ecf735909fd3444dde38fe0051e746d4b01c45c1a0069188f6"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T13:00:22Z",
+  "generated_at": "2026-12-23T19:46:51Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -36,73 +36,37 @@
         "id": "AC-SUPPLY-001",
         "covers": "R-SUPPLY-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-002",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-003",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-004",
         "covers": "R-SUPPLY-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-005",
         "covers": "R-SUPPLY-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SUPPLY-006",
         "covers": "R-SUPPLY-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
