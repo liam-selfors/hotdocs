@@ -7,6 +7,15 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a8 (unreleased)
 
+### Fixed
+- `hotdocs generate` regenerates a component whose `depends_on` changed
+  rather than re-verifying its old code, which no test would catch. The
+  provenance record now holds `depends_on`. For an older record it is
+  compared with `component.md` as committed with the record, and when
+  that is not possible (no git, a manifest not yet committed, or a
+  shallow clone missing the commit) the result says
+  `note: couldn't compare depends_on: <why>` (D454, #105).
+
 ## 0.1.0a7 (2026-12-23)
 
 ### Fixed
