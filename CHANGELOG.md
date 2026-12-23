@@ -7,6 +7,10 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a6 (unreleased)
 
+### Fixed
+- `hotdocs verify` reports a component whose dependency's code changed as
+  `dependency code differs`, not `hash formula differs` (D450).
+
 ## 0.1.0a5 (2026-12-22)
 
 ### Changed
