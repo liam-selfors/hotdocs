@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6886dbec37464053a05769a2fa7179bc59ea481bafea689dfdf81f5b6a3f6196
+# hotdocs-criterion: sha256:548623392fe62cb067e3f9f6b6b95eed706c5527276ca133440fc7fcd3c8f216
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def assert_lint_clean(repo_root):
+def _load_spec_linter():
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,53 +71,63 @@ def assert_lint_clean(repo_root):
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    return spec_linter
 
 
-def build(repo_root):
-    files = dict(component_files("foo"))
+def _build(repo_root):
+    files = {}
+    files.update(component_files("foo"))
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
-    code = repo_root / "legacy" / "foo" / "foo.py"
-    code.parent.mkdir(parents=True, exist_ok=True)
-    code.write_text("def foo(x):\n    return 2 * x\n", encoding="utf-8")
-    assert_lint_clean(repo_root)
-    return code
+    foo_py = repo_root / "legacy" / "foo" / "foo.py"
+    foo_py.parent.mkdir(parents=True, exist_ok=True)
+    foo_py.write_bytes(b"def foo(x):\n    return 2 * x\n")
+    spec_linter = _load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    return foo_py
 
 
-def parts(bundle):
-    p = field(bundle, "spec_bundle_parts")
-    return field(p, "spec"), field(p, "dependency_code")
+def _parts(bundle):
+    parts = field(bundle, "spec_bundle_parts")
+    return field(parts, "spec"), field(parts, "dependency_code")
 
 
 def test_dependency_code_change_changes_only_dependency_code(tmp_path):
     repo_root = tmp_path / "repo"
-    code = build(repo_root)
+    repo_root.mkdir()
+    foo_py = _build(repo_root)
 
-    first = spec_bundle_assembler.assemble("comp-baz", repo_root)
-    code.write_text("def foo(x):\n    return x + x\n", encoding="utf-8")
-    second = spec_bundle_assembler.assemble("comp-baz", repo_root)
+    before = spec_bundle_assembler.assemble("comp-baz", repo_root)
 
-    assert field(first, "spec_bundle_hash") != field(second, "spec_bundle_hash")
-    spec1, dep1 = parts(first)
-    spec2, dep2 = parts(second)
-    assert spec1 == spec2
-    assert dep1 != dep2
+    text = foo_py.read_text(encoding="utf-8")
+    assert "2 * x" in text
+    foo_py.write_text(text.replace("2 * x", "x + x"), encoding="utf-8")
+
+    after = spec_bundle_assembler.assemble("comp-baz", repo_root)
+
+    assert field(before, "spec_bundle_hash") != field(after, "spec_bundle_hash")
+    spec_before, dep_before = _parts(before)
+    spec_after, dep_after = _parts(after)
+    assert spec_before == spec_after
+    assert dep_before != dep_after
 
 
 def test_requirement_change_changes_only_spec(tmp_path):
     repo_root = tmp_path / "repo"
-    build(repo_root)
+    repo_root.mkdir()
+    _build(repo_root)
 
-    first = spec_bundle_assembler.assemble("comp-baz", repo_root)
+    before = spec_bundle_assembler.assemble("comp-baz", repo_root)
+
     req = repo_root / "specs" / "components" / "baz" / "requirements" / "R-BAZ-001.md"
     text = req.read_text(encoding="utf-8")
     if not text.endswith("\n"):
         text += "\n"
     req.write_text(text + "Note.\n", encoding="utf-8")
-    second = spec_bundle_assembler.assemble("comp-baz", repo_root)
 
-    spec1, dep1 = parts(first)
-    spec2, dep2 = parts(second)
-    assert spec1 != spec2
-    assert dep1 == dep2
+    after = spec_bundle_assembler.assemble("comp-baz", repo_root)
+
+    spec_before, dep_before = _parts(before)
+    spec_after, dep_after = _parts(after)
+    assert spec_before != spec_after
+    assert dep_before == dep_after

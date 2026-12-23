@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:efef976bdf49299131db17b53735033151976d51f93a2e5766e81eb753c2bae8
+# hotdocs-criterion: sha256:660f54bfca33ea4fd751c89bbdc2815acf26fb85386d5fcec4d9ce4825d6b247
 import importlib.util
 import sys
 from pathlib import Path
@@ -6,18 +6,6 @@ from pathlib import Path
 import pytest
 
 import spec_bundle_assembler
-
-
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -73,13 +61,16 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-APP_JS_MD = (
-    "# app.js\n"
-    "\n"
-    "```\n"
-    "export function double(x)\n"
-    "```\n"
-)
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _gen_dir():
@@ -97,31 +88,33 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
+ASSET_INTERFACE = "# app.js\n\n```\nexport function double(x)\n```\n"
+
+
 def test_tool_adapter_guidance_appended(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files("foo", extra_frontmatter="assets: [javascript:static/app.js]\n")
-    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
+    files["specs/components/foo/interface/assets/app.js.md"] = ASSET_INTERFACE
     write_fixture(repo_root, files)
     assert not (repo_root / "gen" / "kind-javascript").exists()
     _lint_clean(repo_root)
 
     tool_root = _gen_dir().parent
     adapter_path = tool_root / "gen" / "kind-javascript" / "kind_javascript.py"
-    assert adapter_path.is_file()
     adapter = load_module(adapter_path, "kind_javascript")
     guide = adapter.guidance()
-    g = guide["generator"].strip()
-    t = guide["test_author"].strip()
+    G = guide["generator"].strip()
+    T = guide["test_author"].strip()
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    crit = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+
     interface = field(bundle, "interface")
-    assert interface.endswith("\n\n## Asset kind: javascript\n\n" + g)
-
-    cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert field(cbundle, "testing") == "\n## Asset kind: javascript\n\n" + t
+    assert interface.endswith("\n\n## Asset kind: javascript\n\n" + G)
+    assert field(crit, "testing") == "\n## Asset kind: javascript\n\n" + T
 
 
-def _definition(kind):
+def _definition_doc(kind):
     text = (
         "---\n"
         "id: kind-" + kind + "\n"
@@ -140,30 +133,25 @@ def _definition(kind):
     return text
 
 
-def test_kind_without_adapter_raises(tmp_path):
+def test_kind_without_adapter_is_precondition_failure(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files(
         "foo",
         depends_on="[comp-kind-nokind]",
         extra_frontmatter="assets: [nokind:static/app.js]\n",
     )
-    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
-    files["specs/architecture/asset-kind-nokind.md"] = _definition("nokind")
+    files["specs/components/foo/interface/assets/app.js.md"] = ASSET_INTERFACE
+    files["specs/architecture/asset-kind-nokind.md"] = _definition_doc("nokind")
 
-    kind_files = component_files("knk")
-    for rel, text in kind_files.items():
-        new_rel = rel.replace("specs/components/knk/", "specs/components/kind-nokind/")
-        new_text = (
-            text.replace("comp-knk", "comp-kind-nokind")
-            .replace("legacy/knk/", "legacy/kind-nokind/")
-            .replace("Knk", "Kind nokind")
-        )
-        files[new_rel] = new_text
+    adapter_files = component_files("kind-nokind")
+    for rel, text in adapter_files.items():
+        rel = rel.replace("KIND-NOKIND", "KNK")
+        text = text.replace("KIND-NOKIND", "KNK").replace("Kind-nokind", "Kind nokind")
+        files[rel] = text
     write_fixture(repo_root, files)
 
-    tool_root = _gen_dir().parent
     assert not (repo_root / "gen" / "kind-nokind").exists()
-    assert not (tool_root / "gen" / "kind-nokind").exists()
+    assert not (_gen_dir() / "kind-nokind").exists()
     _lint_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:

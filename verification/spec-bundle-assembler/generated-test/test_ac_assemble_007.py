@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:3284c533154d670acec92566e3a172134c2fafc4cff47f2c2ed656e36c7c746d
-"""AC-ASSEMBLE-007: spec_bundle_hash is sha256 over the stream R-ASSEMBLE-007 defines."""
+# hotdocs-criterion: sha256:a91729cff95074e325f23c58e1dc5389e9446750d170e9974d6f0f1063f83434
 import hashlib
 import importlib.util
 import sys
@@ -76,44 +75,48 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def cut_sections(data, keep):
-    """Cut every `## ` section whose heading is not in keep (bytes in, bytes out)."""
+FOO_CODE = "def foo(x): return 2 * x\n"
+
+
+def build_corpus(repo_root):
+    files = {}
+    files.update(component_files("foo"))
+    files.update(component_files("bar", depends_on="[comp-foo]"))
+    write_fixture(repo_root, files)
+    code = repo_root / "legacy" / "foo" / "foo.py"
+    code.parent.mkdir(parents=True, exist_ok=True)
+    code.write_text(FOO_CODE, encoding="utf-8")
+
+
+def _cut_sections(data, keep):
+    """Cut every '## ' section whose heading name fails keep(name)."""
     out = []
     cutting = False
     for line in data.splitlines(keepends=True):
         if line.startswith(b"## "):
-            name = line.decode("utf-8").rstrip("\r\n")
+            name = line[3:].rstrip(b"\r\n").strip().decode("utf-8")
             cutting = not keep(name)
         if not cutting:
             out.append(line)
     return b"".join(out)
 
 
-def target_component_md(data):
-    dropped = {"## Rationale", "## Open questions", "## Change log"}
-    return cut_sections(data, lambda name: name.strip() not in dropped)
-
-
-def dependency_component_md(data):
-    return cut_sections(data, lambda name: name.strip() == "## Purpose")
-
-
-def md_files_under(repo_root, rel_dir):
-    root = repo_root / rel_dir
-    if not root.is_dir():
+def _md_under(repo_root, rel_dir):
+    d = repo_root / rel_dir
+    if not d.is_dir():
         return []
-    return [p.relative_to(repo_root).as_posix() for p in root.rglob("*.md") if p.is_file()]
+    return [p.relative_to(repo_root).as_posix() for p in d.rglob("*.md") if p.is_file()]
 
 
-def code_files_under(repo_root, rel_dir):
-    root = repo_root / rel_dir
-    if not root.is_dir():
+def _code_files(repo_root, rel_dir):
+    d = repo_root / rel_dir
+    if not d.is_dir():
         return []
     result = []
-    for p in root.rglob("*"):
+    for p in d.rglob("*"):
         if not p.is_file():
             continue
-        rel_parts = p.relative_to(root).parts
+        rel_parts = p.relative_to(d).parts
         if p.name.startswith("."):
             continue
         if "__pycache__" in rel_parts:
@@ -123,67 +126,71 @@ def code_files_under(repo_root, rel_dir):
 
 
 def expected_hash(repo_root, mode="cold"):
-    transforms = {}
-    paths = set()
-
     target = "specs/components/bar/"
-    transforms[target + "component.md"] = target_component_md
-    paths.add(target + "component.md")
-    paths.add(target + "constraints.md")
-    paths.update(md_files_under(repo_root, target + "requirements"))
-    paths.update(md_files_under(repo_root, target + "interface"))
-    paths.update(md_files_under(repo_root, target + "acceptance"))
-
     dep = "specs/components/foo/"
-    transforms[dep + "component.md"] = dependency_component_md
-    paths.add(dep + "component.md")
-    paths.update(md_files_under(repo_root, dep + "interface"))
-    paths.update(code_files_under(repo_root, "legacy/foo"))
+    entries = {}
 
-    paths.add("specs/glossary.md")
+    target_cut = {"Rationale", "Open questions", "Change log"}
+    entries[target + "component.md"] = lambda b: _cut_sections(b, lambda n: n not in target_cut)
+    for rel in [target + "constraints.md"]:
+        entries[rel] = None
+    for rel in _md_under(repo_root, target + "requirements"):
+        entries[rel] = None
+    for rel in _md_under(repo_root, target + "interface"):
+        entries[rel] = None
+    for rel in _md_under(repo_root, target + "acceptance"):
+        entries[rel] = None
 
-    stream = bytearray(mode.encode("utf-8") + b"\x00")
-    for rel in sorted(paths):
+    entries[dep + "component.md"] = lambda b: _cut_sections(b, lambda n: n == "Purpose")
+    for rel in _md_under(repo_root, dep + "interface"):
+        entries[rel] = None
+    for rel in _code_files(repo_root, "legacy/foo"):
+        entries[rel] = None
+
+    entries["specs/glossary.md"] = None
+
+    stream = mode.encode("utf-8") + b"\0"
+    for rel in sorted(entries):
         path = repo_root / rel
         if not path.is_file():
             continue
         data = path.read_bytes()
-        if rel in transforms:
-            data = transforms[rel](data)
-        stream += rel.encode("utf-8") + b"\x00" + data + b"\x00"
-    return "sha256:" + hashlib.sha256(bytes(stream)).hexdigest()
+        transform = entries[rel]
+        if transform is not None:
+            data = transform(data)
+        stream += rel.encode("utf-8") + b"\0" + data + b"\0"
+    return "sha256:" + hashlib.sha256(stream).hexdigest()
 
 
-def build(repo_root):
-    files = dict(component_files("foo"))
-    files.update(component_files("bar", depends_on="[comp-foo]"))
-    write_fixture(repo_root, files)
-    code = repo_root / "legacy" / "foo" / "foo.py"
-    code.parent.mkdir(parents=True, exist_ok=True)
-    code.write_text("def foo(x): return 2 * x\n", encoding="utf-8")
-    return code
-
-
-def test_ac_assemble_007(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    code = build(repo_root)
+def test_spec_bundle_hash_matches_defined_stream(tmp_path):
+    repo_root = tmp_path
+    build_corpus(repo_root)
     lint_clean(repo_root)
 
-    want = expected_hash(repo_root, "cold")
     bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    first = field(bundle, "spec_bundle_hash")
-    assert first == want
+    assert field(bundle, "spec_bundle_hash") == expected_hash(repo_root, "cold")
 
-    # A manifest written into the dependency's code directory changes nothing.
+
+def test_provenance_manifest_in_code_dir_leaves_hash_unchanged(tmp_path):
+    repo_root = tmp_path
+    build_corpus(repo_root)
+    lint_clean(repo_root)
+
+    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
     (repo_root / "legacy" / "foo" / ".provenance.json").write_text(
-        '{"anything": true}\n', encoding="utf-8"
+        '{"anything": "at all"}\n', encoding="utf-8"
     )
-    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    assert field(bundle, "spec_bundle_hash") == first
+    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
+    assert after == before
 
-    # A change to the dependency's code changes the hash.
-    with code.open("a", encoding="utf-8") as fh:
-        fh.write("# one more line\n")
-    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    assert field(bundle, "spec_bundle_hash") != first
+
+def test_dependency_code_change_changes_hash(tmp_path):
+    repo_root = tmp_path
+    build_corpus(repo_root)
+    lint_clean(repo_root)
+
+    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
+    code = repo_root / "legacy" / "foo" / "foo.py"
+    code.write_text(FOO_CODE + "# an extra line\n", encoding="utf-8")
+    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
+    assert after != before

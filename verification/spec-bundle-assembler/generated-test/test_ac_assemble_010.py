@@ -1,4 +1,13 @@
-# hotdocs-criterion: sha256:2b3a08abb7663c73c8269b6cfbf527ef87d705cc973e935a0e8ea93e7e6b5211
+# hotdocs-criterion: sha256:298f4aea1007178fa4113df067a5d707231e59fc59408b5914de9796d433a8a5
+"""AC-ASSEMBLE-010: dependency_context carries a dependency's Purpose only.
+
+Given a component that depends_on comp-bar, whose Purpose section reads
+"Caches results." and whose Rationale section cites D13, when assemble
+runs for the dependent component, dependency_context["comp-bar"] is
+exactly "Caches results." with no mention of D13 or any other Rationale
+content anywhere in the assembled bundle.
+"""
+
 import importlib.util
 import json
 import sys
@@ -64,8 +73,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-RATIONALE_SENTENCE = "Chosen for speed per `D13`."
-
 BUNDLE_FIELDS = [
     "component_id",
     "spec_bundle_hash",
@@ -81,8 +88,10 @@ BUNDLE_FIELDS = [
     "spec_bundle_parts",
 ]
 
+RATIONALE_TEXT = "Chosen to avoid recomputing expensive lookups"
 
-def _lint_clean(repo_root):
+
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -91,52 +100,50 @@ def _lint_clean(repo_root):
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
     report = spec_linter.lint(None, repo_root)
-    assert report.hard_failures == 0, [
-        (f.rule_id, f.file, f.message) for f in report.findings if f.severity == "fail"
-    ]
+    assert report.hard_failures == 0, report.to_json()
 
 
-def test_ac_assemble_010_dependency_context_is_purpose_only(tmp_path):
-    repo_root = tmp_path / "repo"
-    files = {}
-    files.update(component_files("bar", purpose="Caches results."))
-    files.update(component_files("foo", depends_on="[comp-bar]"))
-    write_fixture(repo_root, files)
-
-    bar_md = repo_root / "specs" / "components" / "bar" / "component.md"
-    bar_md.write_text(
-        bar_md.read_text(encoding="utf-8") + "\n## Rationale\n\n" + RATIONALE_SENTENCE + "\n",
-        encoding="utf-8",
+def build_corpus(repo_root):
+    bar_purpose = (
+        "Caches results.\n"
+        "\n"
+        "## Rationale\n"
+        "\n"
+        + RATIONALE_TEXT + " (`D13`).\n"
     )
-
-    decision = repo_root / "specs" / "decisions" / "D13.md"
-    decision.parent.mkdir(parents=True, exist_ok=True)
-    decision.write_text(
+    files = {}
+    files.update(component_files("bar", purpose=bar_purpose))
+    files.update(component_files("foo", depends_on="[comp-bar]"))
+    files["specs/decisions/D13.md"] = (
         "---\n"
         "id: D13\n"
-        "title: Cache choice\n"
+        "title: Cache results\n"
         "status: draft\n"
         "owners: [team-a]\n"
         "---\n"
         "\n"
         "# D13\n"
         "\n"
-        "A cache is used.\n",
-        encoding="utf-8",
+        "Cache results to avoid recomputation.\n"
     )
+    write_fixture(repo_root, files)
 
-    _lint_clean(repo_root)
+
+def test_ac_assemble_010_dependency_context_is_purpose_only(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
 
     dependency_context = field(bundle, "dependency_context")
+    assert "comp-bar" in dependency_context
     assert dependency_context["comp-bar"] == "Caches results."
 
-    everything = {}
     for name in BUNDLE_FIELDS:
-        everything[name] = field(bundle, name)
-    dumped = json.dumps(everything, default=str, ensure_ascii=False)
-
-    assert "D13" not in dumped
-    assert "Chosen for speed" not in dumped
-    assert "Rationale" not in dumped
+        value = field(bundle, name)
+        text = json.dumps(value, default=str, ensure_ascii=False) if not isinstance(value, str) else value
+        assert "D13" not in text, (name, text)
+        assert RATIONALE_TEXT not in text, (name, text)
+        assert "Rationale" not in text, (name, text)

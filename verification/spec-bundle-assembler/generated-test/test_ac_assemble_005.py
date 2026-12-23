@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:1dc025598b4592d9cbe03ff0997569269ca6e54335feb0572a5c9277a5bec4fe
-# Test for AC-ASSEMBLE-005 (covers R-ASSEMBLE-005): a hard-fail spec-linter
-# finding in the target component's own component.md makes both `assemble`
-# and `assemble_criterion` refuse with PreconditionFailure, returning no bundle.
+# hotdocs-criterion: sha256:5b38823a8ab67c361aa0a90fa78ffa7e1ff0d878e93a575e43a052b5ee762756
 import importlib.util
 import sys
 from pathlib import Path
@@ -69,17 +66,9 @@ def field(value, name):
 
 
 def load_spec_linter():
-    """Load spec_linter from the tool root, or return None when there is none."""
-    gen = next(
-        (p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen"),
-        None,
-    )
-    if gen is None:
-        return None
+    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    if not path.is_file():
-        return None
     spec = importlib.util.spec_from_file_location("spec_linter", path)
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
@@ -90,56 +79,48 @@ def load_spec_linter():
 COMPONENT_MD = "specs/components/foo/component.md"
 
 
-def _norm(file_value):
-    return "" if file_value is None else str(file_value).replace("\\", "/")
+def build_broken_corpus(repo_root):
+    spec_linter = load_spec_linter()
+
+    # A clean corpus first: the fixture itself is lint-clean.
+    write_fixture(repo_root, component_files("foo"))
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+    # Now break foo's own component.md: depends_on names a component that
+    # does not exist, a hard-fail finding whose file is that component.md.
+    broken = component_files("foo", depends_on="[comp-nonexistent]")
+    (repo_root / COMPONENT_MD).write_text(broken[COMPONENT_MD], encoding="utf-8")
+
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
+    in_component_md = [
+        f for f in field(report, "findings")
+        if field(f, "severity") == "fail"
+        and str(field(f, "file") or "").replace("\\", "/").endswith(COMPONENT_MD)
+    ]
+    assert in_component_md, "fixture must yield a hard-fail finding in foo's component.md"
+    return report
 
 
-@pytest.fixture
-def dirty_repo(tmp_path):
+def test_assemble_refuses_corpus_with_hard_fail_in_target_component_md(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    # A depends_on entry naming a component that does not exist is a
-    # fail-severity finding reported against foo's own component.md.
-    write_fixture(repo_root, component_files("foo", depends_on="[comp-nonexistent]"))
+    build_broken_corpus(repo_root)
 
-    spec_linter = load_spec_linter()
-    if spec_linter is not None:
-        report = spec_linter.lint(None, repo_root)
-        assert field(report, "hard_failures") >= 1
-        findings = field(report, "findings")
-        in_component_md = [
-            f for f in findings
-            if field(f, "severity") == "fail" and _norm(field(f, "file")).endswith(COMPONENT_MD)
-        ]
-        assert in_component_md, (
-            "fixture precondition: expected a hard-fail finding in foo's component.md, got "
-            + repr([(field(f, "file"), field(f, "rule_id"), field(f, "severity")) for f in findings])
-        )
-    return repo_root
-
-
-def test_assemble_refuses_with_precondition_failure(dirty_repo):
     result = None
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
-        result = spec_bundle_assembler.assemble("comp-foo", dirty_repo)
+        result = spec_bundle_assembler.assemble("comp-foo", repo_root)
     assert result is None
-    message = str(excinfo.value)
-    assert message.startswith("corpus is not lint-clean: ")
-    assert COMPONENT_MD in message
+    assert str(excinfo.value).startswith("corpus is not lint-clean: ")
 
 
-def test_assemble_cold_mode_refuses_too(dirty_repo):
-    result = None
-    with pytest.raises(spec_bundle_assembler.PreconditionFailure):
-        result = spec_bundle_assembler.assemble("comp-foo", dirty_repo, mode="cold")
-    assert result is None
+def test_assemble_criterion_refuses_corpus_with_hard_fail_in_target_component_md(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_broken_corpus(repo_root)
 
-
-def test_assemble_criterion_refuses_with_precondition_failure(dirty_repo):
     result = None
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
-        result = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", dirty_repo)
+        result = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     assert result is None
-    message = str(excinfo.value)
-    assert message.startswith("corpus is not lint-clean: ")
-    assert COMPONENT_MD in message
+    assert str(excinfo.value).startswith("corpus is not lint-clean: ")
