@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:587062b96c76ed59deef413ef557a5a0021320f7587cfe766e6670882fb75514",
+  "spec_bundle_hash": "sha256:371de53a7878185e86cff98008265e66884b1c6b66ceb6158b482d5a874ad6fd",
   "spec_bundle_parts": {
-    "spec": "sha256:fa45c856ee82fc3ed9587e0352acad009159a970fb52d23b37cf4bd31d28bdf6",
+    "spec": "sha256:2b2ebf8e426e90e802a295f2368a8b834b7045a19bc4f2a3652a767191e88aac",
     "dependency_code": "sha256:1c93369d14da1460ebebfc79e412a8bf0ee9803fd2bf8f048503c5384e1cdc59"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T03:31:24Z",
+  "generated_at": "2026-12-23T22:29:45Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -197,7 +197,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -555,5 +555,8 @@
     "verification/review-packet-builder/generated-test/test_ac_packet_013.py": "sha256:6f6b45d880561b3c04ac62636bfa5686b41ae0f425c0bdc086045f455ab68198",
     "verification/review-packet-builder/generated-test/test_ac_packet_014.py": "sha256:ee4e2344e07cdfb97e2ac08848467a565df36c4ccfe9b8365851772c59cab5b3",
     "verification/review-packet-builder/generated-test/test_ac_packet_015.py": "sha256:ac54c64eca61639c126f8ac344e5508f46e9de856b0cba31a1246f50afd25cb0"
-  }
+  },
+  "depends_on": [
+    "comp-provenance-tracker"
+  ]
 }

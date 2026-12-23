@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:a236de9d49ad6fca91d16e11a4509f0b05bb51fc6c44832a69095333dacae06e",
+  "spec_bundle_hash": "sha256:8c004c79e8d7e7f85cec236b863f325365c97f87bb6788494a4d15a465f39c74",
   "spec_bundle_parts": {
-    "spec": "sha256:19aee5bdbe97ddd596966b20425053d3c7fc50890a088bb813b58c3856a9b834",
-    "dependency_code": "sha256:bf218dcf0dfe62586081048c9f59f54f9b54348955f36c80c7e3f47217816bd3"
+    "spec": "sha256:5ee8901a3f713d62da9d27d2e723899238b0b01fbbadf89d9389d06cc56c6e9b",
+    "dependency_code": "sha256:c0fc7b2d724a9f0d76bfac6bf3423bd51bef40df39254408449047b79c7210a0"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:45:31Z",
+  "generated_at": "2026-12-23T22:18:02Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -603,5 +603,13 @@
     "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:9bc04d43dff6434501ed4d22e37cdaf61f142701fa7d46cdeb563e8b7e322ee8",
     "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:aed831b1c66acbe7d9fcb349429d44476fdbbc835b52c111c3c1a1fafb422eb7",
     "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:67d6b5a76252d13728acf7e051e8b7f02e21d5b39545c1f82d9af69e5eb2d680"
-  }
+  },
+  "depends_on": [
+    "comp-capability-scenario-verifier",
+    "comp-impact-analyzer",
+    "comp-license-scanner",
+    "comp-provenance-checker",
+    "comp-secret-scanner",
+    "comp-verifier-orchestrator"
+  ]
 }
