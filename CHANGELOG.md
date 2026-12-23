@@ -15,6 +15,11 @@ checkout never reports the same version as a published release (#78).
   that is not possible (no git, a manifest not yet committed, or a
   shallow clone missing the commit) the result says
   `note: couldn't compare depends_on: <why>` (D454, #105).
+- An exception raised while hotdocs handles one acceptance criterion no
+  longer ends `hotdocs verify`. That criterion fails with origin
+  `environment`, naming its acceptance file, the exception's type and its
+  message, and every other criterion and component is still checked
+  (D456, #112).
 
 ## 0.1.0a7 (2026-12-23)
 
