@@ -1,11 +1,14 @@
-# hotdocs-criterion: sha256:9a8ad2e289aae80b6dbca73aa816a756a16b8c866caec00a99b41cee094394af
+# hotdocs-criterion: sha256:a3432f8ad096722576360ec8bed6bf7c6c3fe9231cce4a13e8beb381b5d9c34d
+"""AC-PROV-001 (covers R-PROV-001): the written manifest's top-level keys
+exactly match interface/data/provenancemanifest.md's keys, no extra keys,
+no missing ones."""
+
 import json
-from pathlib import Path
 
 import provenance_writer
 
 
-EXPECTED_KEYS = {
+EXPECTED_TOP_LEVEL_KEYS = {
     "spec_bundle_hash",
     "spec_bundle_parts",
     "model_pin",
@@ -25,6 +28,7 @@ EXPECTED_KEYS = {
     "assets",
     "drivers",
     "code_files",
+    "depends_on",
 }
 
 
@@ -48,6 +52,8 @@ def _complete_inputs():
         "turns": 1,
         "tool_calls": 0,
         "isolation": None,
+        # A field the manifest never writes: must not leak into it.
+        "extra_generation_field": "ignored",
     }
     verification_report = {
         "component_id": "comp-foo",
@@ -129,28 +135,28 @@ def _complete_inputs():
         ],
         "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
         "spec_bundle_parts": {"spec": _hash("c"), "dependency_code": _hash("d")},
+        # An input key the manifest never writes: must not leak into it.
+        "unrelated_input": "ignored",
     }
 
 
-def _read(path):
-    assert path.is_file(), "manifest not written at " + str(path)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert isinstance(data, dict)
-    return data
-
-
 def test_ac_prov_001_manifest_top_level_keys_exactly_match(tmp_path):
-    repo_root = Path(tmp_path)
-    provenance_writer.write_provenance("comp-foo", _complete_inputs(), repo_root)
+    repo_root = tmp_path
 
-    for path in (
-        repo_root / "gen" / "foo" / ".provenance.json",
-        repo_root / "verification" / "foo" / ".provenance.json",
-    ):
-        manifest = _read(path)
+    result = provenance_writer.write_provenance("comp-foo", _complete_inputs(), repo_root)
+    assert result is None
+
+    gen_manifest = repo_root / "gen" / "foo" / ".provenance.json"
+    verification_manifest = repo_root / "verification" / "foo" / ".provenance.json"
+    assert gen_manifest.is_file()
+    assert verification_manifest.is_file()
+
+    for path in (gen_manifest, verification_manifest):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        assert isinstance(manifest, dict)
         keys = set(manifest.keys())
-        extra = keys - EXPECTED_KEYS
-        missing = EXPECTED_KEYS - keys
+        extra = keys - EXPECTED_TOP_LEVEL_KEYS
+        missing = EXPECTED_TOP_LEVEL_KEYS - keys
         assert not extra, "unexpected top-level keys in " + str(path) + ": " + repr(sorted(extra))
         assert not missing, "missing top-level keys in " + str(path) + ": " + repr(sorted(missing))
-        assert len(manifest) == len(EXPECTED_KEYS)
+        assert len(manifest) == len(EXPECTED_TOP_LEVEL_KEYS)

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:26686e41816c70990b55105c9d758fe0370c9610d92d3a70617c116ac848dde3
+# hotdocs-criterion: sha256:544a6d845dbf21d417edc3697a616141065a594f5daded62b693121dd1c8f3ce
 import json
 import pathlib
 
@@ -10,12 +10,23 @@ SLUG = "foo"
 CRITERION_ID = "AC-FOO-001"
 
 
-class S:
+class Slotted:
     __slots__ = ("x",)
 
 
-def _report(actual):
-    return {
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def make_inputs(actual):
+    failure_detail = {
+        "message": "m",
+        "expected": "e",
+        "actual": actual,
+        "raw": b"x",
+        "where": pathlib.Path("p"),
+    }
+    report = {
         "component_id": COMPONENT_ID,
         "criteria": [
             {
@@ -23,14 +34,8 @@ def _report(actual):
                 "covers": "R-FOO-001",
                 "kind": "generated-test",
                 "result": "fail",
+                "failure_detail": failure_detail,
                 "failure_origin": "implementation",
-                "failure_detail": {
-                    "message": "m",
-                    "expected": "e",
-                    "actual": actual,
-                    "raw": b"x",
-                    "where": pathlib.Path("p"),
-                },
             }
         ],
         "requirement_results": {"R-FOO-001": "fail"},
@@ -46,9 +51,6 @@ def _report(actual):
         "drivers": [],
         "overall": "fail",
     }
-
-
-def _inputs(actual):
     return {
         "component_id": COMPONENT_ID,
         "generation_result": {
@@ -67,7 +69,7 @@ def _inputs(actual):
             "tool_calls": 0,
             "isolation": None,
         },
-        "verification_report": _report(actual),
+        "verification_report": report,
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": False,
@@ -77,16 +79,12 @@ def _inputs(actual):
     }
 
 
-def _field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _failure_detail(repo_root):
+def read_failure_detail(repo_root):
     path = repo_root / "verification" / SLUG / ".provenance.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     report = manifest["verification_report"]
     assert isinstance(report, dict)
-    matches = [c for c in report["criteria"] if c["id"] == CRITERION_ID]
+    matches = [c for c in report["criteria"] if c.get("id") == CRITERION_ID]
     assert len(matches) == 1
     return matches[0]["failure_detail"]
 
@@ -94,24 +92,28 @@ def _failure_detail(repo_root):
 def test_set_bytes_and_path_are_converted(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    inputs = make_inputs({"b", "a"})
 
-    provenance_writer.write_provenance(COMPONENT_ID, _inputs({"b", "a"}), repo_root)
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, repo_root)
 
-    detail = _failure_detail(repo_root)
-    assert detail["message"] == "m"
-    assert detail["expected"] == "e"
+    detail = read_failure_detail(repo_root)
     assert detail["actual"] == ["a", "b"]
     assert detail["raw"] == "x"
     assert detail["where"] == "p"
+    assert detail["message"] == "m"
+    assert detail["expected"] == "e"
 
 
-def test_slotted_object_becomes_repr_string(tmp_path):
+def test_slotted_object_is_written_as_repr(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    obj = Slotted()
+    obj.x = 1
+    inputs = make_inputs(obj)
 
-    provenance_writer.write_provenance(COMPONENT_ID, _inputs(S()), repo_root)
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, repo_root)
 
-    detail = _failure_detail(repo_root)
+    detail = read_failure_detail(repo_root)
     actual = detail["actual"]
     assert isinstance(actual, str)
     assert actual.startswith("<")

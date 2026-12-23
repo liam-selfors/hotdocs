@@ -1,12 +1,14 @@
 {
-  "spec_bundle_hash": "sha256:301a0ab9dc99668958b34ddc2ce04388bcc6e818c82f697a5bba0fe9c31e48cc",
+  "spec_bundle_hash": "sha256:74deb2fb262f6ee2a8aa44c3f82e72e0d38d6cf8eeb29d62c671508c73b7d163",
   "spec_bundle_parts": {
-    "spec": "sha256:ef254fdea82f4381218e86c4a188e01f0779f7c7e2b3ccf7723a9f0f02d4326c",
+    "spec": "sha256:2eefaffeb522c8d8bcfff60ba41ee80e9bcd150d21dcd31ba1f48f33dd6e2f77",
     "dependency_code": "sha256:65e56e1da331cbb95f17d4fd28bf16402474d709b01689f51dfb6b9e28efdf9a"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-PROV-019"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +17,24 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-PROV-019"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-PROV-019"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +50,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:36:29Z",
-  "verification_run_id": "provenance-writer-attempt-1",
+  "generated_at": "2026-12-23T18:22:28Z",
+  "verification_run_id": "provenance-writer-attempt-2",
   "verification_report": {
     "component_id": "comp-provenance-writer",
     "criteria": [
@@ -214,6 +228,12 @@
         "covers": "R-PROV-025",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-PROV-031",
+        "covers": "R-PROV-026",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -240,18 +260,23 @@
       "R-PROV-022": "pass",
       "R-PROV-023": "pass",
       "R-PROV-024": "pass",
-      "R-PROV-025": "pass"
+      "R-PROV-025": "pass",
+      "R-PROV-026": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9905660377358491,
+    "mutation_score": 0.974025974025974,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 212,
-    "mutation_killed": 210,
+    "mutation_mutants": 231,
+    "mutation_killed": 225,
     "mutation_survivors": [
-      "provenance_writer.py:121: True -> False",
-      "/properties/code_files/additionalProperties: type widened to null"
+      "provenance_writer.py:248: isinstance(value, int) and (not isinstance(value, bool)) -> isinstance(value, int) or not isinstance(value, bool)",
+      "provenance_writer.py:327: _is_int(passed) and _is_int(total) and (0 <= passed <= total) -> _is_int(passed) or _is_int(total) or 0 <= passed <= total",
+      "provenance_writer.py:91: True -> False",
+      "/properties/code_files/additionalProperties: type widened to null",
+      "/properties/depends_on: items removed",
+      "/properties/depends_on/items: type widened to null"
     ],
     "assets": [
       {
@@ -653,36 +678,45 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/provenance-writer/provenance_writer.py": "sha256:d02cfa91511c585e98c6eff9dddc53dc1ae33b6538bca3e8975d6e47e1b45e4d",
-    "gen/provenance-writer/schemas/manifest.schema.json": "sha256:041e8f5d86f1e8f90e0561174d8324afda3049e715c92e618a906ead77252558",
-    "verification/provenance-writer/generated-test/test_ac_prov_001.py": "sha256:db0c10b7699683555721b9b860c9b85a3ddd0a889b2bc77c0eba861ea5a9adc5",
-    "verification/provenance-writer/generated-test/test_ac_prov_002.py": "sha256:8e54ed8671f4be41ec049eba9bf4f763e478ded87c59aa385191647225d6ee18",
-    "verification/provenance-writer/generated-test/test_ac_prov_003.py": "sha256:002027d380ca6c98854b8abbebe96717cc538856cb794098f5db81b985dfbc43",
-    "verification/provenance-writer/generated-test/test_ac_prov_004.py": "sha256:b5c95ed2d69aa3d109508db2e78e48f2fb0ba0a567b263453b356b200e0a31d3",
-    "verification/provenance-writer/generated-test/test_ac_prov_005.py": "sha256:2d6490c8a7ce1ec4572ac62cc5edbe7974170e0c299440d2fd6f130160575bea",
-    "verification/provenance-writer/generated-test/test_ac_prov_007.py": "sha256:d26f25a7fb2b31c4c782301572e8b6ace2fd3f8aa4e98ae87c41143596beb724",
-    "verification/provenance-writer/generated-test/test_ac_prov_008.py": "sha256:c6f87c086091727c84df21b078c7b0180c6a221184474d509b82f7bcc434b31c",
-    "verification/provenance-writer/generated-test/test_ac_prov_009.py": "sha256:d42094b166fbdea09edb77ed93ca4d637aa962bbdcd695ed534791f32579fea5",
-    "verification/provenance-writer/generated-test/test_ac_prov_010.py": "sha256:48ddd9f3b841c1d4c31ffb69c964b2769c7471636ee7b247070c5397afe78a45",
-    "verification/provenance-writer/generated-test/test_ac_prov_011.py": "sha256:e7c4d7eefc7542ee1f032f78225fea39231a3f18b3ce77c3f0debcd1ee21c798",
-    "verification/provenance-writer/generated-test/test_ac_prov_012.py": "sha256:a0bdf5f7969beee28b034cd811dba2357e0d79739552ecbdc1467443db0aae6d",
-    "verification/provenance-writer/generated-test/test_ac_prov_013.py": "sha256:21a7ed2fbe32d658c6ed01b425d202a4d4e4123361467c37d144af598c953160",
-    "verification/provenance-writer/generated-test/test_ac_prov_014.py": "sha256:f06419b596324819dfb1005b8468e892aad2d0f02c295d1d485813773dc316e9",
-    "verification/provenance-writer/generated-test/test_ac_prov_015.py": "sha256:f579dcd6404e52e0b86405a3e6a39ab05ef41e593eb9811c38bc50f34fcf04c4",
-    "verification/provenance-writer/generated-test/test_ac_prov_016.py": "sha256:0b63a7a42edfaf92e0d6065781a6681d9db2cc56acc3a219bb92f05248795a22",
-    "verification/provenance-writer/generated-test/test_ac_prov_017.py": "sha256:f47495fe146335032b9e956f38ad499b73cea3d4766cf113749bd93c6e51b2b3",
-    "verification/provenance-writer/generated-test/test_ac_prov_018.py": "sha256:9964cfdffdc88f279e823010a01dc5ee0ccc1fdb005e2de07f228b18f25f0398",
-    "verification/provenance-writer/generated-test/test_ac_prov_019.py": "sha256:910aa275c770b3bf2c879b000da4d12fd5fc68a34b3a2c3711211504fea6305e",
-    "verification/provenance-writer/generated-test/test_ac_prov_020.py": "sha256:90acab6715ff062d4a75247fab99a308dcfcfa97bc0a13cb523a7da9b21984ec",
-    "verification/provenance-writer/generated-test/test_ac_prov_021.py": "sha256:01816969c150b2b0c49f269311d86ae2de8603d5862bbed2eb7e2867a7527e86",
-    "verification/provenance-writer/generated-test/test_ac_prov_022.py": "sha256:43e5f0fd12d9dfc34eafb105960fcb1e06bebb91fef6e3f1a253d827c9c65033",
-    "verification/provenance-writer/generated-test/test_ac_prov_023.py": "sha256:90cd77b3dec1de0c97fdea97f36b77c75b898398c602c15d11ea1fdcdb31f262",
-    "verification/provenance-writer/generated-test/test_ac_prov_024.py": "sha256:cf4146c5c39cb700eaee648c266bac93a41541c03386ac7ea5053f7e87d35e73",
-    "verification/provenance-writer/generated-test/test_ac_prov_025.py": "sha256:31541cf0f513e414a81b4726e2df25b18cdcb6ba667f8515eed0e17cc194a3af",
-    "verification/provenance-writer/generated-test/test_ac_prov_026.py": "sha256:c0e971ef0ae76ead1aca1368d52f1f6823906ffe75657a6f498d5c62dca9c0c7",
-    "verification/provenance-writer/generated-test/test_ac_prov_027.py": "sha256:de4dc6312fa45fc5114683c55a13815571450d52f992d1463178db06f8e32b4a",
-    "verification/provenance-writer/generated-test/test_ac_prov_028.py": "sha256:f018cda4a1c7464132d83655d14c18d1becfd8fd594cc4f89e96fff2920e44dd",
-    "verification/provenance-writer/generated-test/test_ac_prov_029.py": "sha256:a35afeb6cfcd578e9673ae59b1b966f116bf79b0a8ef5defff9e302f91007aa2",
-    "verification/provenance-writer/generated-test/test_ac_prov_030.py": "sha256:c7252360303fa66073a65a6e25bfd2ce7be0dc571d3bd915de22859b76d1f84f"
-  }
+    "gen/provenance-writer/provenance_writer.py": "sha256:7dccafcb3487f18b368b5a70731d985c156e162c87564e0ea08a56e2a00501df",
+    "gen/provenance-writer/schemas/manifest.schema.json": "sha256:89a02a0518bd80a1281d3289582a58db3a0991b6853b0f0663f53a1b1edafa0a",
+    "verification/provenance-writer/generated-test/test_ac_prov_001.py": "sha256:fa27a23e3ffcabfa9a0fe0d9456c4e1dfe439f5221a9cfd261b6314d547d5e86",
+    "verification/provenance-writer/generated-test/test_ac_prov_002.py": "sha256:b9834359a3ed892996404137c492a6dc3dabd3397c3ee18249791d50b3e103b2",
+    "verification/provenance-writer/generated-test/test_ac_prov_003.py": "sha256:2740bd3eb81fa6fd55ee516d27b819e645ca9f826bef34996c4a062b412cfaf3",
+    "verification/provenance-writer/generated-test/test_ac_prov_004.py": "sha256:bbfdb817da3d136bc743078303807f07e9da32b762d8443c2e19d36dbea059a1",
+    "verification/provenance-writer/generated-test/test_ac_prov_005.py": "sha256:18595d7babfd92dd37b640bd2935ab4192e0ccbf1bdf8a7fe54fef0a4b4fe86c",
+    "verification/provenance-writer/generated-test/test_ac_prov_007.py": "sha256:651240e68eb90bf19b547d6b57ac790be64d5600dea0fc026e5fb5b025e5079c",
+    "verification/provenance-writer/generated-test/test_ac_prov_008.py": "sha256:be93bb8db3c691efef2cf52ef4138097688662bae660b30379ea9281d2521ef0",
+    "verification/provenance-writer/generated-test/test_ac_prov_009.py": "sha256:92bdc7159b30d3ad041000c5fb4e3291d3e061d8380f0994fa2c5086c876c582",
+    "verification/provenance-writer/generated-test/test_ac_prov_010.py": "sha256:63a8454e3c826241d23a4c79d438a283828af4efe6c6116ce7509c895d604883",
+    "verification/provenance-writer/generated-test/test_ac_prov_011.py": "sha256:5c72d316f933c737324f4dff68968af619d9336e9ed82d0a464b8cc138189c40",
+    "verification/provenance-writer/generated-test/test_ac_prov_012.py": "sha256:0fb064dad66a37289872f5be1c43ebaa615aa5f0b9bd7589d3dca0d53559e52f",
+    "verification/provenance-writer/generated-test/test_ac_prov_013.py": "sha256:130265c9d822557c56a0487faf637b4b4d49bb913f08d4a40295b709124ae6ab",
+    "verification/provenance-writer/generated-test/test_ac_prov_014.py": "sha256:5c851b50fb86ee4d7b4e1c46a50700d9b1d40b602d37f49392406cb217c649f2",
+    "verification/provenance-writer/generated-test/test_ac_prov_015.py": "sha256:5842c9eeea75d9c6cb9934926fb3fce2f97a66933e52b4ff92a90e3eee77f26c",
+    "verification/provenance-writer/generated-test/test_ac_prov_016.py": "sha256:9fd98d119fed9de3615e5c3634b855192289ec6f37150d5b012d4941cbc372fd",
+    "verification/provenance-writer/generated-test/test_ac_prov_017.py": "sha256:8839994fd9f76c5b207d3092f87b2de4ad5ee41487be9c1af8b091a962ac5d17",
+    "verification/provenance-writer/generated-test/test_ac_prov_018.py": "sha256:92724c483a13b09a2568ea9d6d6ff8e6e97a7cb91d296bb7848eee8c11e81f53",
+    "verification/provenance-writer/generated-test/test_ac_prov_019.py": "sha256:f4f384aeaca146677194c80f18b20535c30b997cadc71c44332f3e62da4131a9",
+    "verification/provenance-writer/generated-test/test_ac_prov_020.py": "sha256:6ccc7d26ed420b1700b98054fe582ad2eec214a9dfecb717bf3e4b0e49a8bea8",
+    "verification/provenance-writer/generated-test/test_ac_prov_021.py": "sha256:88c1e479fed4c9ea5143ab5f0d9c848c1d095d0d521f1da6064b8427d2f71387",
+    "verification/provenance-writer/generated-test/test_ac_prov_022.py": "sha256:2d3407d57ea74def2e107e1bf2badae08b253896507592ab442eaf1aa92240ab",
+    "verification/provenance-writer/generated-test/test_ac_prov_023.py": "sha256:58e5808a7786b98f45dbd4cfb0a89d430dfdf6ec1bb5f2ef77ed435531d9bb62",
+    "verification/provenance-writer/generated-test/test_ac_prov_024.py": "sha256:f008ffc0aa7fb7651e4168c1b54456de37d6569bc4020582f63083376a58c57e",
+    "verification/provenance-writer/generated-test/test_ac_prov_025.py": "sha256:63fd42fca282146b6ad2a13f343b181120d6ec992ac9a82fd45a54abd3dce30b",
+    "verification/provenance-writer/generated-test/test_ac_prov_026.py": "sha256:2d5e927da4513d8a7eade6cd5a5e898994518a2f01d404ecfbb188847cc33c9e",
+    "verification/provenance-writer/generated-test/test_ac_prov_027.py": "sha256:388372fae8eefaf218d56ee54e2e4ef631100e8c2a4aa1a18a86b0931870ecfc",
+    "verification/provenance-writer/generated-test/test_ac_prov_028.py": "sha256:9dae11793e26d7750f50f02a6249e8c768e61cf9d088b94e9371b4dae21f81fe",
+    "verification/provenance-writer/generated-test/test_ac_prov_029.py": "sha256:6d78aad9b436891785557276ec29b0f15f93191b4ad1cb8d9ed921db1d158aed",
+    "verification/provenance-writer/generated-test/test_ac_prov_030.py": "sha256:32cf1486f9947e489d1e3cbf6190d928f43626f12a07a014bde5110dfc23a54c",
+    "verification/provenance-writer/generated-test/test_ac_prov_031.py": "sha256:4218e99f78cf34419f846fc956ae0e29c42b678f3198fc2015bb3e94cf8c4640"
+  },
+  "depends_on": [
+    "comp-cache-manager",
+    "comp-generator",
+    "comp-kind-data-schema",
+    "comp-license-scanner",
+    "comp-secret-scanner",
+    "comp-verifier-orchestrator"
+  ]
 }
