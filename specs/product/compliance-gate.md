@@ -39,7 +39,9 @@ Given generated code that matches a known-licensed-code fingerprint above the
   calls the gate runner's on_attempt(attempt, generation_result,
   verification_report) positionally, attempt being that attempt's
   AttemptLoopResult.attempts entry and verification_report None when no
-  verification ran, as generation-loop's interface states
+  verification ran, as generation-loop's interface states, with the
+  stand-in provenance check's miss reason "no manifest", so the gate
+  runner generates rather than re-verifying
 When the pipeline's license scan runs
 Then the merge is blocked, the result is written into the provenance
   manifest's license_scan field regardless of outcome, and the finding
