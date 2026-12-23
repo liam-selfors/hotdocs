@@ -16,6 +16,7 @@
   - every `.md` file under the target's `acceptance/` (`D436`): no
     bundle text holds a criterion (`R-ASSEMBLE-001`), but the hash
     covers them, so a criterion edited, added or removed changes it;
+    and every shared fixture `R-ASSEMBLE-020` reads (`D452`);
   - each document `R-ASSEMBLE-014` appends;
   - each asset-kind adapter `R-ASSEMBLE-016` loads, under the path
     `gen/kind-<kind>/kind_<module>.py` whichever root it was read from,

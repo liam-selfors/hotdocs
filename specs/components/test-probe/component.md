@@ -75,3 +75,6 @@ None.
 - `D369`: `R-PROBE-005`, `R-PROBE-007`, `AC-PROBE-008`: `probe` takes
   the declared `assets`; an undeclared `asset_runner` path is a
   `test_bug`; `test-probe@1.4.0`.
+- `D452`: `R-PROBE-010`, `AC-PROBE-011`: the stub run holds the bundle's
+  shared fixtures as `hotdocs_fixtures`, never an unknown import;
+  `test-probe@1.6.0`.
