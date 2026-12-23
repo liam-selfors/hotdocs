@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:68d524a2b6ee0566701e4cd9936710f46da883d81fdd2bd496f2ff01a55caf23
+# hotdocs-criterion: sha256:aac8fc5b094a2ff84257e47ef4fd2d22ad4da2166f6df29fa9857011e880b4b2
 import json
+import sys
 from pathlib import Path
 
 import capability_scenario_verifier
@@ -11,67 +12,102 @@ def field(value, name):
 
 ORIGINAL_VERSIONS = {"python": "3.14.6", "packages": {"a": "1.0", "b": "2.0"}}
 CHANGED_VERSIONS = {"python": "3.14.7", "packages": {"b": "2.1", "c": "0.1"}}
-OPAQUE_VERSIONS = {"python": "3.14.6", "packages": "sha256:ab"}
+DIGEST_VERSIONS = {"python": "3.14.6", "packages": "sha256:ab"}
 
-ORIGINAL_CODE = "VALUE = 1\n"
-CHANGED_CODE = "VALUE = 2\n"
+ORIGINAL_CODE = b"VALUE = 1\n"
+CHANGED_CODE = b"VALUE = 2\n"
 
 
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def set_versions(repo_root, versions):
-    write(repo_root / "gen" / "kind-python" / "versions.json", json.dumps(versions))
-
-
-def build_fixture(repo_root):
-    log_path = repo_root / "author_log.txt"
-
-    adapter_src = (
+def _adapter_source():
+    return (
         "import json\n"
         "import sys\n"
         "from pathlib import Path\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    versions = json.loads(Path(__file__).with_name('versions.json').read_text(encoding='utf-8'))\n"
-        "    return {'ok': True, 'reason': '', 'versions': versions, 'lockfile_sha256': None,\n"
-        "            'interpreter': sys.executable}\n"
+        "    versions = json.loads((Path(__file__).resolve().parent / "
+        + repr("versions.json")
+        + ").read_text(encoding="
+        + repr("utf-8")
+        + "))\n"
+        "    return {"
+        + repr("ok")
+        + ": True, "
+        + repr("reason")
+        + ": "
+        + repr("")
+        + ", "
+        + repr("versions")
+        + ": versions, "
+        + repr("lockfile_sha256")
+        + ": None, "
+        + repr("interpreter")
+        + ": sys.executable}\n"
     )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", adapter_src)
-    set_versions(repo_root, ORIGINAL_VERSIONS)
 
+
+def _test_author_source():
     test_path = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
     test_content = "def test_x():\n    assert True\n"
-    author_src = (
+    return (
+        "from pathlib import Path\n"
+        "\n"
+        "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(str(bundle['criterion_id']) + '\\n')\n"
+        "    path = " + repr(test_path) + "\n"
+        "    content = " + repr(test_content) + "\n"
+        "    if repo_root is not None:\n"
+        "        target = Path(repo_root) / path\n"
+        "        target.parent.mkdir(parents=True, exist_ok=True)\n"
+        "        target.write_text(content, encoding=" + repr("utf-8") + ")\n"
         "    return {\n"
-        "        'component_id': 'comp-x',\n"
-        "        'criterion_id': bundle['criterion_id'],\n"
-        "        'model': model,\n"
-        "        'seed': seed,\n"
-        "        'prompt_version': 'v1',\n"
-        "        'cache_hit': False,\n"
-        "        'file': {'path': " + repr(test_path) + ", 'content': " + repr(test_content) + "},\n"
-        "        'model_call_error': None,\n"
-        "        'repair_attempts': 0,\n"
-        "        'probe_findings': [],\n"
+        "        " + repr("component_id") + ": bundle.get(" + repr("component_id") + ") if isinstance(bundle, dict) else None,\n"
+        "        " + repr("criterion_id") + ": bundle[" + repr("criterion_id") + "],\n"
+        "        " + repr("model") + ": model,\n"
+        "        " + repr("seed") + ": seed,\n"
+        "        " + repr("prompt_version") + ": " + repr("v1") + ",\n"
+        "        " + repr("cache_hit") + ": False,\n"
+        "        " + repr("file") + ": {" + repr("path") + ": path, " + repr("content") + ": content},\n"
+        "        " + repr("model_call_error") + ": None,\n"
+        "        " + repr("repair_attempts") + ": 0,\n"
+        "        " + repr("probe_findings") + ": [],\n"
         "    }\n"
     )
-    write(repo_root / "gen" / "test-author" / "test_author.py", author_src)
 
-    endpoint_src = (
+
+def _llm_endpoint_source():
+    return (
         "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'fake',\n"
-        "            'model_call_error': None}\n"
+        "    return {"
+        + repr("text") + ": " + repr("pass") + ", "
+        + repr("model") + ": model, "
+        + repr("backend") + ": " + repr("fake") + ", "
+        + repr("model_call_error") + ": None}\n"
     )
-    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", endpoint_src)
 
-    component_md = (
+
+def _build_repo(repo_root):
+    # planted python adapter, reading versions.json beside it
+    adapter_dir = repo_root / "gen" / "kind-python"
+    _write(adapter_dir / "kind_python.py", _adapter_source())
+    _write(adapter_dir / "versions.json", json.dumps(ORIGINAL_VERSIONS))
+
+    # fake dependencies
+    _write(repo_root / "gen" / "test-author" / "test_author.py", _test_author_source())
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", _llm_endpoint_source())
+
+    # glossary
+    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** — a thing.\n")
+
+    # realizing component
+    _write(
+        repo_root / "specs" / "components" / "x" / "component.md",
         "---\n"
         "id: comp-x\n"
         "title: X\n"
@@ -83,16 +119,15 @@ def build_fixture(repo_root):
         "\n"
         "# X\n"
         "\n"
-        "A component realizing P-X.\n"
+        "A component realizing P-X.\n",
     )
-    write(repo_root / "specs" / "components" / "x" / "component.md", component_md)
-    write(
-        repo_root / "specs" / "components" / "x" / "interface" / "library.md",
-        "# Library\n\n```\nvalue() -> int\n```\n",
-    )
-    write(repo_root / "gen" / "x" / "x.py", ORIGINAL_CODE)
+    code = repo_root / "gen" / "x" / "x.py"
+    code.parent.mkdir(parents=True, exist_ok=True)
+    code.write_bytes(ORIGINAL_CODE)
 
-    capability_md = (
+    # capability with one generated-test scenario
+    _write(
+        repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
         "title: Capability X\n"
@@ -111,37 +146,39 @@ def build_fixture(repo_root):
         "Given a thing\n"
         "When it is used\n"
         "Then it works\n"
-        "```\n"
+        "```\n",
     )
-    write(repo_root / "specs" / "product" / "x.md", capability_md)
-    return log_path
 
 
-def record_path(repo_root):
+def _set_versions(repo_root, versions):
+    _write(repo_root / "gen" / "kind-python" / "versions.json", json.dumps(versions))
+
+
+def _record_path(repo_root):
     return repo_root / "verification" / "capabilities" / "P-X" / ".provenance.json"
 
 
-def check(repo_root):
-    return capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
+def _set_record_model(repo_root, model):
+    path = _record_path(repo_root)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["model"] = model
+    path.write_text(json.dumps(record, indent=2), encoding="utf-8")
 
 
 def test_ac_scenario_020(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = build_fixture(repo_root)
+    _build_repo(repo_root)
+    lock = repo_root / "environments" / "python" / "requirements.lock"
+    code = repo_root / "gen" / "x" / "x.py"
 
+    # Given the original versions, no lock, and one run
     capability_scenario_verifier.run_capability_gates("P-X", repo_root, "m")
-    assert log_path.is_file()
-    assert record_path(repo_root).is_file()
+    assert _record_path(repo_root).is_file()
 
-    # Sanity: nothing changed, so the check is a hit.
-    fresh = check(repo_root)
-    assert field(fresh, "hit") is True
-    assert field(fresh, "reason") is None
-
-    # Changed versions.
-    set_versions(repo_root, CHANGED_VERSIONS)
-    result = check(repo_root)
+    # When versions change
+    _set_versions(repo_root, CHANGED_VERSIONS)
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "hit") is False
     assert field(result, "capability_scenario_report") is None
     assert field(result, "reason") == "environment differs"
@@ -152,60 +189,44 @@ def test_ac_scenario_020(tmp_path):
         "python: python 3.14.6 -> 3.14.7",
     ]
 
-    # Packages become an opaque string.
-    set_versions(repo_root, OPAQUE_VERSIONS)
-    result = check(repo_root)
-    assert field(result, "hit") is False
+    # When packages become a non-object
+    _set_versions(repo_root, DIGEST_VERSIONS)
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "reason") == "environment differs"
     assert list(field(result, "environment_changes")) == ["python: packages changed"]
 
-    # Original versions, but a lockfile appears.
-    set_versions(repo_root, ORIGINAL_VERSIONS)
-    lock = repo_root / "environments" / "python" / "requirements.lock"
-    write(lock, "x==1\n")
-    result = check(repo_root)
-    assert field(result, "hit") is False
+    # Given the original versions again, when a lock is written
+    _set_versions(repo_root, ORIGINAL_VERSIONS)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text("x==1\n", encoding="utf-8")
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "reason") == "environment differs"
     assert list(field(result, "environment_changes")) == ["python: lockfile changed"]
-    lock.unlink()
 
-    # Changed versions and changed code: content differs wins.
-    set_versions(repo_root, CHANGED_VERSIONS)
-    code = repo_root / "gen" / "x" / "x.py"
-    code.write_text(CHANGED_CODE, encoding="utf-8")
-    result = check(repo_root)
-    assert field(result, "hit") is False
-    assert field(result, "capability_scenario_report") is None
+    # Given the changed versions and a changed byte of code
+    _set_versions(repo_root, CHANGED_VERSIONS)
+    code.write_bytes(CHANGED_CODE)
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "reason") == "content differs"
     assert list(field(result, "environment_changes")) == []
 
-    # Undo everything.
-    code.write_text(ORIGINAL_CODE, encoding="utf-8")
-    set_versions(repo_root, ORIGINAL_VERSIONS)
-    assert not lock.exists()
-
-    rec_path = record_path(repo_root)
-    original_record = json.loads(rec_path.read_text(encoding="utf-8"))
+    # Undo every change
+    _set_versions(repo_root, ORIGINAL_VERSIONS)
+    lock.unlink()
+    code.write_bytes(ORIGINAL_CODE)
 
     for bad_model in ("--repo-root=/x", ""):
-        record = dict(original_record)
-        record["model"] = bad_model
-        rec_path.write_text(json.dumps(record), encoding="utf-8")
-        result = check(repo_root)
-        assert field(result, "hit") is False, bad_model
-        assert field(result, "capability_scenario_report") is None
-        assert field(result, "reason") == "model is not a model id", bad_model
+        _set_record_model(repo_root, bad_model)
+        result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
+        assert field(result, "hit") is False
+        assert field(result, "reason") == "model is not a model id"
 
-    record = dict(original_record)
-    record["model"] = "claude-cli:m"
-    rec_path.write_text(json.dumps(record), encoding="utf-8")
-    result = check(repo_root)
+    _set_record_model(repo_root, "claude-cli:m")
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "hit") is True
     assert field(result, "reason") is None
-    assert field(result, "capability_scenario_report") == original_record["capability_scenario_report"]
 
-    # No record.
-    rec_path.unlink()
-    result = check(repo_root)
-    assert field(result, "hit") is False
+    # Given no record
+    _record_path(repo_root).unlink()
+    result = capability_scenario_verifier.check_capability_provenance("P-X", repo_root)
     assert field(result, "reason") == "no record"

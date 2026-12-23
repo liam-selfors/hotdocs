@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f74ddd2d75085ade32431cae15cbf7220eb84cdd71b5901757ba77e0fed268c1
+# hotdocs-criterion: sha256:d52fcc19178f21172d1cc7829a271df90f459f86de8297871b2e9946efc95bf7
 import json
 import sys
 from pathlib import Path
@@ -9,7 +9,6 @@ import capability_scenario_verifier
 CAP_ID = "P-X"
 SCENARIO_ID = "CS-X-001"
 TEST_REL_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
-FAILING_TEST = "def test_x():\n    assert 1 == 2\n"
 
 
 def field(value, name):
@@ -21,8 +20,8 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _build_repo(repo_root, author_log, llm_log):
-    # Planted python adapter.
+def _build_repo(repo_root, log_path):
+    # Planted python adapter, as the test spec gives it.
     _write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -33,7 +32,7 @@ def _build_repo(repo_root, author_log, llm_log):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # A realizing (unsealed) component with its code under gen/<slug>/.
+    # A realizing component.
     _write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -45,7 +44,9 @@ def _build_repo(repo_root, author_log, llm_log):
         "sealed: false\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
+        "\n"
+        "A fixture component.\n",
     )
     _write(
         repo_root / "gen" / "foo" / "foo.py",
@@ -53,7 +54,7 @@ def _build_repo(repo_root, author_log, llm_log):
         "    return 1\n",
     )
 
-    # The capability with one generated-test scenario.
+    # The capability with exactly one scenario.
     _write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
@@ -77,112 +78,117 @@ def _build_repo(repo_root, author_log, llm_log):
         "```\n",
     )
 
-    # Fake test-author: logs each call, returns a test that fails an assertion.
+    # A failing test the fake test-author produces: an assertion failure,
+    # produced by the test itself, not by the environment.
+    failing_content = "def test_x():\n    assert 1 == 2\n"
+
     _write(
         repo_root / "gen" / "test-author" / "test_author.py",
-        "LOG = " + repr(str(author_log)) + "\n"
-        "PATH = " + repr(TEST_REL_PATH) + "\n"
-        "CONTENT = " + repr(FAILING_TEST) + "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "TEST_PATH = " + repr(TEST_REL_PATH) + "\n"
+        "TEST_CONTENT = " + repr(failing_content) + "\n"
         "\n"
         "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('author_test ' + str(bundle['criterion_id']) + '\\n')\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('author_test ' + str(bundle['criterion_id']) + '\\n')\n"
         "    return {\n"
-        "        'component_id': bundle.get('component_id', '') if isinstance(bundle, dict) else '',\n"
+        "        'component_id': 'comp-foo',\n"
         "        'criterion_id': bundle['criterion_id'],\n"
         "        'model': model,\n"
         "        'seed': seed,\n"
         "        'prompt_version': 'v1',\n"
         "        'cache_hit': False,\n"
-        "        'file': {'path': PATH, 'content': CONTENT},\n"
+        "        'file': {'path': TEST_PATH, 'content': TEST_CONTENT},\n"
         "        'model_call_error': None,\n"
         "        'repair_attempts': 0,\n"
         "        'probe_findings': [],\n"
         "    }\n",
     )
 
-    # Fake llm-endpoint: logs each call.
     _write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "LOG = " + repr(str(llm_log)) + "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
         "\n"
         "\n"
         "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('complete\\n')\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('complete\\n')\n"
         "    return {'text': 'pass', 'model': model, 'backend': 'fake',\n"
         "            'model_call_error': None}\n",
     )
 
 
-def _read_log(path):
-    if not path.exists():
-        return ""
-    return path.read_text(encoding="utf-8")
+def _log_lines(log_path):
+    if not log_path.exists():
+        return []
+    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _cap_report(result):
-    report = field(result, "capability_scenario_report")
+def _cap_report(report):
     assert report is not None
-    return field(report, CAP_ID)
+    if isinstance(report, dict):
+        assert CAP_ID in report
+        return report[CAP_ID]
+    return getattr(report, CAP_ID)
 
 
-def test_recorded_failure_is_a_hit_and_not_rerun(tmp_path):
+def test_ac_scenario_012(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    logs = tmp_path / "logs"
-    logs.mkdir()
-    author_log = logs / "author.log"
-    llm_log = logs / "llm.log"
-    _build_repo(repo_root, author_log, llm_log)
-
-    # Fresh run: the only scenario's test fails an assertion.
-    first = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
-
-    assert "author_test " + SCENARIO_ID in _read_log(author_log)
-
-    assert field(first, "hit") is False
-    first_cap = _cap_report(first)
-    assert field(first_cap, "overall") == "fail"
-    first_scenarios = field(first_cap, "scenarios")
-    assert len(first_scenarios) == 1
-    s = first_scenarios[0]
-    assert field(s, "id") == SCENARIO_ID
-    assert field(s, "result") == "fail"
-    # A failure the test produced, not the environment.
-    env_flag = s.get("environment") if isinstance(s, dict) else getattr(s, "environment", None)
-    assert env_flag is not True
+    log_path = tmp_path / "fake_calls.log"
+    _build_repo(repo_root, log_path)
 
     record_path = repo_root / "verification" / "capabilities" / CAP_ID / ".provenance.json"
+    assert not record_path.exists()
+
+    # --- Fresh run whose only scenario's test fails an assertion.
+    result = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, "m")
+
+    assert field(result, "hit") is False
+    report = field(result, "capability_scenario_report")
+    cap = _cap_report(report)
+    assert field(cap, "overall") == "fail"
+    scenarios = list(field(cap, "scenarios"))
+    assert len(scenarios) == 1
+    entry = scenarios[0]
+    assert field(entry, "id") == SCENARIO_ID
+    assert field(entry, "result") == "fail"
+    # The failure came from the test, not the environment.
+    env_flag = entry.get("environment") if isinstance(entry, dict) else getattr(entry, "environment", None)
+    assert env_flag is not True
+
+    # The fake test-author really ran for that fresh run.
+    assert any(line.startswith("author_test") for line in _log_lines(log_path))
+
+    # The record exists, holding that failing report.
     assert record_path.is_file()
     record = json.loads(record_path.read_text(encoding="utf-8"))
     assert isinstance(record, dict)
-    rec_report = record["capability_scenario_report"]
-    assert rec_report[CAP_ID]["overall"] == "fail"
-    rec_scenarios = rec_report[CAP_ID]["scenarios"]
-    assert len(rec_scenarios) == 1
-    assert rec_scenarios[0]["id"] == SCENARIO_ID
-    assert rec_scenarios[0]["result"] == "fail"
-    assert rec_scenarios[0].get("environment") is not True
+    recorded = record["capability_scenario_report"]
+    assert CAP_ID in recorded
+    assert recorded[CAP_ID]["overall"] == "fail"
+    assert len(recorded[CAP_ID]["scenarios"]) == 1
+    assert recorded[CAP_ID]["scenarios"][0]["id"] == SCENARIO_ID
+    assert recorded[CAP_ID]["scenarios"][0]["result"] == "fail"
+    assert recorded[CAP_ID]["scenarios"][0].get("environment") is not True
+    assert json.loads(json.dumps(report, default=lambda o: o.__dict__)) == recorded
 
-    author_before = _read_log(author_log)
-    llm_before = _read_log(llm_log)
-    record_before = record_path.read_bytes()
+    record_bytes = record_path.read_bytes()
 
-    # Unchanged code: the check is a hit carrying the failing report.
-    checked = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
-    assert field(checked, "hit") is True
-    assert field(checked, "reason") is None
-    assert field(_cap_report(checked), "overall") == "fail"
+    # --- With that record and unchanged code: no fake may be called from here on.
+    log_path.write_text("", encoding="utf-8")
 
-    # And run_capability_gates with no model returns the hit unchanged.
+    check = capability_scenario_verifier.check_capability_provenance(CAP_ID, repo_root)
+    assert field(check, "hit") is True
+    assert field(check, "reason") is None
+    assert field(_cap_report(field(check, "capability_scenario_report")), "overall") == "fail"
+
     again = capability_scenario_verifier.run_capability_gates(CAP_ID, repo_root, None)
     assert field(again, "hit") is True
     assert field(again, "reason") is None
-    assert field(_cap_report(again), "overall") == "fail"
+    assert field(_cap_report(field(again, "capability_scenario_report")), "overall") == "fail"
 
-    # No fake module was called: not hidden, not re-run.
-    assert _read_log(author_log) == author_before
-    assert _read_log(llm_log) == llm_before
-    assert record_path.read_bytes() == record_before
+    # A recorded failure is neither hidden nor re-run.
+    assert _log_lines(log_path) == []
+    assert record_path.read_bytes() == record_bytes

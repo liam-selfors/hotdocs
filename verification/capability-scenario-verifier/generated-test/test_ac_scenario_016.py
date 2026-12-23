@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:128a46472706d8d75df181fcf17084167c131166f3ea758f3d43a60be67c46e8
+# hotdocs-criterion: sha256:8f5373dbcfbe63ecac7a3fbc65b2b3b579f0564a80cfc3c9be18f98c5ac69612
 import sys
 from pathlib import Path
+
+import pytest
 
 import capability_scenario_verifier
 
@@ -14,17 +16,8 @@ def field(value, name):
 
 def has_field(value, name):
     if isinstance(value, dict):
-        return name in value and value[name] is not None
-    return getattr(value, name, None) is not None
-
-
-def capability_entry(report, capability_id):
-    if isinstance(report, dict):
-        return report[capability_id]
-    try:
-        return report[capability_id]
-    except (TypeError, KeyError):
-        return getattr(report, capability_id)
+        return name in value
+    return hasattr(value, name)
 
 
 def write(path, text):
@@ -33,7 +26,7 @@ def write(path, text):
 
 
 def build_repo(repo_root):
-    # Planted python adapter, so no criterion depends on the tool's own.
+    # Planted python kind adapter.
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -44,7 +37,7 @@ def build_repo(repo_root):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # A realizing, non-sealed component.
+    # A realizing, unsealed component.
     write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -60,13 +53,9 @@ def build_repo(repo_root):
         "\n"
         "A fixture component.\n",
     )
-    write(
-        repo_root / "gen" / "foo" / "foo.py",
-        "def value():\n"
-        "    return 1\n",
-    )
+    write(repo_root / "gen" / "foo" / "foo.py", "def foo():\n    return 1\n")
 
-    # The capability, with one generated-test scenario.
+    # The capability with one generated-test scenario.
     write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
@@ -91,7 +80,7 @@ def build_repo(repo_root):
     )
 
 
-def make_author(content, log_path):
+def make_test_author(content, log_path):
     def test_author(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
@@ -109,18 +98,19 @@ def run(tmp_path, content):
     build_repo(repo_root)
     log_path = tmp_path / "author.log"
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, judge=None, test_author=make_author(content, log_path)
+        ["comp-foo"], repo_root, test_author=make_test_author(content, log_path)
     )
-    assert log_path.is_file()
-    assert log_path.read_text(encoding="utf-8").count("called") >= 1
-    entry = capability_entry(report, "P-X")
-    scenarios = list(field(entry, "scenarios"))
-    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
-    assert len(matching) == 1
-    return entry, matching[0], repo_root
+    assert log_path.is_file(), "test_author was never called"
+    cap = field(report, "P-X") if not isinstance(report, dict) else report["P-X"]
+    scenarios = field(cap, "scenarios")
+    assert len(scenarios) == 1
+    entry = scenarios[0]
+    assert field(entry, "id") == "CS-X-001"
+    assert field(entry, "kind") == "generated-test"
+    return cap, entry
 
 
-def test_all_skipped_test_is_fail_with_skipped_reason(tmp_path):
+def test_all_skipped_test_is_fail(tmp_path):
     content = (
         "import pytest\n"
         "\n"
@@ -128,23 +118,22 @@ def test_all_skipped_test_is_fail_with_skipped_reason(tmp_path):
         "def test_x():\n"
         "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    entry, scenario, repo_root = run(tmp_path, content)
-    assert field(scenario, "result") == "fail"
-    assert field(entry, "overall") == "fail"
-    assert has_field(scenario, "reason")
-    assert "skipped" in field(scenario, "reason")
-    # The runner wrote the test itself.
-    assert (repo_root / TEST_PATH).read_text(encoding="utf-8") == content
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "fail"
+    assert field(cap, "overall") == "fail"
+    assert has_field(entry, "reason")
+    reason = field(entry, "reason")
+    assert reason is not None
+    assert "skipped" in str(reason)
 
 
 def test_no_test_function_is_fail(tmp_path):
-    content = "VALUE = 1\n"
-    entry, scenario, _ = run(tmp_path, content)
-    assert field(scenario, "result") == "fail"
-    assert field(entry, "overall") == "fail"
+    content = "x = 1\n"
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "fail"
 
 
-def test_one_passing_one_skipped_is_pass_without_reason(tmp_path):
+def test_one_passing_one_skipped_is_pass(tmp_path):
     content = (
         "import pytest\n"
         "\n"
@@ -153,10 +142,10 @@ def test_one_passing_one_skipped_is_pass_without_reason(tmp_path):
         "    assert True\n"
         "\n"
         "\n"
-        "def test_skipped():\n"
+        "def test_skip():\n"
         "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    entry, scenario, _ = run(tmp_path, content)
-    assert field(scenario, "result") == "pass"
-    assert not has_field(scenario, "reason")
-    assert field(entry, "overall") == "pass"
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "pass"
+    if has_field(entry, "reason"):
+        assert field(entry, "reason") is None

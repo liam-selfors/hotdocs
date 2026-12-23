@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:8de29cf2c3bcc791028415e175f85390f59d91cb81aa14e22cbbc7d0fa63a7f0",
+  "spec_bundle_hash": "sha256:760dd2185b4f01f0b82b58dfb5b49e399e868b17f95d0debe4c0437b40cf7937",
   "spec_bundle_parts": {
-    "spec": "sha256:5f0f897ee71c610005ccf9cfc31d8df16255e54af43e5cdfb297e018dc40ef1f",
-    "dependency_code": "sha256:369d0520f7698f2a5122d7fcaf17c9b8eb397aec4151b302045b51ede9eb7d60"
+    "spec": "sha256:c547ef323441abe8a9280405af3b1c9939bfbb7ff4ecf1f8707910512a3c5849",
+    "dependency_code": "sha256:ea33104fb16a8e977c2b3700b4559f94a9f58d8b30a216b9320e01806aa45967"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T18:37:34Z",
+  "generated_at": "2026-12-23T15:20:22Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -45,139 +45,277 @@
         "id": "AC-SCENARIO-001",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-002",
         "covers": "R-SCENARIO-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-003",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-004",
         "covers": "R-SCENARIO-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-005",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-006",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-007",
         "covers": "R-SCENARIO-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-008",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-009",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-010",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-011",
         "covers": "R-SCENARIO-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-012",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-013",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-014",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-015",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-016",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-017",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-018",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-019",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-020",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-021",
         "covers": "R-SCENARIO-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-022",
         "covers": "R-SCENARIO-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-SCENARIO-023",
         "covers": "R-SCENARIO-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -263,7 +401,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -606,28 +744,28 @@
   "drivers": [],
   "code_files": {
     "gen/capability-scenario-verifier/capability_scenario_verifier.py": "sha256:1704895a4b3931e1414c027f645d9c556a8b291bf44e7d5662a9addad01bac15",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_001.py": "sha256:340664995d78bda1c2b4fd1e6e79ad50e4069d6cb0e3f8b2bd0363fe67b045f8",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_002.py": "sha256:0f8b3b4c2d05c4459a9f22554aaf230fd25515b0e58636f48c0791f2c6574be8",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_003.py": "sha256:c1564628d8b0cf5a5a468f9fba73b10709b68941844512b29e9a234a57c20373",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_004.py": "sha256:05f08999125e61ac1b9d9cca12cc08a049dafc085f111940cbd6f34d1493ef5f",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_005.py": "sha256:f5b3d689bf012f2b40bf3a134c563dbc1cb15352764a97d7005277e6129fbc8b",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_006.py": "sha256:e696faab4a8737aa86e2964699832e0011cf0f07f245afd248e339b66e5be7c5",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_007.py": "sha256:5fe145031ceb534bc67e8b6e698de7cbf54b8461e37ace494475f6718d8546f9",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_008.py": "sha256:4240cfaa7d8fd19061f70e72864b559fa49991fae1e107050dfe900f38b622be",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_009.py": "sha256:e4baed2cfd1b015aa8fee62c1fdde60406683d25549d2a8d4719d7ebe8dd5f30",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_010.py": "sha256:9912b23fa2e386667c2222af61cda4b23403e206f07be5b383bec812c655714d",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_011.py": "sha256:38627fe5367d87eba4b2d68334595aaac0eb40eb421241b60bce9f8a7927d5d2",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_012.py": "sha256:f11c0ea32ed5d1f3a87e41358ccb42647318710db48dfc5e9c27214cf52c5fef",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_013.py": "sha256:d78e96b97a4c0681fdbf52869795433ca85977cab685a9d42436e3616991eca2",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_014.py": "sha256:03ae8b0d6904ebcc0862b58b78c6d2d2e6f97fa9df4ebc9e7791d02bda7cad1d",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_015.py": "sha256:6206c1444541b03a39385b83ca53bb58737ecd5cb3f78f2a28f491b68295b059",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_016.py": "sha256:157609e1f02de38fef25b02626340fc70f21c7fa954deeb0624df21bd6f86cdd",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_017.py": "sha256:80685b260aab1354cb17acc951175227eecf12116f7021401a81e55b90a65da2",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_018.py": "sha256:6eb46fc7b2d6167ca9936e743da41a71ce4a8c110c9baa6b17c3694f33caed32",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_019.py": "sha256:e0e721a280ccbd8f506518f0cfc3bf511875f47a413e07c25359ec5a556c77b6",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_020.py": "sha256:c24f9c73b8cd6fa4ebe3716b54081d2a19f8949076b93911320138b330d722da",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_021.py": "sha256:159389ecf7ffdd9dc1d3e42aea03bc87bf2b3f3d9e7a1f9f3d8a15c9e67b4daf",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_022.py": "sha256:5f847d1d3c54e8e23c99d1d560d2e7bafb95f7d2503f9d883dd8d5c86600da2e",
-    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_023.py": "sha256:14b87aa2655a886d1d0fc61ffe6949ee4687e4ea28c67a1052465e87cbb273cb"
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_001.py": "sha256:3b1310151290b96c3c40c952fd18726a424784f038defe40383311cb6ed3e372",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_002.py": "sha256:21c3a89c8add6a2f72cc2f361fa6fb3af1434d7dc14dc3aff747b5c0646242a2",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_003.py": "sha256:e8173976806eb94784222cfcd95184b5171001fd34cd6610d37fb2c3eadeecbb",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_004.py": "sha256:75c16ddf0427d3a3389b97dc67ecec3caeb3fc6040df1ccab2882f74c049d253",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_005.py": "sha256:e15d8ddc7c3639464eb1baeeeecc7441252bc8c36de32664e7ce4c51d29cfe27",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_006.py": "sha256:ec29b56489335f10ac0371583587bbb4e1029b471fc69716a24ccb539e8ceac2",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_007.py": "sha256:7d155cbc1bf85f5205d11a5d2e976d55a4fc9e62908fcdbf80f759130dedb5e6",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_008.py": "sha256:47791370dc77a95b23ffd0f2d9f5fc9b2a3e371ff40364a48c1f67df25922211",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_009.py": "sha256:236220f2878951132b8d26abf68c46945cc66df9878075e8e6e20447dfff6f2a",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_010.py": "sha256:0783f0658e87dd58d51e6ccf7b690ef582e074964c8e42b885e9528964f3eecc",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_011.py": "sha256:82dfd781f3e05fe4474a49cd11d095f3b9d5794be2003c37f1d461d953fa82c0",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_012.py": "sha256:578879b0c4bd2b67e70135a371821a112a4ef853c39f1e4068b13890374b71b9",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_013.py": "sha256:c966189d89f38d7ecf7abcb2d41b76d3badc8d6961a5dafd80dba71bbe36b54a",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_014.py": "sha256:e86d1852c014c7a0adef9cfa3336fef09332dd8ecd48799003fdf5d2b5da8b21",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_015.py": "sha256:6e2dee14c725e6c41b6447e3960ff1309ac5ddaf25819995cd575399c2e80ef1",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_016.py": "sha256:e80bfca4e6b874dc9dcf2dc600ba944011edba7f0f7dde8b9bf97339bf68af2d",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_017.py": "sha256:9bc7683421ef66a738e4346e8b2b4845a41a54ba958bfed0b93d36bbe29bfc97",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_018.py": "sha256:5f1be9c510f9fa79d6afe2bece78fda22a4c11c3a66f425e8fc78dc8e412bb4d",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_019.py": "sha256:072338a94022074869cedfdaeb17f317dbfc68f5197bb5742e67f3211c0cd528",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_020.py": "sha256:9d54529cd4775c9fcffc05c30ab831c4975f2c0cbe46f3cc14ae4b01945db55b",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_021.py": "sha256:30e3eb406abe29e36b9f19ad8abea299a8614366af26829387e2ee23242d5d08",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_022.py": "sha256:737bc0b95788a2b2af31e143d0b1c0aaf6a7ed37fa2475410d3c81c411a92394",
+    "verification/capability-scenario-verifier/generated-test/test_ac_scenario_023.py": "sha256:6f1461dd79820ec92986570f21c098d5bad89d3b05702a6e8df3890f9ddc99da"
   }
 }

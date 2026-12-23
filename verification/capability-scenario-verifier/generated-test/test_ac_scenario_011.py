@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:76e6b96792be1218ec2ba45e50aa7c8283f6d26fa89d423d1a858eb696e9d18d
+# hotdocs-criterion: sha256:8b128a2b4a727932a876d97b3086d88c863ab7ed8c1121ff41b5a3073f3da173
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,11 +13,14 @@ def field(value, name):
 
 
 class _SentinelBackend:
-    def __repr__(self):
-        return "SENTINEL_BACKEND_AC_SCENARIO_011"
+    def __init__(self, token):
+        self.token = token
 
     def __call__(self, prompt, model, **params):
-        raise AssertionError("sentinel backend must never be called by a fake complete")
+        raise AssertionError("sentinel backend must never be invoked by the fake")
+
+    def __repr__(self):
+        return "_SentinelBackend(" + repr(self.token) + ")"
 
 
 FENCED_REPLY = (
@@ -32,23 +36,76 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _build_repo(tmp_path, reply_text, is_error):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "complete_calls.log"
-
-    # Planted python adapter (test spec).
-    _write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
+def _plant_kind_python(repo_root):
+    src = (
         "import sys\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
         "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n",
+        "            \"interpreter\": sys.executable}\n"
     )
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", src)
 
-    # Realizing component comp-foo.
+
+def _plant_fake_llm_endpoint(repo_root, log_path, reply_text, reply_error):
+    src = (
+        "import json\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "REPLY_TEXT = " + repr(reply_text) + "\n"
+        "REPLY_ERROR = " + repr(reply_error) + "\n"
+        "\n"
+        "\n"
+        "def complete(prompt, model, *, backend=None, **params):\n"
+        "    entry = {\n"
+        "        'prompt': prompt,\n"
+        "        'model': model,\n"
+        "        'backend_token': getattr(backend, 'token', None),\n"
+        "    }\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(entry) + '\\n')\n"
+        "    if REPLY_ERROR is not None:\n"
+        "        return {'text': None, 'model': model, 'backend': 'fake',\n"
+        "                'model_call_error': dict(REPLY_ERROR)}\n"
+        "    return {'text': REPLY_TEXT, 'model': model, 'backend': 'fake',\n"
+        "            'model_call_error': None}\n"
+    )
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", src)
+
+
+def _plant_fake_test_author(repo_root, log_path):
+    src = (
+        "import json\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'criterion_id': bundle['criterion_id']}) + '\\n')\n"
+        "    cid = bundle['criterion_id']\n"
+        "    name = 'test_' + cid.lower().replace('-', '_') + '.py'\n"
+        "    return {\n"
+        "        'component_id': 'comp-foo',\n"
+        "        'criterion_id': cid,\n"
+        "        'model': model,\n"
+        "        'seed': seed,\n"
+        "        'prompt_version': 'v1',\n"
+        "        'cache_hit': False,\n"
+        "        'file': {'path': 'verification/capabilities/P-X/generated-test/' + name,\n"
+        "                 'content': 'def test_x():\\n    assert True\\n'},\n"
+        "        'model_call_error': None,\n"
+        "        'repair_attempts': 0,\n"
+        "        'probe_findings': [],\n"
+        "    }\n"
+    )
+    _write(repo_root / "gen" / "test-author" / "test_author.py", src)
+
+
+def _build_repo(repo_root, llm_log, author_log, reply_text, reply_error):
+    _plant_kind_python(repo_root)
+
     _write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -62,24 +119,18 @@ def _build_repo(tmp_path, reply_text, is_error):
         "\n"
         "# Foo\n",
     )
-    _write(
-        repo_root / "gen" / "foo" / "foo.py",
-        "# MARKER_SOURCE\n"
-        "def foo():\n"
-        "    return " + repr("MARKER_SOURCE") + "\n",
-    )
+    _write(repo_root / "gen" / "foo" / "foo.py", "MARKER_SOURCE = 1\n")
 
-    # Capability P-X with one llm-judge scenario.
     _write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
         "id: P-X\n"
-        "title: Capability X\n"
+        "title: X\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# Capability X\n"
+        "# P-X\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -88,113 +139,78 @@ def _build_repo(tmp_path, reply_text, is_error):
         "\n"
         "```gherkin\n"
         "Given a foo holding MARKER_GHERKIN\n"
-        "When foo is called\n"
-        "Then it returns the marker\n"
+        "When the foo runs\n"
+        "Then the foo works\n"
         "```\n",
     )
 
-    # Fake llm-endpoint.
-    _write(
-        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "import json\n"
-        "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "REPLY_TEXT = " + repr(reply_text) + "\n"
-        "IS_ERROR = " + repr(bool(is_error)) + "\n"
-        "\n"
-        "\n"
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    with open(LOG, \"a\", encoding=\"utf-8\") as f:\n"
-        "        f.write(json.dumps({\"prompt\": prompt, \"model\": model,\n"
-        "                            \"backend_id\": id(backend),\n"
-        "                            \"backend_repr\": repr(backend)}) + \"\\n\")\n"
-        "    if IS_ERROR:\n"
-        "        return {\"text\": None, \"model\": model, \"backend\": \"fake\",\n"
-        "                \"model_call_error\": {\"category\": \"network\", \"message\": \"backend down\"}}\n"
-        "    return {\"text\": REPLY_TEXT, \"model\": model, \"backend\": \"fake\",\n"
-        "            \"model_call_error\": None}\n",
-    )
-
-    # Fake test-author (not expected to be used by an llm-judge scenario).
-    _write(
-        repo_root / "gen" / "test-author" / "test_author.py",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    return {\"component_id\": \"\", \"criterion_id\": bundle[\"criterion_id\"],\n"
-        "            \"model\": model, \"seed\": seed, \"prompt_version\": \"v1\",\n"
-        "            \"cache_hit\": False,\n"
-        "            \"file\": {\"path\": \"verification/capabilities/P-X/generated-test/test_cs_x_001.py\",\n"
-        "                     \"content\": \"def test_x():\\n    assert True\\n\"},\n"
-        "            \"model_call_error\": None, \"repair_attempts\": 0, \"probe_findings\": []}\n",
-    )
-
-    return repo_root, log_path
+    _plant_fake_llm_endpoint(repo_root, llm_log, reply_text, reply_error)
+    _plant_fake_test_author(repo_root, author_log)
 
 
-def _read_calls(log_path):
-    if not log_path.exists():
+def _read_log(path):
+    if not path.exists():
         return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _scenario(result):
+def _run(tmp_path, reply_text, reply_error):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    llm_log = logs / "complete.log"
+    author_log = logs / "author.log"
+    _build_repo(repo_root, llm_log, author_log, reply_text, reply_error)
+
+    sentinel = _SentinelBackend("sentinel-token-ac-scenario-011")
+    result = capability_scenario_verifier.run_capability_gates(
+        "P-X", repo_root, "m", llm_backend=sentinel
+    )
     report = field(result, "capability_scenario_report")
     assert report is not None
     cap = report["P-X"] if isinstance(report, dict) else getattr(report, "P-X")
     scenarios = field(cap, "scenarios")
-    matches = [s for s in scenarios if field(s, "id") == "CS-X-001"]
-    assert len(matches) == 1, scenarios
-    return matches[0]
+    matching = [s for s in scenarios if field(s, "id") == "CS-X-001"]
+    assert len(matching) == 1, scenarios
+    return matching[0], _read_log(llm_log), sentinel
 
 
-def _run(repo_root):
-    sentinel = _SentinelBackend()
-    result = capability_scenario_verifier.run_capability_gates(
-        "P-X", repo_root, "m", llm_backend=sentinel
-    )
-    return sentinel, result
+def test_fenced_reply_passes_and_complete_called_once(tmp_path):
+    scenario, calls, sentinel = _run(tmp_path, FENCED_REPLY, None)
 
-
-def test_fenced_reply_single_call_with_markers_and_pass(tmp_path):
-    repo_root, log_path = _build_repo(tmp_path, FENCED_REPLY, False)
-    sentinel, result = _run(repo_root)
-
-    calls = _read_calls(log_path)
     assert len(calls) == 1, calls
     call = calls[0]
     assert call["model"] == "m"
-    assert call["backend_id"] == id(sentinel)
-    assert call["backend_repr"] == repr(sentinel)
+    assert call["backend_token"] == sentinel.token
     assert "MARKER_SOURCE" in call["prompt"]
     assert "MARKER_GHERKIN" in call["prompt"]
 
-    scenario = _scenario(result)
     assert field(scenario, "result") == "pass"
     assert field(scenario, "rationale") == "ok"
 
 
-def test_bare_json_reply_passes(tmp_path):
-    repo_root, log_path = _build_repo(tmp_path, BARE_REPLY, False)
-    _sentinel, result = _run(repo_root)
+def test_unfenced_reply_passes(tmp_path):
+    scenario, calls, sentinel = _run(tmp_path, BARE_REPLY, None)
 
-    scenario = _scenario(result)
+    assert len(calls) == 1, calls
     assert field(scenario, "result") == "pass"
     assert field(scenario, "rationale") == "ok"
 
 
 @pytest.mark.parametrize(
-    "reply_text,is_error",
+    "reply_text, reply_error",
     [
-        (None, True),
-        ("not json", False),
-        (json.dumps({"result": "maybe"}), False),
+        (None, {"category": "network", "message": "connection refused"}),
+        ("not json", None),
+        (json.dumps({"result": "maybe"}), None),
     ],
     ids=["model_call_error", "not_json", "result_maybe"],
 )
-def test_unusable_reply_fails_as_judge_unavailable(tmp_path, reply_text, is_error):
-    repo_root, log_path = _build_repo(tmp_path, reply_text, is_error)
-    _sentinel, result = _run(repo_root)
+def test_bad_reply_fails_judge_unavailable(tmp_path, reply_text, reply_error):
+    scenario, calls, sentinel = _run(tmp_path, reply_text, reply_error)
 
-    scenario = _scenario(result)
+    assert len(calls) == 1, calls
     assert field(scenario, "result") == "fail"
     rationale = field(scenario, "rationale")
     assert isinstance(rationale, str)
