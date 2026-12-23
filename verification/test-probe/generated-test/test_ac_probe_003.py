@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9481481da453975d191d8a58e2231d2e794de16e9d02ecf76897a27fd486f6f4
+# hotdocs-criterion: sha256:73193296d31a5b8c562b1ce19c31d61dddf1f0e3cfcd8c63f96f762b56afc19f
 import test_probe
 
 
@@ -6,56 +6,44 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def finding_field(finding, name):
-    return finding[name] if isinstance(finding, dict) else getattr(finding, name)
-
-
-SOURCE_LINES = [
-    "import json",
-    "import your_module_here",
-    "from slugify import slugify",
-    "try:",
-    "    import nosuchpkg_optional",
-    "except ImportError:",
-    "    nosuchpkg_optional = None",
-    "",
-    "def test_a():",
-    "    assert slugify('A') == 'a'",
-]
-
-SOURCE = (
-    "import json\nimport your_module_here\nfrom slugify import slugify\ntry:\n"
-    "    import nosuchpkg_optional\nexcept ImportError:\n"
-    "    nosuchpkg_optional = None\n\ndef test_a():\n"
+SOURCE_WITH_UNKNOWN = (
+    "import json\n"
+    "import your_module_here\n"
+    "from slugify import slugify\n"
+    "try:\n"
+    "    import nosuchpkg_optional\n"
+    "except ImportError:\n"
+    "    nosuchpkg_optional = None\n"
+    "\n"
+    "def test_a():\n"
     "    assert slugify('A') == 'a'\n"
 )
 
 
-def unknown_imports(report):
+def _unknown_imports(report):
     findings = field(report, "findings")
-    return [f for f in findings if finding_field(f, "kind") == "unknown_import"]
+    return [f for f in findings if field(f, "kind") == "unknown_import"]
 
 
 def test_unknown_import_reported_once_with_line_and_message():
-    assert SOURCE == "\n".join(SOURCE_LINES) + "\n"
-    report = test_probe.probe(SOURCE, {}, "slugify")
+    report = test_probe.probe(SOURCE_WITH_UNKNOWN, {}, "slugify")
     assert field(report, "ok") is False
-    unknown = unknown_imports(report)
+    unknown = _unknown_imports(report)
     assert len(unknown) == 1
-    assert finding_field(unknown[0], "line") == 2
-    assert finding_field(unknown[0], "message") == "cannot import 'your_module_here'"
+    finding = unknown[0]
+    assert field(finding, "line") == 2
+    assert field(finding, "message") == "cannot import 'your_module_here'"
 
 
-def test_source_without_second_line_has_no_unknown_import():
-    lines = SOURCE.split("\n")
-    del lines[1]
-    source = "\n".join(lines)
+def test_without_second_line_no_unknown_import():
+    lines = SOURCE_WITH_UNKNOWN.split("\n")
+    source = "\n".join(lines[:1] + lines[2:])
     assert "your_module_here" not in source
     report = test_probe.probe(source, {}, "slugify")
-    assert unknown_imports(report) == []
+    assert _unknown_imports(report) == []
 
 
-def test_relative_stdlib_and_guarded_imports_are_not_reported():
+def test_relative_stdlib_dotted_and_guarded_imports_not_reported():
     source = (
         "from . import helpers\n"
         "from os import path\n"
@@ -65,9 +53,8 @@ def test_relative_stdlib_and_guarded_imports_are_not_reported():
         "except (OSError, ImportError):\n"
         "    yaml_nonexistent_q = None\n"
         "\n"
-        "\n"
         "def test_sep():\n"
         "    assert path.sep\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    assert unknown_imports(report) == []
+    assert _unknown_imports(report) == []

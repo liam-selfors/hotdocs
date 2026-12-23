@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:05d6e8c9ed354e147242746acfd732329bf645d72399cab074ed491b1a6c7e98
+# hotdocs-criterion: sha256:603f4c45dd4c60c544a66e0fcefdf3b517bdbe0ca267b68ae967b71fc91a0c48
 import os
+import stat
 import sys
 
 import test_probe
@@ -19,28 +20,31 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_wrapper(tmp_path):
+def _plant_wrapper(tmp_path):
     w = tmp_path
     site = w / "site"
-    site.mkdir(parents=True, exist_ok=True)
+    site.mkdir()
     (site / "wraponly_pkg.py").write_text("")
-    wrapper = w / "pywrap"
-    script = (
+    pywrap = w / "pywrap"
+    text = (
         "#!/bin/sh\n"
         + 'PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}'
-        + str(site)
-        + '" exec \''
+        + str(w)
+        + '/site" exec \''
         + sys.executable
         + '\' "$@"\n'
     )
-    wrapper.write_text(script)
-    os.chmod(str(wrapper), 0o755)
-    return str(wrapper)
+    pywrap.write_text(text)
+    os.chmod(str(pywrap), 0o755)
+    assert os.stat(str(pywrap)).st_mode & stat.S_IXUSR
+    return str(pywrap)
 
 
-def test_wrapper_interpreter_resolves_wrapper_only_import(tmp_path):
-    interpreter = make_wrapper(tmp_path)
+def test_wrapper_interpreter_resolves_its_own_imports(tmp_path):
+    interpreter = _plant_wrapper(tmp_path)
+
     report = test_probe.probe(SOURCE, {}, "slugify", interpreter=interpreter)
+
     findings = field(report, "findings")
     assert findings == [], findings
     assert field(report, "ok") is True
@@ -48,13 +52,17 @@ def test_wrapper_interpreter_resolves_wrapper_only_import(tmp_path):
     assert field(report, "tests_reached") == 1
 
 
-def test_default_interpreter_cannot_import_wrapper_only_package(tmp_path):
-    make_wrapper(tmp_path)
+def test_default_interpreter_cannot_import_wraponly_pkg(tmp_path):
+    _plant_wrapper(tmp_path)
+
     report = test_probe.probe(SOURCE, {}, "slugify")
+
     assert field(report, "ok") is False
     findings = field(report, "findings")
+    assert isinstance(findings, list)
     assert len(findings) == 1, findings
     finding = findings[0]
     assert field(finding, "kind") == "unknown_import"
+    assert field(finding, "severity") == "error"
     assert field(finding, "line") == 1
     assert field(finding, "message") == "cannot import 'wraponly_pkg'"

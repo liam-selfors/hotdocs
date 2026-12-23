@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0c1b6114e5452dcc8e640aaf3bc8401d51e1e124a4d83cb3189e0e16ef7e1c7c
+# hotdocs-criterion: sha256:a132b68ad534ac8ec2941888083b15d86c71945c4234651f2725a38c1e50ecc1
 import os
 import tempfile
 
@@ -18,7 +18,7 @@ def _temp_dirs():
     return names
 
 
-def test_clean_source_reaches_stub_and_leaves_no_temp_dir():
+def test_reaching_test_gives_clean_report_and_leaves_no_temp_dir():
     source = (
         "import slugify\n"
         "\n"
@@ -40,7 +40,10 @@ def test_clean_source_reaches_stub_and_leaves_no_temp_dir():
 
 def test_findings_ordered_by_check_and_to_dict_shape():
     source = (
-        "import zz_no_such_module_q\n\ndef test_x():\n    assert undefined_q == 1\n"
+        "import zz_no_such_module_q\n"
+        "\n"
+        "def test_x():\n"
+        "    assert undefined_q == 1\n"
     )
     report = test_probe.probe(source, {}, "slugify")
     findings = list(field(report, "findings"))
@@ -48,28 +51,32 @@ def test_findings_ordered_by_check_and_to_dict_shape():
 
     assert "undefined_name" in kinds
     assert "unknown_import" in kinds
-    undefined_idx = kinds.index("undefined_name")
-    unknown_idx = kinds.index("unknown_import")
-    assert undefined_idx < unknown_idx
+    undefined_index = next(
+        i for i, f in enumerate(findings)
+        if field(f, "kind") == "undefined_name" and field(f, "line") == 4
+    )
+    unknown_index = next(
+        i for i, f in enumerate(findings)
+        if field(f, "kind") == "unknown_import" and field(f, "line") == 1
+    )
+    assert unknown_index > undefined_index
+    for i, f in enumerate(findings):
+        if field(f, "kind") == "unknown_import":
+            assert i > undefined_index
 
-    assert field(findings[undefined_idx], "line") == 4
-    assert field(findings[unknown_idx], "line") == 1
-    assert field(report, "ok") is False
-
-    as_dict = report.to_dict()
-    assert isinstance(as_dict, dict)
-    entries = as_dict["findings"]
-    assert isinstance(entries, list)
-    assert len(entries) == len(findings)
-    for entry in entries:
+    data = report.to_dict()
+    assert isinstance(data, dict)
+    assert isinstance(data["findings"], list)
+    assert len(data["findings"]) == len(findings)
+    assert len(data["findings"]) >= 2
+    for entry in data["findings"]:
         assert isinstance(entry, dict)
-        for key in ("kind", "severity", "line", "message"):
-            assert key in entry
+        assert set(entry.keys()) == {"kind", "severity", "line", "message"}
 
 
 def test_same_line_undefined_names_ordered_by_message():
     source = (
-        "\n"
+        "x = 1\n"
         "\n"
         "\n"
         "def test_x():\n"
@@ -78,9 +85,9 @@ def test_same_line_undefined_names_ordered_by_message():
     report = test_probe.probe(source, {}, "slugify")
     findings = list(field(report, "findings"))
     undefined = [f for f in findings if field(f, "kind") == "undefined_name"]
+    messages = [field(f, "message") for f in undefined]
 
-    assert [field(f, "line") for f in undefined] == [5, 5]
-    assert [field(f, "message") for f in undefined] == [
-        "undefined name 'alpha_q'",
-        "undefined name 'zeta_q'",
-    ]
+    assert len(undefined) == 2
+    for f in undefined:
+        assert field(f, "line") == 5
+    assert messages == ["undefined name 'alpha_q'", "undefined name 'zeta_q'"]

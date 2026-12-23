@@ -1,32 +1,42 @@
-# hotdocs-criterion: sha256:3bd0d29f4da6c3951682e39486d1b36b264c40c14b0b473f2f1031d4c532ea7c
+# hotdocs-criterion: sha256:072c284be2bcc85aee7d01b9d5acc8feaadad9d436bfaaf04975839aaf1f85f7
+"""AC-PROBE-004: probe compares each fake's parameter count with the
+interface it stands in for (R-PROBE-004)."""
+
 import test_probe
-
-
-INTERFACES_1 = {
-    "comp-bar": "bar_get(key: str, default: dict[str, str]) -> str\nbar_put(*, key: str) -> None"
-}
-
-INTERFACES_5 = {
-    "comp-bar": "bar_get(a: int, /, b: dict[str, tuple[int, int]], *, c: str) -> str"
-}
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def mismatches(report):
-    findings = field(report, "findings")
-    return [f for f in findings if field(f, "kind") == "fake_signature_mismatch"]
+BUNDLE = {
+    "dependency_interfaces": {
+        "comp-bar": (
+            "bar_get(key: str, default: dict[str, str]) -> str\n"
+            "bar_put(*, key: str) -> None"
+        )
+    }
+}
 
 
-def top_level_defs():
+def _mismatches(report):
+    return [
+        f for f in field(report, "findings")
+        if field(f, "kind") == "fake_signature_mismatch"
+    ]
+
+
+def _line_of(lines, text):
+    return lines.index(text) + 1
+
+
+def _top_level(bar_get_def):
     return [
         "import slugify as target",
         "",
         "",
-        "def bar_get(key):",
-        "    return 'v'",
+        bar_get_def,
+        '    return "v"',
         "",
         "",
         "def bar_put(key):",
@@ -43,91 +53,62 @@ def top_level_defs():
     ]
 
 
-def def_line(lines, prefix):
-    for index, text in enumerate(lines):
-        if text.startswith(prefix):
-            return index + 1
-    raise AssertionError("no line starts with " + repr(prefix))
-
-
-def test_monkeypatch_installed_fake_with_wrong_arity_is_reported():
-    lines = top_level_defs() + [
-        "def test_uses_fakes(monkeypatch):",
-        "    monkeypatch.setattr(target, \"bar_get\", alias)",
-        "    monkeypatch.setattr(target, \"bar_put\", bar_put)",
-        "    assert target.slugify('a b') == 'a-b'",
+def test_monkeypatch_installed_fakes_one_mismatch():
+    lines = _top_level("def bar_get(key):") + [
+        "def test_fakes(monkeypatch):",
+        '    monkeypatch.setattr(target, "bar_get", alias)',
+        '    monkeypatch.setattr(target, "bar_put", bar_put)',
+        '    assert target.bar_get("k") == "v"',
         "",
     ]
     source = "\n".join(lines)
-    bundle = {"dependency_interfaces": dict(INTERFACES_1)}
+    def_line = _line_of(lines, "def bar_get(key):")
 
-    report = test_probe.probe(source, bundle, "slugify")
+    report = test_probe.probe(source, BUNDLE, "slugify")
 
-    found = mismatches(report)
-    assert len(found) == 1, found
-    finding = found[0]
-    assert field(finding, "line") == def_line(lines, "def bar_get(")
-    assert field(finding, "message") == (
+    found = _mismatches(report)
+    assert len(found) == 1, field(report, "findings")
+    assert field(found[0], "line") == def_line
+    assert field(found[0], "message") == (
         "bar_get takes 1 parameters; the interface of comp-bar gives 2"
     )
-    assert field(finding, "severity") == "error"
 
 
-def test_setattr_and_attribute_assignment_install_fakes_too():
-    lines = top_level_defs() + [
-        "def test_uses_fakes(monkeypatch):",
-        "    setattr(target, \"bar_get\", alias)",
+def test_setattr_and_attribute_assignment_install_fakes():
+    lines = _top_level("def bar_get(key):") + [
+        "def test_fakes(monkeypatch):",
+        '    setattr(target, "bar_get", alias)',
         "    target.bar_put = bar_put",
-        "    monkeypatch.setattr(target, \"other\", other)",
-        "    assert target.slugify('a b') == 'a-b'",
+        '    monkeypatch.setattr(target, "other", other)',
+        '    assert target.bar_get("k") == "v"',
         "",
     ]
     source = "\n".join(lines)
-    bundle = {"dependency_interfaces": dict(INTERFACES_1)}
+    def_line = _line_of(lines, "def bar_get(key):")
 
-    report = test_probe.probe(source, bundle, "slugify")
+    report = test_probe.probe(source, BUNDLE, "slugify")
 
-    found = mismatches(report)
-    assert len(found) == 1, found
-    finding = found[0]
-    assert field(finding, "line") == def_line(lines, "def bar_get(")
-    assert field(finding, "message") == (
+    found = _mismatches(report)
+    assert len(found) == 1, field(report, "findings")
+    assert field(found[0], "line") == def_line
+    assert field(found[0], "message") == (
         "bar_get takes 1 parameters; the interface of comp-bar gives 2"
     )
 
 
 def test_star_args_fake_satisfies_any_count():
-    lines = [
-        "import slugify as target",
-        "",
-        "",
-        "def bar_get(*args):",
-        "    return 'v'",
-        "",
-        "",
-        "def bar_put(key):",
-        "    return None",
-        "",
-        "",
-        "def other(a, b, c):",
-        "    return a",
-        "",
-        "",
-        "alias = bar_get",
-        "",
-        "",
-        "def test_uses_fakes(monkeypatch):",
-        "    monkeypatch.setattr(target, \"bar_get\", alias)",
-        "    monkeypatch.setattr(target, \"bar_put\", bar_put)",
-        "    assert target.slugify('a b') == 'a-b'",
+    lines = _top_level("def bar_get(*args):") + [
+        "def test_fakes(monkeypatch):",
+        '    monkeypatch.setattr(target, "bar_get", alias)',
+        '    monkeypatch.setattr(target, "bar_put", bar_put)',
+        '    assert target.bar_get("k") == "v"',
         "",
     ]
     source = "\n".join(lines)
-    bundle = {"dependency_interfaces": dict(INTERFACES_1)}
 
-    report = test_probe.probe(source, bundle, "slugify")
+    report = test_probe.probe(source, BUNDLE, "slugify")
 
-    assert mismatches(report) == []
+    assert _mismatches(report) == [], field(report, "findings")
 
 
 def test_helper_installed_nowhere_is_not_a_fake():
@@ -136,55 +117,58 @@ def test_helper_installed_nowhere_is_not_a_fake():
         "",
         "",
         "def bar_get():",
-        "    return 'a b'",
+        '    return "k"',
         "",
         "",
         "def test_uses_helper():",
-        "    assert target.slugify(bar_get()) == 'a-b'",
+        "    assert target.slugify(bar_get()) == bar_get()",
         "",
     ]
     source = "\n".join(lines)
-    bundle = {"dependency_interfaces": dict(INTERFACES_1)}
 
-    report = test_probe.probe(source, bundle, "slugify")
+    report = test_probe.probe(source, BUNDLE, "slugify")
 
-    assert mismatches(report) == []
+    assert _mismatches(report) == [], field(report, "findings")
 
 
-def test_fake_module_in_string_literal_is_checked_and_bracket_commas_do_not_split():
+def test_string_literal_fake_and_bracketed_interface():
+    bundle = {
+        "dependency_interfaces": {
+            "comp-bar": (
+                "bar_get(a: int, /, b: dict[str, tuple[int, int]], *, c: str)"
+                " -> str"
+            )
+        }
+    }
     lines = [
         "import slugify as target",
         "",
         "",
         "def bar_get(a, b, *, c):",
-        "    return 'v'",
+        '    return "v"',
         "",
         "",
-        "x = y = bar_get",
-        "",
-        "FAKE_SOURCE = \"\"\"",
-        "# a fake module of comp-bar",
+        "def test_fake(monkeypatch, tmp_path):",
+        '    monkeypatch.setattr(target, "bar_get", bar_get)',
+        '    source = """',
+        "import json",
         "def bar_get(a, b):",
-        "    return 'v'",
-        "\"\"\"",
-        "",
-        "",
-        "def test_uses_fakes(monkeypatch):",
-        "    monkeypatch.setattr(target, \"bar_get\", bar_get)",
-        "    assert target.slugify('a b') == 'a-b'",
+        "    return json.dumps([a, b])",
+        '"""',
+        '    (tmp_path / "comp_bar.py").write_text(source)',
+        "    x = y = bar_get",
+        "    assert x is y",
         "",
     ]
-    assert lines[9].startswith("FAKE_SOURCE = \"\"\"")
+    assert lines[9].endswith('"""')
     assert lines[11] == "def bar_get(a, b):"
     source = "\n".join(lines)
-    bundle = {"dependency_interfaces": dict(INTERFACES_5)}
 
     report = test_probe.probe(source, bundle, "slugify")
 
-    found = mismatches(report)
-    assert len(found) == 1, found
-    finding = found[0]
-    assert field(finding, "line") == 12
-    assert field(finding, "message") == (
+    found = _mismatches(report)
+    assert len(found) == 1, field(report, "findings")
+    assert field(found[0], "line") == 12
+    assert field(found[0], "message") == (
         "bar_get takes 2 parameters; the interface of comp-bar gives 3"
     )
