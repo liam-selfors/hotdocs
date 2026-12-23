@@ -88,7 +88,10 @@ are, in this order:
    last of all
 
 A sealed component (`R-GATE-007`) then makes exactly these calls, in
-this order, and never `run_attempts`:
+this order, and never `run_attempts`. With `reverify_only` true, it
+first calls `provenance-checker`'s `check_sealed_provenance(component_id,
+repo_root)`, and on a result whose `hit` is true makes none of them
+(`R-GATE-017`, `D453`):
 
 1. `generation-loop`'s `test_author, judge = make_closures(model, seed,
    repo_root, llm_backend)`

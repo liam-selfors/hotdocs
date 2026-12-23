@@ -106,7 +106,10 @@ records when its tests pass. A component that fails, or whose spec or
 code changed since it was verified, is left exactly as it was and
 reported, so you can run `hotdocs generate <component-id>` for it once
 you have looked. The second records the capability scenarios. Then
-`hotdocs verify` should report ready.
+`hotdocs verify` should report ready. A component whose dependency's
+interface changed is refused too, since that changes its spec: run
+plain `hotdocs generate <component-id>` for it, which re-verifies the
+committed code first and generates only when that fails.
 
 ## Before pushing
 
