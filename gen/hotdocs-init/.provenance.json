@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T17:39:01Z",
+  "generated_at": "2026-12-22T19:55:24Z",
   "verification_run_id": "hotdocs-init-attempt-2",
   "verification_report": {
     "component_id": "comp-hotdocs-init",
@@ -153,6 +153,7 @@
       "R-INIT-010": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9050279329608939,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -227,7 +228,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -236,191 +237,181 @@
     "matches": [],
     "allowed": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 22,
-        "rule_id": "Hex High Entropy String"
+        "line": 22
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-001.md",
-        "line": 10,
-        "rule_id": "AWS Access Key"
+        "line": 10
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-004b.md",
-        "line": 8,
-        "rule_id": "Hex High Entropy String"
+        "line": 8
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-008.md",
-        "line": 7,
-        "rule_id": "AWS Access Key"
+        "line": 7
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-008.md",
-        "line": 9,
-        "rule_id": "AWS Access Key"
+        "line": 9
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-009.md",
-        "line": 7,
-        "rule_id": "AWS Access Key"
+        "line": 7
       },
       {
+        "rule_id": "Base64 High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-010.md",
-        "line": 8,
-        "rule_id": "Base64 High Entropy String"
+        "line": 8
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-010.md",
-        "line": 9,
-        "rule_id": "Hex High Entropy String"
+        "line": 9
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-013.md",
-        "line": 11,
-        "rule_id": "AWS Access Key"
+        "line": 11
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-014.md",
-        "line": 12,
-        "rule_id": "AWS Access Key"
+        "line": 12
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-014.md",
-        "line": 23,
-        "rule_id": "Hex High Entropy String"
+        "line": 23
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-015.md",
-        "line": 9,
-        "rule_id": "AWS Access Key"
+        "line": 9
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-016.md",
-        "line": 7,
-        "rule_id": "AWS Access Key"
+        "line": 7
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-016.md",
-        "line": 27,
-        "rule_id": "AWS Access Key"
+        "line": 27
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 7,
-        "rule_id": "AWS Access Key"
+        "line": 7
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 8,
-        "rule_id": "Hex High Entropy String"
+        "line": 8
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 9,
-        "rule_id": "AWS Access Key"
+        "line": 9
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-018.md",
-        "line": 7,
-        "rule_id": "AWS Access Key"
+        "line": 7
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11,
-        "rule_id": "Hex High Entropy String"
+        "line": 11
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11,
-        "rule_id": "Hex High Entropy String"
+        "line": 11
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
-        "line": 12,
-        "rule_id": "AWS Access Key"
+        "line": 12
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
-        "line": 12,
-        "rule_id": "Hex High Entropy String"
+        "line": 12
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
-        "line": 24,
-        "rule_id": "AWS Access Key"
+        "line": 24
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359,
-        "rule_id": "AWS Access Key"
+        "line": 10359
       },
       {
+        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368,
-        "rule_id": "AWS Access Key"
+        "line": 10368
       },
       {
+        "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370,
-        "rule_id": "Base64 High Entropy String"
+        "line": 10370
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7,
-        "rule_id": "Hex High Entropy String"
+        "line": 90
       },
       {
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28,
-        "rule_id": "Hex High Entropy String"
-      },
-      {
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15,
-        "rule_id": "Hex High Entropy String"
-      },
-      {
+        "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
-        "line": 13,
-        "rule_id": "AWS Access Key"
+        "line": 13
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
-        "line": 18,
-        "rule_id": "Hex High Entropy String"
+        "line": 18
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
-        "line": 19,
-        "rule_id": "Hex High Entropy String"
+        "line": 19
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 16,
-        "rule_id": "Hex High Entropy String"
+        "line": 16
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 16,
-        "rule_id": "Hex High Entropy String"
+        "line": 16
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 21,
-        "rule_id": "Hex High Entropy String"
+        "line": 21
       },
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 21,
-        "rule_id": "Hex High Entropy String"
+        "line": 21
       }
     ],
     "digests": [
       {
+        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
-        "line": 13,
-        "rule_id": "Hex High Entropy String"
+        "line": 13
       }
     ],
     "unused_allowlist_entries": [
@@ -457,7 +448,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -539,7 +538,7 @@
     ],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "assets": [
     {
@@ -577,5 +576,23 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/hotdocs-init/hotdocs_init.py": "sha256:d1572e67c1bf6e97c8eb8ea72be2ad38f9d280c7fb8de414d246fb18e4f62b4f",
+    "gen/hotdocs-init/schemas/hotdocs-toml.schema.json": "sha256:f58fcb61f4f5ea29aeb888a2b9b5369de59ffcc1b753e1d90de4e746d181f24a",
+    "verification/hotdocs-init/generated-test/test_ac_init_001.py": "sha256:9ce195c192cea4ac8b7cc156417426e2b1e48001caa6b804b51c38dd7b451dce",
+    "verification/hotdocs-init/generated-test/test_ac_init_002.py": "sha256:44d4b81201b20cbfb3124eb3946e4b60572291d65b04f407507438c750a570dc",
+    "verification/hotdocs-init/generated-test/test_ac_init_003.py": "sha256:930da8d50a40c8ff9d7c7216a48f17deb0ba00d92eabe8e37dfdaeef9f75a034",
+    "verification/hotdocs-init/generated-test/test_ac_init_004.py": "sha256:c57b2eb9f44194a83e54fb278301c59d74c25511a2367508d642d1da6feeeeb5",
+    "verification/hotdocs-init/generated-test/test_ac_init_005.py": "sha256:206f0bb20297fa649b43363752545a89edc5309c323ac8dcd4c8729e0e0d230d",
+    "verification/hotdocs-init/generated-test/test_ac_init_006.py": "sha256:f03a8989990d55e997c82ef4311f01647ebc3930ada3e17bbba63e7955ebf313",
+    "verification/hotdocs-init/generated-test/test_ac_init_007.py": "sha256:068fbef37edf2d33fad125aa6b1376923faf81d7c122f3a9cc8509e1d412af87",
+    "verification/hotdocs-init/generated-test/test_ac_init_008.py": "sha256:86199cd7628aac1f33fc85b2bdb624a88c2d498470837adbe1ec8cf1f182b7c7",
+    "verification/hotdocs-init/generated-test/test_ac_init_009.py": "sha256:fa3c766a16f2e68700aed2b090dc0dd7daa0feb6a61ecfadacd09713fe56748e",
+    "verification/hotdocs-init/generated-test/test_ac_init_010.py": "sha256:1fd6c04a50e114613f99b27145e8f9d87b342ee1913f6e8a73ad1dce9fa65a05",
+    "verification/hotdocs-init/generated-test/test_ac_init_011.py": "sha256:d7122fc0791cc09197cb053fddbaa78eb18996bd449d068fb92205b8ec9fa119",
+    "verification/hotdocs-init/generated-test/test_ac_init_012.py": "sha256:bdf2329115bb25b0df16051d196abb12c383017d8c4842c60df1d4a52fc086fd",
+    "verification/hotdocs-init/generated-test/test_ac_init_013.py": "sha256:9de58df34053acf8451983991704d19de522a319f5c9fda98281881c208cab2b",
+    "verification/hotdocs-init/generated-test/test_ac_init_014.py": "sha256:41c50a373323922c271166c0e10fa530bed6f469d2104b9574cdf0ccbf443985"
+  }
 }

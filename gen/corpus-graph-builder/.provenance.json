@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:02c04cac3edbd7b58ceddacb3932be57550f2a65ba1b79757d16e96ed4a484f3",
+  "spec_bundle_hash": "sha256:19d9589baa6efced22ec7b1b9fe3aefd3c4994f26e72854d602c3b81e252b14c",
   "spec_bundle_parts": {
-    "spec": "sha256:a384a1940659f7a8ab920b281df57f72673d605353762e24767c3dfcbc3cd9ce",
-    "dependency_code": "sha256:fe07f9b440ed34a5296264b7aff8e980d7cdf1f3a9fa62f2b36bd9bf80336103"
+    "spec": "sha256:d8cd7acf9a575968f7d00d0b737c1bf4780a4816b158d2ffd6d817acc63d0d1a",
+    "dependency_code": "sha256:146f63b56fce47b7fedfcc5b9c11952cbf5aa6f808b057db08b2f11359a63f26"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T10:40:52Z",
+  "generated_at": "2026-12-22T18:41:18Z",
   "verification_run_id": "corpus-graph-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-graph-builder",
@@ -203,7 +203,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -347,16 +347,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -433,7 +423,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -553,5 +551,26 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/corpus-graph-builder/corpus_graph_builder/__init__.py": "sha256:869a45c0e4a00dc794a387cf7a9e9458dcb4a4669f5c033c7c1b41de2ad68254",
+    "gen/corpus-graph-builder/corpus_graph_builder/cli.py": "sha256:deb3f048d829364ce941f4db38ade80fc690ceeb388371ae62614fe02ff6065b",
+    "gen/corpus-graph-builder/schemas/graph.schema.json": "sha256:f4521f4ff037014ba750cca4840df3699cafc729d4f510f6265a39cf94a78824",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_001.py": "sha256:95f1a8c6324337246d83ec1b2ccc96de24d49cb81090699349bed4ede8eed368",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_002.py": "sha256:0c7596b04c8192b4864bf0d57a0f239fe4a4e18a5f0173f7c41a7f3e25e82012",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_003.py": "sha256:0ff6c3f84835660302f6c37d2d0882529cd4b70fa9ebd4d18c8cecc1e6eea4fc",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_004.py": "sha256:879aa0d15691daf3975c1fe83080b59413336b66793683d7363f4927ab4c336e",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_005.py": "sha256:664a310bda8616faaf83581daf84d94d7619bcdce1720e223feb8e7295ec9a2d",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_006.py": "sha256:81a6188bd0f23ebf6ce23db533f89a323789c2d9d6bac7afa02969c5487b7269",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_007.py": "sha256:13b7273358d6321249cd4aec26d529d9e13378ddd69fca52efb694267024c699",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_008.py": "sha256:05573a4606d69b4c7cb5f6326c6749f355834f555b27d759df1de9a4e67f59ad",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_009.py": "sha256:45cfa48f00e3c564d2e0e8f81bc88d37e4fcecddd59bf092c99bb58d29c011db",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_010.py": "sha256:0fb2a5b5b466f456293a770cfbc9eea3d5651f51821dcf4c7bb85cbedf376679",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_011.py": "sha256:21189ae148c4612595a0726a6644c1eb7f3fe4590a6329e5a71764c5dc7d9097",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_012.py": "sha256:e630e56485fcc2c4b9c5ddc4b159460e43eb08063853872c91389eb96c05988f",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_013.py": "sha256:44eb233c8d21aac6fc0b39ceb605506cb65e3c11d61d34424b1413154b19b7d3",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_014.py": "sha256:2e07d11c2e2e21d733e12497aba78d84676d5e3fc160741909e685bb3812139b",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_015.py": "sha256:6ad1337983680b725d7b866fc4a60f7d795579b3d9522c7afd31c433cd1da21f",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_016.py": "sha256:cbbb1df13eb7be4d68be0644d0c7b4ff84f2acf517a51266ee2031de38708914"
+  }
 }

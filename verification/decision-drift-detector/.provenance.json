@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T10:42:50Z",
+  "generated_at": "2026-12-22T18:43:56Z",
   "verification_run_id": "decision-drift-detector-attempt-1",
   "verification_report": {
     "component_id": "comp-decision-drift-detector",
@@ -135,7 +135,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -279,16 +279,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -365,7 +355,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -477,5 +475,14 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/decision-drift-detector/decision_drift_detector.py": "sha256:4a80fcbf040cc69e2bb4e178d6d9a162bbdfe0f03d0bcab54fec2e7eb5ad3b2e",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_001.py": "sha256:0fa520b1577c6066bcc25236095c6c2769597f6a396a2f588a7fa2d2d99be3c2",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_002.py": "sha256:5d6814b30c0791459c45889ec279771c68143027c861c731241ff379bf1636ba",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_003.py": "sha256:d8e56e7f3a0d1fbc3769a4e7d8e61f1d8651acd24ca877a6161ec55fdc4d9aaa",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_004.py": "sha256:cc16b86a94995a7825cf0deb45cf24dcceaa22866aa70ac2af004a35ed65d2db",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_005.py": "sha256:377317dfd674118f73ddc6193f94d30c721222dbf14dba8a86414b74f9f5b30e",
+    "verification/decision-drift-detector/generated-test/test_ac_drift_006.py": "sha256:30d09d459ae88f8fdb9dab609c4bf61b985dc85cad5a2b15d08ea2d27479915c"
+  }
 }

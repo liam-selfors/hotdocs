@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-21T10:12:11Z",
+  "generated_at": "2026-12-23T00:35:00Z",
   "verification_run_id": "upstream-linker-attempt-1",
   "verification_report": {
     "component_id": "comp-upstream-linker",
@@ -45,157 +45,79 @@
         "id": "AC-UPLINK-001",
         "covers": "R-UPLINK-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-002",
         "covers": "R-UPLINK-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-003",
         "covers": "R-UPLINK-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-004",
         "covers": "R-UPLINK-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-005",
         "covers": "R-UPLINK-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-006",
         "covers": "R-UPLINK-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-007",
         "covers": "R-UPLINK-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-008",
         "covers": "R-UPLINK-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-009",
         "covers": "R-UPLINK-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-010",
         "covers": "R-UPLINK-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-011",
         "covers": "R-UPLINK-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-012",
         "covers": "R-UPLINK-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UPLINK-013",
         "covers": "R-UPLINK-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -208,6 +130,7 @@
       "R-UPLINK-007": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9099099099099099,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -408,17 +331,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -497,7 +410,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -609,5 +530,21 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/upstream-linker/upstream_linker.py": "sha256:e7e13b3f4495500bedb00d6d98fdac5fd3273618ae5123667c33e64033e547a5",
+    "verification/upstream-linker/generated-test/test_ac_uplink_001.py": "sha256:ffe51b945fca74152523ac77c28e70ba6184b708aa42bb32e09d3b30fb7853a3",
+    "verification/upstream-linker/generated-test/test_ac_uplink_002.py": "sha256:9f64c5e0900f5e0a2e272c0fe27b2ebb7aadd56d79bf59424c7879d3f0c5edb5",
+    "verification/upstream-linker/generated-test/test_ac_uplink_003.py": "sha256:6cbc774f3782e79b55715e053b4745a57898ecd7ab2b51076fa0646bd51f7a71",
+    "verification/upstream-linker/generated-test/test_ac_uplink_004.py": "sha256:992cba6ba4034139e593bb2709971e1a59b40952cce92544ce9234429790d1c7",
+    "verification/upstream-linker/generated-test/test_ac_uplink_005.py": "sha256:bd67985ce44180124cba57fb8b25cd878947196df24e82bf07d22e9ba8ff5a70",
+    "verification/upstream-linker/generated-test/test_ac_uplink_006.py": "sha256:e03470b29b825b3352de2769b26271a6a62e0e2a4ff33cce46d2fb6fc3846130",
+    "verification/upstream-linker/generated-test/test_ac_uplink_007.py": "sha256:d59a60a6e4d733acd720f11ca4e952ee7b7850c716d733825af847991d61058b",
+    "verification/upstream-linker/generated-test/test_ac_uplink_008.py": "sha256:346c2d5f8c2d0550bfa0e333024efb07edf12f098c47c2768166727f05c74ed6",
+    "verification/upstream-linker/generated-test/test_ac_uplink_009.py": "sha256:06ea2e7aac6a48a701195a36a500442f64ac917f467695ffd00a4f78ea281a79",
+    "verification/upstream-linker/generated-test/test_ac_uplink_010.py": "sha256:f86ce5c1836723f7c0c3bee96946b24f9ea9b320b0f92bef71fc0d15e6b89f5a",
+    "verification/upstream-linker/generated-test/test_ac_uplink_011.py": "sha256:a44a6d9772c9f339f08c2047b7e1326212a94fa549740ee71ee0e194c3844fd4",
+    "verification/upstream-linker/generated-test/test_ac_uplink_012.py": "sha256:c6ee2310caa520ce73ab8b58e304d88a7d8b8122d0ca73718fea31fd253a9023",
+    "verification/upstream-linker/generated-test/test_ac_uplink_013.py": "sha256:12d5b305eef709137712480eaa83ba5d6aeaec5fc15300f9b5c60852d4541849"
+  }
 }

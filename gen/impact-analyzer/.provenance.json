@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T00:18:07Z",
+  "generated_at": "2026-12-22T20:09:46Z",
   "verification_run_id": "impact-analyzer-attempt-1",
   "verification_report": {
     "component_id": "comp-impact-analyzer",
@@ -172,6 +172,7 @@
       "R-IMPACT-013": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9354838709677419,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -368,17 +369,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -457,7 +448,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -569,5 +568,27 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/impact-analyzer/impact_analyzer.py": "sha256:8e883b87d8b158a4578ab2f97d0444e1d0dd26a67ace99bf4240b676075e7ef6",
+    "verification/impact-analyzer/generated-test/test_ac_impact_001.py": "sha256:16cde83f7d27084f9dc1bb2278e9eb5b8d6b0fc0577489487b10f3b1bb6522ec",
+    "verification/impact-analyzer/generated-test/test_ac_impact_002.py": "sha256:bf1755202427ed8c7f48955030f876995d66b7b5976ac4ad06f85c6d6c424e5a",
+    "verification/impact-analyzer/generated-test/test_ac_impact_003.py": "sha256:887f69579fbf8a48196464df42da9da5ab0a193705ffb710581e8307f825a4da",
+    "verification/impact-analyzer/generated-test/test_ac_impact_004.py": "sha256:30a62c708b3ddd7c3808c449b80d226bbee7e5742aaa37af0008d4c4eaf0a998",
+    "verification/impact-analyzer/generated-test/test_ac_impact_005.py": "sha256:47a373b4e60eb81e540299051ad657c0d184446a5659cb7fb0b7378105017915",
+    "verification/impact-analyzer/generated-test/test_ac_impact_006.py": "sha256:142be46f4fc8b59455393d2a0b60d86b3e79f92cf7ecd50e4fcfb053db6240ad",
+    "verification/impact-analyzer/generated-test/test_ac_impact_007.py": "sha256:b1e0574e80474d13ce47a486e1f9240663cf255291d620c3e019c4eb012b5a1e",
+    "verification/impact-analyzer/generated-test/test_ac_impact_008.py": "sha256:406fc01816ca9aeea9822e3b404bc1f37a1f22408687db12478c0a031ba297c0",
+    "verification/impact-analyzer/generated-test/test_ac_impact_008b.py": "sha256:4bce054516b00456093ea86949eee7acda259be77ce311837ac29e6a11c58faf",
+    "verification/impact-analyzer/generated-test/test_ac_impact_008c.py": "sha256:19eea72c35319ae3671ccaeb651d762cf09102decb9261872f6f14fba42d6997",
+    "verification/impact-analyzer/generated-test/test_ac_impact_009.py": "sha256:1533fe39a8bab818df3221a4f1dac41ca1e69359f5b54f41c3e05349809e889e",
+    "verification/impact-analyzer/generated-test/test_ac_impact_010.py": "sha256:5f3a2531900e68a1659b411ffb50f30a3889a3755909011791aee5ff025ef086",
+    "verification/impact-analyzer/generated-test/test_ac_impact_011.py": "sha256:31efc8a79d7e7b3b5bbe3cec134bb7b7f6c193d07b098d99c61f180ec3a944da",
+    "verification/impact-analyzer/generated-test/test_ac_impact_012.py": "sha256:354557e5fe7ef5f011e9352a58cadf2d8534fed84e96f8110b235d26e7668778",
+    "verification/impact-analyzer/generated-test/test_ac_impact_013.py": "sha256:b5a83113be9b355b0390eb344ba8aa72b0da1675e6cc07c617026c56120aa68e",
+    "verification/impact-analyzer/generated-test/test_ac_impact_014.py": "sha256:979754e14d8745435ea8d0afd885600b8073a01e555c5057004929c93a02be84",
+    "verification/impact-analyzer/generated-test/test_ac_impact_015.py": "sha256:b119f8fc5ffd13024352cacab5ae31b460b9b3b3e530469335f2470f3893335a",
+    "verification/impact-analyzer/generated-test/test_ac_impact_016.py": "sha256:634fc3111577f40a8cc1a8364b5b632beb2636c738bc810b092c83422e2fc483",
+    "verification/impact-analyzer/generated-test/test_ac_impact_017.py": "sha256:8c41b346ae2ca4a1f22fb340c0cc9c0d7f55a501b67116d4b8ff27c1d6acb171"
+  }
 }

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:0e3536a429afe3cc0bd6b4997f18d0d3604f3c98cedffc9cd251030128ccee6c",
+  "spec_bundle_hash": "sha256:d6d0a60190273f03210f336319d19c46dc1fc36f3325c24c5ed6c097c096b8c4",
   "spec_bundle_parts": {
-    "spec": "sha256:ffaca01110bd824913655b80e499bd63a1138bed7d4a5e9a65eb30d03c480b95",
+    "spec": "sha256:fa45c856ee82fc3ed9587e0352acad009159a970fb52d23b37cf4bd31d28bdf6",
     "dependency_code": "sha256:d27fe698a648dd56ccdc367064509fb69eca743bdf8b5d576cf307df0431921e"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T15:28:56Z",
+  "generated_at": "2026-12-22T22:03:08Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -341,21 +341,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -412,6 +397,10 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
         "type": "Hex High Entropy String"
       },
@@ -428,7 +417,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -540,5 +537,23 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/review-packet-builder/review_packet_builder.py": "sha256:7882b7aba76e6e68126aea6d75aa21ae0a65bd09b34d19d98a8edfe04dc5d2c0",
+    "verification/review-packet-builder/generated-test/test_ac_packet_001.py": "sha256:8588294546a0089ae4d8a92bdf94ecb8b0aba6f6722798cf0df82e59e0108141",
+    "verification/review-packet-builder/generated-test/test_ac_packet_002.py": "sha256:b1f0ec9cb2d0d90720281cbd676a944d255028815279a9765e666119c84bbca0",
+    "verification/review-packet-builder/generated-test/test_ac_packet_003.py": "sha256:af806c70f8764500235bb20a72f72d62d85fea68d451182cc77338d01cd75a86",
+    "verification/review-packet-builder/generated-test/test_ac_packet_004.py": "sha256:c9f247b3e90eefe1fbca7ad9b541a3305bded8a0eb129f59315ff903c8df0083",
+    "verification/review-packet-builder/generated-test/test_ac_packet_005.py": "sha256:7b7e1e488aba22f35abdb90177577836276dfeddb1b1504df8cc53ada018e36e",
+    "verification/review-packet-builder/generated-test/test_ac_packet_006.py": "sha256:4eb64f3bcb5c2fe628bbcfd41c25fcdc457e67d4c16430fc593dcd574f4cfe09",
+    "verification/review-packet-builder/generated-test/test_ac_packet_007.py": "sha256:ad141eb8c5cb25408263775e366618705530614d862608abc2754dc080512fee",
+    "verification/review-packet-builder/generated-test/test_ac_packet_008.py": "sha256:9fe54ddff92e76bf7bdede774acddad16e2c8d05f0f48573b46357b40c949fb0",
+    "verification/review-packet-builder/generated-test/test_ac_packet_009.py": "sha256:509a41152d45466e29c222a7158fe544da85109f428a0333b305d7dc05de2091",
+    "verification/review-packet-builder/generated-test/test_ac_packet_010.py": "sha256:23fc05889d22fd6ca6d3a55f05fd1627c3330804729a0d5030ed6d3aa7bd4c82",
+    "verification/review-packet-builder/generated-test/test_ac_packet_011.py": "sha256:4e4353e875a5f5e1eb9d3f298345fbc57a35da24049318c895c1dfaca21cece7",
+    "verification/review-packet-builder/generated-test/test_ac_packet_012.py": "sha256:08d708738e90140a4de1b0c49427d9630ffaf82f690ea95b55aaaf061248f3bf",
+    "verification/review-packet-builder/generated-test/test_ac_packet_013.py": "sha256:6f6b45d880561b3c04ac62636bfa5686b41ae0f425c0bdc086045f455ab68198",
+    "verification/review-packet-builder/generated-test/test_ac_packet_014.py": "sha256:ee4e2344e07cdfb97e2ac08848467a565df36c4ccfe9b8365851772c59cab5b3",
+    "verification/review-packet-builder/generated-test/test_ac_packet_015.py": "sha256:ac54c64eca61639c126f8ac344e5508f46e9de856b0cba31a1246f50afd25cb0"
+  }
 }

@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T10:13:38Z",
+  "generated_at": "2026-12-22T23:50:37Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -130,14 +130,14 @@
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "`_rule_011_015` (spec_linter.py) handles the criterion's case as R-LINT-015 and the library interface require.\n\n1. **Finds the entry.** For each active component's `component.md`, it locates `## Definitions` with `_section`. `_entries` then parses each `- **<Term>**` item, joining continuation lines, into (line, term, local text).\n2. **Matches it to the glossary.** It looks the term up in `glossary_defs` by its lowercased name. Entries that name no glossary term are skipped.\n3. **Leaves near-copies to R-LINT-011.** `_overlap` measures the share of the glossary definition's tokens that appear in the local text. At 0.8 or more it reports R-LINT-011 and never calls the judge. A substantially reworded entry falls below 0.8, so only entries R-LINT-011 does not catch reach the model-backed branch.\n4. **Calls the judge.** With a judge supplied, it calls `c.judge(term, local, glossary)`, matching the interface signature `judge(term, local_text, glossary_text)`. It unpacks `(conflicts, rationale)`, and a `None` verdict becomes a `skipped` finding.\n5. **Reports the conflict.** When `conflicts` is true, it emits `Finding('R-LINT-015', 'fail', <component.md>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale=rationale)`.\n6. **Keeps the rationale and fails the run.** `Finding.to_json()` includes `rationale` when it is set, and text output prints `    rationale: ...` under the finding. `hard_failures` counts the `fail`, so the exit code is 1.\n\nWith no judge, the code adds a visible `skipped` R-LINT-015 finding rather than passing silently or crashing. A non-conflicting verdict produces no finding.\n\nCaveat (not failing): `main` never passes a `judge`, so the `hotdocs lint` command can only report R-LINT-015 as skipped. However, the CLI interface defines no flag or variable for configuring a model. The only mechanism the spec defines is `lint(..., judge=...)`, so 'with a model configured' can only mean supplying `judge` through the library. A command-line way to configure the model would be an interface-spec gap, not an implementation defect."
+        "rationale": "`_rule_011_015` in spec_linter.py handles the criterion's case as R-LINT-015 and the library interface require.\n\n1. **Finds the entry.** For each active component's `component.md`, `_section(text, \"Definitions\")` locates the section. `_entries` parses each `- **<Term>**` item, joining continuation lines, into (line, term, local text).\n2. **Matches the glossary term.** It looks the term up in `glossary_defs` by its lowercased name. Entries that name no glossary term are skipped.\n3. **Excludes near-copies.** `_overlap` measures the share of the glossary definition's tokens found in the local text. At 0.8 or more the entry is reported as R-LINT-011 and the judge is not called. A substantially reworded entry, as in the criterion's Given, falls below 0.8 and reaches the model-backed branch.\n4. **Calls the configured model.** With a judge supplied, it calls `c.judge(term, local, glossary)`, which matches the interface's `judge(term, local_text, glossary_text)`. It unpacks `(conflicts, rationale)`. A `None` verdict becomes a `skipped` finding rather than a crash or a pass.\n5. **Reports the conflict.** When `conflicts` is true, it emits `Finding('R-LINT-015', 'fail', <component.md rel path>, <entry line>, \"Definitions entry '<term>' conflicts with the glossary's definition\", rationale=rationale)`.\n6. **Carries the rationale.** `Finding.to_json()` includes `rationale` when it is set, and the text format prints `    rationale: <rationale>` under the finding. `LintReport.hard_failures` counts the `fail`, so the report's summary and the exit code (1) reflect it.\n7. **Keeps the finding when the component is linted.** `_keep` retains it whenever the linted paths include that component or the whole corpus.\n\nCaveat (not failing): `main` never passes a `judge`, so the `hotdocs lint` command can only report R-LINT-015 as skipped. The CLI interface defines no flag or variable for configuring a model. The only mechanism the spec defines is `lint(..., judge=...)`, so \"with a model configured\" can only mean supplying `judge` through the library. A command-line way to configure the model would be an interface-spec gap, not an implementation defect. The rationale's structure is whatever the judge returns; the linter passes it through unchanged, as the interface specifies."
       },
       {
         "id": "AC-LINT-015b",
         "covers": "R-LINT-015",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "With no model configured, `_rule_011_015` handles the criterion's case in its `elif c.judge is None` branch. The case is a Definitions entry whose lowercased term matches a key in `glossary_defs`, with `_overlap` below 0.8, so R-LINT-011 does not catch it. That branch emits `Finding('R-LINT-015', 'skipped', <component.md rel path>, <entry line>, \"Definitions entry '<term>': no model configured; consistency with the glossary not checked\")` and never calls a judge, so a missing model cannot crash this path. `main` always calls `lint(...)` without `judge`, so `hotdocs lint` on the command line always takes this branch.\n\nThe notice is visible, not silent. The text format prints `<file>:<line>: skipped R-LINT-015: ...`, and the summary line counts it under `<s> skipped` (`LintReport.skipped` counts severity 'skipped'). The JSON format lists it in `findings` and counts it in `summary.skipped`.\n\nIt is not treated as passing, because it appears as an explicit skipped finding rather than being absent. It is not a failure either: `hard_failures` counts only 'fail' (plus 'warn' under --strict), never 'skipped', so it does not cause exit 1. That matches the interface's rule that skipped never fails.\n\nThe finding is filed against the component's `component.md`, so `_keep` retains it whenever the linted paths include that component or the whole corpus. A judge that returns None also yields a skipped finding, which is consistent with the library interface."
+        "rationale": "In `_rule_011_015` (spec_linter.py), a Definitions entry that names a glossary term (`gdefs.get(term.lower())` is not None) and has overlap below 0.8 is not caught by R-LINT-011. When `c.judge is None`, it goes to the `elif c.judge is None` branch. That branch emits `Finding('R-LINT-015', 'skipped', <component.md>, <entry line>, \"Definitions entry '<term>': no model configured; consistency with the glossary not checked\")` and never calls a judge, so this path cannot crash. `main` always calls `lint(...)` with no `judge` argument, so `hotdocs lint` with no model configured always takes this branch.\n\nThe notice is visible in both output formats:\n- **Text:** it prints `<file>:<line>: skipped R-LINT-015: <message>`, and the closing summary line counts it under `<s> skipped`, because `LintReport.skipped` counts severity 'skipped'.\n- **JSON:** the finding appears in `findings` and is counted in `summary.skipped`.\n\nIt is not treated as passing, because an explicit skipped finding is reported rather than nothing. It is not a failure or crash either. `hard_failures` counts only 'fail' (and 'warn' under --strict), never 'skipped', so the exit code stays 0, which matches the interface's rule that `skipped` never fails.\n\nThe finding is filed against the component's `component.md`. `_keep` therefore keeps it when the whole corpus or that component's path is linted.\n\nThe library interface's other case is also handled: a supplied judge that returns None yields a skipped finding as well."
       },
       {
         "id": "AC-LINT-016",
@@ -465,7 +465,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -609,16 +609,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -695,7 +685,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -817,5 +815,57 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/spec-linter/spec_linter.py": "sha256:e502e988bad6ca1999af1593434f7004477899bb02371bcd1fb0a9ca49f5554f",
+    "gen/spec-linter/sql/rules.sql": "sha256:9ae4d886ec0b853c0352143b119951ffd5e55fe912bf6cefc03d6fc93996ca3a",
+    "verification/spec-linter/generated-test/test_ac_lint_001.py": "sha256:1050e90909bf7607c62a313763eb643b60890b96025bd6e04730516dec80be47",
+    "verification/spec-linter/generated-test/test_ac_lint_002.py": "sha256:dfd2042fafd4fa3be9a7fe33bdbf632f43a8cd32201f6b2b8f259a04bca52dfe",
+    "verification/spec-linter/generated-test/test_ac_lint_003.py": "sha256:58bb4bbc77500eed5feac8968cdd19a69f043ce299b6ecd564f86d5560ed6323",
+    "verification/spec-linter/generated-test/test_ac_lint_004.py": "sha256:fdae65d2415ab95ad9b69fb39ced1310e7738a88fc89424f7e0731cad814e094",
+    "verification/spec-linter/generated-test/test_ac_lint_005.py": "sha256:74f3a60f110a1f1e4344d35b6317dc39d0e2cd160a30864e1fcd848988cd9ce4",
+    "verification/spec-linter/generated-test/test_ac_lint_006.py": "sha256:23ff23905d132394c41fd3b688aa6f026ebfc77bcb86576bff3ca6ca8a7b8b10",
+    "verification/spec-linter/generated-test/test_ac_lint_007.py": "sha256:b958ff6535f664e80adb81e47c0889de03e22b0b23a66e4eca41ea6ddf4f8766",
+    "verification/spec-linter/generated-test/test_ac_lint_008.py": "sha256:4732680d90f6d6e02d76353c693ff328cf4aab3fb33502f94b9b49d45ae542cf",
+    "verification/spec-linter/generated-test/test_ac_lint_009.py": "sha256:3ea2e41e5432c093064f5177793b797ad20c0324e05fbf47408986705a295469",
+    "verification/spec-linter/generated-test/test_ac_lint_010.py": "sha256:3f00584c95bdf36539c72ec3535b27c231b2fa9dcef7a4d0aca0f978a156228f",
+    "verification/spec-linter/generated-test/test_ac_lint_011.py": "sha256:b599f34272fe9a5ee8c2ddf1cde49f028fa94277a41f6b2911545cc2315ed220",
+    "verification/spec-linter/generated-test/test_ac_lint_011b.py": "sha256:bd417cdfc793dabda6df387c9ede3fadd3a6070c5d07d6164a2d2b0cd025f613",
+    "verification/spec-linter/generated-test/test_ac_lint_013.py": "sha256:0b8ff5c3e9693e92075e62c4390fb5eb20be5d6e20497531b1762d940d17d2dc",
+    "verification/spec-linter/generated-test/test_ac_lint_014.py": "sha256:915b62f013b1dee7bacde47155edcfed805b93e231abfd023410362bbdac9d04",
+    "verification/spec-linter/generated-test/test_ac_lint_016.py": "sha256:298e626b7ce1fe9190908b0c564f0fac1f83e0391d79330aa876b1eab44a7101",
+    "verification/spec-linter/generated-test/test_ac_lint_017.py": "sha256:3ae3a059adaa325f8dea75877fef6dd46c70baaa3e52213edd7b75e93df78135",
+    "verification/spec-linter/generated-test/test_ac_lint_018.py": "sha256:65e5985328df0abb70fd7eb2394fa4c0670f5c4f9308a5ac2027698e116d325e",
+    "verification/spec-linter/generated-test/test_ac_lint_018b.py": "sha256:4dc51f8159baa95670be413dcabb64fb4fc0517553959a1b64920d0a92c7c197",
+    "verification/spec-linter/generated-test/test_ac_lint_019.py": "sha256:b48fa8d76e0d143860530f21792f69ffa51de786b0a042474935b8aea249a8e9",
+    "verification/spec-linter/generated-test/test_ac_lint_020.py": "sha256:d6971bfef0820fc76bd11f3d61eb9db21784a20fcb9eec1812c70b1a8519a32b",
+    "verification/spec-linter/generated-test/test_ac_lint_021.py": "sha256:4301c9168389a7f32196221d0aa60b95340271308dc46812d3075f3bccd28e26",
+    "verification/spec-linter/generated-test/test_ac_lint_024.py": "sha256:9eabb9cba65ade848bc0b83eaa4d987907fc348e0736361a991513de2cdeb731",
+    "verification/spec-linter/generated-test/test_ac_lint_031.py": "sha256:5582e6c08e7d3e5a4945540a9be60cf867a1a39fb88604a7b02b737cafa407e0",
+    "verification/spec-linter/generated-test/test_ac_lint_032.py": "sha256:3afa9d54484b1558f8daeb4d49a42bd473d6608d98a5ff271ab6e641993ea946",
+    "verification/spec-linter/generated-test/test_ac_lint_033.py": "sha256:9e423f169dda37a452b1c6a40857cee0ebe599e080fcd7ec1fe7b874dd337109",
+    "verification/spec-linter/generated-test/test_ac_lint_034.py": "sha256:09130ded02588e6ba1cea78b35827eabaf6f9fa845d2d71f70c25becf05a9643",
+    "verification/spec-linter/generated-test/test_ac_lint_035.py": "sha256:334dbd6f5d3bfec4082ea6cb09a60429f05700924e6a4c7559c202647c8da65a",
+    "verification/spec-linter/generated-test/test_ac_lint_036.py": "sha256:fee33658db6936721deab722cac4114b43f656df2fc352a6f3a70aabf446b882",
+    "verification/spec-linter/generated-test/test_ac_lint_037.py": "sha256:abaa27376a74fbf54657cce577e1bbcf0460a58326ec11a119bd75323725eb94",
+    "verification/spec-linter/generated-test/test_ac_lint_038.py": "sha256:430ac4438840db09761000356c8bc7644b33bb69c71b665efc48f98cf8adfae9",
+    "verification/spec-linter/generated-test/test_ac_lint_039.py": "sha256:1131703d98904980418dd2a5f2db154041c5bbf34e7aa1579e4012b76b4da344",
+    "verification/spec-linter/generated-test/test_ac_lint_040.py": "sha256:0afc270a77ad29883dcc7cb80f71d53098bb409da90543b38463d0bef69205dd",
+    "verification/spec-linter/generated-test/test_ac_lint_041.py": "sha256:41f2d9493ee5cf44334eec3761498b2e56c64525a2825e79662ffb3a50dd1933",
+    "verification/spec-linter/generated-test/test_ac_lint_042.py": "sha256:44b24932e204ab88fbd671862d5298a666a44b9b2543cdeafd49cc9b528f32a1",
+    "verification/spec-linter/generated-test/test_ac_lint_043.py": "sha256:96e5fb636721f539602c652b0a5aa55f336cd3a26c5da81684b031f230a43549",
+    "verification/spec-linter/generated-test/test_ac_lint_044.py": "sha256:aa02255add31e0f27e3ff850168bdc31ea9fcc55dee6628e11a8b0a5419bb7b5",
+    "verification/spec-linter/generated-test/test_ac_lint_045.py": "sha256:2a34a1583d328fa0b7fca737c31c7796bbfdbd04485f20f05f6a2fd6040164e0",
+    "verification/spec-linter/generated-test/test_ac_lint_046.py": "sha256:ad15989dfac37f53a26d50abbe1ec50e53f06cb09a4c8d789749c3114925098c",
+    "verification/spec-linter/generated-test/test_ac_lint_047.py": "sha256:67df5343b22f95bdde0c59212f73c045b994c5d9e12e13fa104593824009ff69",
+    "verification/spec-linter/generated-test/test_ac_lint_048.py": "sha256:9669ce2653f3cd8efe3412882f4803b3c859ca7a9bfe1f18e747922ce8adf342",
+    "verification/spec-linter/generated-test/test_ac_lint_049.py": "sha256:d8793bf036a126bbd97f24e4a5ca8bdcaf0ba6470b745908cc09c7c5000efb18",
+    "verification/spec-linter/generated-test/test_ac_lint_050.py": "sha256:2355b2b16e3c043bb6ab24279032358c8fc1508e1341a0e445b35aa78c238af4",
+    "verification/spec-linter/generated-test/test_ac_lint_051.py": "sha256:3b692b3b127e6767bdf532ee42dd7d2d2c40061d1aab019bdcdfa0fc8f9ad952",
+    "verification/spec-linter/generated-test/test_ac_lint_052.py": "sha256:145aa3b7975ee9a40da11f9767200638ce90eda85deffb5553b7f94b826d996f",
+    "verification/spec-linter/generated-test/test_ac_lint_053.py": "sha256:7cd230d337587067f802b961742d960dc18843bd8ff298dab1b90c8e3a167ec9",
+    "verification/spec-linter/generated-test/test_ac_lint_054.py": "sha256:d34df52544940ebdb1e89158c26601541d23c166c62de18462a215fb3988ea8f",
+    "verification/spec-linter/generated-test/test_ac_lint_055.py": "sha256:5a9bd7b8a79b6e7aa6f068003f291a64cd42d12ea198d4057b60162565789bd7",
+    "verification/spec-linter/generated-test/test_ac_lint_056.py": "sha256:a8b415ce2413f81f04587c93ccfa57f80a41372d46ae2b8a59a87dd2ab5fa566"
+  }
 }

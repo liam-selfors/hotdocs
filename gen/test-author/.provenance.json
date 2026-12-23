@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T08:13:05Z",
+  "generated_at": "2026-12-23T00:21:18Z",
   "verification_run_id": "test-author-attempt-1",
   "verification_report": {
     "component_id": "comp-test-author",
@@ -310,7 +310,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -454,16 +454,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -540,7 +530,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -652,5 +650,40 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/test-author/test_author.py": "sha256:a552807dad1a9957edcc81e53e10242a1de4ffeeb8e6a14d60cea77e12d829c5",
+    "verification/test-author/generated-test/test_ac_author_001.py": "sha256:a61289de6a02787880a093d58fcd4176add09d983e3a1fd8e0a20170e7f2faf3",
+    "verification/test-author/generated-test/test_ac_author_002.py": "sha256:8f32840fb1edff68cbfbb94fad69aa230f722bd1cd733ae6e4712a14708fe8a5",
+    "verification/test-author/generated-test/test_ac_author_003.py": "sha256:a6b253f3a81f148dc9a52c3773bd820d17497d7ef9c9f8269e5a187a5a37146f",
+    "verification/test-author/generated-test/test_ac_author_006.py": "sha256:c9c7e9417a0b00ac2e67a2e3596e46141dfb113ae2458cd6c5ce44609a98af09",
+    "verification/test-author/generated-test/test_ac_author_007.py": "sha256:cad247177a95f36a0d31c2adada341b7d4600a136dc54e9c87763c0accd40aa8",
+    "verification/test-author/generated-test/test_ac_author_008.py": "sha256:874ae2b21471abd58609ff778b191c2efa1045e61f9e0c8718924c05f12ba5f8",
+    "verification/test-author/generated-test/test_ac_author_009.py": "sha256:70a389270859740bfe46dbf34dceca50a221ad1c5bae07344b592c401226c520",
+    "verification/test-author/generated-test/test_ac_author_010.py": "sha256:2be1c58919afae1ff9a34def8e3b82514e8d5d2d686f6e4ed5e60f6d4815adc5",
+    "verification/test-author/generated-test/test_ac_author_011.py": "sha256:3f3bff489ec7a72f7ac7d4f29abad6883ec4bfb38fb5f7b4e935190b17c1fe28",
+    "verification/test-author/generated-test/test_ac_author_012.py": "sha256:990753cf98089dcb5929c18e619c051cbcf3c32f170d45e990995be264adbe64",
+    "verification/test-author/generated-test/test_ac_author_013.py": "sha256:babfb92584feafcf4fcd11bfe4b6ff2c60756fb223a0d8c4cfff7669e9714190",
+    "verification/test-author/generated-test/test_ac_author_014.py": "sha256:852d7739967c8c4e1a048b1dcd27f221a24b0ea735a5c328a87b13a88f508abd",
+    "verification/test-author/generated-test/test_ac_author_015.py": "sha256:5de94b0ad65aa891e78af7fe85c6fc27122a2a21bbdd88d76e44c6aea7d77d20",
+    "verification/test-author/generated-test/test_ac_author_016.py": "sha256:7293f850399f1453cd831a0da92970857594c3bd6f3df704a2cae9b1a8fc0529",
+    "verification/test-author/generated-test/test_ac_author_017.py": "sha256:b643a07d7751b19465b49690338a0672ae7ed55a38559b9b59fdbce5b175d5ce",
+    "verification/test-author/generated-test/test_ac_author_018.py": "sha256:1b648fc3486b09553e236cb3e10bb875c605b7452883d53689eb84861b1dd229",
+    "verification/test-author/generated-test/test_ac_author_019.py": "sha256:fff91133109ddc672df99050f3b3de3b26b929279912d9bb190e5c30c70e5789",
+    "verification/test-author/generated-test/test_ac_author_020.py": "sha256:0b53acaa3e1e13cb1b836e016e4319702feaa4a85d7f9782e075a76659144fea",
+    "verification/test-author/generated-test/test_ac_author_021.py": "sha256:1c2bd8b8ca55a2edbd463602c14280bf5bb80c5a2efe441791c6caa14f1b05dd",
+    "verification/test-author/generated-test/test_ac_author_022.py": "sha256:9c8d5449d63a69e39f54025a89aa80d1be24edfd5510f664640a04f0d94e29fa",
+    "verification/test-author/generated-test/test_ac_author_023.py": "sha256:1d79748d0265d8b2df9e4ba8ee4d4fcca41cd0a4734b59d20eb059aa03838078",
+    "verification/test-author/generated-test/test_ac_author_024.py": "sha256:914f0b3eb44580d5a1c36164b5acfd84197baa98ac248b82383da3363fb9510f",
+    "verification/test-author/generated-test/test_ac_author_025.py": "sha256:3b3886fb93778224f70aca15a9c3f79a41cbe1ba7b6f97c68ca3f1966953102a",
+    "verification/test-author/generated-test/test_ac_author_026.py": "sha256:e4fc36ce5eef6edb0b90c6d6f9867196befe47bd6572da00f0843ee8ebe15e8a",
+    "verification/test-author/generated-test/test_ac_author_027.py": "sha256:6172254d50762e78682a3bc55a66204c24092dc3c3ccf439a4a50a72bf4411e1",
+    "verification/test-author/generated-test/test_ac_author_028.py": "sha256:304c3286397640d7514d0fd7a82092a9838d48a74c1792f1b9a6ec07a668873d",
+    "verification/test-author/generated-test/test_ac_author_029.py": "sha256:7fa793aec5d9e3040b0bd2cc3014e741bc4104832a56288d97910486fd867b94",
+    "verification/test-author/generated-test/test_ac_author_030.py": "sha256:7eb0c3cc479662b305afdb845b5b038d9679c3a6713775056a3d86b6b2e72fc5",
+    "verification/test-author/generated-test/test_ac_author_031.py": "sha256:ce556617e53eb2a65b83ecee81da8c72ada27d3ab1cf8b04ba417fc78e92c12b",
+    "verification/test-author/generated-test/test_ac_author_032.py": "sha256:fb5268463a6a45fffc3caad5e8263729f24aaf1ef97a272420884e0c5e11e24a",
+    "verification/test-author/generated-test/test_ac_author_033.py": "sha256:3bcf6f99f2ac2d411e1ca0f7ed205a752afe12c55ede782f9836691c43783981",
+    "verification/test-author/generated-test/test_ac_author_034.py": "sha256:dfaf8c2644b67c245d43640479f1f58171e51d3fba7a16700a97dc811b1d30b5"
+  }
 }

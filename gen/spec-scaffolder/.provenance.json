@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T04:05:38Z",
+  "generated_at": "2026-12-23T00:15:45Z",
   "verification_run_id": "spec-scaffolder-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-scaffolder",
@@ -99,6 +99,7 @@
       "R-SCAFFOLD-009": "pass"
     },
     "interface_drift": false,
+    "interface_drift_findings": [],
     "mutation_score": 0.9175257731958762,
     "mutation_error": null,
     "mutation_threshold": 0.8,
@@ -297,17 +298,7 @@
       {
         "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 7
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
+        "line": 90
       },
       {
         "rule_id": "AWS Access Key",
@@ -386,7 +377,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -498,5 +497,17 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/spec-scaffolder/spec_scaffolder.py": "sha256:21ee85e8a1110ba9bfb0222f61a757ec05fe7c436a4a81b381ad3146842a8aad",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_001.py": "sha256:df3734b952c6468a2054d3368cfdb9466e68de1608cc8ca9c152e4e51564f08c",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_002.py": "sha256:49490107526a3e3212e8ce5879c040b5d86a84a7162fd34380a20aeb8fac3123",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_003.py": "sha256:d7bbc71882b179bc9ef213c9f51c19d0e3dbf0cb5a67f7d6fe156035803bbc44",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_004.py": "sha256:cd34dbf8f55b3935e433d0cb13ae550cf68baf82d6e78d4be2af92229b6921d9",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_005.py": "sha256:44ea28d2c72a674f36e7c8386fe34d0ba5589387034982988a7bc79c45c5655b",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_006.py": "sha256:1a96591a0154ede6c652ac6456db5cd2c3def8a7ffa5671797916be21abd6fac",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_007.py": "sha256:5d6005a2c1eddb61c9fd56887433462f1199604f99f4015afdccd46f53f44667",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_008.py": "sha256:c311ec5a53014c77090795ebcee39ba88b70516a181b67670cac4884b29d26ca",
+    "verification/spec-scaffolder/generated-test/test_ac_scaffold_009.py": "sha256:55a7e643726ae55d9a66fa650a69e3f130566906671526ef3bc68402c6b07cf0"
+  }
 }

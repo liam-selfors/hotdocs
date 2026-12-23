@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T14:15:22Z",
+  "generated_at": "2026-12-22T19:42:18Z",
   "verification_run_id": "driver-browser-attempt-1",
   "verification_report": {
     "component_id": "comp-driver-browser",
@@ -209,7 +209,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -353,16 +353,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -439,7 +429,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -551,5 +549,26 @@
       "lockfile_sha256": null
     }
   ],
-  "drivers": []
+  "drivers": [],
+  "code_files": {
+    "gen/driver-browser/driver_browser.py": "sha256:7f5b25c9d50e8fb7c13089cf24801fdca2a32efa2072fa42797e7e6e8d612a37",
+    "gen/driver-browser/driver_browser_helper.py": "sha256:600e9401652ed4cabcc79275321d1d22b68efeac75dd0c7b748a1f0d4f56959b",
+    "verification/driver-browser/generated-test/test_ac_drv_001.py": "sha256:ac30e9db7cb5d66b9f4fff8b1301c64c6880fefdc033c524b21dc6a3b04eedcd",
+    "verification/driver-browser/generated-test/test_ac_drv_002.py": "sha256:409539968cd4b8ba81710d3f55cfc8084ce1574553283f4fa2f66a5a46ff0b67",
+    "verification/driver-browser/generated-test/test_ac_drv_003.py": "sha256:5644690a20b799fa9ab24f573b4a94859b600d364f3d9eee8513db596a1246d5",
+    "verification/driver-browser/generated-test/test_ac_drv_004.py": "sha256:28aaa46ef728a8e1ddc1d418dd96962a2b2c5962e8742cd7cd265a521c1a4329",
+    "verification/driver-browser/generated-test/test_ac_drv_005.py": "sha256:57dff18b1697c0fedc05c6d1c8f3bc6b0c84f47065a47c6f3422c1d33470347d",
+    "verification/driver-browser/generated-test/test_ac_drv_006.py": "sha256:43c75b37c91d763138cbc572e0e6cc9716b1beba18cfdcd0b8432ad134bb7740",
+    "verification/driver-browser/generated-test/test_ac_drv_007.py": "sha256:1408566f14e5d2688cc064e06c56eb0038472a870eba3cf15b14adfbc317971c",
+    "verification/driver-browser/generated-test/test_ac_drv_008.py": "sha256:adb06cf336e6b8f9f5a9bfbe462344de7f9f97c89ddb1174872433153310f817",
+    "verification/driver-browser/generated-test/test_ac_drv_009.py": "sha256:9c2d3efa74a79686ff4293e4ff7849e064cc03452309a139f52666acda5a440f",
+    "verification/driver-browser/generated-test/test_ac_drv_010.py": "sha256:bc33be569bd925373ddfba71cc4b52c1e8c3a20e29413b6a763da73b803e3962",
+    "verification/driver-browser/generated-test/test_ac_drv_011.py": "sha256:032ea4e89eb5464532e02039ffb6d8c37755e33900ae81a1b2859585e6945cbf",
+    "verification/driver-browser/generated-test/test_ac_drv_012.py": "sha256:e947a947a4ffcef9557309e88ee3305753c90999bfdb62be4aeae504fe0bd88d",
+    "verification/driver-browser/generated-test/test_ac_drv_013.py": "sha256:9317e536ab7248785fe6f693ec8fffd5dbc96f1b16d41291d0762e9910f0658f",
+    "verification/driver-browser/generated-test/test_ac_drv_014.py": "sha256:d72dea1f3c335541191adb1d58d6fbf04e5a24b425ece6ee859da5548b10405e",
+    "verification/driver-browser/generated-test/test_ac_drv_015.py": "sha256:7f4116b6731feb40b3ac81a8931f22d8192b1a5eae7643ac7b88c53875a78b7e",
+    "verification/driver-browser/generated-test/test_ac_drv_016.py": "sha256:f5a6b6ca46de3e2b301b54c8c178cab0094dd3a0a5a7a2aa26542e676c5c1e5f",
+    "verification/driver-browser/generated-test/test_ac_drv_017.py": "sha256:91c94f3575c09a63b1fa1280f6d61ae96928aa6719bc4e276ebe16be2fc5998e"
+  }
 }

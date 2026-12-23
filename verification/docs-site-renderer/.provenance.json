@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T15:37:39Z",
+  "generated_at": "2026-12-22T18:47:35Z",
   "verification_run_id": "docs-site-renderer-attempt-1",
   "verification_report": {
     "component_id": "comp-docs-site-renderer",
@@ -127,7 +127,7 @@
         "covers": "R-DOCS-002",
         "kind": "llm-judge",
         "result": "pass",
-        "rationale": "All four screenshots meet the criterion. comp-alpha's page reads 'Size: ok' with a green bar just before the text, in both schemes. comp-beta's page reads 'Size: over' with a red bar, which is a clear warning colour distinct from alpha's green, in both schemes. In the light scheme the body text is dark on white and the muted 'absent' text is grey but legible. In the dark scheme the text is light on a near-black background, the muted text is legible, and the links are a readable blue. Headings, sections, links and the owners list are all laid out cleanly, with nothing overlapping, clipped or cut off. The size bar is narrow, but its colour is still clearly visible and distinguishable."
+        "rationale": "All four screenshots show the size status as text with a small coloured bar beside it. comp-alpha shows \"Size: ok\" with a green bar in both the light and dark schemes. comp-beta shows \"Size: over\" with a red bar in both schemes. Red is clearly a warning colour and plainly different from alpha's green. Text is easy to read in both schemes: dark text on white in light mode, light text on near-black in dark mode, with muted grey 'absent' labels still legible. No element overlaps another or is cut off; headings, labels, links and the owners list are all fully visible and spaced cleanly."
       }
     ],
     "requirement_results": {
@@ -217,7 +217,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "secret_scan": {
     "scope": "full",
@@ -361,21 +361,6 @@
         "line": 90
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
-        "line": 14
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
-        "line": 28
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
-        "line": 15
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -432,6 +417,10 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-checker/generated-test/test_ac_provcheck_005.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-checker/generated-test/test_ac_provcheck_006.py",
         "type": "Hex High Entropy String"
       },
@@ -448,7 +437,15 @@
         "type": "Hex High Entropy String"
       },
       {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_018.py",
+        "type": "Hex High Entropy String"
+      },
+      {
         "file": "verification/provenance-writer/generated-test/test_ac_prov_019.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/provenance-writer/generated-test/test_ac_prov_020.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -581,5 +578,25 @@
       },
       "lockfile_sha256": null
     }
-  ]
+  ],
+  "code_files": {
+    "gen/docs-site-renderer/docs_site_renderer/__init__.py": "sha256:7a8ae7cdd3d9a9ab35a25c943c51dee526e65a665002838588c86c9fccf7ef77",
+    "gen/docs-site-renderer/docs_site_renderer/cli.py": "sha256:f933716c98173d71bc06f53a0ba4a621d8d52249854f8d05ea833614ef0fbfb9",
+    "gen/docs-site-renderer/static/app.js": "sha256:9093c17dec648634de5d1875519c51de2d297a183991f18350593f6a44b78a6f",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_001.py": "sha256:529a29df484f65058c6e53062c49fe85141b35c38b4700275c62a445194108c5",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_002.py": "sha256:5ccf88d34740ca6079adc654f90815082f84132e97df3871049277574c702d07",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_003.py": "sha256:dea04728d156314f570cb5de8a323df6095813d190c450a9629afb429a963e45",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_004.py": "sha256:60f3bc78aec9360ff5b7dfa1dd7492f0bcf22aecdabeafd0459232a94904784a",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_005.py": "sha256:4f7ee0f7a05c4cf9af888b32810df846dbfa63f92f8140a764522a3fafadf9ff",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_006.py": "sha256:1e07258b285bfada9c8efbc8e79d839716886768d562c0d2957f71d525569af1",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_007.py": "sha256:837ea4be515c0a015e7d5947b7ee2e63dc8c83226042dfc73de9b0833f664662",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_008.py": "sha256:761cfe685c51dde8992b6d7a97cb1c08b46a4b708698ba78fc517261f78e2f47",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_009.py": "sha256:da4c7d1619e2dd8089ca8d7aa0d69bb9161baf64317d7708a0841643b1be2216",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_010.py": "sha256:34c69b5b26b328a776f9a91d4f7f846044915f5208b17acda718d40fb8fb3233",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_011.py": "sha256:a496437f5005a2d863f0f6191138af9b6207bf770e6b163975dfae87b2e4931e",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_012.py": "sha256:2ec1d3c270561bb4021266e828ec0048a2b4073a5c28cc6d8b8b587ddc458dab",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_013.py": "sha256:29ccb45f6959925e1f8415de6e6d3a0b4be1fc20af7163906f806bd467e4aed8",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_014.py": "sha256:87062e1dc11ffbedd9540814b1a207c7101289845f671b75536fe377989a949e",
+    "verification/docs-site-renderer/generated-test/test_ac_docs_015.py": "sha256:4b3c9311d33a60e95c2d40c5dd4c77ef0221cb8affe6e1b4d69aa73ae5261152"
+  }
 }
