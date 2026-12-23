@@ -15,10 +15,12 @@ depends_on: []
 hotdocs generate <component-id> --model=<model-id> [--seed=<n>] \
   [--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] [--mode=single|agentic] \
   [--allow-unisolated-exec] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
+hotdocs generate --reverify-only (<component-id>... | --all-stale) --model=<model-id> \
+  [--seed=<n>] [--reauthor=<AC-id>,...] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
 ```
 
 The one command a developer uses to (re)generate a component
-(`D91`/`D93`), one component per call.
+(`D91`/`D93`), one component per call, except with `--reverify-only`.
 
 `main(argv)` receives `argv` beginning `["generate", <component-id>,
 ...]`. Every flag takes its value either as `--flag=value` or as the
@@ -40,6 +42,16 @@ next argument.
 - `--allow-gaps` — takes no value; generates even when `spec check`'s
   kept verdicts record a contradiction for one of the component's
   criteria as they now read (`R-GATE-014`, `D430`).
+- `--reverify-only` — takes no value; only re-verifies the committed
+  code and tests, never generating (`R-GATE-017`, `D451`). It then takes
+  one or more `<component-id>`s, run in the order given, or
+  `--all-stale` instead: every component with a `component.md` under
+  `specs/components/`, by its frontmatter `id`, in sorted order, with
+  nothing printed for one whose result is a provenance hit. With either,
+  `--retry-feedback`, `--max-attempts`, `--mode` and
+  `--allow-unisolated-exec` are usage errors, since they configure
+  generation. A component's failure does not stop the next one.
+- `--all-stale` — takes no value; only with `--reverify-only`.
 - `--repo-root` — default the current directory.
 - `--format` — `json` prints the `ComponentPipelineResult` as JSON,
   converted as `specs/architecture/json-values.md` gives (`D318`), on
@@ -71,6 +83,16 @@ next argument.
   `license_scan not evaluated: <reason>` when the
   license scan's `evaluated` is false (read with dual dict-or-attribute
   access), then `removed <path>` for each of `removed_tests` (`D447`).
+  With `--reverify-only`, a `reverify_refused` result's first line is
+  followed by `miss: <miss_reason>`, then
+  `run hotdocs generate <component-id> to regenerate it`; a
+  `reverify_failed` result prints the `"verification_failed"` lines
+  above. Each component prints its own block, in order (`json` prints
+  one line each), and `--all-stale` ends with
+  `reverify-only: <n> reverified, <m> blocked, <k> current`: `<m>`
+  counts the `blocked` results, `<k>` the provenance hits, and `<n>`
+  every other result (a passing re-verification or sealed run), so each
+  component counts once.
 
 When `run_component_gates` raises `PreconditionFailure` (the spec
 bundle cannot be built, for example a hard lint failure in the
@@ -82,6 +104,6 @@ traceback, and returns `1` (`D425`).
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The component ended verified: a provenance hit, a passing re-verification, or a passing attempt. |
-| `1` | The result is `blocked`, whatever its `block_reason` (`D419`): the component is not verified, and its last verified files were kept (`R-GATE-013`). |
-| `2` | Usage error: a missing `<component-id>` or `--model`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. |
+| `0` | The component ended verified: a provenance hit, a passing re-verification, or a passing attempt. With `--reverify-only`, every component did. |
+| `1` | The result is `blocked`, whatever its `block_reason` (`D419`): the component is not verified, and its last verified files were kept (`R-GATE-013`). With `--reverify-only`, at least one component's result is. |
+| `2` | Usage error: a missing `<component-id>` or `--model`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. Also: more than one `<component-id>` or `--all-stale` without `--reverify-only`; `--reverify-only` with no `<component-id>` and no `--all-stale`, or with both; `--reverify-only` with `--retry-feedback`, `--max-attempts`, `--mode` or `--allow-unisolated-exec`. |
