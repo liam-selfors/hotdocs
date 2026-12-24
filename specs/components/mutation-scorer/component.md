@@ -61,8 +61,8 @@ None.
 `D383`.
 
 - `D457`, `D458`: `R-MUT-002` to `R-MUT-004`, new `R-MUT-008` and
-  `R-MUT-009`, `AC-MUT-009` to `AC-MUT-014`: a copy of the repo per job,
-  restored after each mutant, with each run's own temporary folder;
+  `R-MUT-009`, `AC-MUT-009` to `AC-MUT-015`: a copy of the repo per job,
+  restored after each mutant, with each run's own temporary folder and a cap on what it writes;
   covering tests first with `-x`; a limit per test; a mutant timed out
   on a loaded machine run once more alone; parallel jobs; the sandbox's
   output in errors and `faulty_output`.

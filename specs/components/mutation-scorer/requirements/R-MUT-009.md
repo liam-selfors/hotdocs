@@ -8,4 +8,5 @@
   `mutation_jobs: 1` (`D457`, "Parallel jobs"). Results are the same
   for any number of jobs. Every run's `TMPDIR`, `TMP` and `TEMP` MUST be
   `mutation-runs.md`'s fresh directory for that run, removed when it
-  ends (`D458`).
+  ends, and a mutant's run that passes its "cap on what a run writes"
+  MUST be ended and the mutant killed (`D458`).

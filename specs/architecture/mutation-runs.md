@@ -164,6 +164,17 @@ outside the copy's snapshot, so no two runs share a path, and that
 directory is removed when the run ends, so nothing a run makes
 in its temporary folder outlives it or slows the machine's.
 
+**A cap on what a run writes** (`D458`). While a mutant's run goes on,
+the scorer counts, about once a second, the entries (files, directories
+and links) and their bytes under the job's `<tmp>`, stopping its count
+once a cap is passed. The caps are 50,000 entries or 10 times the
+entries the baseline run added there, whichever is larger, and 2 GiB or
+10 times the bytes it added, whichever is larger, both counted beyond
+the copy's snapshot. A run that passes either is ended with its whole
+process tree, as a hang: the mutant is killed and is never run again.
+Files a test writes by an absolute path outside `<tmp>` are not counted
+or contained.
+
 **Removing the sandbox.** Each job's `<tmp>` is made with
 `tempfile.mkdtemp()` in the scorer's own process and removed, with
 everything in it, before `score` returns, on every path, a
