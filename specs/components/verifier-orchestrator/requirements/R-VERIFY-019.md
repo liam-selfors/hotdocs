@@ -4,7 +4,8 @@
   MUST carry `failure_origin`: `"test"` when `test-supply` supplied no
   sound test (`R-VERIFY-002`), or when its file is among
   `mutation-scorer`'s `faulty_tests`, its result then `fail` with
-  `failure_detail.message` `test fails in the mutation sandbox` and its
+  `failure_detail.message` `test fails in the mutation sandbox: ` followed
+  by its `faulty_output` entry (`D458`), and its
   committed test discarded with `test-supply`'s `discard`
   (`specs/architecture/mutation-runs.md`, "Faulty tests"), or when its
   failure message contains `DriverMisuse: `, a test reading a member its
