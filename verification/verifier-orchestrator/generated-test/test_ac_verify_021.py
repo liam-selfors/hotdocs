@@ -1,293 +1,196 @@
-# hotdocs-criterion: sha256:99773d03d10f6ba8867a01e4efdafec2d3cb597e6055ce6b8df6017f805acde9
+# hotdocs-criterion: sha256:48eb52fe9743891dc12dfd9da0a75b6061e112ca00d85748af7a6c3a656785d5
 import json
 import shutil
 from pathlib import Path
 
-import pytest
-
 import verifier_orchestrator
 
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team]\n"
-    "depends_on: []\n"
-    "realizes: [P-FOO]\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Doubles a number.\n"
-)
-
-PRODUCT_MD = (
-    "---\n"
-    "id: P-FOO\n"
-    "title: Foo capability\n"
-    "status: draft\n"
-    "owners: [team]\n"
-    "---\n"
-    "\n"
-    "# Foo capability\n"
-    "\n"
-    "Users can double numbers.\n"
-)
-
-REQUIREMENT_MD = (
-    "# R-FOO-001\n"
-    "\n"
-    "**R-FOO-001** \u2014 `double(x)` MUST return a `Box` whose `value` is `x + x`.\n"
-)
-
-LIBRARY_MD = (
-    "# Library\n"
-    "\n"
-    "```\n"
-    "double(x: int) -> Box\n"
-    "```\n"
-)
-
-MODULE_SOURCE = (
-    "class Box:\n"
-    "    def __init__(self, value):\n"
-    "        self.value = value\n"
-    "\n"
-    "\n"
-    "def double(x):\n"
-    "    return Box(x + x)\n"
-)
-
-PROBE_SOURCE = (
-    "class _Report:\n"
-    "    def __init__(self):\n"
-    "        self.ok = True\n"
-    "        self.findings = []\n"
-    "\n"
-    "    def to_dict(self):\n"
-    "        return dict(ok=self.ok, findings=list(self.findings))\n"
-    "\n"
-    "\n"
-    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-    "    return _Report()\n"
-)
-
-COMPILER_STANDIN = (
-    "import re\n"
-    "from dataclasses import dataclass, field\n"
-    "from pathlib import Path\n"
-    "\n"
-    "GATE_VERSION = 'criterion-compiler@1.0.0'\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class ParsedCriterion:\n"
-    "    criterion_id: str = ''\n"
-    "    covers: str = ''\n"
-    "    kind: str = ''\n"
-    "    gherkin: str = ''\n"
-    "    file: str = ''\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class InterfaceSurface:\n"
-    "    functions: dict = field(default_factory=dict)\n"
-    "    types: dict = field(default_factory=dict)\n"
-    "    module_name: str = ''\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class CompileReport:\n"
-    "    outputs: list = field(default_factory=list)\n"
-    "    gate_version: str = GATE_VERSION\n"
-    "    summary: dict = field(default_factory=dict)\n"
-    "\n"
-    "\n"
-    "def _source(gherkin):\n"
-    "    m = re.search(r'equals (-?[0-9]+)', gherkin or '')\n"
-    "    n = m.group(1) if m else '0'\n"
-    "    return ('import foo\\n\\n\\ndef test_criterion():\\n'\n"
-    "            '    result = foo.double(3)\\n'\n"
-    "            '    assert result.value == ' + n + '\\n')\n"
-    "\n"
-    "\n"
-    "def compile_criterion(criterion, surface=None):\n"
-    "    g = criterion.get('gherkin') if isinstance(criterion, dict) else getattr(criterion, 'gherkin', '')\n"
-    "    return {'status': 'compiled', 'source': _source(g)}\n"
-    "\n"
-    "\n"
-    "def _gherkin(text):\n"
-    "    lines = text.splitlines()\n"
-    "    out = []\n"
-    "    inside = False\n"
-    "    for line in lines:\n"
-    "        if not inside and line.strip().startswith('```gherkin'):\n"
-    "            inside = True\n"
-    "            continue\n"
-    "        if inside and line.strip().startswith('```'):\n"
-    "            break\n"
-    "        if inside:\n"
-    "            out.append(line)\n"
-    "    return '\\n'.join(out)\n"
-    "\n"
-    "\n"
-    "def compile(component_id, repo_root, target='pytest', out_dir=None):\n"
-    "    repo_root = Path(repo_root)\n"
-    "    slug = component_id[5:] if component_id.startswith('comp-') else component_id\n"
-    "    out = Path(out_dir) if out_dir is not None else repo_root / 'verification' / slug / 'compiled'\n"
-    "    if not out.is_absolute():\n"
-    "        out = repo_root / out\n"
-    "    out.mkdir(parents=True, exist_ok=True)\n"
-    "    outputs = []\n"
-    "    skipped = 0\n"
-    "    acc = repo_root / 'specs' / 'components' / slug / 'acceptance'\n"
-    "    for f in sorted(acc.glob('*.md')):\n"
-    "        text = f.read_text(encoding='utf-8')\n"
-    "        m = re.search(r'^Kind: (\\S+)', text, re.M)\n"
-    "        if not m or m.group(1) != 'compiled':\n"
-    "            skipped += 1\n"
-    "            continue\n"
-    "        cid = f.stem\n"
-    "        cov = re.search(r'Covers: (\\S+)', text)\n"
-    "        dest = out / ('test_' + cid.lower().replace('-', '_') + '.py')\n"
-    "        dest.write_text(_source(_gherkin(text)), encoding='utf-8')\n"
-    "        try:\n"
-    "            rel = str(dest.relative_to(repo_root))\n"
-    "        except ValueError:\n"
-    "            rel = str(dest)\n"
-    "        outputs.append({'criterion_id': cid, 'covers': cov.group(1) if cov else '',\n"
-    "                        'status': 'compiled', 'file': rel})\n"
-    "    return CompileReport(outputs=outputs, gate_version=GATE_VERSION,\n"
-    "                         summary={'compiled': len(outputs), 'errors': 0,\n"
-    "                                  'skipped_non_compiled_kind': skipped})\n"
-)
+def write(root, rel, text):
+    path = Path(root) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
-def acceptance_md(expected):
+def live_root():
     return (
+        Path(verifier_orchestrator.__file__).resolve().parents[1]
+        / "spec-bundle-assembler"
+    ).resolve().parents[1]
+
+
+def assembler_source():
+    return (
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': 'R-FOO-001',\n"
+        "        'criterion_text': 'criterion text',\n"
+        "        'requirement_text': 'requirement text',\n"
+        "        'interface': 'double_it(x)',\n"
+        "        'glossary': 'glossary',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
+    )
+
+
+def probe_source():
+    return (
+        "class _Report:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': True, 'findings': []}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return _Report()\n"
+    )
+
+
+def build_fixture(root, expected_value):
+    root = Path(root)
+    write(
+        root,
+        "specs/components/foo/component.md",
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "realizes: [P-FOO]\n"
+        "---\n"
+        "\n"
+        "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "Doubles a number.\n",
+    )
+    write(
+        root,
+        "specs/components/foo/requirements/R-FOO-001.md",
+        "# R-FOO-001\n"
+        "\n"
+        "**R-FOO-001** — `double_it(x)` MUST return an object whose `value` is twice `x`.\n",
+    )
+    write(
+        root,
+        "specs/components/foo/acceptance/AC-FOO-001.md",
         "# AC-FOO-001\n"
         "\n"
         "Covers: R-FOO-001\n"
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
-        "Given a number is 3\n"
-        "When double is invoked with [number]\n"
-        "Then value equals " + str(int(expected)) + "\n"
-        "```\n"
+        "Given a n is 3\n"
+        "When double_it is invoked with 3\n"
+        "Then value equals " + str(expected_value) + "\n"
+        "```\n",
     )
-
-
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def find_live_compiler():
-    here = Path(verifier_orchestrator.__file__).resolve()
-    candidates = []
-    try:
-        live = (here.parents[1] / "spec-bundle-assembler").resolve().parents[1]
-        candidates.append(live)
-    except (IndexError, OSError):
-        pass
-    candidates.extend(here.parents)
-    for base in candidates:
-        src = base / "pipeline" / "criterion-compiler"
-        if (src / "criterion_compiler.py").is_file() or (
-            src / "criterion_compiler" / "__init__.py"
-        ).is_file():
-            return src
-    return None
-
-
-def install_compiler(root):
+    write(
+        root,
+        "specs/components/foo/interface/library.md",
+        "# Library\n"
+        "\n"
+        "```\n"
+        "double_it(x)\n"
+        "```\n",
+    )
+    write(
+        root,
+        "specs/components/foo/constraints.md",
+        "# Constraints\n\nNone.\n",
+    )
+    write(
+        root,
+        "specs/product/P-FOO.md",
+        "---\n"
+        "id: P-FOO\n"
+        "title: Foo capability\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# Foo capability\n"
+        "\n"
+        "Doubling numbers.\n",
+    )
+    write(root, "specs/glossary.md", "# Glossary\n\n- **Foo** — a doubler.\n")
+    write(
+        root,
+        "gen/foo/foo.py",
+        "from types import SimpleNamespace\n"
+        "\n"
+        "\n"
+        "def double_it(x):\n"
+        "    return SimpleNamespace(value=x * 2)\n",
+    )
+    write(
+        root,
+        "gen/spec-bundle-assembler/spec_bundle_assembler.py",
+        assembler_source(),
+    )
+    write(root, "gen/test-probe/test_probe.py", probe_source())
+    src = live_root() / "pipeline" / "criterion-compiler"
     dst = root / "pipeline" / "criterion-compiler"
-    src = find_live_compiler()
-    if src is not None:
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
-    else:
-        write(dst / "criterion_compiler.py", COMPILER_STANDIN)
-
-
-def build_fixture(root, expected):
-    root.mkdir(parents=True, exist_ok=True)
-    comp = root / "specs" / "components" / "foo"
-    write(comp / "component.md", COMPONENT_MD)
-    write(comp / "constraints.md", "None.\n")
-    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT_MD)
-    write(comp / "interface" / "library.md", LIBRARY_MD)
-    write(comp / "acceptance" / "AC-FOO-001.md", acceptance_md(expected))
-    write(root / "specs" / "product" / "foo.md", PRODUCT_MD)
-    write(root / "specs" / "glossary.md", "# Glossary\n\n- **Box** \u2014 a value holder.\n")
-    write(root / "gen" / "foo" / "foo.py", MODULE_SOURCE)
-    write(root / "gen" / "test-probe" / "test_probe.py", PROBE_SOURCE)
-    install_compiler(root)
+    shutil.copytree(
+        src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
+    )
     return root
 
 
-@pytest.fixture(scope="module")
-def passing_root(tmp_path_factory):
-    return build_fixture(tmp_path_factory.mktemp("pass") / "repo", 6)
+def test_ac_verify_021_passing_both_flag_forms(tmp_path, capsys):
+    root = build_fixture(tmp_path / "repo", 6)
 
-
-@pytest.fixture(scope="module")
-def failing_root(tmp_path_factory):
-    return build_fixture(tmp_path_factory.mktemp("fail") / "repo", 7)
-
-
-def test_passing_json_and_text(passing_root, capsys):
-    capsys.readouterr()
     code = verifier_orchestrator.main(
-        ["comp-foo", "--repo-root=" + str(passing_root), "--format=json"]
+        ["comp-foo", "--repo-root=" + str(root), "--format=json"]
     )
     out = capsys.readouterr().out
-    assert code == 0
+    assert code == 0, out
     report = json.loads(out)
     assert report["overall"] == "pass"
 
     code = verifier_orchestrator.main(
-        ["comp-foo", "--repo-root", str(passing_root), "--format", "text"]
+        ["comp-foo", "--repo-root", str(root), "--format", "text"]
     )
     out = capsys.readouterr().out
-    assert code == 0
+    assert code == 0, out
     lines = [line for line in out.splitlines() if line.strip()]
     assert lines[0] == "comp-foo: pass"
     assert len(lines) >= 2
     criterion_lines = lines[1:]
     for line in criterion_lines:
-        assert line[0] in (" ", "\t")
-    stripped = [line.strip() for line in criterion_lines]
-    assert "AC-FOO-001: pass" in stripped
+        assert line[:1].isspace(), line
+    assert any(line.strip() == "AC-FOO-001: pass" for line in criterion_lines)
 
 
-def test_failing_returns_1(failing_root, capsys):
-    capsys.readouterr()
-    code = verifier_orchestrator.main(["comp-foo", "--repo-root=" + str(failing_root)])
+def test_ac_verify_021_failing_returns_1(tmp_path, capsys):
+    root = build_fixture(tmp_path / "repo", 7)
+
+    code = verifier_orchestrator.main(["comp-foo", "--repo-root=" + str(root)])
     capsys.readouterr()
     assert code == 1
 
 
-def usage_cases(root):
-    r = str(root)
-    return [
+def test_ac_verify_021_usage_errors(tmp_path, capsys):
+    root = build_fixture(tmp_path / "repo", 6)
+    cases = [
         [],
-        ["comp-foo", "--repo-root=" + r, "--format=bogus"],
-        ["comp-foo", "--repo-root=" + r, "--hotdocs-smoke-unknown"],
+        ["comp-foo", "--repo-root=" + str(root), "--format=bogus"],
+        ["comp-foo", "--repo-root=" + str(root), "--hotdocs-smoke-unknown"],
         ["comp-foo", "--repo-root"],
-        ["comp-nope", "--repo-root=" + r],
+        ["comp-nope", "--repo-root=" + str(root)],
     ]
-
-
-def test_usage_errors_return_2(passing_root, capsys):
-    for argv in usage_cases(passing_root):
-        capsys.readouterr()
+    for argv in cases:
         code = verifier_orchestrator.main(list(argv))
-        err = capsys.readouterr().err
-        assert code == 2, argv
-        assert "hotdocs verify-component" in err, argv
-        assert "hotdocs verify" not in err.replace("hotdocs verify-component", ""), argv
+        captured = capsys.readouterr()
+        assert code == 2, (argv, code, captured.err)
+        assert "hotdocs verify-component" in captured.err, (argv, captured.err)

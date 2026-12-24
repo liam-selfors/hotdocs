@@ -1,16 +1,44 @@
-# hotdocs-criterion: sha256:97140a89d9ca498b7c3fdb3dcbb5d7d85a66d3d962f05809681c7b31ce54e953
+# hotdocs-criterion: sha256:bd5936b243591d3c6a168681b31ea5783ac7940273df63fe8e94f445f0e38a4f
+import importlib.util
+import io
 import json
+import shutil
+import sys
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-VALID_RESULTS = ("pass", "fail", "skipped")
-VALID_OVERALL = ("pass", "fail")
+COMPONENT_ID = "comp-qux"
+SLUG = "qux"
+CRITERION_IDS = ["AC-QUX-001", "AC-QUX-002"]
+REPORT_KEYS = [
+    "component_id",
+    "criteria",
+    "requirement_results",
+    "interface_drift",
+    "interface_drift_findings",
+    "mutation_score",
+    "mutation_error",
+    "mutation_threshold",
+    "mutation_mutants",
+    "mutation_killed",
+    "mutation_survivors",
+    "assets",
+    "drivers",
+    "overall",
+]
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def has_field(value, name):
+    if isinstance(value, dict):
+        return name in value
+    return hasattr(value, name)
 
 
 def write(path, text):
@@ -18,58 +46,32 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def assembler_source():
-    bundle = {
-        "component_id": "comp-qux",
-        "criterion_id": "AC-QUX-001",
-        "covers": "R-QUX-001",
-        "criterion_text": "Given the qux module\nWhen it is imported\nThen nothing fails",
-        "requirement_text": "**R-QUX-001** — The qux module MUST be importable.",
-        "interface": "# Library\n\nThe module qux declares no callables.",
-        "glossary": "",
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {},
-    }
-    return (
-        "BUNDLE = " + repr(bundle) + "\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    result = dict(BUNDLE)\n"
-        "    result['component_id'] = component_id\n"
-        "    result['criterion_id'] = criterion_id\n"
-        "    return result\n"
+def build_fixture(root):
+    write(
+        root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Qux** - a fixture term.\n",
     )
-
-
-def probe_source(log_path):
-    return (
-        "LOG = " + repr(str(log_path)) + "\n"
+    write(
+        root / "specs" / "product" / "P-QUX.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [fixture-team]\n"
+        "---\n"
         "\n"
-        "class ProbeReport:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
+        "# Qux capability\n"
         "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
-        "    return ProbeReport()\n"
+        "A fixture capability.\n",
     )
-
-
-def build_fixture(repo_root, log_dir):
-    comp = repo_root / "specs" / "components" / "qux"
+    comp = root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [qux-team]\n"
+        "owners: [fixture-team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
@@ -78,19 +80,20 @@ def build_fixture(repo_root, log_dir):
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component for verification.\n",
+        "A fixture component.\n",
+    )
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\nThe module `qux` exposes no callables.\n",
     )
     write(
         comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n"
-        "\n"
-        "**R-QUX-001** — The qux module MUST be importable.\n",
+        "# R-QUX-001\n\n**R-QUX-001** - This component MUST import cleanly.\n",
     )
     write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "The module qux declares no callables.\n",
+        comp / "requirements" / "R-QUX-002.md",
+        "# R-QUX-002\n\n**R-QUX-002** - This component MUST be documented clearly.\n",
     )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
@@ -102,127 +105,158 @@ def build_fixture(repo_root, log_dir):
         "```gherkin\n"
         "Given the qux module\n"
         "When it is imported\n"
-        "Then nothing fails\n"
+        "Then no error is raised\n"
         "```\n",
     )
     write(
-        repo_root / "specs" / "product" / "qux.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [qux-team]\n"
-        "---\n"
+        comp / "acceptance" / "AC-QUX-002.md",
+        "# AC-QUX-002\n"
         "\n"
-        "# Qux capability\n"
+        "Covers: R-QUX-002\n"
+        "Kind: llm-judge\n"
         "\n"
-        "Qux exists.\n",
+        "```gherkin\n"
+        "Given the qux interface\n"
+        "When it is read\n"
+        "Then it is clear\n"
+        "```\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
-    write(repo_root / "gen" / "qux" / "qux.py", "")
+
+    # Code under test: empty module, no mutation sites.
+    write(root / "gen" / SLUG / "qux.py", "")
+
+    # Stand-in spec-bundle-assembler.
     write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
+        root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    covers = 'R-QUX-' + criterion_id.split('-')[-1]\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': covers,\n"
+        "        'criterion_text': 'Given the qux module When it is imported Then no error is raised',\n"
+        "        'requirement_text': 'This component MUST import cleanly.',\n"
+        "        'interface': '# Library',\n"
+        "        'glossary': '',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n",
     )
+
+    # Stand-in test-probe that accepts every test.
     write(
-        repo_root / "gen" / "test-probe" / "test_probe.py",
-        probe_source(log_dir / "probe.log"),
+        root / "gen" / "test-probe" / "test_probe.py",
+        "class _ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return _ProbeReport()\n",
     )
+
+    # Supply the criterion compiler in repo_root when available.
+    live = (
+        Path(verifier_orchestrator.__file__).resolve().parents[1]
+        / "spec-bundle-assembler"
+    ).resolve().parents[1]
+    src = live / "pipeline" / "criterion-compiler"
+    if src.is_dir():
+        shutil.copytree(src, root / "pipeline" / "criterion-compiler")
 
 
 def make_test_author(log_path):
-    content = "def test_qux_module_is_importable():\n    assert True\n"
-
-    def test_author_stub(bundle):
+    def test_author(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("author\n")
+            fh.write("called\n")
         return {
-            "component_id": "comp-qux",
-            "criterion_id": "AC-QUX-001",
             "model": "fake-model",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
+            "model_call_error": None,
             "file": {
                 "path": "verification/qux/generated-test/test_ac_qux_001.py",
-                "content": content,
+                "content": "def test_imports():\n    assert True\n",
             },
-            "model_call_error": None,
-            "repair_attempts": 0,
-            "probe_findings": [],
         }
 
-    return test_author_stub
+    return test_author
 
 
-def check_report_dict(d):
-    assert isinstance(d, dict)
-    assert d["component_id"] == "comp-qux"
-
-    criteria = d["criteria"]
+def assert_report_shape(data):
+    for key in REPORT_KEYS:
+        assert key in data, "report lacks " + repr(key)
+    assert data["component_id"] == COMPONENT_ID
+    criteria = data["criteria"]
     assert isinstance(criteria, list)
-    assert len(criteria) == 1
-    entry = criteria[0]
-    assert entry["id"] == "AC-QUX-001"
-    assert entry["result"] in VALID_RESULTS
-
-    assert "mutation_score" in d
-    score = d["mutation_score"]
-    assert score is None or isinstance(score, (int, float))
-
-    assert "interface_drift" in d
-    assert isinstance(d["interface_drift"], bool)
-
-    assert d["overall"] in VALID_OVERALL
+    ids = [c["id"] for c in criteria]
+    assert sorted(ids) == sorted(CRITERION_IDS)
+    assert len(ids) == len(set(ids))
+    for c in criteria:
+        assert c["result"] in ("pass", "fail", "skipped")
+    ms = data["mutation_score"]
+    assert ms is None or isinstance(ms, (int, float))
+    assert isinstance(data["interface_drift"], bool)
+    assert isinstance(data["interface_drift_findings"], list)
+    assert isinstance(data["assets"], list)
+    assert data["overall"] in ("pass", "fail")
 
 
-def test_verify_produces_exactly_one_report(tmp_path):
-    repo_root = tmp_path / "repo"
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    repo_root.mkdir()
-    build_fixture(repo_root, log_dir)
-    author_log = log_dir / "author.log"
+def test_verify_produces_one_report(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_fixture(root)
+    log_path = tmp_path / "author.log"
 
     report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(author_log)
+        COMPONENT_ID, root, judge=None, test_author=make_test_author(log_path)
     )
 
-    # Exactly one report object, not a collection of reports.
-    assert report is not None
-    assert not isinstance(report, (list, tuple, set))
-    assert hasattr(report, "to_dict")
+    # Exactly one report: a single object, not a collection of reports.
+    assert not isinstance(report, (list, tuple))
+    for name in ("criteria", "mutation_score", "interface_drift", "overall"):
+        assert has_field(report, name), "report lacks " + repr(name)
 
-    overall = field(report, "overall")
     criteria = field(report, "criteria")
-    assert overall in VALID_OVERALL
     assert isinstance(criteria, list)
-    assert len(criteria) == 1
-    assert field(criteria[0], "id") == "AC-QUX-001"
-    assert field(criteria[0], "result") in VALID_RESULTS
+    assert sorted(field(c, "id") for c in criteria) == sorted(CRITERION_IDS)
+    for c in criteria:
+        assert field(c, "result") in ("pass", "fail", "skipped")
+    assert isinstance(field(report, "interface_drift"), bool)
+    ms = field(report, "mutation_score")
+    assert ms is None or isinstance(ms, (int, float))
+    assert field(report, "overall") in ("pass", "fail")
 
-    d = report.to_dict()
-    check_report_dict(d)
-    assert d["overall"] == overall
-    assert [c["id"] for c in d["criteria"]] == ["AC-QUX-001"]
-    # The report is one JSON-serializable document.
-    assert json.loads(json.dumps(d))["component_id"] == "comp-qux"
+    data = report.to_dict()
+    assert isinstance(data, dict)
+    assert_report_shape(data)
+    assert data["overall"] == field(report, "overall")
+    # The JSON form is serializable as one document.
+    json.loads(json.dumps(data))
 
 
-def test_cli_json_prints_exactly_one_report(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    repo_root.mkdir()
-    build_fixture(repo_root, log_dir)
+def test_cli_json_prints_exactly_one_report(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_fixture(root)
 
-    code = verifier_orchestrator.main(
-        ["comp-qux", "--repo-root=" + str(repo_root), "--format=json"]
-    )
-    out = capsys.readouterr().out
+    out = io.StringIO()
+    err = io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = verifier_orchestrator.main(
+            [COMPONENT_ID, "--repo-root", str(root), "--format=json"]
+        )
 
-    assert code in (0, 1)
-    # The whole of stdout is exactly one JSON document.
-    d = json.loads(out)
-    check_report_dict(d)
-    assert (code == 0) == (d["overall"] == "pass")
+    assert rc in (0, 1), err.getvalue()
+    text = out.getvalue()
+    # json.loads raises on trailing content, so this checks exactly one document.
+    data = json.loads(text)
+    assert isinstance(data, dict)
+    assert_report_shape(data)
+    assert (rc == 0) == (data["overall"] == "pass")

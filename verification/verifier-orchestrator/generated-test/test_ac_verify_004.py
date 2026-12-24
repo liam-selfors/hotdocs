@@ -1,15 +1,91 @@
-# hotdocs-criterion: sha256:1c9c2283c2f07f01df306b6fd2e411123025a621e2a6b16969e7dc102e13e515
-import json
+# hotdocs-criterion: sha256:8a14446816b870bdb03f68f5ad9fb207df8b742fc6da5e6f406e8770ca0c1ec4
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-FENCE = "`" * 3
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-widget\n"
+    "title: Widget\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "depends_on: []\n"
+    "realizes: [P-WIDGET]\n"
+    "---\n"
+    "\n"
+    "# Widget\n"
+    "\n"
+    "## Purpose\n"
+    "\n"
+    "A fixture component whose generated code is checked for interface drift.\n"
+)
+
+CAPABILITY_MD = (
+    "---\n"
+    "id: P-WIDGET\n"
+    "title: Widget capability\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "---\n"
+    "\n"
+    "# P-WIDGET\n"
+    "\n"
+    "The product offers widgets.\n"
+)
+
+REQUIREMENT_MD = (
+    "# R-WIDGET-001\n"
+    "\n"
+    "**R-WIDGET-001** \u2014 The widget documentation MUST be clear.\n"
+)
+
+ACCEPTANCE_MD = (
+    "# AC-WIDGET-001\n"
+    "\n"
+    "Covers: R-WIDGET-001\n"
+    "Kind: llm-judge\n"
+    "\n"
+    "```gherkin\n"
+    "Given the widget documentation\n"
+    "When a reader reads it\n"
+    "Then it is clear\n"
+    "```\n"
+)
+
+LIBRARY_MD = (
+    "# Library\n"
+    "\n"
+    "```\n"
+    "run_thing(a, b) -> int\n"
+    "```\n"
+)
+
+CONSTRAINTS_MD = "No constraints.\n"
+
+GLOSSARY_MD = "# Glossary\n\nNo terms.\n"
+
+
+def assembler_source():
+    return (
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': 'R-WIDGET-001',\n"
+        "        'criterion_text': " + repr(ACCEPTANCE_MD) + ",\n"
+        "        'requirement_text': " + repr(REQUIREMENT_MD) + ",\n"
+        "        'interface': " + repr(LIBRARY_MD) + ",\n"
+        "        'glossary': " + repr(GLOSSARY_MD) + ",\n"
+        "        'dependency_interfaces': dict(),\n"
+        "        'testing': '',\n"
+        "        'fixtures': dict(),\n"
+        "    }\n"
+    )
 
 
 def write(path, text):
@@ -17,201 +93,51 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-ASSEMBLER_SOURCE = (
-    "from pathlib import Path\n"
-    "\n"
-    "\n"
-    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-    "    root = Path(repo_root)\n"
-    "    comp = root / 'specs' / 'components' / 'qux'\n"
-    "    return {\n"
-    "        'component_id': component_id,\n"
-    "        'criterion_id': criterion_id,\n"
-    "        'covers': 'R-QUX-001',\n"
-    "        'criterion_text': (comp / 'acceptance' / 'AC-QUX-001.md').read_text(),\n"
-    "        'requirement_text': (comp / 'requirements' / 'R-QUX-001.md').read_text(),\n"
-    "        'interface': (comp / 'interface' / 'library.md').read_text(),\n"
-    "        'glossary': '',\n"
-    "        'dependency_interfaces': {},\n"
-    "        'testing': '',\n"
-    "        'fixtures': {},\n"
-    "    }\n"
-)
-
-PROBE_SOURCE = (
-    "class ProbeReport:\n"
-    "    def __init__(self):\n"
-    "        self.ok = True\n"
-    "        self.findings = []\n"
-    "\n"
-    "    def to_dict(self):\n"
-    "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-    "\n"
-    "\n"
-    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-    "    return ProbeReport()\n"
-)
-
-PASSING_TEST_SOURCE = (
-    "def test_qux_ok():\n"
-    "    assert True\n"
-)
-
-
 def build_fixture(repo_root, module_source):
-    comp = repo_root / "specs" / "components" / "qux"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "depends_on: []\n"
-        "realizes: [P-QUX]\n"
-        "---\n"
-        "\n"
-        "# Qux\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component for interface drift.\n",
-    )
-    write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n"
-        "\n"
-        "**R-QUX-001** - This component MUST provide run.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
-        "\n"
-        "Covers: R-QUX-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        + FENCE + "gherkin\n"
-        "Given a qux module\n"
-        "When run is called\n"
-        "Then it returns\n"
-        + FENCE + "\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        + FENCE + "\n"
-        "run(a, b)\n"
-        "stop(x)\n"
-        + FENCE + "\n"
-        "\n"
-        "An example, never documentation:\n"
-        "\n"
-        + FENCE + "python\n"
-        "ignored(z)\n"
-        + FENCE + "\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "qux.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# P-QUX\n"
-        "\n"
-        "A capability for the qux fixture.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
-    write(repo_root / "gen" / "qux" / "qux.py", module_source)
+    comp = repo_root / "specs" / "components" / "widget"
+    write(comp / "component.md", COMPONENT_MD)
+    write(comp / "constraints.md", CONSTRAINTS_MD)
+    write(comp / "requirements" / "R-WIDGET-001.md", REQUIREMENT_MD)
+    write(comp / "acceptance" / "AC-WIDGET-001.md", ACCEPTANCE_MD)
+    write(comp / "interface" / "library.md", LIBRARY_MD)
+    write(repo_root / "specs" / "product" / "P-WIDGET.md", CAPABILITY_MD)
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_MD)
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        ASSEMBLER_SOURCE,
+        assembler_source(),
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", PROBE_SOURCE)
+    write(repo_root / "gen" / "widget" / "widget.py", module_source)
 
 
-def make_test_author(log_path):
-    def test_author(bundle):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
-        return {
-            "model": "fake-model",
-            "seed": 0,
-            "prompt_version": "v1",
-            "cache_hit": False,
-            "model_call_error": None,
-            "file": {
-                "path": "verification/qux/generated-test/test_ac_qux_001.py",
-                "content": PASSING_TEST_SOURCE,
-            },
-        }
-
-    return test_author
+def passing_judge(bundle):
+    return {"result": "pass", "rationale": "clear"}
 
 
-def as_dict(report):
-    if isinstance(report, dict):
-        return report
-    return report.to_dict()
+def run_verify(repo_root):
+    return verifier_orchestrator.verify("comp-widget", Path(repo_root), judge=passing_judge)
 
 
-def test_interface_mismatch_is_drift_and_fails(tmp_path):
+def test_parameter_mismatch_is_interface_drift_and_fails(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    # run has the wrong parameter list, stop is missing, extra is undocumented.
-    module_source = (
-        "def run(a):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def extra():\n"
-        "    pass\n"
-    )
-    build_fixture(repo_root, module_source)
-    log_path = tmp_path / "author.log"
+    build_fixture(repo_root, "def run_thing(a):\n    return a\n")
 
-    report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(log_path)
-    )
+    report = run_verify(repo_root)
 
     assert field(report, "interface_drift") is True
     assert field(report, "overall") == "fail"
-    findings = list(field(report, "interface_drift_findings"))
-    assert findings == [
-        "run(a, b) is documented, but gen/qux/qux.py defines run(a)",
-        "stop(x) is documented, but gen/qux/qux.py does not define it",
+    assert list(field(report, "interface_drift_findings")) == [
+        "run_thing(a, b) is documented, but gen/widget/widget.py defines run_thing(a)"
     ]
 
-    data = json.loads(json.dumps(as_dict(report)))
-    assert data["interface_drift"] is True
-    assert data["overall"] == "fail"
-    assert data["interface_drift_findings"] == findings
 
-
-def test_matching_interface_is_not_drift(tmp_path):
+def test_missing_callable_is_interface_drift_and_fails(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    module_source = (
-        "def run(a, b):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def stop(x):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "def extra():\n"
-        "    pass\n"
-    )
-    build_fixture(repo_root, module_source)
-    log_path = tmp_path / "author.log"
+    build_fixture(repo_root, "def other_thing(a, b):\n    return a\n")
 
-    report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(log_path)
-    )
+    report = run_verify(repo_root)
 
-    assert field(report, "interface_drift") is False
-    assert list(field(report, "interface_drift_findings")) == []
+    assert field(report, "interface_drift") is True
+    assert field(report, "overall") == "fail"
+    assert list(field(report, "interface_drift_findings")) == [
+        "run_thing(a, b) is documented, but gen/widget/widget.py does not define it"
+    ]
