@@ -27,7 +27,11 @@ Kind: generated-test
 
 ```gherkin
 Given a ratified, non-sealed component spec bundle with complete,
-  agent-checkable acceptance criteria
+  agent-checkable acceptance criteria, whose component.md has
+  `realizes: [P-<ID>]` naming a capability file the test also writes
+  under specs/product/, so it lints clean (R-LINT-006), and, where a
+  stand-in model answers both the generator and the test author, a
+  reply in the form each one asks for
 When a spec change is merged through the pipeline (lint → generation →
   verification → review packet → merge)
 Then the resulting gen/<component>/ passes every gate with zero commits to
