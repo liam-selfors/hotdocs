@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:a236de9d49ad6fca91d16e11a4509f0b05bb51fc6c44832a69095333dacae06e",
+  "spec_bundle_hash": "sha256:dd060bb3cd3bb23dc81bf12a76558b63d7ab0a7c1131ffa652111414ad9a4f50",
   "spec_bundle_parts": {
-    "spec": "sha256:19aee5bdbe97ddd596966b20425053d3c7fc50890a088bb813b58c3856a9b834",
-    "dependency_code": "sha256:bf218dcf0dfe62586081048c9f59f54f9b54348955f36c80c7e3f47217816bd3"
+    "spec": "sha256:5ee8901a3f713d62da9d27d2e723899238b0b01fbbadf89d9389d06cc56c6e9b",
+    "dependency_code": "sha256:70a86df006ffcd6bd40d6ecd0245218acb79f2fa55aa0ea089884e90b9800ece"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:45:31Z",
+  "generated_at": "2026-12-24T02:38:49Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -230,17 +230,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-provenance-tracker",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-provenance-tracker",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -603,5 +603,13 @@
     "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:9bc04d43dff6434501ed4d22e37cdaf61f142701fa7d46cdeb563e8b7e322ee8",
     "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:aed831b1c66acbe7d9fcb349429d44476fdbbc835b52c111c3c1a1fafb422eb7",
     "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:67d6b5a76252d13728acf7e051e8b7f02e21d5b39545c1f82d9af69e5eb2d680"
-  }
+  },
+  "depends_on": [
+    "comp-capability-scenario-verifier",
+    "comp-impact-analyzer",
+    "comp-license-scanner",
+    "comp-provenance-checker",
+    "comp-secret-scanner",
+    "comp-verifier-orchestrator"
+  ]
 }

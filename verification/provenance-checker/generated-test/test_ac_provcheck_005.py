@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:149dbfa551bdaa159f71d1babcd492364d59efc6c1e51d776728e14a8df89127
-"""AC-PROVCHECK-005: a spec_bundle_hash match on a manifest whose
-verification_report has an llm-judge-kind criterion is a hit when
-VAR-TRUST-JUDGE-PROVENANCE is true (R-PROVCHECK-002)."""
-
+# hotdocs-criterion: sha256:6e8910b644a365b681007c9b3bf63edee89749010d844e06665a3843b1bbd8df
 import hashlib
 import json
 from pathlib import Path
@@ -14,13 +10,16 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-PK = "sha256:" + "a" * 64
 H = "sha256:" + "1" * 64
+PK = "sha256:" + "a" * 64
 
 
-def _write_python_adapter(repo_root: Path) -> str:
-    adapter_dir = repo_root / "gen" / "kind-python"
-    adapter_dir.mkdir(parents=True, exist_ok=True)
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _plant_python_adapter(repo_root):
     provision_result = {
         "ok": True,
         "reason": "",
@@ -28,7 +27,7 @@ def _write_python_adapter(repo_root: Path) -> str:
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    source = (
+    src = (
         "KIND = " + repr("python") + "\n"
         "\n"
         "\n"
@@ -39,14 +38,12 @@ def _write_python_adapter(repo_root: Path) -> str:
         "def provision(repo_root):\n"
         "    return " + repr(provision_result) + "\n"
     )
-    data = source.encode("utf-8")
-    (adapter_dir / "kind_python.py").write_bytes(data)
-    return "sha256:" + hashlib.sha256(data).hexdigest()
+    path = repo_root / "gen" / "kind-python" / "kind_python.py"
+    _write(path, src)
+    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _write_component_md(repo_root: Path) -> None:
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    comp_dir.mkdir(parents=True, exist_ok=True)
+def _plant_component(repo_root):
     text = (
         "---\n"
         "id: comp-foo\n"
@@ -57,20 +54,17 @@ def _write_component_md(repo_root: Path) -> None:
         "---\n"
         "\n"
         "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture component.\n"
     )
-    (comp_dir / "component.md").write_text(text, encoding="utf-8")
+    _write(repo_root / "specs" / "components" / "foo" / "component.md", text)
 
 
-def _write_manifest(repo_root: Path, pa: str) -> dict:
-    python_entry = {
-        "kind": "python",
-        "path": ".",
-        "definition_sha256": None,
-        "adapter_sha256": pa,
-        "versions": {"python": "3.12.4", "packages": PK},
-        "lockfile_sha256": None,
-    }
+def _manifest(python_asset):
     verification_report = {
+        "component_id": "comp-foo",
         "criteria": [
             {
                 "id": "AC-FOO-001",
@@ -79,9 +73,21 @@ def _write_manifest(repo_root: Path, pa: str) -> dict:
                 "result": "pass",
                 "rationale": "judged fine",
             }
-        ]
+        ],
+        "requirement_results": {"R-FOO-001": "pass"},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": None,
+        "mutation_error": None,
+        "mutation_threshold": None,
+        "mutation_mutants": None,
+        "mutation_killed": None,
+        "mutation_survivors": [],
+        "assets": [python_asset],
+        "drivers": [],
+        "overall": "pass",
     }
-    manifest = {
+    return {
         "spec_bundle_hash": H,
         "spec_bundle_parts": None,
         "model_pin": "claude-sonnet-5",
@@ -105,28 +111,33 @@ def _write_manifest(repo_root: Path, pa: str) -> dict:
         "verification_report": verification_report,
         "license_scan": {},
         "secret_scan": {},
-        "assets": [python_entry],
+        "assets": [python_asset],
         "drivers": [],
         "code_files": {},
+        "depends_on": [],
     }
-    data = json.dumps(manifest, indent=2).encode("utf-8")
-    for top in ("gen", "verification"):
-        d = repo_root / top / "foo"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / ".provenance.json").write_bytes(data)
-    return manifest
 
 
-def test_ac_provcheck_005_llm_judge_hash_match_hits_when_trusted(tmp_path, monkeypatch):
+def test_ac_provcheck_005_llm_judge_trusted_hash_match_is_hit(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    pa = _write_python_adapter(repo_root)
-    _write_component_md(repo_root)
-    _write_manifest(repo_root, pa)
+    pa = _plant_python_adapter(repo_root)
+    python_asset = {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": None,
+        "adapter_sha256": pa,
+        "versions": {"python": "3.12.4", "packages": PK},
+        "lockfile_sha256": None,
+    }
+    _plant_component(repo_root)
 
-    # The test sets VAR_TRUST_JUDGE_PROVENANCE itself; monkeypatch removes
-    # it (restores the prior state) afterwards.
+    text = json.dumps(_manifest(python_asset), indent=2, sort_keys=False)
+    _write(repo_root / "gen" / "foo" / ".provenance.json", text)
+    _write(repo_root / "verification" / "foo" / ".provenance.json", text)
+
+    # monkeypatch removes the variable again after the test.
     monkeypatch.setenv("VAR_TRUST_JUDGE_PROVENANCE", "true")
 
     result = provenance_checker.check_provenance("comp-foo", H, {}, repo_root)

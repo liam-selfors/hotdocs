@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:ed3c8fb949ec8849b760e148bcd792b14ad6f014732526084c9837caa8e999ff
+# hotdocs-criterion: sha256:906983d05c813d18cad2b5f1de0b24e5dda16b46d53cdd5f9addbe21a6ae25ba
+"""AC-PROV-017: ProvenanceInputs is a real, importable dataclass in
+provenance_writer, constructible by keyword with every documented field,
+and write_provenance accepts an instance of it and writes a manifest."""
+
 import dataclasses
 import json
 
@@ -17,6 +21,10 @@ DOCUMENTED_FIELDS = (
     "gate_versions",
     "spec_bundle_parts",
 )
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _build_inputs():
@@ -47,24 +55,27 @@ def _build_inputs():
     )
 
 
-def test_provenance_inputs_is_a_real_dataclass_constructible_by_keyword():
+def test_provenance_inputs_is_a_real_dataclass():
     assert hasattr(provenance_writer, "ProvenanceInputs")
     cls = provenance_writer.ProvenanceInputs
     assert isinstance(cls, type)
     assert dataclasses.is_dataclass(cls)
 
-    field_names = {f.name for f in dataclasses.fields(cls)}
-    for name in DOCUMENTED_FIELDS:
-        assert name in field_names, name
-
     inputs = _build_inputs()
-    assert isinstance(inputs, cls)
     assert dataclasses.is_dataclass(inputs)
+    assert not isinstance(inputs, type)
+
+    names = {f.name for f in dataclasses.fields(cls)}
+    for name in DOCUMENTED_FIELDS:
+        assert name in names, name
+
     assert inputs.component_id == "comp-foo"
     assert inputs.attempts == 1
+    assert inputs.provenance_hit is False
+    assert inputs.verification_report is None
 
 
-def test_write_provenance_accepts_provenance_inputs_instance(tmp_path):
+def test_write_provenance_accepts_a_provenance_inputs_instance(tmp_path):
     inputs = _build_inputs()
 
     result = provenance_writer.write_provenance("comp-foo", inputs, tmp_path)
@@ -74,12 +85,12 @@ def test_write_provenance_accepts_provenance_inputs_instance(tmp_path):
     ver_manifest = tmp_path / "verification" / "foo" / ".provenance.json"
     assert gen_manifest.is_file()
     assert ver_manifest.is_file()
+    assert gen_manifest.read_bytes() == ver_manifest.read_bytes()
 
-    gen_bytes = gen_manifest.read_bytes()
-    assert gen_bytes == ver_manifest.read_bytes()
-
-    manifest = json.loads(gen_bytes.decode("utf-8"))
+    manifest = json.loads(gen_manifest.read_text(encoding="utf-8"))
     assert isinstance(manifest, dict)
     assert manifest["attempts"] == 1
     assert manifest["provenance_hit"] is False
+    assert manifest["verification_report"] is None
+    assert manifest["gate_versions"] == {"compiler": "1.0.0"}
     assert manifest["verification_run_id"] == "foo-attempt-1"

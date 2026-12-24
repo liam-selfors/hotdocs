@@ -61,9 +61,10 @@ required: a `generation_result` of `{"files": {}}`, scan results of `{}`,
 
 `<slug>` is `component_id` without its `comp-` prefix. `write_provenance`
 reads nothing under `repo_root` but the files `code_files` hashes for
-the manifest's `code_files` (`R-PROV-025`, `D449`), which it never
-changes: an empty directory is a valid `repo_root`, giving `code_files`
-`{}`. It creates `gen/<slug>/` and `verification/<slug>/` (with
+the manifest's `code_files` (`R-PROV-025`, `D449`) and
+`specs/components/<slug>/component.md` for its `depends_on`
+(`R-PROV-026`, `D454`), which it never changes: an empty directory is a
+valid `repo_root`, giving `code_files` `{}` and `depends_on` `[]`. It creates `gen/<slug>/` and `verification/<slug>/` (with
 parents) when absent and writes byte-identical JSON to
 `<repo_root>/gen/<slug>/.provenance.json` and
 `<repo_root>/verification/<slug>/.provenance.json`. Every rule on manifest

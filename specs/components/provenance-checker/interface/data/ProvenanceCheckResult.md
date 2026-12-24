@@ -9,7 +9,8 @@
   "secret_scan": { "...": "a SecretScanResult" },
   "environment_changes": [],
   "environment_error": null,
-  "code_changes": []
+  "code_changes": [],
+  "notes": []
 }
 ```
 
@@ -21,8 +22,8 @@ component never recomputes or summarizes them.
 
 `reason` is `null` on a hit; on a miss, the first that applies, in this
 order: `no manifest`, `R-PROVCHECK-011`'s `dependency code differs`,
-`R-PROVCHECK-012`'s `hash formula differs` or else `spec_bundle_hash
-differs`, `R-PROVCHECK-013`'s `gates differ` or else `gate_versions
+`R-PROVCHECK-016`'s `depends_on changed`, `R-PROVCHECK-012`'s
+`hash formula differs` or else `spec_bundle_hash differs`, `R-PROVCHECK-013`'s `gates differ` or else `gate_versions
 differ`,
 then `R-PROVCHECK-009`'s `environment unavailable`, or
 `R-PROVCHECK-010`'s `environment differs` or else `assets differ` or
@@ -51,3 +52,7 @@ that was added, removed or changed since the manifest was written
 or anything under `__pycache__`. It is `[]` when
 nothing changed, when there is no manifest, or when the manifest
 records no `code_files`.
+
+`notes` is a list of strings, never `null`: `[]` except when
+`R-PROVCHECK-016` could not compare `depends_on`, when it holds the one
+line `couldn't compare depends_on: <why>` (`D454`).

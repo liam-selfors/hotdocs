@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:1ae7e41bf9f1ca636496436778979f2f7dc05b9c9a6cc0b18a88d77004548871
+# hotdocs-criterion: sha256:a7a577242af90600d9fb8bdc6b2bfeb1b8055f52b649cb3f3dc918b87c6cdee9
 import json
 
 import provenance_writer
 
 
-def _inputs(provenance_hit):
-    # Every gate's own result reports no cache hit, so a manifest that
-    # records a hit can only have taken it from the caller's own field.
+def _minimal_inputs(provenance_hit):
+    # Every gate's own result reports a cache miss, so a writer that
+    # inferred provenance_hit from any gate would not produce true.
     return {
         "component_id": "comp-foo",
         "generation_result": {
@@ -32,18 +32,24 @@ def _inputs(provenance_hit):
         "attempts": 1,
         "attempt_history": [],
         "gate_versions": {},
-        "spec_bundle_parts": None,
     }
 
 
-def test_ac_prov_004_provenance_hit_true_is_recorded(tmp_path):
-    provenance_writer.write_provenance("comp-foo", _inputs(True), tmp_path)
+def test_ac_prov_004_provenance_hit_true_is_written(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-    gen_manifest = tmp_path / "gen" / "foo" / ".provenance.json"
-    verification_manifest = tmp_path / "verification" / "foo" / ".provenance.json"
+    result = provenance_writer.write_provenance(
+        "comp-foo", _minimal_inputs(True), repo_root
+    )
+    assert result is None
 
-    for path in (gen_manifest, verification_manifest):
-        assert path.is_file(), path
+    gen_manifest = repo_root / "gen" / "foo" / ".provenance.json"
+    ver_manifest = repo_root / "verification" / "foo" / ".provenance.json"
+    assert gen_manifest.is_file()
+    assert ver_manifest.is_file()
+
+    for path in (gen_manifest, ver_manifest):
         manifest = json.loads(path.read_text(encoding="utf-8"))
         assert "provenance_hit" in manifest
         assert manifest["provenance_hit"] is True

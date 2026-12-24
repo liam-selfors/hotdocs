@@ -1,12 +1,12 @@
-# hotdocs-criterion: sha256:113fefc2afacd370f10747a99626ce9639ada95641249424414b91ecc61ac8b6
-"""AC-PROV-027 (R-PROV-024): schemas/manifest.schema.json validates exactly
-the provenance manifest's shape, with the exact errors the criterion lists."""
+# hotdocs-criterion: sha256:ee0dc5ec6abe1c405fb4d25ea3e5513cd993ce45bd16e818ba0b39e781933569
+"""AC-PROV-027 (covers R-PROV-024): schemas/manifest.schema.json validates
+exactly the manifest shape, reporting exactly the expected errors."""
 
 import copy
 
 import pytest
 
-import provenance_writer  # noqa: F401  (component under test)
+import provenance_writer  # noqa: F401  (the component under test)
 
 
 P = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
@@ -43,48 +43,51 @@ G = {
     "isolation": None,
 }
 
+M = {
+    "spec_bundle_hash": None,
+    "spec_bundle_parts": None,
+    "model_pin": None,
+    "prompt_version": None,
+    "retry_feedback": None,
+    "generation": G,
+    "attempts": 1,
+    "attempt_history": [A],
+    "pipeline_version": "v1",
+    "gate_versions": {"generator": "g"},
+    "provenance_hit": False,
+    "generated_at": "2026-01-01T00:00:00Z",
+    "verification_run_id": "foo-attempt-1",
+    "verification_report": None,
+    "license_scan": {},
+    "secret_scan": {},
+    "assets": [S],
+    "drivers": [D],
+    "code_files": {"gen/foo/foo.py": "sha256:c"},
+    "depends_on": [],
+}
 
-def make_m():
-    return {
-        "spec_bundle_hash": None,
-        "spec_bundle_parts": None,
-        "model_pin": None,
-        "prompt_version": None,
-        "retry_feedback": None,
-        "generation": copy.deepcopy(G),
-        "attempts": 1,
-        "attempt_history": [copy.deepcopy(A)],
-        "pipeline_version": "v1",
-        "gate_versions": {"generator": "g"},
-        "provenance_hit": False,
-        "generated_at": "2026-01-01T00:00:00Z",
-        "verification_run_id": "foo-attempt-1",
-        "verification_report": None,
-        "license_scan": {},
-        "secret_scan": {},
-        "assets": [copy.deepcopy(S)],
-        "drivers": [copy.deepcopy(D)],
-        "code_files": {"gen/foo/foo.py": "sha256:c"},
-    }
+
+def m():
+    return copy.deepcopy(M)
 
 
 def m_with(key, value):
-    m = make_m()
-    m[key] = value
-    return m
+    instance = m()
+    instance[key] = value
+    return instance
 
 
-def m_every_value_none():
-    return {k: None for k in make_m()}
+def m_all_none():
+    return {k: None for k in M}
 
 
 CASES = [
-    ("valid", make_m, []),
+    ("valid", lambda: m(), []),
     ("none", lambda: None, ["/: expected object"]),
-    ("empty", lambda: {}, ["/: missing " + k for k in make_m()]),
+    ("empty", lambda: {}, ["/: missing " + k for k in M]),
     (
         "every_value_none",
-        m_every_value_none,
+        m_all_none,
         [
             "/generation: expected object",
             "/attempts: expected integer",
@@ -99,9 +102,10 @@ CASES = [
             "/assets: expected array",
             "/drivers: expected array",
             "/code_files: expected object",
+            "/depends_on: expected array",
         ],
     ),
-    ("extra", lambda: m_with("extra", 1), ["/: unexpected extra"]),
+    ("extra_key", lambda: m_with("extra", 1), ["/: unexpected extra"]),
     (
         "retry_feedback_item",
         lambda: m_with("retry_feedback", [None]),
@@ -140,28 +144,18 @@ CASES = [
     ),
     (
         "spec_bundle_parts_extra",
-        lambda: m_with("spec_bundle_parts", {"spec": "s", "dependency_code": "d", "x": 1}),
+        lambda: m_with(
+            "spec_bundle_parts", {"spec": "s", "dependency_code": "d", "x": 1}
+        ),
         ["/spec_bundle_parts: unexpected x"],
     ),
 ]
 
 
-def test_m_has_its_documented_key_order():
-    assert list(make_m()) == [
-        "spec_bundle_hash", "spec_bundle_parts", "model_pin", "prompt_version",
-        "retry_feedback", "generation", "attempts", "attempt_history",
-        "pipeline_version", "gate_versions", "provenance_hit", "generated_at",
-        "verification_run_id", "verification_report", "license_scan",
-        "secret_scan", "assets", "drivers", "code_files",
-    ]
-
-
 @pytest.mark.parametrize(
-    "build,expected",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
+    "name,build,expected", CASES, ids=[c[0] for c in CASES]
 )
-def test_manifest_schema_validate(asset_runner, build, expected):
+def test_manifest_schema_validate(asset_runner, name, build, expected):
     run = asset_runner("schemas/manifest.schema.json")
     result = run("validate", [build()])
-    assert list(result) == expected
+    assert result == expected, (name, result)

@@ -1,14 +1,8 @@
-# hotdocs-criterion: sha256:619518a7614d928836a21553b0f9c79128ae29b8a6450b30282549574e759ac6
-"""AC-PROV-013: verification_run_id is "<slug>-attempt-<attempts>", deterministic."""
-
+# hotdocs-criterion: sha256:ab9a5451d52f4d63e00b3712b230f35360040be9251210e4ccc68e4f692a7156
 import json
 from pathlib import Path
 
 import provenance_writer
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _inputs():
@@ -20,6 +14,7 @@ def _inputs():
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 2,
+        "attempt_history": [],
         "gate_versions": {},
     }
 
@@ -27,43 +22,50 @@ def _inputs():
 def _read_manifests(repo_root):
     gen_path = Path(repo_root) / "gen" / "foo" / ".provenance.json"
     ver_path = Path(repo_root) / "verification" / "foo" / ".provenance.json"
-    assert gen_path.is_file(), "manifest missing at " + str(gen_path)
-    assert ver_path.is_file(), "manifest missing at " + str(ver_path)
-    return (
-        json.loads(gen_path.read_text(encoding="utf-8")),
-        json.loads(ver_path.read_text(encoding="utf-8")),
-    )
+    assert gen_path.is_file()
+    assert ver_path.is_file()
+    gen_manifest = json.loads(gen_path.read_text(encoding="utf-8"))
+    ver_manifest = json.loads(ver_path.read_text(encoding="utf-8"))
+    return gen_manifest, ver_manifest
 
 
-def test_verification_run_id_is_slug_attempt_n(tmp_path):
+def test_verification_run_id_is_slug_attempt_count(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
     provenance_writer.write_provenance("comp-foo", _inputs(), repo_root)
 
     gen_manifest, ver_manifest = _read_manifests(repo_root)
-    assert field(gen_manifest, "verification_run_id") == "foo-attempt-2"
-    assert field(ver_manifest, "verification_run_id") == "foo-attempt-2"
+    assert gen_manifest["verification_run_id"] == "foo-attempt-2"
+    assert ver_manifest["verification_run_id"] == "foo-attempt-2"
 
 
-def test_verification_run_id_is_identical_across_runs(tmp_path):
-    repo_a = tmp_path / "a"
-    repo_b = tmp_path / "b"
-    repo_a.mkdir()
-    repo_b.mkdir()
+def test_verification_run_id_identical_across_runs(tmp_path):
+    first_root = tmp_path / "first"
+    second_root = tmp_path / "second"
+    first_root.mkdir()
+    second_root.mkdir()
 
-    provenance_writer.write_provenance("comp-foo", _inputs(), repo_a)
-    first_gen, first_ver = _read_manifests(repo_a)
+    provenance_writer.write_provenance("comp-foo", _inputs(), first_root)
+    first_gen, first_ver = _read_manifests(first_root)
 
-    provenance_writer.write_provenance("comp-foo", _inputs(), repo_b)
-    second_gen, second_ver = _read_manifests(repo_b)
+    provenance_writer.write_provenance("comp-foo", _inputs(), second_root)
+    second_gen, second_ver = _read_manifests(second_root)
 
-    assert field(first_gen, "verification_run_id") == field(second_gen, "verification_run_id")
-    assert field(first_ver, "verification_run_id") == field(second_ver, "verification_run_id")
-    assert field(first_gen, "verification_run_id") == "foo-attempt-2"
+    assert first_gen["verification_run_id"] == second_gen["verification_run_id"]
+    assert first_ver["verification_run_id"] == second_ver["verification_run_id"]
+    assert first_gen["verification_run_id"] == "foo-attempt-2"
 
-    # Running again into the same repo_root also yields the same id.
-    provenance_writer.write_provenance("comp-foo", _inputs(), repo_a)
-    third_gen, third_ver = _read_manifests(repo_a)
-    assert field(third_gen, "verification_run_id") == field(first_gen, "verification_run_id")
-    assert field(third_ver, "verification_run_id") == field(first_ver, "verification_run_id")
+
+def test_verification_run_id_identical_when_rewritten_in_place(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_root)
+    first_gen, _ = _read_manifests(repo_root)
+
+    provenance_writer.write_provenance("comp-foo", _inputs(), repo_root)
+    second_gen, second_ver = _read_manifests(repo_root)
+
+    assert first_gen["verification_run_id"] == second_gen["verification_run_id"]
+    assert second_ver["verification_run_id"] == "foo-attempt-2"
