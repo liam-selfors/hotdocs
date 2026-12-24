@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:12b22cc29e0207321620899f8dd4f2a99bf5f481f0d16cacf87a7a1772d16f53",
+  "spec_bundle_hash": "sha256:689f9b43a605612d6c7f514683ad5e983f0750bf11f43c5eb6caeab629313577",
   "spec_bundle_parts": {
-    "spec": "sha256:e362665f9ba78f6c1732db7032275a6a2ebaa15782ae78e59df333d39003a370",
+    "spec": "sha256:fed81b6386f142d186c1c6bd881a104e0b670455efc5516b1825b023af678b08",
     "dependency_code": "sha256:880246a6fe8be99bad1618c78a7ab34e99920a4852cca3811563b726fd8cdd7b"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T14:44:00Z",
+  "generated_at": "2026-12-24T06:12:33Z",
   "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
@@ -36,97 +36,49 @@
         "id": "AC-MUT-001",
         "covers": "R-MUT-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-002",
         "covers": "R-MUT-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-003",
         "covers": "R-MUT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-004",
         "covers": "R-MUT-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-005",
         "covers": "R-MUT-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-006",
         "covers": "R-MUT-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-007",
         "covers": "R-MUT-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-MUT-008",
         "covers": "R-MUT-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -553,5 +505,8 @@
     "verification/mutation-scorer/generated-test/test_ac_mut_006.py": "sha256:efa6c84bf5045070c257bde7de52f0c4d0a69efd8c1ad2a023f8fd7b5893a289",
     "verification/mutation-scorer/generated-test/test_ac_mut_007.py": "sha256:af7b0b66c1003bf8a083f26dfdbfaa3d549b3b9b27a83e6f94595818be90b833",
     "verification/mutation-scorer/generated-test/test_ac_mut_008.py": "sha256:6e03b8bd2df27fb4b295086e8356f22e8aea7c46d883bcf7b8ca8fa5342a3e3e"
-  }
+  },
+  "depends_on": [
+    "comp-run-environment"
+  ]
 }

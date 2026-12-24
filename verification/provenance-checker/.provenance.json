@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6fb852a71ee0d22c69b45884af9d4f4eee0338cec182fd7650e078ba110db864",
+  "spec_bundle_hash": "sha256:a17631f3e075e4faa3126f8e5feaf9e93b9274ffeb4a8ff7c647ab60115d70f3",
   "spec_bundle_parts": {
-    "spec": "sha256:d342fa94a7e8055533a31963805f7a65cefeb82e3bc36cae3e027e768121eb82",
-    "dependency_code": "sha256:64c5c6bf2e450ed356ae3ffb1b182a7b487e81908a30e9a110048440babd9860"
+    "spec": "sha256:48fadde87893c23b9360b294c1691ddd6e900fcdb9842dceac89c939a053470e",
+    "dependency_code": "sha256:875e3eda311ca79f990faa4291bed1e7d7f94173502eb709f94f9d2c6ea056ae"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -61,7 +61,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T02:25:12Z",
+  "generated_at": "2026-12-24T06:22:20Z",
   "verification_run_id": "provenance-checker-attempt-3",
   "verification_report": {
     "component_id": "comp-provenance-checker",
@@ -237,14 +237,16 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.949685534591195,
+    "mutation_score": 0.9371069182389937,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 159,
-    "mutation_killed": 151,
+    "mutation_killed": 149,
     "mutation_survivors": [
       "provenance_checker.py:110: True -> False",
+      "provenance_checker.py:637: not args or args[0] != 'check' -> not args and args[0] != 'check'",
       "provenance_checker.py:101: directory / module / '__init__.py' -> directory / module * '__init__.py'",
+      "provenance_checker.py:508: value.startswith('[') and value.endswith(']') -> value.startswith('[') or value.endswith(']')",
       "provenance_checker.py:101: directory / module -> directory * module",
       "provenance_checker.py:184: True -> False",
       "provenance_checker.py:318: False -> True",
