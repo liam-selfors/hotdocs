@@ -59,7 +59,8 @@ is R-VERIFY-011's projection.
 `generated-test` criterion: `"test"` when no sound test could run for it
 or it failed alone in the mutation sandbox,
 `"environment"` when the run environment could not be provisioned
-(`R-VERIFY-020`), `"implementation"` when a test ran and failed.
+(`R-VERIFY-020`) or hotdocs itself raised while handling the criterion
+(`R-VERIFY-021`), `"implementation"` when a test ran and failed.
 
 **`assets`** and **`drivers`**: the run environment's (`R-VERIFY-020`);
 both `[]` for a sealed component.

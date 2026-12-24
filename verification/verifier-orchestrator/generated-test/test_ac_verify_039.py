@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:9a317ac79250e2cdd9285b90991c8d3c91b2767ffcd516359b46b09bfe46289b
-import json
+# hotdocs-criterion: sha256:1d3df86684e858963daac5454ff787855e56ef9d0cc74e716737ef9e7c99e7bb
 from pathlib import Path
 
 import verifier_orchestrator
@@ -14,32 +13,60 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+ASSEMBLER_SOURCE = (
+    "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+    "    return {\n"
+    "        'component_id': component_id,\n"
+    "        'criterion_id': criterion_id,\n"
+    "        'covers': 'R-QUX-001',\n"
+    "        'criterion_text': 'Given a qux When it runs Then it works',\n"
+    "        'requirement_text': 'R-QUX-001 qux MUST work.',\n"
+    "        'interface': 'qux interface',\n"
+    "        'glossary': 'glossary',\n"
+    "        'dependency_interfaces': {},\n"
+    "        'testing': '',\n"
+    "        'fixtures': {},\n"
+    "    }\n"
+)
+
+PROBE_SOURCE = (
+    "class _Report:\n"
+    "    def __init__(self):\n"
+    "        self.ok = True\n"
+    "        self.findings = []\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {'ok': True, 'findings': []}\n"
+    "\n"
+    "\n"
+    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+    "    return _Report()\n"
+)
+
+
 def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "qux"
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNothing here.\n")
     write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Qux** — a fixture component.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "qux-capability.md",
+        repo_root / "specs" / "product" / "P-QUX.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
         "status: draft\n"
-        "owners: [fixture-team]\n"
+        "owners: [qux-team]\n"
         "---\n"
         "\n"
-        "# P-QUX\n"
+        "# Qux capability\n"
         "\n"
-        "A fixture capability.\n",
+        "Qux does qux things.\n",
     )
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [fixture-team]\n"
+        "owners: [qux-team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
@@ -48,20 +75,20 @@ def build_fixture(repo_root):
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component.\n",
+        "Qux does qux things.\n",
     )
     write(
         comp / "requirements" / "R-QUX-001.md",
         "# R-QUX-001\n"
         "\n"
-        "**R-QUX-001** — `compute_qux()` MUST return 1.\n",
+        "**R-QUX-001** — `run_qux()` MUST return 1.\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
-        "compute_qux() -> int\n"
+        "run_qux() -> int\n"
         "```\n",
     )
     write(
@@ -73,94 +100,55 @@ def build_fixture(repo_root):
         "\n"
         "```gherkin\n"
         "Given the qux module\n"
-        "When compute_qux is called\n"
+        "When run_qux is called\n"
         "Then it returns 1\n"
         "```\n",
     )
-    write(
-        comp / "acceptance" / "fixtures" / "broken.py",
-        "raise RuntimeError('boom')\n",
-    )
-    write(
-        repo_root / "gen" / "qux" / "qux.py",
-        "def compute_qux():\n    return 1\n",
-    )
-
-    bundle = {
-        "component_id": "comp-qux",
-        "criterion_id": "AC-QUX-001",
-        "covers": "R-QUX-001",
-        "criterion_text": "Given the qux module\nWhen compute_qux is called\nThen it returns 1",
-        "requirement_text": "**R-QUX-001** — `compute_qux()` MUST return 1.",
-        "interface": "compute_qux() -> int",
-        "glossary": "- **Qux** — a fixture component.",
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {"broken": "raise RuntimeError('boom')\n"},
-    }
+    write(comp / "acceptance" / "fixtures" / "broken.py", "raise RuntimeError('boom')\n")
+    write(repo_root / "gen" / "qux" / "qux.py", "")
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    bundle = dict(" + repr(bundle) + ")\n"
-        "    bundle['component_id'] = component_id\n"
-        "    bundle['criterion_id'] = criterion_id\n"
-        "    return bundle\n",
+        ASSEMBLER_SOURCE,
     )
-    write(
-        repo_root / "gen" / "test-probe" / "test_probe.py",
-        "class ProbeReport:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n",
-    )
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", PROBE_SOURCE)
 
 
 def make_test_author(log_path):
-    def test_author_stand_in(bundle):
+    def author(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
         return {
-            "model": "fixture-model",
+            "model": "stand-in",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
             "model_call_error": None,
             "file": {
                 "path": "verification/qux/generated-test/test_ac_qux_001.py",
-                "content": "import qux\n\n\ndef test_it():\n    assert qux.compute_qux() == 1\n",
+                "content": "def test_ok():\n    assert True\n",
             },
         }
 
-    return test_author_stand_in
+    return author
 
 
-def test_ac_verify_039_fixture_import_failure_fails_environment(tmp_path):
+def test_ac_verify_039_fixture_import_failure_is_environment_failure(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
+    log_path = tmp_path / "author.log"
 
-    log_path = tmp_path / "test_author_calls.log"
-    stand_in = make_test_author(log_path)
-
-    assert not (repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py").exists()
-
-    report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=stand_in)
+    report = verifier_orchestrator.verify(
+        "comp-qux", repo_root, test_author=make_test_author(log_path)
+    )
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(matching) == 1, json.dumps([field(c, "id") for c in criteria])
-    crit = matching[0]
-
-    assert field(crit, "result") == "fail"
-    assert field(crit, "failure_origin") == "environment"
-    detail = field(crit, "failure_detail")
+    assert len(criteria) == 1
+    criterion = criteria[0]
+    assert field(criterion, "id") == "AC-QUX-001"
+    assert field(criterion, "result") == "fail"
+    assert field(criterion, "failure_origin") == "environment"
+    detail = field(criterion, "failure_detail")
     assert field(detail, "message") == (
         "fixture specs/components/qux/acceptance/fixtures/broken.py "
         "failed to import: RuntimeError: boom"

@@ -1,17 +1,30 @@
-# hotdocs-criterion: sha256:c3c8695f0df26c438eb5220fa549963196e00ccf1e7bff854c304f8cdb594ee0
+# hotdocs-criterion: sha256:8e356d3ea33ca5cf4d331752e2199626e26a1f405f56065a8b9229fcc3b4001b
+"""AC-VERIFY-014: two repo_roots with a same-slug component never share a module.
+
+Given two repo_root directories, each with a component of the same slug
+but different code, when verify runs against each in turn in the same
+process, each call's interface_drift and compiled-criterion results
+reflect its own repo_root's code (R-VERIFY-013).
+"""
+
 import shutil
 from pathlib import Path
 
 import verifier_orchestrator
 
 
-SLUG = "widget"
-COMPONENT_ID = "comp-widget"
-CRITERION_ID = "AC-WIDGET-001"
+SLUG = "qux"
+COMPONENT_ID = "comp-qux"
+CRITERION_ID = "AC-QUX-001"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def live_root():
@@ -21,74 +34,44 @@ def live_root():
     ).resolve().parents[1]
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-CODE_MATCHING = (
-    "class Out:\n"
-    "    def __init__(self, value):\n"
-    "        self.value = value\n"
-    "\n"
-    "\n"
-    "def compute(x):\n"
-    "    return Out(x + 1)\n"
-)
-
-CODE_DRIFTED = (
-    "class Out:\n"
-    "    def __init__(self, value):\n"
-    "        self.value = value\n"
-    "\n"
-    "\n"
-    "def compute(x, y):\n"
-    "    return Out(x + y + 100)\n"
-)
-
-
-def build_fixture(repo_root, module_code):
+def build_fixture(repo_root, module_source):
     comp = repo_root / "specs" / "components" / SLUG
 
     write(
         repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Widget** - a thing that computes.\n",
+        "# Glossary\n\n- **Qux** \u2014 a fixture component.\n",
     )
-
     write(
-        repo_root / "specs" / "product" / "widget-cap.md",
+        repo_root / "specs" / "product" / "qux-capability.md",
         "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget capability\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [team]\n"
         "---\n"
         "\n"
-        "# P-WIDGET\n"
+        "# Qux capability\n"
         "\n"
-        "Users can compute widget values.\n",
+        "A user can compute a value.\n",
     )
-
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-widget\n"
-        "title: Widget\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [team]\n"
         "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Computes widget values.\n",
+        "Computes a value.\n",
     )
-
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-
     write(
         comp / "interface" / "library.md",
         "# Library\n"
@@ -97,86 +80,85 @@ def build_fixture(repo_root, module_code):
         "compute(x)\n"
         "```\n"
         "\n"
-        "`compute` returns an object whose attribute `value` is `x + 1`.\n",
+        "`compute` returns the integer 1.\n",
     )
-
     write(
-        comp / "requirements" / "R-WIDGET-001.md",
-        "# R-WIDGET-001\n"
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n"
         "\n"
-        "**R-WIDGET-001** - `compute(x)` MUST return an object whose "
-        "`value` attribute is `x + 1`.\n",
+        "**R-QUX-001** \u2014 `compute(x)` MUST return the integer 1.\n",
     )
-
     write(
-        comp / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
+        comp / "acceptance" / "AC-QUX-001.md",
+        "# AC-QUX-001\n"
         "\n"
-        "Covers: R-WIDGET-001\n"
+        "Covers: R-QUX-001\n"
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
-        "Given a x_value is 2\n"
-        "When compute is invoked with {\"x\": x_value}\n"
-        "Then value equals 3\n"
+        "Given a seed is 1\n"
+        "When compute is invoked with [1]\n"
+        "Then real equals 1\n"
         "```\n",
     )
 
-    write(repo_root / "gen" / SLUG / "widget.py", module_code)
+    write(repo_root / "gen" / SLUG / "qux.py", module_source)
 
-    # Supply the real criterion-compiler inside repo_root (D339).
     src = live_root() / "pipeline" / "criterion-compiler"
-    dst = repo_root / "pipeline" / "criterion-compiler"
-    dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(
         src,
-        dst,
+        repo_root / "pipeline" / "criterion-compiler",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
 
 
-def criterion(report, criterion_id):
-    entries = [c for c in field(report, "criteria") if c["id"] == criterion_id]
-    assert len(entries) == 1, field(report, "criteria")
-    return entries[0]
-
-
-def assert_matching(report):
-    assert field(report, "component_id") == COMPONENT_ID
-    assert field(report, "interface_drift") is False, field(
-        report, "interface_drift_findings"
+def criterion_entry(report, criterion_id):
+    for c in field(report, "criteria"):
+        if field(c, "id") == criterion_id:
+            return c
+    raise AssertionError(
+        "criterion " + repr(criterion_id) + " not in report: "
+        + repr(field(report, "criteria"))
     )
-    assert list(field(report, "interface_drift_findings")) == []
-    c = criterion(report, CRITERION_ID)
-    assert c["kind"] == "compiled"
-    assert c["result"] == "pass", c
 
 
-def assert_drifted(report):
-    assert field(report, "component_id") == COMPONENT_ID
-    assert field(report, "interface_drift") is True
-    findings = list(field(report, "interface_drift_findings"))
-    assert findings, findings
-    assert any("compute" in f for f in findings), findings
-    c = criterion(report, CRITERION_ID)
-    assert c["kind"] == "compiled"
-    assert c["result"] == "fail", c
+def test_same_slug_in_two_repo_roots_never_share_a_module(tmp_path):
+    root_a = tmp_path / "repo_a"
+    root_b = tmp_path / "repo_b"
+    root_a.mkdir()
+    root_b.mkdir()
 
+    # Repo A: matches the documented interface and returns 1.
+    build_fixture(
+        root_a,
+        "def compute(x):\n"
+        "    return 1\n",
+    )
+    # Repo B: same slug and module name, but a different signature and
+    # a different return value.
+    build_fixture(
+        root_b,
+        "def compute(x, y=0):\n"
+        "    return 2\n",
+    )
 
-def test_same_slug_in_two_repo_roots_never_shares_modules(tmp_path):
-    repo_a = tmp_path / "repo_a"
-    repo_b = tmp_path / "repo_b"
-    repo_a.mkdir()
-    repo_b.mkdir()
-    build_fixture(repo_a, CODE_MATCHING)
-    build_fixture(repo_b, CODE_DRIFTED)
+    report_a = verifier_orchestrator.verify(COMPONENT_ID, root_a)
+    report_b = verifier_orchestrator.verify(COMPONENT_ID, root_b)
 
-    report_a = verifier_orchestrator.verify(COMPONENT_ID, repo_a)
-    assert_matching(report_a)
+    # Repo A's own code: no drift, criterion passes.
+    assert field(report_a, "interface_drift") is False, (
+        field(report_a, "interface_drift_findings")
+    )
+    assert list(field(report_a, "interface_drift_findings")) == []
+    entry_a = criterion_entry(report_a, CRITERION_ID)
+    assert field(entry_a, "kind") == "compiled"
+    assert field(entry_a, "result") == "pass", entry_a
 
-    report_b = verifier_orchestrator.verify(COMPONENT_ID, repo_b)
-    assert_drifted(report_b)
-
-    # Back to the first repo_root: still its own code, not repo_b's.
-    report_a_again = verifier_orchestrator.verify(COMPONENT_ID, repo_a)
-    assert_matching(report_a_again)
+    # Repo B's own code: drift on compute, criterion fails.
+    assert field(report_b, "interface_drift") is True
+    findings_b = list(field(report_b, "interface_drift_findings"))
+    assert findings_b, "repo B's compute(x, y=0) should drift from compute(x)"
+    assert any("compute" in f for f in findings_b), findings_b
+    entry_b = criterion_entry(report_b, CRITERION_ID)
+    assert field(entry_b, "kind") == "compiled"
+    assert field(entry_b, "result") == "fail", entry_b

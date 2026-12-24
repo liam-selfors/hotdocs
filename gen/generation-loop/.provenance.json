@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:40fd995625de7fcf3e678cebd6bd90fa1c6235266a39e21bd74cc802f4319dab",
+  "spec_bundle_hash": "sha256:d5830860f5c3eb2c7ebb9cabd4178fdb750f6712343ad2bd6f693c5426c7a1dc",
   "spec_bundle_parts": {
-    "spec": "sha256:28248fb12586c670365c96b90d06194ff046ebefb20720b3891668fe0eac3e18",
-    "dependency_code": "sha256:287e54468bd9cb2726c2023eafff98b8c5f4a598c66db7ddd9f532a4e18c9507"
+    "spec": "sha256:4267e1df422d1f9835bba0c493de943bff10ad332a21b034bcf40eb90131f01b",
+    "dependency_code": "sha256:4b5383529514519ba686c632447f6b3acab625f68ccedf0fed7f85e909d84d1e"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:32:25Z",
+  "generated_at": "2026-12-24T04:38:06Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -45,169 +45,85 @@
         "id": "AC-LOOP-001",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-002",
         "covers": "R-LOOP-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-003",
         "covers": "R-LOOP-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-004",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-005",
         "covers": "R-LOOP-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-006",
         "covers": "R-LOOP-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-007",
         "covers": "R-LOOP-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-008",
         "covers": "R-LOOP-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-009",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-010",
         "covers": "R-LOOP-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-011",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-012",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-013",
         "covers": "R-LOOP-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-LOOP-014",
         "covers": "R-LOOP-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -635,5 +551,14 @@
     "verification/generation-loop/generated-test/test_ac_loop_012.py": "sha256:81cb55425ff15920f74b40ecb310b8feddb9998ef69933929ced580ebfcbfe43",
     "verification/generation-loop/generated-test/test_ac_loop_013.py": "sha256:6fdc5978679fa431c1cafc63a5974bd3f613a8b0f4ded556f5f51ec662bf90bc",
     "verification/generation-loop/generated-test/test_ac_loop_014.py": "sha256:edbdfd89d061a0fd758e92ff48616c2fe9ee8b5df760ce411ad483d94a6e20d6"
-  }
+  },
+  "depends_on": [
+    "comp-agentic-generator",
+    "comp-generator",
+    "comp-llm-endpoint",
+    "comp-llm-vision",
+    "comp-surface-checker",
+    "comp-test-author",
+    "comp-verifier-orchestrator"
+  ]
 }

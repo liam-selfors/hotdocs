@@ -10,4 +10,4 @@
   failure message contains `DriverMisuse: `, a test reading a member its
   test driver does not have (`D399`), its committed test then discarded
   the same way so the next attempt writes it again;
-  `"environment"` as `R-VERIFY-020` states; else `"implementation"`.
+  `"environment"` as `R-VERIFY-020` and `R-VERIFY-021` state; else `"implementation"`.

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:760dd2185b4f01f0b82b58dfb5b49e399e868b17f95d0debe4c0437b40cf7937",
+  "spec_bundle_hash": "sha256:8c8a87465d58114b035ad749d5bbdc6f00f7b4b4ce68f42de757fa41fe577eba",
   "spec_bundle_parts": {
-    "spec": "sha256:c547ef323441abe8a9280405af3b1c9939bfbb7ff4ecf1f8707910512a3c5849",
+    "spec": "sha256:15239184e65fcc0785db45fc375bdeea2267546fa3e7febd0bbb04781bd72466",
     "dependency_code": "sha256:ea33104fb16a8e977c2b3700b4559f94a9f58d8b30a216b9320e01806aa45967"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T15:20:22Z",
+  "generated_at": "2026-12-24T04:28:24Z",
   "verification_run_id": "capability-scenario-verifier-attempt-1",
   "verification_report": {
     "component_id": "comp-capability-scenario-verifier",
@@ -45,277 +45,139 @@
         "id": "AC-SCENARIO-001",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-002",
         "covers": "R-SCENARIO-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-003",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-004",
         "covers": "R-SCENARIO-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-005",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-006",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-007",
         "covers": "R-SCENARIO-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-008",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-009",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-010",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-011",
         "covers": "R-SCENARIO-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-012",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-013",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-014",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-015",
         "covers": "R-SCENARIO-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-016",
         "covers": "R-SCENARIO-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-017",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-018",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-019",
         "covers": "R-SCENARIO-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-020",
         "covers": "R-SCENARIO-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-021",
         "covers": "R-SCENARIO-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-022",
         "covers": "R-SCENARIO-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-SCENARIO-023",
         "covers": "R-SCENARIO-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -410,181 +272,181 @@
     "matches": [],
     "allowed": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "gen/review-packet-builder/review_packet_builder.py",
-        "line": 22
+        "line": 22,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-001.md",
-        "line": 10
+        "line": 10,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-004b.md",
-        "line": 8
+        "line": 8,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-008.md",
-        "line": 7
+        "line": 7,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-008.md",
-        "line": 9
+        "line": 9,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-009.md",
-        "line": 7
+        "line": 7,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Base64 High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-010.md",
-        "line": 8
+        "line": 8,
+        "rule_id": "Base64 High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-010.md",
-        "line": 9
+        "line": 9,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-013.md",
-        "line": 11
+        "line": 11,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-014.md",
-        "line": 12
+        "line": 12,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-014.md",
-        "line": 23
+        "line": 23,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-015.md",
-        "line": 9
+        "line": 9,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-016.md",
-        "line": 7
+        "line": 7,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-016.md",
-        "line": 27
+        "line": 27,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 7
+        "line": 7,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 8
+        "line": 8,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-017.md",
-        "line": 9
+        "line": 9,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-018.md",
-        "line": 7
+        "line": 7,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11
+        "line": 11,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-019.md",
-        "line": 11
+        "line": 11,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-021.md",
-        "line": 12
+        "line": 12,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
-        "line": 12
+        "line": 12,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "specs/components/secret-scanner/acceptance/AC-SECRET-022.md",
-        "line": 24
+        "line": 24,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359
+        "line": 10359,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368
+        "line": 10368,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370
+        "line": 10370,
+        "rule_id": "Base64 High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
+        "line": 90,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
-        "line": 13
+        "line": 13,
+        "rule_id": "AWS Access Key"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
-        "line": 18
+        "line": 18,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_004b.py",
-        "line": 19
+        "line": 19,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 16
+        "line": 16,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_014.py",
-        "line": 16
+        "line": 16,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 21
+        "line": 21,
+        "rule_id": "Hex High Entropy String"
       },
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_019.py",
-        "line": 21
+        "line": 21,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "digests": [
       {
-        "rule_id": "Hex High Entropy String",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
-        "line": 13
+        "line": 13,
+        "rule_id": "Hex High Entropy String"
       }
     ],
     "unused_allowlist_entries": [
@@ -711,7 +573,7 @@
     ],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "cache_hit": true
   },
   "assets": [
     {
@@ -767,5 +629,11 @@
     "verification/capability-scenario-verifier/generated-test/test_ac_scenario_021.py": "sha256:30e3eb406abe29e36b9f19ad8abea299a8614366af26829387e2ee23242d5d08",
     "verification/capability-scenario-verifier/generated-test/test_ac_scenario_022.py": "sha256:737bc0b95788a2b2af31e143d0b1c0aaf6a7ed37fa2475410d3c81c411a92394",
     "verification/capability-scenario-verifier/generated-test/test_ac_scenario_023.py": "sha256:6f1461dd79820ec92986570f21c098d5bad89d3b05702a6e8df3890f9ddc99da"
-  }
+  },
+  "depends_on": [
+    "comp-criterion-compiler",
+    "comp-llm-endpoint",
+    "comp-run-environment",
+    "comp-test-author"
+  ]
 }
