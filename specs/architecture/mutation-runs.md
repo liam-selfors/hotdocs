@@ -143,9 +143,38 @@ tests, as the baseline does, with `-x`. A mutant is killed when a run
 exits nonzero or its time limit is reached, and survives when every run
 exited 0, so the score is that of running every test against it.
 
-**A timed-out mutant** runs once more, alone, after every other mutant
-of the component has finished, with the same time limit and the same
-runs. It is killed only if that also fails or times out (`D457`).
+**A time limit for each test** (`D457`). Every run of a mutant also
+loads a pytest plugin of the scorer's own that writes each test's node
+id to a file when the test starts. A test the coverage run timed may run
+for 2 seconds or 10 times that time, whichever is larger; when it runs
+longer, the run is ended with its whole process tree and counts as
+having reached its limit. A test the coverage run did not time has only
+the mutant's limit.
+
+**A timed-out mutant** (`D457`), one whose run reached a test's limit or
+the mutant's, is killed, unless at that moment `os.getloadavg()[0]` was
+larger than `os.cpu_count()`. Then it runs once more, alone, after every
+other mutant of the component has finished, with the same limits and
+the same runs, and is killed only if that also fails or times out.
+
+**Each run's temporary folder** (`D458`). Every baseline, faulty-test,
+coverage and mutant run has `TMPDIR`, `TMP` and `TEMP` set to a fresh,
+empty directory made for that run with `tempfile.mkdtemp(dir=<tmp>)`,
+outside the copy's snapshot, so no two runs share a path, and that
+directory is removed when the run ends, so nothing a run makes
+in its temporary folder outlives it or slows the machine's.
+
+**Removing the sandbox.** Each job's `<tmp>` is made with
+`tempfile.mkdtemp()` in the scorer's own process and removed, with
+everything in it, before `score` returns, on every path, a
+`mutation_error` included. Everything else the scorer makes for its
+runs (its coverage and time-limit plugins, the files they write, captured
+output) is inside a job's `<tmp>`, so once `score` returns it has left
+nothing in its own temporary folder.
+
+**The load** is read in the scorer's own process by calling
+`os.getloadavg()` through the module imported as `import os`, at the
+moment a run reaches a limit.
 
 **Parallel jobs.** Mutants run on up to `J` jobs at once, `J` being the
 environment variable `HOTDOCS_MUTATION_JOBS` read as a positive integer,

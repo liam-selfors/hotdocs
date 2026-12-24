@@ -6,4 +6,6 @@
   run mutants on up to `HOTDOCS_MUTATION_JOBS` jobs, default `2`, or
   one when the component's `component.md` frontmatter has
   `mutation_jobs: 1` (`D457`, "Parallel jobs"). Results are the same
-  for any number of jobs.
+  for any number of jobs. Every run's `TMPDIR`, `TMP` and `TEMP` MUST be
+  `mutation-runs.md`'s fresh directory for that run, removed when it
+  ends (`D458`).
