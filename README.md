@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/liam-selfors/hotdocs/main/.github/logo-on-dark.svg">
+  <img src="https://raw.githubusercontent.com/liam-selfors/hotdocs/main/.github/logo.svg" alt="hotdocs logo" width="310">
+</picture>
+
 # hotdocs
 
 Spec-driven agentic development: the change-tracked assets are plain-text
