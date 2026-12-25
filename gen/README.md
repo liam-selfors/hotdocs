@@ -10,13 +10,14 @@ directory only after every acceptance criterion passes. The two declared
 exemptions, `sealed` components and file-level pinned overrides
 (`.overrides.json`), are in `SPEC_GUIDELINES.md` §8.
 
-Five directories are hand-written and tested rather than generated:
-`generator` and `llm-endpoint` (each runs through the other, so neither could
-be generated first) and `spec-linter`, `graph-query-engine` and
-`cache-manager` (built before the generator existed). Everything else here
-was produced by `generator` from its component's spec bundle and verified by
-`verifier-orchestrator`; the manifest in `verification/<slug>/.provenance.json`
-records which spec hash and model produced it.
+Every directory here was produced by `generator` from its component's spec
+bundle and verified by `verifier-orchestrator`; the manifest in
+`verification/<slug>/.provenance.json` records which spec hash and model
+produced it. Five started as hand-written code, `generator` and
+`llm-endpoint` (each runs through the other, so neither could be generated
+first) and `spec-linter`, `graph-query-engine` and `cache-manager` (built
+before the generator existed), and were replaced by generated code once
+that passed (`notes/bootstrap-history.md`).
 
 Each component is a flat module file or a package found by path, not an
 installed Python package. `hotdocs-cli` loads a verb's module by file; a
