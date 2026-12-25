@@ -117,5 +117,6 @@ untested.
 - Running: `asset_runner("filterNodes", [snapshot, "gen"])` runs
   `node --input-type=module` on a fixed driver that imports the module
   and prints the JSON result.
-- Environment: Node >= 20 and the project's `package-lock.json`,
-  provisioned only for projects that declare a `javascript` asset.
+- Environment: Node 24 or newer, no packages and no lockfile
+  (`specs/architecture/asset-kind-javascript.md`), checked only for
+  projects that declare a `javascript` asset.

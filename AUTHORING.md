@@ -53,6 +53,15 @@ Implements: `specs/architecture/cli-conventions.md`
 The document is then part of the interface every generator and test author
 sees, and it does not count toward the component's word cap.
 
+Test code that several criteria need, such as a builder for a fixture
+file, a fake or a loopback server, goes in
+`specs/components/<name>/acceptance/fixtures/<module>.py` (`D452`): plain
+Python with test mechanics only, never a requirement. Every test author
+of that component sees it and imports it as
+`from hotdocs_fixtures.<module> import ...` instead of retyping it, and the
+generator never sees it. Editing a fixture makes that component's tests
+stale, as editing a criterion does.
+
 Watch for criteria that combine requirements. A criterion that checks the
 order of several checks' findings, or that "only one finding" appears,
 depends on every rule that could add one, yet its test author sees only

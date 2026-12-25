@@ -79,6 +79,12 @@ def _toml_list(items: list[str]) -> str:
     return "[\n" + "".join(f'    "{i}",\n' for i in items) + "]"
 
 
+def _toml_urls(urls: dict) -> str:
+    if not urls:
+        return ""
+    return "\n[project.urls]\n" + "".join(f'{k} = "{v}"\n' for k, v in urls.items())
+
+
 def stage(stage_dir: Path) -> Path:
     meta = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     version = meta["version"]
@@ -109,7 +115,7 @@ license = {{text = "Apache-2.0"}}
 requires-python = "{meta["requires-python"]}"
 classifiers = {_toml_list(meta.get("classifiers", []))}
 dependencies = {_toml_list(deps)}
-
+{_toml_urls(meta.get("urls", {}))}
 [project.scripts]
 hotdocs = "hotdocs._entry:main"
 

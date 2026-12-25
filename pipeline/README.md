@@ -19,8 +19,8 @@ see `verification/criterion-compiler/BOOTSTRAP.md`.
 
 Everything else that would normally live here — frozen prompts, model
 pins, retry policy — is real, but currently lives inline in each real
-component's own `gen/` code (`generator.py`'s own `_SYSTEM_PROMPT`/
-`PROMPT_VERSION`, `llm-endpoint`'s model-resolution logic) rather than
+component's own `gen/` code (the prompt template and `PROMPT_VERSION`
+in `gen/generator/generator.py`, `llm-endpoint`'s model-resolution logic) rather than
 externalized into this directory, since no second caller or second
 model has yet needed it factored out — the same anti-premature-
 abstraction stance (`D4`/`D6`) this corpus applies everywhere else.

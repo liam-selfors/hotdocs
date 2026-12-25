@@ -338,14 +338,12 @@ drives it directly:
    interface-drift check); license and secret scans, unconditional
    (D7/D12); provenance written last; the attempt recorded via
    `provenance-tracker`'s `write_attempt_record` regardless of outcome.
-   Exactly one generation attempt per call — no automatic retry
-   (D1/D3: the best-of-k retry this step used to run was retired).
-   `--retry-feedback` (the immediately preceding attempt's failing
-   requirements against this same component) MAY be supplied against an
-   unchanged spec — this folds into the generation cache key
-   (`R-GEN-005`), so it is already a fresh attempt, with no separate
-   retry mechanism needed — but only if a human explicitly supplies it
-   (D3); nothing computes or injects it automatically.
+   A call makes up to `max_attempts` attempts (three by default,
+   `--max-attempts` or `[generate] max_attempts` in `hotdocs.toml`):
+   when one fails, the next is told which requirement ids failed, never
+   the tests themselves, and stops early when the failure is not the
+   code's (`generation-loop`, `specs/components/generation-loop/`,
+   `D310`).
 3. **`hotdocs verify [--changed=...] [--model=<model-id>] [--format=...]`**
    (`provenance-tracker`, `D88`/`D93`) — for every component in scope
    (a single id's blast radius via `impact-analyzer`, or the whole
@@ -437,43 +435,11 @@ Every generated artifact carries `.provenance.json` alongside it (in
 `gen/<component>/` and `verification/<component>/`), committed under the same
 discipline as the artifact itself. The manifest is defined by
 `specs/components/provenance-writer/interface/data/provenancemanifest.md`
-(`D377`); the summary below is for orientation and defers to it:
-
-```
-spec_bundle_hash    content hash of every spec file that fed generation
-model_pin           model id + version
-prompt_version      id of the frozen prompt template used
-retry_feedback      R-id list the landing attempt was given (R-GEN-012),
-                    null if it was blind
-generation          mode (single or agentic), generator_version,
-                    transcript_sha256, turns, tool_calls, isolation —
-                    hashes and counts only, never a transcript (D312)
-attempts            attempts recorded for this component so far
-attempt_history     one entry per attempt of the landing run: number,
-                    outcome, retry_feedback, error_category,
-                    failed_requirements, transcript_sha256 (D310)
-pipeline_version    version of the generation pipeline itself
-gate_versions       per-gate version map (compiler, license_scanner,
-                     mutation_harness, secret_scanner, ...)
-provenance_hit      bool — if true, the fields below are copied from the
-                     matching prior commit (via provenance-checker,
-                     D29), not freshly computed. Renamed from cache_hit,
-                     which never actually meant cache-manager had an
-                     entry — that's a per-gate concern, e.g.
-                     GenerationResult's own cache_hit field.
-generated_at
-verification_run_id
-verification_report  the VerificationReport (verifier-orchestrator)
-license_scan        result (license-scanner)
-secret_scan         result (secret-scanner) — missing from an earlier draft
-                     of this schema even though gate_versions already
-                     expected a secret_scanner entry; found while specifying
-                     provenance-writer, which is what actually assembles
-                     this file from every other component's output
-assets              the VerificationReport's assets: per declared asset,
-                     kind, path, definition/adapter SHA-256, versions,
-                     lockfile_sha256; [] when none (D343)
-```
+(`D377`). Its fields are listed there rather than repeated here: among
+them the spec bundle hash and its parts, the model and prompt version, the
+attempts of the landing run, the per-gate versions, the verification
+report, the license and secret scans, the declared assets, and the
+component's `depends_on`.
 
 This is the evidence trail for incident debugging (is this a spec bug or a
 generation bug?) and doubles as an SBOM/SLSA-style attestation.

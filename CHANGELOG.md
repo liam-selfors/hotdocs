@@ -7,6 +7,11 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a8 (unreleased)
 
+### Changed
+- The package lists its project links (source, guide, changelog,
+  issues), so PyPI shows them, and the README links to the repository
+  and its guides in full.
+
 ### Fixed
 - `hotdocs generate` regenerates a component whose `depends_on` changed
   rather than re-verifying its old code, which no test would catch. The

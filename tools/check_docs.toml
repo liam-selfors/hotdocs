@@ -1,0 +1,48 @@
+# Settings for tools/check_docs.py (the same script in every repository).
+
+[links]
+exclude = ["notes/"]
+pypi_readmes = ["README.md"]
+
+# The README names a selection of commands, so it is not required to list
+# every one, but every `hotdocs ...` it names must exist. The commands are
+# read from the program's own --help.
+[[commands]]
+program = "hotdocs"
+help = ["python", "tools/hotdocs_entry.py"]
+readme = "README.md"
+depth = 3
+all_listed = false
+all_exist = true
+arguments = []
+
+[decomposition]
+table = "specs/architecture/pipeline-decomposition.md"
+# The first column only: the other columns name dependencies and files.
+pattern = "^\\| `([a-z0-9][a-z0-9-]*)` \\|"
+components = "specs/components"
+built = "gen"
+# criterion-compiler is sealed and hand-maintained in pipeline/, not gen/.
+planned_headings = ["Sealed component, by design rather than by legacy debt"]
+
+[pr]
+visible = [
+    "specs/product/**",
+    "specs/components/*/interface/cli.md",
+    "examples/**",
+    "packaging/**",
+]
+not_visible = ["notes/**", "verification/**", "gen/**"]
+# Only what people write. Never the CHANGELOG, and never a file that is
+# regenerated with the change (gen/README.md is hand-written but sits with
+# generated code, so it doesn't count either).
+docs = [
+    "README.md",
+    "QUICKSTART.md",
+    "AUTHORING.md",
+    "SPEC_GUIDELINES.md",
+    "agent-skills/**",
+]
+pyproject_extras = true
+dependency_files = ["pyproject.toml", "requirements*.txt", "*.lock", ".github/dependabot.yml"]
+placeholder = "<reason>"
