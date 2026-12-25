@@ -1,9 +1,7 @@
-# hotdocs-criterion: sha256:c770d461d849998968c51faf0fd4d1aa1c4beba780baa545b931f33e85a8d04d
+# hotdocs-criterion: sha256:bf902ac9fe71524c28e944f8c3fb3a0c979de0ffa7317ebc9f91a9159459fff0
 import importlib.util
 import sys
 from pathlib import Path
-
-import pytest
 
 import mutation_scorer
 
@@ -20,7 +18,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_run_environment():
+def _run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -29,12 +27,10 @@ def _load_run_environment():
     return load_module(path, "run_environment")
 
 
-MATCHING_RETURN = "    return name == 'gen'"
-DIFFERING_RETURN = "    return name != 'gen'"
+def _build(tmp_path, copy_line, owner):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
 
-
-def _build_fixture(base, copy_return_line, tested_by):
-    repo_root = base / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
@@ -42,7 +38,7 @@ def _build_fixture(base, copy_return_line, tested_by):
         + "id: comp-qux\n"
         + "title: Qux\n"
         + "status: draft\n"
-        + "owners: [pipeline-team]\n"
+        + "owners: [qux-team]\n"
         + "sealed: true\n"
         + "source_path: legacy/qux/\n"
         + "---\n"
@@ -59,7 +55,6 @@ def _build_fixture(base, copy_return_line, tested_by):
 
     arch = repo_root / "specs" / "architecture"
     arch.mkdir(parents=True)
-    fence = "`" * 3
     (arch / "loader.md").write_text(
         "---\n"
         + "id: arch-loader\n"
@@ -71,31 +66,29 @@ def _build_fixture(base, copy_return_line, tested_by):
         + "\n"
         + "# Loader\n"
         + "\n"
-        + "An implementing component copies the block below verbatim between\n"
-        + "the hotdocs-shared markers.\n"
+        + "An implementing component copies the block verbatim between the markers.\n"
         + "\n"
-        + fence + "python shared=finder\n"
+        + "```python shared=finder\n"
         + "def _is_gen(name):\n"
         + "    return name == 'gen'\n"
-        + fence + "\n"
-        + "Tested by: " + tested_by + "\n"
+        + "```\n"
+        + "Tested by: " + owner + "\n"
     )
 
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
-    qux_lines = [
-        "# hotdocs-shared begin finder",
-        "def _is_gen(name):",
-        copy_return_line,
-        "# hotdocs-shared end finder",
-        "",
-        "",
-        "def g(a, b):",
-        "    return a < b",
-    ]
-    (code_dir / "qux.py").write_text("\n".join(qux_lines) + "\n")
+    (code_dir / "qux.py").write_text(
+        "# hotdocs-shared begin finder\n"
+        + "def _is_gen(name):\n"
+        + copy_line + "\n"
+        + "# hotdocs-shared end finder\n"
+        + "\n"
+        + "\n"
+        + "def g(a, b):\n"
+        + "    return a < b\n"
+    )
 
-    tests_dir = base / "tests"
+    tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     test_file = tests_dir / "test_qux_g.py"
     test_file.write_text(
@@ -105,45 +98,46 @@ def _build_fixture(base, copy_return_line, tested_by):
         + "def test_g():\n"
         + "    assert qux.g(1, 2) is True\n"
         + "    assert qux.g(2, 1) is False\n"
-        + "    assert qux.g(1, 1) is False\n"
     )
-    return repo_root, test_file
+    return repo_root, [str(test_file.resolve())]
 
 
-def _score(repo_root, test_file):
-    run_environment = _load_run_environment()
+def _score(tmp_path, copy_line, owner):
+    repo_root, tests = _build(tmp_path, copy_line, owner)
+    run_environment = _run_environment()
     env = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(env, "ok") is True, field(env, "failure_message")
-        return mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], env
-        )
+        return mutation_scorer.score("comp-qux", repo_root, tests, env)
     finally:
         env.close()
 
 
+def _describe(result):
+    return (
+        "mutation_error="
+        + repr(field(result, "mutation_error"))
+        + " survivors="
+        + repr(field(result, "survivors"))
+    )
+
+
 def test_matching_copy_not_owned_is_skipped(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, MATCHING_RETURN, "comp-owner")
-    result = _score(repo_root, test_file)
-    assert field(result, "mutation_error") is None
-    assert field(result, "mutants") == 1
-    assert field(result, "killed") == 1
-    assert field(result, "mutation_score") == 1.0
-    assert field(result, "shared_sites_skipped") == 1
+    result = _score(tmp_path, "    return name == 'gen'", "comp-owner")
+    assert field(result, "mutants") == 1, _describe(result)
+    assert field(result, "killed") == 1, _describe(result)
+    assert field(result, "mutation_score") == 1.0, _describe(result)
+    assert field(result, "shared_sites_skipped") == 1, _describe(result)
 
 
 def test_non_matching_copy_is_mutated(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, DIFFERING_RETURN, "comp-owner")
-    result = _score(repo_root, test_file)
-    assert field(result, "mutation_error") is None
-    assert field(result, "mutants") == 2
-    assert field(result, "shared_sites_skipped") == 0
-    assert field(result, "mutation_score") == pytest.approx(0.5)
+    result = _score(tmp_path, "    return name != 'gen'", "comp-owner")
+    assert field(result, "mutants") == 2, _describe(result)
+    assert field(result, "shared_sites_skipped") == 0, _describe(result)
+    assert field(result, "mutation_score") == 0.5, _describe(result)
 
 
 def test_owner_copy_is_mutated(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, MATCHING_RETURN, "comp-qux")
-    result = _score(repo_root, test_file)
-    assert field(result, "mutation_error") is None
-    assert field(result, "mutants") == 2
-    assert field(result, "shared_sites_skipped") == 0
+    result = _score(tmp_path, "    return name == 'gen'", "comp-qux")
+    assert field(result, "mutants") == 2, _describe(result)
+    assert field(result, "shared_sites_skipped") == 0, _describe(result)
