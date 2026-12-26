@@ -141,5 +141,4 @@ from the tool root's `gen/run-environment/run_environment.py`), decided once per
 environment (`specs/architecture/run-environment.md`, "Containing a
 run", `D459`). When `contained` is false, a command is not run while
 any `.py` file under `<root>/work` has an `unsafe_signals` finding: the
-tool answers `not run while test runs are not contained: <first
-finding>` as an error.
+tool answers `run-environment.md`'s refusal for the first finding as an error.

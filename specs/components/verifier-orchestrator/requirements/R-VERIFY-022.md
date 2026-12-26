@@ -8,7 +8,7 @@
   criterion whose test file or any `.py` file of `gen/<slug>/` has an
   `unsafe_signals` finding is not run, and fails with `failure_origin`
   `"environment"` and `failure_detail`
-  `{"message": "not run while test runs are not contained: <first finding>", "expected": null, "actual": null}`, the
+  `{"message": <run-environment.md's refusal for the first finding>, "expected": null, "actual": null}`, the
   files read in the order "When a run is not contained" gives. Such a
   criterion gives `mutation-scorer` no test.
   The report's `containment` is that call's `note`.

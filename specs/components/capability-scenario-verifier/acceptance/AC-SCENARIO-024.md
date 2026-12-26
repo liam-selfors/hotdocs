@@ -22,6 +22,7 @@ Then CS-X-001 is "pass", and sandbox-exec.log has a line, not the
 Given the committed test's lines are "import os", "def test_x():",
   "    assert False", "    os.kill(-1, 9)", and no tool found
 When rerun_capability_scenarios("P-X", repo_root) is called
-Then CS-X-001 is "fail" with "environment": true and reason "not run
-  while test runs are not contained: <absolute path of
-  test_cs_x_001.py>:4: signals PID -1"
+Then CS-X-001 is "fail" with "environment": true and a reason that
+  begins "not run while test runs are not contained: <absolute path of
+  test_cs_x_001.py>:4: signals PID -1; "
+```

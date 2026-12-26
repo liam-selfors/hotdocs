@@ -168,7 +168,8 @@ keep the danger out instead:
   (`Path.resolve()`), the code files sorted: for a scenario, the code of
   every realizing component. A run with findings is not started: its criterion,
   scenario or stub run fails with `failure_origin` `"environment"` and
-  the message `not run while test runs are not contained: <first finding>`.
+  the message `not run while test runs are not contained: <first finding>; a test that must signal such a PID needs a box (sandbox-exec, unshare or bwrap), or must hold the call only as text it never runs`, which says how such a test can still be
+  written; below, that message is "the refusal".
 - **No mutant can signal.** `mutation-scorer` makes no mutant on a line
   inside a function that sends signals: one whose body calls `os.kill`,
   `os.killpg`, `signal.pthread_kill`, a method named `kill`, `terminate`

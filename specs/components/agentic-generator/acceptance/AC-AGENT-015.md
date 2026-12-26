@@ -20,4 +20,4 @@ Given no tool found, and a script that writes "work/widget.py" with
   check_import, then finish
 When generate_agentic is called the same way
 Then check_import's recorded pair is an error whose text begins "not
-  run while test runs are not contained: " and ends "signals PID -1"
+  run while test runs are not contained: " and holds "signals PID -1"

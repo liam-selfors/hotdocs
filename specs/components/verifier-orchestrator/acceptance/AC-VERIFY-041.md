@@ -18,6 +18,8 @@ Then the criterion is pass, the report's containment is "contained by
 Given the same comp-qux with gen/qux/qux.py also defining stop(), whose
   body is os.kill(-1, 9) and which nothing calls, and no tool found
 When verify runs
-Then the criterion is fail with failure_origin "environment" and message
-  "not run while test runs are not contained: <path of qux.py>:<line>:
-  signals PID -1", and containment starts with "not contained:"
+Then the criterion is fail with failure_origin "environment" and a
+  message that begins "not run while test runs are not contained:
+  <absolute path of qux.py>:<line>: signals PID -1; " and says the test
+  needs a box, and containment starts with "not contained:"
+```
