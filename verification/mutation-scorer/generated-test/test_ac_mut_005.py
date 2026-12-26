@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1d5e19e2e358037aee686d1277ae98242f150d7dcb7315bde32c764e0db7d085
+# hotdocs-criterion: sha256:46d2d1c7b52291a4678175ef6bb2fa39a9400f4d9b4bb3fb3bcaa5900e2b677a
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,10 +18,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FAKE_ADAPTER_SOURCE = (
+FAKE_ADAPTER = (
     "from pathlib import Path\n"
     "\n"
-    "KIND = " + repr("fake") + "\n"
+    "KIND = 'fake'\n"
     "\n"
     "\n"
     "def layout_errors(asset_file):\n"
@@ -29,68 +29,44 @@ FAKE_ADAPTER_SOURCE = (
     "\n"
     "\n"
     "def surface(asset_file):\n"
-    "    return {" + repr("names") + ": []}\n"
+    "    return {'names': []}\n"
     "\n"
     "\n"
     "def provision(repo_root):\n"
-    "    return {\n"
-    "        " + repr("ok") + ": True,\n"
-    "        " + repr("reason") + ": " + repr("") + ",\n"
-    "        " + repr("versions") + ": {" + repr("fake") + ": " + repr("1.0") + "},\n"
-    "        " + repr("lockfile_sha256") + ": None,\n"
-    "        " + repr("interpreter") + ": None,\n"
-    "    }\n"
+    "    return {'ok': True, 'reason': '', 'versions': {'fake': '1.0'},\n"
+    "            'lockfile_sha256': None, 'interpreter': None}\n"
     "\n"
     "\n"
     "def guidance():\n"
-    "    return {" + repr("generator") + ": " + repr("") + ", "
-    + repr("test_author") + ": " + repr("") + "}\n"
+    "    return {'generator': 'fake generator guidance',\n"
+    "            'test_author': 'fake test author guidance'}\n"
     "\n"
     "\n"
     "def asset_runner(asset_file):\n"
-    "    asset_file = Path(asset_file)\n"
-    "\n"
     "    def run(entry, args):\n"
-    "        prefix = entry + " + repr("=") + "\n"
-    "        for line in asset_file.read_text().splitlines():\n"
-    "            if line.startswith(prefix):\n"
-    "                return int(line[len(prefix):])\n"
+    "        for line in Path(asset_file).read_text().splitlines():\n"
+    "            if line.startswith(entry + '='):\n"
+    "                return int(line[len(entry) + 1:])\n"
     "        raise KeyError(entry)\n"
-    "\n"
     "    return run\n"
     "\n"
     "\n"
     "def strength_sites(asset_file):\n"
-    "    raise ValueError(" + repr("bad site") + ")\n"
+    "    raise ValueError('bad site')\n"
     "\n"
     "\n"
     "def apply_site(asset_file, site):\n"
-    "    asset_file = Path(asset_file)\n"
-    "    number = int(site[" + repr("description") + "].split(" + repr(":") + ")[0])\n"
-    "    lines = asset_file.read_text().splitlines()\n"
-    "    key, value = lines[number - 1].split(" + repr("=") + ", 1)\n"
-    "    lines[number - 1] = key + " + repr("=") + " + str(int(value) + 1)\n"
-    "    asset_file.write_text(" + repr("\n") + ".join(lines) + " + repr("\n") + ")\n"
+    "    number = int(site['description'].split(':', 1)[0])\n"
+    "    path = Path(asset_file)\n"
+    "    lines = path.read_text().splitlines()\n"
+    "    key, value = lines[number - 1].split('=', 1)\n"
+    "    lines[number - 1] = key + '=' + str(int(value) + 1)\n"
+    "    path.write_text('\\n'.join(lines) + '\\n')\n"
 )
 
 
-QUX_SOURCE = (
-    "def add(a, b):\n"
-    "    return a + b\n"
-)
-
-
-TEST_SOURCE = (
-    "import qux\n"
-    "\n"
-    "\n"
-    "def test_add():\n"
-    "    assert qux.add(1, 2) == 3\n"
-    "    assert qux.add(2, 5) == 7\n"
-)
-
-
-def build_repo(repo_root):
+def build_fixture(tmp_path):
+    repo_root = tmp_path / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
@@ -98,7 +74,7 @@ def build_repo(repo_root):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "assets: [fake:data/table.txt]\n"
@@ -113,23 +89,28 @@ def build_repo(repo_root):
 
     kind_dir = repo_root / "gen" / "kind-fake"
     kind_dir.mkdir(parents=True)
-    (kind_dir / "kind_fake.py").write_text(FAKE_ADAPTER_SOURCE)
+    (kind_dir / "kind_fake.py").write_text(FAKE_ADAPTER)
 
     code_dir = repo_root / "gen" / "qux"
     (code_dir / "data").mkdir(parents=True)
-    (code_dir / "qux.py").write_text(QUX_SOURCE)
+    (code_dir / "qux.py").write_text("def a(x):\n    return x\n")
     (code_dir / "data" / "table.txt").write_text("a=1\nb=2\n")
-
-
-def test_ac_mut_005_adapter_failure_in_strength_sites(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_add.py"
-    test_file.write_text(TEST_SOURCE)
+    test_file = tests_dir / "test_qux_passing.py"
+    test_file.write_text(
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_a_returns_its_argument():\n"
+        "    assert qux.a(3) == 3\n"
+    )
+    return repo_root, test_file
+
+
+def test_ac_mut_005_adapter_strength_sites_failure(tmp_path):
+    repo_root, test_file = build_fixture(tmp_path)
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]

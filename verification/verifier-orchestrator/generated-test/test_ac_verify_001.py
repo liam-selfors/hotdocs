@@ -1,20 +1,18 @@
-# hotdocs-criterion: sha256:329b162abf78bac278e885d493b051328822cc0f4fd52ba2f6a275149c5f23b5
-"""AC-VERIFY-001: a compiled-kind criterion is dispatched to criterion-compiler,
-its emitted test is executed against gen/<component>/, and its pass/fail
-result is recorded in the report under that criterion's id."""
-
+# hotdocs-criterion: sha256:c259a36d3868fde4f3668d0c0d135281a4ccb40ad9e909aca2992ba64ec27596
+import json
 from pathlib import Path
+
+import pytest
 
 import verifier_orchestrator
 
 
-COMPONENT_ID = "comp-widget"
-SLUG = "widget"
-CRITERION_ID = "AC-WIDGET-001"
-REQUIREMENT_ID = "R-WIDGET-001"
+CRITERION_ID = "AC-QUX-001"
+COVERS = "R-QUX-001"
+COMPONENT_ID = "comp-qux"
 
 
-def field_of(value, name):
+def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
@@ -23,39 +21,41 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def compiled_test_source():
+def compiled_source(expected_value):
     return (
-        "import widget\n"
+        "import qux\n"
         "\n"
         "\n"
-        "def test_ac_widget_001():\n"
-        "    assert widget.double(2) == 4\n"
+        "def test_ac_qux_001():\n"
+        "    result = qux.value()\n"
+        "    assert result == " + repr(expected_value) + "\n"
     )
 
 
-def compiler_source(log_path):
+def compiler_source(log_path, emitted_source):
     return (
-        "import json\n"
         "from dataclasses import dataclass, field\n"
         "from pathlib import Path\n"
         "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "TEST_SOURCE = " + repr(compiled_test_source()) + "\n"
         "GATE_VERSION = 'criterion-compiler@1.0.0'\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "SOURCE = " + repr(emitted_source) + "\n"
+        "CRITERION_ID = " + repr(CRITERION_ID) + "\n"
+        "COVERS = " + repr(COVERS) + "\n"
         "\n"
         "\n"
-        "def _log(line):\n"
+        "def _log(text):\n"
         "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
+        "        fh.write(text + '\\n')\n"
         "\n"
         "\n"
         "@dataclass\n"
         "class ParsedCriterion:\n"
-        "    criterion_id: str\n"
-        "    covers: str\n"
-        "    kind: str\n"
-        "    gherkin: str\n"
-        "    file: str\n"
+        "    criterion_id: str = ''\n"
+        "    covers: str = ''\n"
+        "    kind: str = ''\n"
+        "    gherkin: str = ''\n"
+        "    file: str = ''\n"
         "\n"
         "\n"
         "@dataclass\n"
@@ -67,162 +67,182 @@ def compiler_source(log_path):
         "\n"
         "@dataclass\n"
         "class CompileReport:\n"
-        "    outputs: list\n"
-        "    gate_version: str\n"
-        "    summary: dict\n"
-        "\n"
-        "\n"
-        "def _get(value, name):\n"
-        "    if isinstance(value, dict):\n"
-        "        return value.get(name)\n"
-        "    return getattr(value, name, None)\n"
+        "    outputs: list = field(default_factory=list)\n"
+        "    gate_version: str = GATE_VERSION\n"
+        "    summary: dict = field(default_factory=dict)\n"
         "\n"
         "\n"
         "def compile_criterion(criterion, surface=None):\n"
-        "    _log('compile_criterion ' + str(_get(criterion, 'criterion_id')))\n"
-        "    return {'status': 'compiled', 'source': TEST_SOURCE}\n"
+        "    if isinstance(criterion, dict):\n"
+        "        cid = criterion['criterion_id']\n"
+        "    else:\n"
+        "        cid = getattr(criterion, 'criterion_id')\n"
+        "    _log('compile_criterion ' + str(cid))\n"
+        "    return {'status': 'compiled', 'source': SOURCE}\n"
         "\n"
         "\n"
         "def compile(component_id, repo_root, target='pytest', out_dir=None):\n"
-        "    _log('compile ' + str(component_id))\n"
-        "    root = Path(repo_root)\n"
-        "    slug = component_id[5:] if component_id.startswith('comp-') else component_id\n"
-        "    out = Path(out_dir) if out_dir is not None else root / 'verification' / slug / 'compiled'\n"
-        "    if not out.is_absolute():\n"
-        "        out = root / out\n"
+        "    repo_root = Path(repo_root)\n"
+        "    slug = component_id[len('comp-'):] if component_id.startswith('comp-') else component_id\n"
+        "    if out_dir is not None:\n"
+        "        out = Path(out_dir)\n"
+        "    else:\n"
+        "        out = repo_root / 'verification' / slug / 'compiled'\n"
         "    out.mkdir(parents=True, exist_ok=True)\n"
-        "    target_file = out / 'test_ac_widget_001.py'\n"
-        "    target_file.write_text(TEST_SOURCE, encoding='utf-8')\n"
+        "    path = out / ('test_' + CRITERION_ID.lower().replace('-', '_') + '.py')\n"
+        "    path.write_text(SOURCE, encoding='utf-8')\n"
         "    try:\n"
-        "        rel = target_file.resolve().relative_to(root.resolve()).as_posix()\n"
+        "        rel = path.resolve().relative_to(repo_root.resolve()).as_posix()\n"
         "    except ValueError:\n"
-        "        rel = str(target_file)\n"
-        "    outputs = [{\n"
-        "        'criterion_id': " + repr(CRITERION_ID) + ",\n"
-        "        'covers': " + repr(REQUIREMENT_ID) + ",\n"
-        "        'status': 'compiled',\n"
-        "        'file': rel,\n"
-        "    }]\n"
+        "        rel = str(path)\n"
+        "    _log('compile ' + str(component_id) + ' ' + CRITERION_ID)\n"
         "    return CompileReport(\n"
-        "        outputs=outputs,\n"
+        "        outputs=[{'criterion_id': CRITERION_ID, 'covers': COVERS, 'status': 'compiled', 'file': rel}],\n"
         "        gate_version=GATE_VERSION,\n"
         "        summary={'compiled': 1, 'errors': 0, 'skipped_non_compiled_kind': 0},\n"
         "    )\n"
     )
 
 
-def build_fixture(repo_root, widget_body, log_path):
+def assembler_source():
+    return (
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': " + repr(COVERS) + ",\n"
+        "        'criterion_text': 'Given a seed is 1 When qux.value is invoked with [] Then answer equals 7',\n"
+        "        'requirement_text': 'qux.value MUST return 7.',\n"
+        "        'interface': 'value() -> int',\n"
+        "        'glossary': '',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
+    )
+
+
+def probe_source():
+    return (
+        "class _ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return _ProbeReport()\n"
+    )
+
+
+def build_fixture(tmp_path, expected_value):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "compiler.log"
+
     write(
         repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Widget** — a thing that doubles numbers.\n",
+        "# Glossary\n\n- **Qux** — the fixture component.\n",
     )
     write(
-        repo_root / "specs" / "product" / "widget.md",
+        repo_root / "specs" / "product" / "P-QUX.md",
         "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
         "status: draft\n"
-        "owners: [widget-team]\n"
+        "owners: [team-qux]\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Qux capability\n"
         "\n"
-        "Doubling numbers.\n"
-        "\n"
-        "### CS-WIDGET-001\n"
-        "\n"
-        "Covers: P-WIDGET\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "```gherkin\n"
-        "Given a number\n"
-        "When it is doubled\n"
-        "Then it is twice as large\n"
-        "```\n",
+        "Qux returns a value.\n",
     )
-    comp = repo_root / "specs" / "components" / SLUG
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Widget\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [widget-team]\n"
+        "owners: [team-qux]\n"
         "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Doubles numbers.\n",
+        "Returns a value.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n\n**R-QUX-001** — `value()` MUST return `7`.\n",
+    )
     write(
         comp / "interface" / "library.md",
-        "# Library\n\n```\ndouble(x)\n```\n\n`double` returns twice `x`.\n",
+        "# Library\n\n```\nvalue() -> int\n```\n",
     )
     write(
-        comp / "requirements" / (REQUIREMENT_ID + ".md"),
-        "# " + REQUIREMENT_ID + "\n"
+        comp / "acceptance" / "AC-QUX-001.md",
+        "# AC-QUX-001\n"
         "\n"
-        "**" + REQUIREMENT_ID + "** — `double(x)` MUST return twice `x`.\n",
-    )
-    write(
-        comp / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
-        "\n"
-        "Covers: " + REQUIREMENT_ID + "\n"
+        "Covers: R-QUX-001\n"
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
-        "Given a n is 2\n"
-        "When double is invoked with [n]\n"
-        "Then result equals 4\n"
+        "Given a seed is 1\n"
+        "When qux.value is invoked with []\n"
+        "Then answer equals 7\n"
         "```\n",
     )
-    write(repo_root / "gen" / SLUG / "widget.py", widget_body)
+
+    write(
+        repo_root / "gen" / "qux" / "qux.py",
+        "def value():\n    return 7\n",
+    )
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        assembler_source(),
+    )
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        probe_source(),
+    )
     write(
         repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
-        compiler_source(log_path),
+        compiler_source(log_path, compiled_source(expected_value)),
     )
+    return repo_root, log_path
 
 
-def run_case(tmp_path, widget_body):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "compiler_calls.log"
-    build_fixture(repo_root, widget_body, log_path)
+@pytest.mark.parametrize(
+    "expected_value, expected_result",
+    [(7, "pass"), (8, "fail")],
+)
+def test_compiled_criterion_invokes_compiler_and_reports_result(
+    tmp_path, expected_value, expected_result
+):
+    repo_root, log_path = build_fixture(tmp_path, expected_value)
 
     report = verifier_orchestrator.verify(COMPONENT_ID, repo_root)
 
+    # The mock compiler was invoked for that criterion.
     assert log_path.is_file(), "the mock criterion-compiler was never invoked"
-    lines = [ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    lines = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     assert lines, "the mock criterion-compiler was never invoked"
-    assert any(
-        ln == "compile " + COMPONENT_ID or ln == "compile_criterion " + CRITERION_ID
-        for ln in lines
-    ), "mock compiler was not invoked for the criterion: " + repr(lines)
-    for ln in lines:
-        if ln.startswith("compile_criterion "):
-            assert ln == "compile_criterion " + CRITERION_ID, repr(lines)
+    assert any(CRITERION_ID in line for line in lines), lines
 
-    criteria = field_of(report, "criteria")
-    matching = [c for c in criteria if field_of(c, "id") == CRITERION_ID]
-    assert len(matching) == 1, "criterion missing from report: " + repr(criteria)
-    entry = matching[0]
-    assert field_of(entry, "kind") == "compiled"
-    assert field_of(entry, "covers") == REQUIREMENT_ID
-    return entry
-
-
-def test_compiled_criterion_pass_is_recorded(tmp_path):
-    entry = run_case(tmp_path, "def double(x):\n    return x * 2\n")
-    assert field_of(entry, "result") == "pass", repr(entry)
-
-
-def test_compiled_criterion_fail_is_recorded(tmp_path):
-    entry = run_case(tmp_path, "def double(x):\n    return x * 3\n")
-    assert field_of(entry, "result") == "fail", repr(entry)
-    assert field_of(entry, "failure_origin") == "implementation", repr(entry)
+    # Its pass/fail result appears in the report under that criterion's id.
+    criteria = field(report, "criteria")
+    entries = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(entries) == 1, json.dumps(
+        [{"id": field(c, "id"), "result": field(c, "result")} for c in criteria]
+    )
+    entry = entries[0]
+    assert field(entry, "kind") == "compiled"
+    assert field(entry, "covers") == COVERS
+    assert field(entry, "result") == expected_result, repr(entry)

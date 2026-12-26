@@ -32,4 +32,5 @@ happened.
 | `collection_error` | `error` | pytest could not collect the file |
 | `test_bug` | `error` | a test failed before reaching the code under test |
 | `probe_timeout` | `error` | the stub run exceeded `timeout` |
+| `unsafe_signal` | `error` | with no box to contain it, the test signals a literal PID of 0 or less, or a negated one (`D459`) |
 | `vacuous` | `warn` | a test passed without reaching the code under test |

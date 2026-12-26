@@ -1,8 +1,5 @@
-# hotdocs-criterion: sha256:a0249bc62da1e129a0b926ebd6bdb444cb8c7956dec6e232c96645087cdc52e3
-"""AC-VERIFY-010: a generated-test criterion with no cached test and no
-test_author configured is recorded as fail (failure_origin "test"), never
-skipped, and the overall verdict is fail (R-VERIFY-010)."""
-
+# hotdocs-criterion: sha256:70702e9d30a8da1ef519c5db1fb071130031aef2309120ba40376a6b59c009ff
+import json
 from pathlib import Path
 
 import verifier_orchestrator
@@ -17,44 +14,20 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def assembler_source():
-    return (
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': " + repr("R-QUX-001") + ",\n"
-        "        'criterion_text': " + repr("Given a qux\nWhen quxify is called\nThen it returns its input") + ",\n"
-        "        'requirement_text': " + repr("R-QUX-001 quxify(x) MUST return x.") + ",\n"
-        "        'interface': " + repr("# Library\n\n```\nquxify(x)\n```\n") + ",\n"
-        "        'glossary': " + repr("# Glossary\n") + ",\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': " + repr("") + ",\n"
-        "        'fixtures': {},\n"
-        "    }\n"
-    )
-
-
-def probe_source():
-    return (
-        "class ProbeReport:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n"
-    )
+CRITERION_TEXT = (
+    "Given a value of 3\n"
+    "When bar is called with it\n"
+    "Then the result is 3\n"
+)
+REQUIREMENT_TEXT = "**R-QUX-001** — `bar(x)` MUST return `x` unchanged."
+INTERFACE_TEXT = "# Library\n\n```\nbar(x)\n```\n\n`bar` returns its argument."
 
 
 def build_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Qux** \u2014 a fixture term.\n",
+        "# Glossary\n\n- **Qux** — the fixture component.\n",
     )
     write(
         repo_root / "specs" / "product" / "qux.md",
@@ -62,89 +35,124 @@ def build_fixture(repo_root):
         "id: P-QUX\n"
         "title: Qux capability\n"
         "status: draft\n"
-        "owners: [qa]\n"
+        "owners: [team-qux]\n"
         "---\n"
-        "\n"
-        "# Qux capability\n"
-        "\n"
-        "Users can quxify values.\n",
+        "# Qux capability\n\n"
+        "The fixture capability that comp-qux realizes.\n",
     )
-    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [qa]\n"
+        "owners: [team-qux]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
-        "\n"
-        "# Qux\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Returns its input unchanged.\n",
-    )
-    write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n"
-        "\n"
-        "**R-QUX-001** \u2014 `quxify(x)` MUST return `x`.\n",
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "```\n"
-        "quxify(x)\n"
-        "```\n",
+        "# Qux\n\n"
+        "## Purpose\n\n"
+        "A fixture component with one generated-test criterion.\n",
     )
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
+    write(
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n\n" + REQUIREMENT_TEXT + "\n",
+    )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
-        "\n"
+        "# AC-QUX-001\n\n"
         "Covers: R-QUX-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a qux\n"
-        "When quxify is called with 3\n"
-        "Then it returns 3\n"
-        "```\n",
+        "Kind: generated-test\n\n"
+        "```gherkin\n" + CRITERION_TEXT + "```\n",
     )
-    write(
-        repo_root / "gen" / "qux" / "qux.py",
-        "def quxify(x):\n"
-        "    return x\n",
-    )
+
+    # Code under test.
+    write(repo_root / "gen" / "qux" / "qux.py", "def bar(x):\n    return x\n")
+
+    # spec-bundle-assembler stand-in.
+    bundle = {
+        "component_id": "comp-qux",
+        "criterion_id": "AC-QUX-001",
+        "covers": "R-QUX-001",
+        "criterion_text": CRITERION_TEXT,
+        "requirement_text": REQUIREMENT_TEXT,
+        "interface": INTERFACE_TEXT,
+        "glossary": "- **Qux** — the fixture component.",
+        "dependency_interfaces": {},
+        "testing": "",
+        "fixtures": {},
+    }
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
+        "BUNDLE = " + repr(bundle) + "\n\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    b = dict(BUNDLE)\n"
+        "    b['component_id'] = component_id\n"
+        "    b['criterion_id'] = criterion_id\n"
+        "    return b\n",
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+
+    # test-probe stand-in: always ok, no findings.
+    probe_log = repo_root / "probe.log"
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        "LOG = " + repr(str(probe_log)) + "\n\n"
+        "class ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write('probe\\n')\n"
+        "    return ProbeReport()\n",
+    )
+    return repo_root
 
 
 def test_generated_test_without_cache_or_author_fails(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
-
-    cached = repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py"
+    repo_root = build_fixture(tmp_path / "repo")
+    cached = (
+        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py"
+    )
     assert not cached.exists()
 
-    report = verifier_orchestrator.verify("comp-qux", repo_root, judge=None, test_author=None)
+    report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=None)
 
-    criteria = list(field(report, "criteria"))
+    criteria = field(report, "criteria")
     matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(matching) == 1, criteria
+    assert len(matching) == 1
     entry = matching[0]
-
     assert field(entry, "kind") == "generated-test"
     assert field(entry, "result") != "skipped"
     assert field(entry, "result") == "fail"
     assert field(entry, "failure_origin") == "test"
-
     assert field(report, "overall") == "fail"
+
+    as_dict = report.to_dict()
+    json.dumps(as_dict)
+    dict_entry = [c for c in as_dict["criteria"] if c["id"] == "AC-QUX-001"][0]
+    assert dict_entry["result"] == "fail"
+    assert dict_entry["failure_origin"] == "test"
+    assert as_dict["overall"] == "fail"
+
+
+def test_cli_exits_one_for_failed_generated_test(tmp_path, capsys):
+    repo_root = build_fixture(tmp_path / "repo")
+
+    code = verifier_orchestrator.main(
+        ["comp-qux", "--repo-root=" + str(repo_root), "--format=json"]
+    )
+    out = capsys.readouterr().out
+
+    assert code == 1
+    data = json.loads(out)
+    entry = [c for c in data["criteria"] if c["id"] == "AC-QUX-001"][0]
+    assert entry["result"] == "fail"
+    assert entry["failure_origin"] == "test"
+    assert data["overall"] == "fail"

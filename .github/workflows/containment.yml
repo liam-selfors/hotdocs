@@ -1,0 +1,53 @@
+# Hand-authored CI (not generated). Proves D459 where nothing can be harmed:
+# a contained test run can signal only its own processes. It runs
+# run-environment's real end_marked (which verifier-orchestrator uses to stop
+# a run's processes) with its most dangerous mutant, and kill(-1, SIGKILL),
+# inside the box run-environment gives.
+name: containment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: containment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Containment on macOS (sandbox-exec)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: The box holds
+        run: python tools/check_containment.py --expect-tool sandbox-exec
+
+  linux:
+    name: Containment on Linux (unshare, bwrap, and no box)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: No box (no tool found)
+        run: |
+          mkdir -p "$RUNNER_TEMP/nobox"
+          ln -s "$(command -v python)" "$RUNNER_TEMP/nobox/python"
+          PATH="$RUNNER_TEMP/nobox" python tools/check_containment.py --expect-fallback
+      - name: bwrap (Ubuntu's default blocks unprivileged user namespaces for unshare)
+        run: |
+          command -v bwrap || sudo apt-get install -y --no-install-recommends bubblewrap
+          python tools/check_containment.py --expect-tool bwrap
+      - name: unshare with unprivileged user namespaces allowed
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python tools/check_containment.py --expect-tool unshare

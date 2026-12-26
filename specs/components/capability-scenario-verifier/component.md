@@ -75,3 +75,4 @@ None.
 
 `D14`, `D23`, `D59`–`D61`, `D68`, `D87`–`D93`, `D174`, `D175`, `D198`,
 `D344`, `D345`, `D370`, `D443`, `D444`.
+- `D459`: `R-SCENARIO-011`, `AC-SCENARIO-024`: every scenario's run is contained; with no box, a test that signals a literal PID of 0 or less is not run.

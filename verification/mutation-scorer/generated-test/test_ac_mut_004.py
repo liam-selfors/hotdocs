@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:23c8cff6429a85054fc0c8a77620608af3692ea515e0c419bf394804c87f566b
+# hotdocs-criterion: sha256:5e451516d4590e3397b74931ccdb520af36e416a93064bb82d3708d6b32f18b9
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,7 +18,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _run_environment_module():
+def _load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -32,21 +32,21 @@ def _write_repo(repo_root):
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
         "---\n"
-        + "id: comp-qux\n"
-        + "title: Qux\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "sealed: true\n"
-        + "source_path: legacy/qux/\n"
-        + "---\n"
-        + "\n"
-        + "# Qux\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n"
     )
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text(
         "def qux():\n"
-        + "    return 2 * 2\n"
+        "    return 2 * 2\n"
     )
 
 
@@ -55,72 +55,53 @@ def _write_tests(tests_dir):
     first = tests_dir / "test_qux_first.py"
     first.write_text(
         "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_value():\n"
-        + "    assert qux.qux() == 4\n"
+        "\n"
+        "\n"
+        "def test_qux_value():\n"
+        "    assert qux.qux() == 4\n"
     )
     second = tests_dir / "test_qux_second.py"
     second.write_text(
         "from pathlib import Path\n"
-        + "\n"
-        + "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_value_and_specs():\n"
-        + "    assert qux.qux() == 4\n"
-        + "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_value_and_specs():\n"
+        "    assert qux.qux() == 4\n"
+        "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
     )
-    return first, second
+    return first.resolve(), second.resolve()
 
 
-def _norm(paths):
-    return [str(Path(str(p)).resolve()) for p in paths]
-
-
-def test_faulty_test_is_dropped_and_remaining_test_scores(tmp_path):
-    repo_root = tmp_path / "repo"
+def test_ac_mut_004_faulty_test_is_reported_and_dropped(tmp_path):
+    repo_root = (tmp_path / "repo").resolve()
     repo_root.mkdir()
     _write_repo(repo_root)
     first, second = _write_tests(tmp_path / "tests")
 
-    run_environment = _run_environment_module()
+    run_environment = _load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True
+
+        # Both tests: the second fails alone in the sandbox and is dropped;
+        # the first alone kills the one mutant (2 * 2 -> 2 / 2).
         result = mutation_scorer.score(
-            "comp-qux",
-            repo_root,
-            [str(first.resolve()), str(second.resolve())],
-            environment,
+            "comp-qux", repo_root, [str(first), str(second)], environment
         )
+        faulty = [str(p) for p in field(result, "faulty_tests")]
+        assert faulty == [str(second)]
+        assert field(result, "mutation_error") is None
+        assert field(result, "mutation_score") == 1.0
+
+        # Only the second test: it is faulty and no file is left to run.
+        result = mutation_scorer.score(
+            "comp-qux", repo_root, [str(second)], environment
+        )
+        faulty = [str(p) for p in field(result, "faulty_tests")]
+        assert faulty == [str(second)]
+        assert field(result, "mutation_score") is None
+        assert field(result, "mutation_error") is None
     finally:
         environment.close()
-
-    assert _norm(field(result, "faulty_tests")) == [str(second.resolve())]
-    assert field(result, "mutation_error") is None
-    assert field(result, "mutation_score") == 1.0
-
-
-def test_only_faulty_test_leaves_score_and_error_null(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _write_repo(repo_root)
-    _first, second = _write_tests(tmp_path / "tests")
-
-    run_environment = _run_environment_module()
-    environment = run_environment.prepare("comp-qux", repo_root)
-    try:
-        assert field(environment, "ok") is True
-        result = mutation_scorer.score(
-            "comp-qux",
-            repo_root,
-            [str(second.resolve())],
-            environment,
-        )
-    finally:
-        environment.close()
-
-    assert _norm(field(result, "faulty_tests")) == [str(second.resolve())]
-    assert field(result, "mutation_score") is None
-    assert field(result, "mutation_error") is None

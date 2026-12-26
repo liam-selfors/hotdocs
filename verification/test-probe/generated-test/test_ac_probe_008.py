@@ -1,7 +1,9 @@
-# hotdocs-criterion: sha256:d65c9359ddc1420429fe052baab1c2aee8d298c6d9a7d05b4d0888fd543ee562
-"""AC-PROBE-008: the stub run's asset_runner fixture (R-PROBE-007)."""
-
+# hotdocs-criterion: sha256:bb68c404bfa6b78e91d6fad6daa9c3199a83b6a5fc835f69a42ac47a6568fd27
 import test_probe
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 FIRST_SOURCE = (
@@ -17,18 +19,10 @@ SECOND_SOURCE = (
 )
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def _findings(report):
-    return list(field(report, "findings"))
-
-
-def test_calling_declared_asset_reaches_code_under_test():
+def test_declared_asset_called_reaches_code_under_test():
     report = test_probe.probe(FIRST_SOURCE, {}, "app")
     assert field(report, "ok") is True
-    assert _findings(report) == []
+    assert field(report, "findings") == []
     assert field(report, "tests_run") == 1
     assert field(report, "tests_reached") == 1
 
@@ -38,7 +32,7 @@ def test_only_looking_up_asset_is_vacuous():
     assert field(report, "ok") is True
     assert field(report, "tests_run") == 1
     assert field(report, "tests_reached") == 0
-    findings = _findings(report)
+    findings = field(report, "findings")
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "vacuous"
@@ -54,28 +48,29 @@ def test_gen_prefixed_path_is_undeclared_test_bug():
     report = test_probe.probe(source, {}, "app")
     assert field(report, "ok") is False
     assert field(report, "tests_reached") == 0
-    findings = _findings(report)
+    findings = field(report, "findings")
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "test_bug"
+    assert field(finding, "severity") == "error"
     message = field(finding, "message")
     assert message.startswith("test_filter: ")
     assert "HotdocsProbeUndeclaredAsset" in message
     assert "is not a declared asset path" in message
 
 
-def test_path_missing_from_declared_assets_is_test_bug():
+def test_path_not_in_given_assets_is_undeclared_test_bug():
     report = test_probe.probe(FIRST_SOURCE, {}, "app", assets=["static/other.js"])
     assert field(report, "ok") is False
-    findings = _findings(report)
+    findings = field(report, "findings")
     assert len(findings) == 1
     finding = findings[0]
     assert field(finding, "kind") == "test_bug"
     assert "'static/app.js' is not a declared asset path" in field(finding, "message")
 
 
-def test_path_in_declared_assets_reaches_code_under_test():
+def test_path_in_given_assets_reaches_code_under_test():
     report = test_probe.probe(FIRST_SOURCE, {}, "app", assets=["static/app.js"])
     assert field(report, "ok") is True
-    assert _findings(report) == []
+    assert field(report, "findings") == []
     assert field(report, "tests_reached") == 1

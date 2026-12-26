@@ -167,4 +167,4 @@ Test fixtures: a test passes `test_source` as a string literal and a
 plain dict as `criterion_bundle`, such as
 `{"dependency_interfaces": {"comp-bar": "bar_get(key: str) -> str"}}`.
 
-Implements: `specs/architecture/asset-kinds.md`
+Implements: `specs/architecture/asset-kinds.md`, `specs/architecture/run-environment.md`

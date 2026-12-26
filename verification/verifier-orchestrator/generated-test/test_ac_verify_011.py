@@ -1,13 +1,9 @@
-# hotdocs-criterion: sha256:bfc4c64ff3864e888a7bedc92ef9494afc031ab672776635a1126292a873312d
+# hotdocs-criterion: sha256:ec6c9c0988c1792dc9cab6fd5a8e238db3c1f050e9ab665dee4d6f350cf9c3e5
 import json
 import re
 from pathlib import Path
 
 import verifier_orchestrator
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 COVERS = {
@@ -24,14 +20,12 @@ KINDS = {
     "AC-FOO-004": "llm-judge",
 }
 
-REQ_TEXT = {
-    "R-FOO-001": "**R-FOO-001** — The thing MUST hold together.",
-    "R-FOO-002": "**R-FOO-002** — The other thing MUST hold together.",
-    "R-FOO-003": "**R-FOO-003** — The prose MUST be clear.",
-}
+PASSING_TEST = "def test_passes():\n    assert 1 == 1\n"
+FAILING_TEST = "def test_fails():\n    assert 1 == 2\n"
 
-PASSING_TEST = "def test_holds():\n    assert 1 + 1 == 2\n"
-FAILING_TEST = "def test_breaks():\n    assert 1 + 1 == 3\n"
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def write(path, text):
@@ -39,74 +33,18 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def criterion_file(criterion_id):
-    return (
-        "# " + criterion_id + "\n"
-        "\n"
-        "Covers: " + COVERS[criterion_id] + "\n"
-        "Kind: " + KINDS[criterion_id] + "\n"
-        "\n"
-        "```gherkin\n"
-        "Given a widget unique to " + criterion_id + "\n"
-        "When the widget is examined\n"
-        "Then the widget behaves as expected for " + criterion_id + "\n"
-        "```\n"
-    )
-
-
-def assembler_source():
-    return (
-        "COVERS = " + repr(COVERS) + "\n"
-        "REQ_TEXT = " + repr(REQ_TEXT) + "\n"
-        "\n"
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    covers = COVERS[criterion_id]\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': covers,\n"
-        "        'criterion_text': 'Given a widget unique to ' + criterion_id"
-        " + '\\nWhen the widget is examined\\nThen the widget behaves as expected for ' + criterion_id,\n"
-        "        'requirement_text': REQ_TEXT[covers],\n"
-        "        'interface': '# Library\\n\\nNo callables.',\n"
-        "        'glossary': '# Glossary',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "        'fixtures': {},\n"
-        "    }\n"
-    )
-
-
-def probe_source():
-    return (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
-    )
-
-
 def build_fixture(repo_root):
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Widget** — a thing.\n")
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** - a thing.\n")
     write(
-        repo_root / "specs" / "product" / "foo.md",
+        repo_root / "specs" / "product" / "foo-capability.md",
         "---\n"
         "id: P-FOO\n"
         "title: Foo capability\n"
         "status: draft\n"
         "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# Foo capability\n"
-        "\n"
-        "Users get foo.\n",
+        "---\n\n"
+        "# Foo capability\n\n"
+        "A capability the foo component realizes.\n",
     )
     comp = repo_root / "specs" / "components" / "foo"
     write(
@@ -118,46 +56,82 @@ def build_fixture(repo_root):
         "owners: [team]\n"
         "depends_on: []\n"
         "realizes: [P-FOO]\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Does foo things.\n",
+        "---\n\n"
+        "# Foo\n\n"
+        "## Purpose\n\n"
+        "A fixture component.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(comp / "interface" / "library.md", "# Library\n\nNo callables.\n")
-    for rid, text in REQ_TEXT.items():
-        write(comp / "requirements" / (rid + ".md"), "# " + rid + "\n\n" + text + "\n")
-    for cid in COVERS:
-        write(comp / "acceptance" / (cid + ".md"), criterion_file(cid))
-
+    write(comp / "constraints.md", "No constraints.\n")
+    write(comp / "interface" / "library.md", "# Library\n\nThe module `foo` defines nothing public.\n")
+    for rid in ("R-FOO-001", "R-FOO-002", "R-FOO-003"):
+        write(
+            comp / "requirements" / (rid + ".md"),
+            "# " + rid + "\n\n**" + rid + "** - The component MUST behave.\n",
+        )
+    for cid in sorted(COVERS):
+        write(
+            comp / "acceptance" / (cid + ".md"),
+            "# " + cid + "\n\n"
+            "Covers: " + COVERS[cid] + "\n"
+            "Kind: " + KINDS[cid] + "\n\n"
+            "```gherkin\n"
+            "Given a sample setup\n"
+            "When the sample runs\n"
+            "Then the sample behaves\n"
+            "```\n",
+        )
     write(repo_root / "gen" / "foo" / "foo.py", "")
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
+
+    assembler_src = (
+        "COVERS = " + repr(COVERS) + "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': COVERS.get(criterion_id, ''),\n"
+        "        'criterion_text': " + repr("Given a sample setup\nWhen the sample runs\nThen the sample behaves") + ",\n"
+        "        'requirement_text': " + repr("The component MUST behave.") + ",\n"
+        "        'interface': " + repr("# Library\n\nThe module foo defines nothing public.") + ",\n"
+        "        'glossary': " + repr("# Glossary") + ",\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_src)
+
+    probe_src = (
+        "class ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return ProbeReport()\n"
+    )
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_src)
 
 
-def make_test_author():
+def make_test_author(log_path):
     def test_author(bundle):
-        criterion_id = field(bundle, "criterion_id")
-        content = FAILING_TEST if criterion_id == "AC-FOO-003" else PASSING_TEST
+        cid = bundle["criterion_id"] if isinstance(bundle, dict) else getattr(bundle, "criterion_id")
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(str(cid) + "\n")
+        content = FAILING_TEST if cid == "AC-FOO-003" else PASSING_TEST
+        name = "test_" + str(cid).lower().replace("-", "_") + ".py"
         return {
             "component_id": "comp-foo",
-            "criterion_id": criterion_id,
+            "criterion_id": cid,
             "model": "stand-in",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
-            "file": {
-                "path": "verification/foo/generated-test/test_"
-                + criterion_id.lower().replace("-", "_")
-                + ".py",
-                "content": content,
-            },
+            "file": {"path": "verification/foo/generated-test/" + name, "content": content},
             "model_call_error": None,
             "repair_attempts": 0,
             "probe_findings": [],
@@ -166,48 +140,49 @@ def make_test_author():
     return test_author
 
 
+def check_projection(rr):
+    assert isinstance(rr, dict)
+    assert rr == {"R-FOO-001": "pass", "R-FOO-002": "fail", "R-FOO-003": "fail"}
+    for key, value in rr.items():
+        assert isinstance(key, str)
+        assert re.fullmatch(r"R-[A-Z0-9]+-[0-9]+", key)
+        assert isinstance(value, str)
+        assert value in ("pass", "fail")
+    dumped = json.dumps(rr)
+    for forbidden in (
+        "Given",
+        "When",
+        "Then",
+        "gherkin",
+        "rationale",
+        "expected",
+        "actual",
+        "failure_detail",
+        "message",
+        "AC-FOO",
+    ):
+        assert forbidden not in dumped
+
+
 def test_requirement_results_projection(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
+    log_path = tmp_path / "author.log"
 
     report = verifier_orchestrator.verify(
-        "comp-foo", repo_root, judge=None, test_author=make_test_author()
+        "comp-foo", repo_root, judge=None, test_author=make_test_author(log_path)
     )
 
     criteria = field(report, "criteria")
-    by_id = {field(c, "id"): field(c, "result") for c in criteria}
-    assert by_id.get("AC-FOO-001") == "pass"
-    assert by_id.get("AC-FOO-002") == "pass"
-    assert by_id.get("AC-FOO-003") == "fail"
-    assert by_id.get("AC-FOO-004") == "skipped"
+    results = {field(c, "id"): field(c, "result") for c in criteria}
+    assert results.get("AC-FOO-001") == "pass"
+    assert results.get("AC-FOO-002") == "pass"
+    assert results.get("AC-FOO-003") == "fail"
+    assert results.get("AC-FOO-004") == "skipped"
 
-    expected = {"R-FOO-001": "pass", "R-FOO-002": "fail", "R-FOO-003": "fail"}
-
-    results = field(report, "requirement_results")
-    assert dict(results) == expected
+    check_projection(field(report, "requirement_results"))
 
     as_dict = report.to_dict()
-    assert as_dict["requirement_results"] == expected
-
-    for rr in (results, as_dict["requirement_results"]):
-        for key, value in rr.items():
-            assert isinstance(key, str)
-            assert re.fullmatch(r"R-[A-Z0-9]+(-[A-Z0-9]+)*-\d+", key), key
-            assert value in ("pass", "fail")
-            assert not isinstance(value, (dict, list))
-
-        dumped = json.dumps(rr)
-        for forbidden in (
-            "Given",
-            "When",
-            "Then",
-            "widget",
-            "gherkin",
-            "rationale",
-            "expected",
-            "actual",
-            "AC-FOO",
-            "failure_detail",
-        ):
-            assert forbidden not in dumped, forbidden
+    check_projection(as_dict["requirement_results"])
+    json.dumps(as_dict["requirement_results"])

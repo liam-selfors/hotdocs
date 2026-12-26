@@ -40,4 +40,4 @@ The tools, path rules, limits, environment and container are
 `run_tool_loop` as `{"name", "description", "input_schema"}`, every
 argument a required string property.
 
-Implements: `specs/architecture/agent-sandbox.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/asset-kind-container-policy.md`
+Implements: `specs/architecture/agent-sandbox.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/asset-kind-container-policy.md`, `specs/architecture/run-environment.md`

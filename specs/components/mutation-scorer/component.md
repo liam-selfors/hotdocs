@@ -59,3 +59,12 @@ None.
 ## Change log
 
 `D383`.
+
+- `D457`, `D458`: `R-MUT-002` to `R-MUT-004`, new `R-MUT-008` and
+  `R-MUT-009`, `AC-MUT-009` to `AC-MUT-015`: a copy of the repo per job,
+  restored after each mutant, with each run's own temporary folder and a cap on what it writes;
+  covering tests first with `-x`; a limit per test; a mutant timed out
+  on a loaded machine run once more alone; parallel jobs; the sandbox's
+  output in errors and `faulty_output`.
+- `D459`: `R-MUT-010`, `AC-MUT-016`: every run contained; with no box, one job and no mutants on lines that send signals.
+- `D459`: `AC-MUT-017` to `AC-MUT-019`: the copy restored after each kind of change and counted beyond its own files, per-test and mutant limits, load gating, jobs; `R-MUT-007` uses `run-environment`'s `kill_tree` and `end_marked`.

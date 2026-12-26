@@ -25,3 +25,16 @@ file when called and returns the integer after `<entry>=` on its line;
 `apply_site(asset_file, site)` adding 1 to the number on that site's
 line. The component declares `assets: [fake:data/table.txt]` and
 `gen/qux/data/table.txt` holds the two lines `a=1` and `b=2`.
+
+**Python sites, for fixtures.** With the tool's real `python` adapter
+(`specs/architecture/asset-kind-python.md`, "Strength check"), each
+binary `+`, `-`, `*`, `/`, `//` and `%` is exactly one site, swapped to
+`-`, `+`, `/`, `*`, `%` and `//`; each comparison with one operator is
+one site, swapped to its opposite (`==` and `!=`, `<` and `>=`, `>` and
+`<=`); `and` and `or` swap; and each `True` or `False` constant is one
+site, flipped, except the value of a `flush=` argument. Nothing else is a site: not an integer or string
+constant, a name, a call or a `def`. A site's `description` is
+`<file>:<line>: <before> -> <after>`, the expression before and after as
+`ast.unparse` writes it, so `def a(x):\n    return x + 1\n` in `qux.py`
+has exactly one site, `qux.py:2: x + 1 -> x - 1`, and `return 2 * 2` has
+one, whose mutant returns `1.0`.

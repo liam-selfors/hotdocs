@@ -7,12 +7,38 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a8 (unreleased)
 
+### Security
+- Fixed a potential risk: test code hotdocs runs could signal other
+  processes of the same user (#127). Every test run hotdocs starts now
+  runs in a box where it can signal only its own processes:
+  `sandbox-exec` on macOS, `unshare` or `bwrap` on Linux. Where no box
+  is available, hotdocs warns on every run and avoids the risk instead.
+  If you run hotdocs inside a box of your own, set `HOTDOCS_CONTAINED=1`
+  (D459).
+
 ### Changed
+- Mutation scoring is several times faster with the same score: each
+  mutant stops at its first failing test, the tests that run the mutated
+  line go first, fastest first, and mutants run on two jobs at once (set
+  `HOTDOCS_MUTATION_JOBS`, or `mutation_jobs: 1` in a component's
+  frontmatter when its tests share a database or a port). A test running
+  past 10 times its own unmutated time (at least 2 seconds) counts as a
+  hang, and a mutant that times out while the machine is loaded is run
+  once more, alone, before it counts as killed (D457).
+- The mutation sandbox is now a copy of the repo (the files
+  `git ls-files -co --exclude-standard` lists), not just `gen/`, so code
+  that reads repo files works there as it does in verification. A mutant
+  that writes or deletes files changes only the copy, which is restored
+  before the next mutant. Each run has its own temporary folder, removed
+  after it (D458).
 - The package lists its project links (source, guide, changelog,
   issues), so PyPI shows them, and the README links to the repository
   and its guides in full.
 
 ### Fixed
+- A test that fails only in the mutation sandbox is reported with the
+  last lines of its output, and a failed mutation baseline with the last
+  40. A baseline ended by a signal is retried once alone (D458).
 - `hotdocs generate` regenerates a component whose `depends_on` changed
   rather than re-verifying its old code, which no test would catch. The
   provenance record now holds `depends_on`. For an older record it is

@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:37f90781f3e90be872fe20d667c5bd8648c69acab06a27e735f08faa3f8cc434",
+  "spec_bundle_hash": "sha256:b972947c2b253691c5dcfe2757cce50fd6bf5a8686bf51aa70ccbb99e0eed170",
   "spec_bundle_parts": {
-    "spec": "sha256:d6ad1a45681310ada046484ff34cec230e455f07d2e0c44f33285883f58804d4",
-    "dependency_code": "sha256:18ac2a4debc540ecf735909fd3444dde38fe0051e746d4b01c45c1a0069188f6"
+    "spec": "sha256:ac260d7af7d18de6da6caf67071144a1a5e838507bca058d2c093a92fab9f843",
+    "dependency_code": "sha256:2c06b92fb4152a8211c1d4e0cfd5c016d9913de29e17141addf804af2221bb9c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T19:46:51Z",
+  "generated_at": "2026-12-26T11:33:43Z",
   "verification_run_id": "test-supply-attempt-1",
   "verification_report": {
     "component_id": "comp-test-supply",
@@ -116,26 +116,34 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-test-supply",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-test-supply",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
+        "line": 115
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -478,5 +486,9 @@
     "verification/test-supply/generated-test/test_ac_supply_004.py": "sha256:9dc396f9ab3204b46f0fc9ed6d17ce581e62db2ee87ae168561cf94e9f3fdb68",
     "verification/test-supply/generated-test/test_ac_supply_005.py": "sha256:a8b18b3c97f40e7b85e3833abf2188da8c0bbfc7dcb3d4fa6a99b9bbcd5f434e",
     "verification/test-supply/generated-test/test_ac_supply_006.py": "sha256:338f7c371b609204aec207227776c79b4f1d31c59ff53537a6aaed3fed76e07e"
-  }
+  },
+  "depends_on": [
+    "comp-spec-bundle-assembler",
+    "comp-test-probe"
+  ]
 }

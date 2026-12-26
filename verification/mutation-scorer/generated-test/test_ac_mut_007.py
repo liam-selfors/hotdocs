@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c770d461d849998968c51faf0fd4d1aa1c4beba780baa545b931f33e85a8d04d
+# hotdocs-criterion: sha256:4c8a3367d57add8b2a11ea6eb22a274db98efc9d76a6311a390125f467b874bf
 import importlib.util
 import sys
 from pathlib import Path
@@ -20,7 +20,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_run_environment():
+def load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -29,38 +29,36 @@ def _load_run_environment():
     return load_module(path, "run_environment")
 
 
-MATCHING_RETURN = "    return name == 'gen'"
-DIFFERING_RETURN = "    return name != 'gen'"
+BLOCK_LINE_1 = "def _is_gen(name):"
+BLOCK_LINE_2 = "    return name == 'gen'"
 
 
-def _build_fixture(base, copy_return_line, tested_by):
-    repo_root = base / "repo"
+def build_repo(repo_root, copy_line_2, tested_by):
     comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
+    (comp_dir / "interface").mkdir(parents=True)
     (comp_dir / "component.md").write_text(
         "---\n"
         + "id: comp-qux\n"
         + "title: Qux\n"
         + "status: draft\n"
-        + "owners: [pipeline-team]\n"
+        + "owners: [qux-team]\n"
         + "sealed: true\n"
         + "source_path: legacy/qux/\n"
         + "---\n"
         + "\n"
         + "# Qux\n"
     )
-    iface = comp_dir / "interface"
-    iface.mkdir()
-    (iface / "library.md").write_text(
+    (comp_dir / "interface" / "library.md").write_text(
         "# Library\n"
+        + "\n"
+        + "The importable module is `qux`.\n"
         + "\n"
         + "Implements: `specs/architecture/loader.md`\n"
     )
 
-    arch = repo_root / "specs" / "architecture"
-    arch.mkdir(parents=True)
-    fence = "`" * 3
-    (arch / "loader.md").write_text(
+    arch_dir = repo_root / "specs" / "architecture"
+    arch_dir.mkdir(parents=True)
+    (arch_dir / "loader.md").write_text(
         "---\n"
         + "id: arch-loader\n"
         + "title: Loader\n"
@@ -71,60 +69,69 @@ def _build_fixture(base, copy_return_line, tested_by):
         + "\n"
         + "# Loader\n"
         + "\n"
-        + "An implementing component copies the block below verbatim between\n"
-        + "the hotdocs-shared markers.\n"
+        + "An implementing component copies the block below verbatim between the markers.\n"
         + "\n"
-        + fence + "python shared=finder\n"
-        + "def _is_gen(name):\n"
-        + "    return name == 'gen'\n"
-        + fence + "\n"
-        + "Tested by: " + tested_by + "\n"
+        + "```python shared=finder\n"
+        + BLOCK_LINE_1
+        + "\n"
+        + BLOCK_LINE_2
+        + "\n"
+        + "```\n"
+        + "Tested by: "
+        + tested_by
+        + "\n"
     )
 
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
-    qux_lines = [
-        "# hotdocs-shared begin finder",
-        "def _is_gen(name):",
-        copy_return_line,
-        "# hotdocs-shared end finder",
-        "",
-        "",
-        "def g(a, b):",
-        "    return a < b",
-    ]
-    (code_dir / "qux.py").write_text("\n".join(qux_lines) + "\n")
+    (code_dir / "qux.py").write_text(
+        "# hotdocs-shared begin finder\n"
+        + BLOCK_LINE_1
+        + "\n"
+        + copy_line_2
+        + "\n"
+        + "# hotdocs-shared end finder\n"
+        + "\n"
+        + "\n"
+        + "def g(a, b):\n"
+        + "    return a < b\n"
+    )
 
-    tests_dir = base / "tests"
-    tests_dir.mkdir()
+
+def write_test(tests_dir):
+    tests_dir.mkdir(parents=True)
     test_file = tests_dir / "test_qux_g.py"
     test_file.write_text(
         "import qux\n"
         + "\n"
         + "\n"
-        + "def test_g():\n"
+        + "def test_g_orders():\n"
         + "    assert qux.g(1, 2) is True\n"
         + "    assert qux.g(2, 1) is False\n"
-        + "    assert qux.g(1, 1) is False\n"
+        + "    assert qux.g(2, 2) is False\n"
     )
-    return repo_root, test_file
+    return test_file
 
 
-def _score(repo_root, test_file):
-    run_environment = _load_run_environment()
-    env = run_environment.prepare("comp-qux", repo_root)
+def run_score(tmp_path, copy_line_2, tested_by):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_repo(repo_root, copy_line_2, tested_by)
+    test_file = write_test(tmp_path / "tests")
+
+    run_environment = load_run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
     try:
-        assert field(env, "ok") is True, field(env, "failure_message")
+        assert field(environment, "ok") is True, field(environment, "failure_message")
         return mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], env
+            "comp-qux", repo_root, [str(test_file.resolve())], environment
         )
     finally:
-        env.close()
+        environment.close()
 
 
 def test_matching_copy_not_owned_is_skipped(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, MATCHING_RETURN, "comp-owner")
-    result = _score(repo_root, test_file)
+    result = run_score(tmp_path, BLOCK_LINE_2, "comp-owner")
     assert field(result, "mutation_error") is None
     assert field(result, "mutants") == 1
     assert field(result, "killed") == 1
@@ -133,17 +140,15 @@ def test_matching_copy_not_owned_is_skipped(tmp_path):
 
 
 def test_non_matching_copy_is_mutated(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, DIFFERING_RETURN, "comp-owner")
-    result = _score(repo_root, test_file)
+    result = run_score(tmp_path, "    return name != 'gen'", "comp-owner")
     assert field(result, "mutation_error") is None
     assert field(result, "mutants") == 2
     assert field(result, "shared_sites_skipped") == 0
     assert field(result, "mutation_score") == pytest.approx(0.5)
 
 
-def test_owner_copy_is_mutated(tmp_path):
-    repo_root, test_file = _build_fixture(tmp_path, MATCHING_RETURN, "comp-qux")
-    result = _score(repo_root, test_file)
+def test_owner_mutates_its_copy(tmp_path):
+    result = run_score(tmp_path, BLOCK_LINE_2, "comp-qux")
     assert field(result, "mutation_error") is None
     assert field(result, "mutants") == 2
     assert field(result, "shared_sites_skipped") == 0

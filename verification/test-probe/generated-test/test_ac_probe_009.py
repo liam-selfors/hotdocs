@@ -1,50 +1,40 @@
-# hotdocs-criterion: sha256:603f4c45dd4c60c544a66e0fcefdf3b517bdbe0ca267b68ae967b71fc91a0c48
+# hotdocs-criterion: sha256:5eaae158c44ae077d5553a8352767a13408f42ae3f8c3ac7775495585e28eb14
 import os
-import stat
 import sys
 
 import test_probe
 
 
-SOURCE = (
-    "import wraponly_pkg\n"
-    "import slugify\n"
-    "\n"
-    "\n"
-    "def test_w():\n"
-    "    assert slugify.slugify('x') == 'x'\n"
-)
+SOURCE = "import wraponly_pkg\nimport slugify\n\n\ndef test_w():\n    assert slugify.slugify('x') == 'x'\n"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _plant_wrapper(tmp_path):
-    w = tmp_path
+def make_wrapper(w):
     site = w / "site"
     site.mkdir()
     (site / "wraponly_pkg.py").write_text("")
-    pywrap = w / "pywrap"
+    wrapper = w / "pywrap"
     text = (
         "#!/bin/sh\n"
         + 'PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}'
-        + str(w)
-        + '/site" exec \''
+        + str(site)
+        + '" exec '
+        + "'"
         + sys.executable
-        + '\' "$@"\n'
+        + "'"
+        + ' "$@"\n'
     )
-    pywrap.write_text(text)
-    os.chmod(str(pywrap), 0o755)
-    assert os.stat(str(pywrap)).st_mode & stat.S_IXUSR
-    return str(pywrap)
+    wrapper.write_text(text)
+    os.chmod(wrapper, 0o755)
+    return str(wrapper)
 
 
 def test_wrapper_interpreter_resolves_its_own_imports(tmp_path):
-    interpreter = _plant_wrapper(tmp_path)
-
+    interpreter = make_wrapper(tmp_path)
     report = test_probe.probe(SOURCE, {}, "slugify", interpreter=interpreter)
-
     findings = field(report, "findings")
     assert findings == [], findings
     assert field(report, "ok") is True
@@ -52,11 +42,9 @@ def test_wrapper_interpreter_resolves_its_own_imports(tmp_path):
     assert field(report, "tests_reached") == 1
 
 
-def test_default_interpreter_cannot_import_wraponly_pkg(tmp_path):
-    _plant_wrapper(tmp_path)
-
+def test_default_interpreter_cannot_import_wrapper_only_package(tmp_path):
+    make_wrapper(tmp_path)
     report = test_probe.probe(SOURCE, {}, "slugify")
-
     assert field(report, "ok") is False
     findings = field(report, "findings")
     assert isinstance(findings, list)

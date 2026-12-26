@@ -39,3 +39,17 @@ A test running pytest on its own test file uses `interpreter`, the
 working directory `repo_root`, `PYTHONPATH` `plugin_dir` and the
 variables `env_for(repo_root / "gen" / "foo")` returns, and calls
 `close()` at the end.
+
+**Stand-in tools**, for a criterion about containment. A test makes a
+fresh directory `bin` and, for each tool the criterion names, an
+executable script `bin/<tool>` (`#!/bin/sh`) that appends its arguments
+on one line to `bin/<tool>.log` and then, as the criterion says, exits 0
+or prints the text it names and exits 1. With pytest's `monkeypatch` it
+sets `PATH` to `bin` alone, deletes `HOTDOCS_CONTAINED` unless the
+criterion sets it, and sets `sys.platform` to the platform the
+criterion names, so the tool's real counterpart is never run.
+
+**Linux-only lines.** The `/proc` branches of `end_marked` and the
+`unshare` and `bwrap` probes can only run on Linux. On macOS their
+criteria use stand-ins; the real code is exercised on Linux by the CI
+job `containment` (`tools/check_containment.py`).

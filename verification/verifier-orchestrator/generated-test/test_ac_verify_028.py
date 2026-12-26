@@ -1,9 +1,9 @@
-# hotdocs-criterion: sha256:0553402a1d2cb8f4734e9b6ff33bf85702472188139e3db5181ee7c8974428be
+# hotdocs-criterion: sha256:2147dccf3767fe57d5d503a3308d59c482be6db907f310fc4ed5482db3b4e658
 import hashlib
 import json
 import os
-import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -19,18 +19,36 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-BUNDLE_TEXT = {
-    "criterion_text": "Given a qux\nWhen it runs\nThen it sleeps",
-    "requirement_text": "**R-QUX-001** - Qux MUST sleep.",
-    "interface": "# Library\n\nNo callables.",
-    "glossary": "# Glossary",
-    "testing": "",
-}
+CRITERION_TEXT = (
+    "Given a cached test that starts a child in its own session and sleeps\n"
+    "When verify runs\n"
+    "Then that criterion is fail"
+)
+REQUIREMENT_TEXT = "R-QUX-001 - qux does a thing."
+INTERFACE_TEXT = "# Library\n\nThe module qux defines nothing callable."
+GLOSSARY_TEXT = "# Glossary\n\nNo terms."
+TESTING_TEXT = ""
 
 
-def bundle_header():
+def bundle_dict():
+    return {
+        "component_id": "comp-qux",
+        "criterion_id": "AC-QUX-001",
+        "covers": "R-QUX-001",
+        "criterion_text": CRITERION_TEXT,
+        "requirement_text": REQUIREMENT_TEXT,
+        "interface": INTERFACE_TEXT,
+        "glossary": GLOSSARY_TEXT,
+        "dependency_interfaces": {},
+        "testing": TESTING_TEXT,
+        "fixtures": {},
+    }
+
+
+def header_line():
+    b = bundle_dict()
     payload = json.dumps(
-        {k: BUNDLE_TEXT[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        {k: b[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -40,29 +58,17 @@ def bundle_header():
 
 def assembler_source():
     return (
-        "BUNDLE_TEXT = " + repr(BUNDLE_TEXT) + "\n"
+        "from dataclasses import dataclass, field\n"
         "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    bundle = {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-QUX-001',\n"
-        "        'criterion_text': BUNDLE_TEXT['criterion_text'],\n"
-        "        'requirement_text': BUNDLE_TEXT['requirement_text'],\n"
-        "        'interface': BUNDLE_TEXT['interface'],\n"
-        "        'glossary': BUNDLE_TEXT['glossary'],\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': BUNDLE_TEXT['testing'],\n"
-        "        'fixtures': {},\n"
-        "    }\n"
-        "    return bundle\n"
+        "    return " + repr(bundle_dict()) + "\n"
     )
 
 
 def probe_source():
     return (
-        "class ProbeReport:\n"
+        "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
@@ -70,77 +76,34 @@ def probe_source():
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
-        "\n"
-        "    def get(self, key, default=None):\n"
-        "        return getattr(self, key, default)\n"
-        "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n"
+        "    return _Report()\n"
     )
 
 
-def scorer_source():
+def cached_test_source(pid_path):
     return (
-        "class MutationResult:\n"
-        "    def __init__(self):\n"
-        "        self.mutation_score = 1.0\n"
-        "        self.mutation_error = None\n"
-        "        self.faulty_tests = []\n"
-        "        self.mutants = 0\n"
-        "        self.killed = 0\n"
-        "        self.survivors = []\n"
-        "        self.shared_sites_skipped = 0\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'mutation_score': self.mutation_score,\n"
-        "            'mutation_error': self.mutation_error,\n"
-        "            'faulty_tests': list(self.faulty_tests),\n"
-        "            'mutants': self.mutants,\n"
-        "            'killed': self.killed,\n"
-        "            'survivors': list(self.survivors),\n"
-        "            'shared_sites_skipped': self.shared_sites_skipped,\n"
-        "        }\n"
-        "\n"
-        "    def __getitem__(self, key):\n"
-        "        return getattr(self, key)\n"
-        "\n"
-        "    def get(self, key, default=None):\n"
-        "        return getattr(self, key, default)\n"
-        "\n"
-        "\n"
-        "def score(component_id, repo_root, tests, environment):\n"
-        "    return MutationResult()\n"
-    )
-
-
-def cached_test_source(pid_file):
-    return (
-        bundle_header() + "\n"
+        header_line() + "\n"
         "import subprocess\n"
         "import sys\n"
         "import time\n"
         "\n"
         "\n"
-        "def test_spawns_child_and_sleeps():\n"
+        "def test_hangs_with_detached_child():\n"
         "    child = subprocess.Popen(\n"
         "        [sys.executable, '-c', 'import time; time.sleep(600)'],\n"
         "        start_new_session=True,\n"
         "    )\n"
-        "    with open(" + repr(str(pid_file)) + ", 'w') as handle:\n"
-        "        handle.write(str(child.pid))\n"
-        "        handle.flush()\n"
+        "    with open(" + repr(str(pid_path)) + ", 'w') as f:\n"
+        "        f.write(str(child.pid))\n"
         "    time.sleep(600)\n"
     )
 
 
-def build_fixture(repo_root, pid_file):
-    comp = repo_root / "specs" / "components" / "qux"
+def build_fixture(repo_root, pid_path):
     write(
-        comp / "component.md",
+        repo_root / "specs" / "components" / "qux" / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
@@ -154,28 +117,29 @@ def build_fixture(repo_root, pid_file):
         "\n"
         "## Purpose\n"
         "\n"
-        "Qux sleeps.\n",
+        "A fixture component.\n",
     )
     write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n\n**R-QUX-001** - Qux MUST sleep.\n",
+        repo_root / "specs" / "components" / "qux" / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n\n**R-QUX-001** - qux does a thing.\n",
     )
     write(
-        comp / "acceptance" / "AC-QUX-001.md",
+        repo_root / "specs" / "components" / "qux" / "interface" / "library.md",
+        INTERFACE_TEXT + "\n",
+    )
+    write(
+        repo_root / "specs" / "components" / "qux" / "acceptance" / "AC-QUX-001.md",
         "# AC-QUX-001\n"
         "\n"
         "Covers: R-QUX-001\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a qux\n"
-        "When it runs\n"
-        "Then it sleeps\n"
+        + CRITERION_TEXT + "\n"
         "```\n",
     )
-    write(comp / "interface" / "library.md", "# Library\n\nNo callables.\n")
     write(
-        repo_root / "specs" / "product" / "qux.md",
+        repo_root / "specs" / "product" / "P-QUX.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
@@ -183,47 +147,59 @@ def build_fixture(repo_root, pid_file):
         "owners: [qux-team]\n"
         "---\n"
         "\n"
-        "# Qux capability\n",
+        "# P-QUX\n"
+        "\n"
+        "A fixture capability.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
     write(repo_root / "gen" / "qux" / "qux.py", "")
-    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py", assembler_source())
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        assembler_source(),
+    )
     write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
-    write(repo_root / "gen" / "mutation-scorer" / "mutation_scorer.py", scorer_source())
     write(
         repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py",
-        cached_test_source(pid_file),
+        cached_test_source(pid_path),
     )
 
 
-def is_running(pid):
+def pid_running(pid):
+    ps = "/bin/ps"
+    if os.path.exists(ps):
+        out = subprocess.run(
+            [ps, "-p", str(pid), "-o", "stat="],
+            capture_output=True,
+            text=True,
+        )
+        stat = out.stdout.strip()
+        if out.returncode != 0 or not stat:
+            return False
+        return not stat.startswith("Z")
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
-    out = subprocess.run(
-        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
-    ).stdout.strip()
-    return bool(out) and not out.startswith("Z")
+    return True
 
 
-def test_timeout_fails_criterion_and_kills_new_session_child(tmp_path, monkeypatch):
+def test_timeout_fails_criterion_and_kills_detached_child(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    pid_file = tmp_path / "child.pid"
-    build_fixture(repo_root, pid_file)
+    pid_path = tmp_path / "child.pid"
+    build_fixture(repo_root, pid_path)
 
     author_log = tmp_path / "author.log"
 
-    def test_author(bundle):
-        with open(author_log, "a") as handle:
-            handle.write("called\n")
+    def author(bundle):
+        with open(author_log, "a") as f:
+            f.write("called\n")
         return {
             "model": "stand-in",
             "seed": 0,
-            "prompt_version": "v0",
+            "prompt_version": "v1",
             "cache_hit": False,
             "model_call_error": {"category": "unavailable", "message": "stand-in"},
             "file": None,
@@ -233,30 +209,28 @@ def test_timeout_fails_criterion_and_kills_new_session_child(tmp_path, monkeypat
 
     child_pid = None
     try:
-        started = time.monotonic()
-        report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=test_author)
-        elapsed = time.monotonic() - started
-
-        assert elapsed < 60, "verify took " + repr(elapsed) + " seconds"
+        start = time.monotonic()
+        report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=author)
+        elapsed = time.monotonic() - start
 
         criteria = field(report, "criteria")
-        entries = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-        assert len(entries) == 1
-        assert field(entries[0], "result") == "fail"
+        entry = next(c for c in criteria if field(c, "id") == "AC-QUX-001")
+        assert field(entry, "result") == "fail"
+        assert elapsed < 60, "verify took " + repr(elapsed) + " seconds"
 
-        assert pid_file.is_file(), "the cached test never ran: no child.pid written"
-        child_pid = int(pid_file.read_text().strip())
+        assert pid_path.is_file(), "the cached test never wrote child.pid"
+        child_pid = int(pid_path.read_text().strip())
 
         time.sleep(2)
-        assert not is_running(child_pid), "child " + repr(child_pid) + " still running"
+        assert not pid_running(child_pid), "child pid " + repr(child_pid) + " is still running"
     finally:
-        if child_pid is None and pid_file.is_file():
+        if child_pid is None and pid_path.is_file():
             try:
-                child_pid = int(pid_file.read_text().strip())
+                child_pid = int(pid_path.read_text().strip())
             except ValueError:
                 child_pid = None
-        if child_pid is not None:
+        if child_pid is not None and pid_running(child_pid):
             try:
-                os.kill(child_pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
+                os.kill(child_pid, 9)
+            except OSError:
                 pass

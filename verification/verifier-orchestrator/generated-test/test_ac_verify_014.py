@@ -1,12 +1,4 @@
-# hotdocs-criterion: sha256:8e356d3ea33ca5cf4d331752e2199626e26a1f405f56065a8b9229fcc3b4001b
-"""AC-VERIFY-014: two repo_roots with a same-slug component never share a module.
-
-Given two repo_root directories, each with a component of the same slug
-but different code, when verify runs against each in turn in the same
-process, each call's interface_drift and compiled-criterion results
-reflect its own repo_root's code (R-VERIFY-013).
-"""
-
+# hotdocs-criterion: sha256:4dcb38f47562bcb3d3b33380c4a20d98fbd5e0bd955854d77a0b72a3d85a8aeb
 import shutil
 from pathlib import Path
 
@@ -28,39 +20,17 @@ def write(path, text):
 
 
 def live_root():
+    here = Path(verifier_orchestrator.__file__).resolve().parents[1]
+    return (here / "spec-bundle-assembler").resolve().parents[1]
+
+
+def component_md():
     return (
-        Path(verifier_orchestrator.__file__).resolve().parents[1]
-        / "spec-bundle-assembler"
-    ).resolve().parents[1]
-
-
-def build_fixture(repo_root, module_source):
-    comp = repo_root / "specs" / "components" / SLUG
-
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Qux** \u2014 a fixture component.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "qux-capability.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# Qux capability\n"
-        "\n"
-        "A user can compute a value.\n",
-    )
-    write(
-        comp / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [qux-team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
@@ -69,96 +39,139 @@ def build_fixture(repo_root, module_source):
         "\n"
         "## Purpose\n"
         "\n"
-        "Computes a value.\n",
+        "A fixture component whose code differs between two repo roots.\n"
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        comp / "interface" / "library.md",
+
+
+def capability_md():
+    return (
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "---\n"
+        "\n"
+        "# P-QUX\n"
+        "\n"
+        "The qux capability.\n"
+    )
+
+
+def library_md():
+    return (
         "# Library\n"
         "\n"
         "```\n"
-        "compute(x)\n"
+        "qux_value(n)\n"
+        "qux_extra(a, b)\n"
         "```\n"
         "\n"
-        "`compute` returns the integer 1.\n",
+        "`qux_value` returns an object whose `value` field is 1.\n"
     )
-    write(
-        comp / "requirements" / "R-QUX-001.md",
+
+
+def requirement_md():
+    return (
         "# R-QUX-001\n"
         "\n"
-        "**R-QUX-001** \u2014 `compute(x)` MUST return the integer 1.\n",
+        "**R-QUX-001** - `qux_value(n)` MUST return an object whose `value` is 1.\n"
     )
-    write(
-        comp / "acceptance" / "AC-QUX-001.md",
+
+
+def acceptance_md():
+    fence = "```"
+    return (
         "# AC-QUX-001\n"
         "\n"
         "Covers: R-QUX-001\n"
         "Kind: compiled\n"
         "\n"
-        "```gherkin\n"
-        "Given a seed is 1\n"
-        "When compute is invoked with [1]\n"
-        "Then real equals 1\n"
-        "```\n",
+        + fence + "gherkin\n"
+        "Given a n is 5\n"
+        "When qux_value is invoked with [n]\n"
+        "Then value equals 1\n"
+        + fence + "\n"
     )
 
-    write(repo_root / "gen" / SLUG / "qux.py", module_source)
 
+def code_matching():
+    return (
+        "from types import SimpleNamespace\n"
+        "\n"
+        "\n"
+        "def qux_value(n):\n"
+        "    return SimpleNamespace(value=1)\n"
+        "\n"
+        "\n"
+        "def qux_extra(a, b):\n"
+        "    return a\n"
+    )
+
+
+def code_drifted():
+    return (
+        "from types import SimpleNamespace\n"
+        "\n"
+        "\n"
+        "def qux_value(n):\n"
+        "    return SimpleNamespace(value=2)\n"
+        "\n"
+        "\n"
+        "def qux_extra(a):\n"
+        "    return a\n"
+    )
+
+
+def build_fixture(root, code):
+    root.mkdir(parents=True, exist_ok=True)
+    comp = root / "specs" / "components" / SLUG
+    write(comp / "component.md", component_md())
+    write(comp / "interface" / "library.md", library_md())
+    write(comp / "requirements" / "R-QUX-001.md", requirement_md())
+    write(comp / "acceptance" / "AC-QUX-001.md", acceptance_md())
+    write(root / "specs" / "product" / "qux.md", capability_md())
+    write(root / "gen" / SLUG / "qux.py", code)
     src = live_root() / "pipeline" / "criterion-compiler"
-    shutil.copytree(
-        src,
-        repo_root / "pipeline" / "criterion-compiler",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
+    dst = root / "pipeline" / "criterion-compiler"
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    return root.resolve()
 
 
-def criterion_entry(report, criterion_id):
-    for c in field(report, "criteria"):
-        if field(c, "id") == criterion_id:
-            return c
-    raise AssertionError(
-        "criterion " + repr(criterion_id) + " not in report: "
-        + repr(field(report, "criteria"))
-    )
+def compiled_result(report):
+    criteria = field(report, "criteria")
+    matches = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(matches) == 1, criteria
+    entry = matches[0]
+    assert field(entry, "kind") == "compiled"
+    return field(entry, "result")
 
 
-def test_same_slug_in_two_repo_roots_never_share_a_module(tmp_path):
-    root_a = tmp_path / "repo_a"
-    root_b = tmp_path / "repo_b"
-    root_a.mkdir()
-    root_b.mkdir()
+def assert_matching(report):
+    assert field(report, "interface_drift") is False
+    assert list(field(report, "interface_drift_findings")) == []
+    assert compiled_result(report) == "pass"
 
-    # Repo A: matches the documented interface and returns 1.
-    build_fixture(
-        root_a,
-        "def compute(x):\n"
-        "    return 1\n",
-    )
-    # Repo B: same slug and module name, but a different signature and
-    # a different return value.
-    build_fixture(
-        root_b,
-        "def compute(x, y=0):\n"
-        "    return 2\n",
-    )
 
-    report_a = verifier_orchestrator.verify(COMPONENT_ID, root_a)
-    report_b = verifier_orchestrator.verify(COMPONENT_ID, root_b)
+def assert_drifted(report):
+    assert field(report, "interface_drift") is True
+    findings = list(field(report, "interface_drift_findings"))
+    assert findings, findings
+    assert any("qux_extra" in f for f in findings), findings
+    assert compiled_result(report) == "fail"
 
-    # Repo A's own code: no drift, criterion passes.
-    assert field(report_a, "interface_drift") is False, (
-        field(report_a, "interface_drift_findings")
-    )
-    assert list(field(report_a, "interface_drift_findings")) == []
-    entry_a = criterion_entry(report_a, CRITERION_ID)
-    assert field(entry_a, "kind") == "compiled"
-    assert field(entry_a, "result") == "pass", entry_a
 
-    # Repo B's own code: drift on compute, criterion fails.
-    assert field(report_b, "interface_drift") is True
-    findings_b = list(field(report_b, "interface_drift_findings"))
-    assert findings_b, "repo B's compute(x, y=0) should drift from compute(x)"
-    assert any("compute" in f for f in findings_b), findings_b
-    entry_b = criterion_entry(report_b, CRITERION_ID)
-    assert field(entry_b, "kind") == "compiled"
-    assert field(entry_b, "result") == "fail", entry_b
+def test_each_repo_root_verifies_its_own_code(tmp_path):
+    root_one = build_fixture(tmp_path / "one", code_matching())
+    root_two = build_fixture(tmp_path / "two", code_drifted())
+
+    first = verifier_orchestrator.verify(COMPONENT_ID, root_one)
+    assert field(first, "component_id") == COMPONENT_ID
+    assert_matching(first)
+
+    second = verifier_orchestrator.verify(COMPONENT_ID, root_two)
+    assert field(second, "component_id") == COMPONENT_ID
+    assert_drifted(second)
+
+    third = verifier_orchestrator.verify(COMPONENT_ID, root_one)
+    assert_matching(third)

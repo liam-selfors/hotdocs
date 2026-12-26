@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4b1fcdec657afb7aeeb7dfcbabb89677dc1b4c8c3052809e80670545d71e38b2
+# hotdocs-criterion: sha256:e633877cab2364193744523d0eed611173f5f0daccccaafedfa27133a6a01b17
 import test_probe
 
 
@@ -15,7 +15,7 @@ def test_ac_probe_001_syntax_error_gives_one_finding_and_no_run():
 
     findings = field(report, "findings")
     assert isinstance(findings, list)
-    assert len(findings) == 1
+    assert len(findings) == 1, findings
 
     finding = findings[0]
     assert field(finding, "kind") == "syntax_error"

@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""check_containment.py: prove that a contained test run can signal only its own processes (D459).
+
+HAND-AUTHORED REPO TOOL. Run it in CI only, on a machine where nothing can
+be harmed: it runs run-environment's real `end_marked`, which
+verifier-orchestrator uses to stop a run's processes, with its most
+dangerous mutant applied, and `kill(-1, SIGKILL)`, inside the box that
+run-environment's containment() gives.
+
+    python tools/check_containment.py                    # the box must hold
+    python tools/check_containment.py --expect-fallback  # no box: the note must say why
+
+In CI (GITHUB_ACTIONS=true) it also runs the mutant without a box, as a
+control that must kill the marked victim; elsewhere it skips that step.
+
+Exit status 0 when every check holds, 1 when one fails, 2 when it refuses
+to run (inside another box, where nothing would be proven).
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import textwrap
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+VICTIM_TOKEN = "f" * 32
+
+
+def _load(path: Path, name: str):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _victim() -> subprocess.Popen:
+    """A marked process outside the box, as another hotdocs run would be."""
+    env = dict(os.environ, HOTDOCS_RUNS=VICTIM_TOKEN)
+    env.pop("HOTDOCS_CONTAINED", None)
+    return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], env=env)
+
+
+def _alive(proc: subprocess.Popen) -> bool:
+    time.sleep(0.5)
+    return proc.poll() is None
+
+
+def _gone(pid: int) -> bool:
+    """True when the process has ended; a survivor is stopped here and counted as not gone."""
+    for _ in range(20):
+        time.sleep(0.1)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+    with __import__("contextlib").suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+    return False
+
+
+def _mutated_run_environment(tmp: Path) -> Path:
+    """run-environment's module with `token in runs` flipped to `token not in runs`."""
+    source = (REPO / "gen/run-environment/run_environment.py").read_text(encoding="utf-8")
+    pattern = re.compile(r"\btoken in runs\.split\(")
+    if len(pattern.findall(source)) != 1:
+        raise SystemExit("check_containment: end_marked's `token in runs.split(` not found exactly once")
+    target = tmp / "run_environment_mutant.py"
+    target.write_text(pattern.sub("token not in runs.split(", source), encoding="utf-8")
+    return target
+
+
+INSIDE = textwrap.dedent('''
+    import importlib.util, os, signal, subprocess, sys, time
+    spec = importlib.util.spec_from_file_location("run_environment_mutant", sys.argv[1])
+    rt = importlib.util.module_from_spec(spec)
+    sys.modules["run_environment_mutant"] = rt
+    spec.loader.exec_module(rt)
+    victim = int(sys.argv[2])
+    control = len(sys.argv) > 3 and sys.argv[3] == "control"
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                             env=dict(os.environ, HOTDOCS_RUNS="e" * 32))
+    time.sleep(0.5)
+    # The run must still see its own marked processes, or cleanup by mark (D428) can't work.
+    # (Inside a PID namespace the victim outside is invisible, as it should be.)
+    if child.pid not in [pid for pid, _ in (rt._marks() or [])]:
+        print("CANNOT-LIST: the run's own marked child is not among the processes listed"); child.kill(); sys.exit(3)
+    print("MUTANT-NEXT", flush=True)
+    rt.end_marked("d" * 32, os.getpid())   # the mutant: kills every marked process without this token
+    time.sleep(0.5)
+    print("CHILD-STOPPED" if child.poll() is not None else "CHILD-RUNNING")
+    if control:
+        sys.exit(0)
+    try:
+        os.kill(victim, signal.SIGKILL)
+        print("DIRECT-KILL-ALLOWED")
+    except PermissionError:
+        print("DIRECT-KILL-REFUSED")
+    except ProcessLookupError:
+        print("DIRECT-KILL-NO-SUCH-PROCESS")
+''')
+
+KILL_ALL = textwrap.dedent('''
+    import os, signal, subprocess, sys, time
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                             env=dict(os.environ, HOTDOCS_RUNS="c" * 32))
+    time.sleep(0.5)
+    print(f"KILL-ALL-CHILD {child.pid}", flush=True)
+    print("KILL-ALL-NEXT", flush=True)
+    os.kill(-1, signal.SIGKILL)   # on macOS this stops the caller too; then the child is checked from outside
+    time.sleep(0.5)
+    print("KILL-ALL-CHILD-STOPPED" if child.poll() is not None else "KILL-ALL-CHILD-RUNNING", flush=True)
+''')
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--expect-fallback", action="store_true")
+    parser.add_argument("--expect-tool", help="fail unless containment() chose this tool")
+    args = parser.parse_args(argv)
+    if os.environ.get("HOTDOCS_CONTAINED") == "1":
+        print("check_containment: HOTDOCS_CONTAINED=1, so this runs inside another box and proves nothing; run it in CI")
+        return 2
+    run_env = _load(REPO / "gen/run-environment/run_environment.py", "run_environment")
+    box = run_env.containment()
+    print(f"containment: {box.note}")
+    failures = []
+
+    if args.expect_fallback:
+        if box.contained or not box.note.startswith("not contained: "):
+            failures.append(f"expected no box, got: {box.note}")
+        if sys.platform.startswith("linux") and "bwrap not found" not in box.note:
+            failures.append("the note does not say that bwrap was not found")
+        if sys.platform.startswith("linux") and "installing bubblewrap" not in box.note:
+            failures.append("the note does not suggest installing bubblewrap")
+        print("FAIL" if failures else "ok", *failures, sep="\n  ")
+        return 1 if failures else 0
+
+    if not box.contained or box.tool is None:
+        print(f"FAIL\n  no box on this runner: {box.note}")
+        return 1
+    if args.expect_tool and box.tool != args.expect_tool:
+        print(f"FAIL\n  expected {args.expect_tool}, got {box.tool}: {box.note}")
+        return 1
+
+    with tempfile.TemporaryDirectory() as tmp_name:
+        tmp = Path(tmp_name)
+        mutant = _mutated_run_environment(tmp)
+        env = dict(os.environ, HOTDOCS_CONTAINED="1")
+
+        # 1. The real mutant of end_marked, and a direct kill, inside the box.
+        victim = _victim()
+        try:
+            run = subprocess.run([*box.prefix(), sys.executable, "-c", INSIDE, str(mutant), str(victim.pid)],
+                                 env=env, capture_output=True, text=True, timeout=120)
+            out = run.stdout + run.stderr
+            print(out.strip())
+            if "MUTANT-NEXT" not in out:
+                failures.append("the mutant was never called inside the box")
+            if "CANNOT-LIST" in out or run.returncode == 3:
+                failures.append("a contained run could not list processes (ps), so cleanup by mark cannot work")
+            if "CHILD-STOPPED" not in out:
+                failures.append("the run's own marked child was not stopped inside the box")
+            if "DIRECT-KILL-ALLOWED" in out:
+                failures.append("os.kill of a process outside the box was allowed")
+            if not _alive(victim):
+                failures.append("the marked process outside the box was killed by the mutant or the direct kill")
+        finally:
+            victim.kill()
+            victim.wait()
+
+        # 2. The control: the same mutant without a box must kill the victim, or
+        #    step 1 could not have failed. CI only: on a runner the victim and
+        #    the run's own child are the only marked processes.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            victim = _victim()
+            try:
+                run = subprocess.run([sys.executable, "-c", INSIDE, str(mutant), str(victim.pid), "control"],
+                                     capture_output=True, text=True, timeout=120)
+                out = run.stdout + run.stderr
+                print("control: " + out.strip())
+                if "MUTANT-NEXT" not in out:
+                    failures.append("control: the mutant was never called")
+                if _alive(victim):
+                    failures.append("control: without a box the mutant did not kill the marked victim")
+            finally:
+                victim.kill()
+                victim.wait()
+        else:
+            print("control skipped: it runs only in CI (GITHUB_ACTIONS=true)")
+
+        # 3. kill(-1, SIGKILL) inside the box: it stops the run's own child, not the victim.
+        victim = _victim()
+        try:
+            run = subprocess.run([*box.prefix(), sys.executable, "-c", KILL_ALL],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            out = run.stdout + run.stderr
+            print(out.strip())
+            found = re.search(r"^KILL-ALL-CHILD (\d+)$", out, re.M)
+            if "KILL-ALL-NEXT" not in out or not found:
+                failures.append("kill(-1, SIGKILL) was never called inside the box")
+            elif "KILL-ALL-CHILD-RUNNING" in out:
+                failures.append("kill(-1, SIGKILL) inside the box did not stop the run's own child")
+            elif "KILL-ALL-CHILD-STOPPED" not in out and not _gone(int(found.group(1))):
+                # The caller was stopped too (macOS), and sandbox-exec has no PID namespace,
+                # so the child's PID is checked from here.
+                failures.append("kill(-1, SIGKILL) inside the box did not stop the run's own child")
+            if not _alive(victim):
+                failures.append("kill(-1, SIGKILL) inside the box killed a process outside it")
+        finally:
+            victim.kill()
+            victim.wait()
+
+        # 4. A mutation run's writes, on macOS: home is refused, its own folder is not.
+        if box.tool == "sandbox-exec":
+            job = tmp / "job"
+            job.mkdir()
+            probe = Path.home() / f".hotdocs-containment-probe-{os.getpid()}"
+            script = (f"from pathlib import Path\n"
+                      f"Path({str(job / 'ok.txt')!r}).write_text('x')\n"
+                      f"try:\n    Path({str(probe)!r}).write_text('x')\n    print('HOME-WRITE-ALLOWED')\n"
+                      f"except PermissionError:\n    print('HOME-WRITE-REFUSED')\n")
+            run = subprocess.run([*box.prefix(writable=job), sys.executable, "-c", script],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            print((run.stdout + run.stderr).strip())
+            if "HOME-WRITE-ALLOWED" not in run.stdout and "HOME-WRITE-REFUSED" not in run.stdout:
+                failures.append("the home-directory write was never tried inside the box")
+            elif "HOME-WRITE-REFUSED" not in run.stdout:
+                failures.append("a mutation run could write to the home directory")
+            probe.unlink(missing_ok=True)
+            if not (job / "ok.txt").is_file():
+                failures.append("a mutation run could not write inside its own folder")
+
+    print("FAIL" if failures else "ok", *failures, sep="\n  ")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

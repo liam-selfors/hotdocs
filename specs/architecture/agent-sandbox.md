@@ -134,4 +134,11 @@ directory `<root>` and exactly the environment `PATH=/usr/bin:/bin`,
 `HOME` and `TMPDIR` `<root>/tmp`, `PYTHONPATH` `<root>/work`,
 `PYTHONDONTWRITEBYTECODE=1`, the child setting `RLIMIT_CPU` to 60
 seconds and `RLIMIT_NOFILE` to 256 before exec, the same 60-second wall
-time, and isolation `unisolated`.
+time, and isolation `unisolated`. Each such command is started with
+`run-environment`'s `containment()` prefix (that module loaded by path
+from the tool root's `gen/run-environment/run_environment.py`), decided once per
+`generate_agentic` call, and with `HOTDOCS_CONTAINED=1` added to that
+environment (`specs/architecture/run-environment.md`, "Containing a
+run", `D459`). When `contained` is false, a command is not run while
+any `.py` file under `<root>/work` has an `unsafe_signals` finding: the
+tool answers `run-environment.md`'s refusal for the first finding as an error.

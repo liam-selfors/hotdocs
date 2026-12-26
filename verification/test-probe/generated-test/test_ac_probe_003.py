@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:73193296d31a5b8c562b1ce19c31d61dddf1f0e3cfcd8c63f96f762b56afc19f
+# hotdocs-criterion: sha256:3513759934a912450e6d01a148b478f54b7e55c8604d1d7717b0e6574db03ed9
 import test_probe
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-SOURCE_WITH_UNKNOWN = (
+FULL_SOURCE = (
     "import json\n"
     "import your_module_here\n"
     "from slugify import slugify\n"
@@ -25,22 +25,24 @@ def _unknown_imports(report):
     return [f for f in findings if field(f, "kind") == "unknown_import"]
 
 
-def test_unknown_import_reported_once_with_line_and_message():
-    report = test_probe.probe(SOURCE_WITH_UNKNOWN, {}, "slugify")
+def test_unresolvable_import_reported_with_line_and_message():
+    report = test_probe.probe(FULL_SOURCE, {}, "slugify")
     assert field(report, "ok") is False
     unknown = _unknown_imports(report)
-    assert len(unknown) == 1
+    assert len(unknown) == 1, field(report, "findings")
     finding = unknown[0]
     assert field(finding, "line") == 2
     assert field(finding, "message") == "cannot import 'your_module_here'"
 
 
-def test_without_second_line_no_unknown_import():
-    lines = SOURCE_WITH_UNKNOWN.split("\n")
-    source = "\n".join(lines[:1] + lines[2:])
+def test_source_without_unresolvable_import_has_no_unknown_import():
+    lines = FULL_SOURCE.split("\n")
+    del lines[1]
+    source = "\n".join(lines)
     assert "your_module_here" not in source
     report = test_probe.probe(source, {}, "slugify")
-    assert _unknown_imports(report) == []
+    unknown = _unknown_imports(report)
+    assert unknown == [], field(report, "findings")
 
 
 def test_relative_stdlib_dotted_and_guarded_imports_not_reported():
@@ -54,7 +56,8 @@ def test_relative_stdlib_dotted_and_guarded_imports_not_reported():
         "    yaml_nonexistent_q = None\n"
         "\n"
         "def test_sep():\n"
-        "    assert path.sep\n"
+        "    assert isinstance(path.sep, str)\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    assert _unknown_imports(report) == []
+    unknown = _unknown_imports(report)
+    assert unknown == [], field(report, "findings")

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7cae480e7e4e409cdf5d998936b06ef7548a7b78a57fb6d5424999062ceb8112
+# hotdocs-criterion: sha256:15dc7568c2694be9b321670e618774ae8c8a8626f1f644aa8b85d11923543afb
 import importlib.util
 import sys
 from pathlib import Path
@@ -9,8 +9,8 @@ import mutation_scorer
 
 
 LINE1_MESSAGE = (
-    "javascript in a string at qux.py:1; "
-    "declare it as an asset (specs/architecture/asset-kinds.md)"
+    "javascript in a string at qux.py:1; declare it as an asset "
+    "(specs/architecture/asset-kinds.md)"
 )
 
 
@@ -26,7 +26,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_run_environment():
+def load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -35,44 +35,43 @@ def _load_run_environment():
     return load_module(path, "run_environment")
 
 
-def _write_fixture(tmp_path, script_value):
-    repo_root = tmp_path / "repo"
+def write_fixture(base, script_value):
+    repo_root = base / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
-    component_md = (
+    (comp_dir / "component.md").write_text(
         "---\n"
-        + "id: comp-qux\n"
-        + "title: Qux\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "sealed: true\n"
-        + "source_path: legacy/qux/\n"
-        + "---\n"
-        + "\n"
-        + "# Qux\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n"
     )
-    (comp_dir / "component.md").write_text(component_md, encoding="utf-8")
-
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     source = (
-        "SCRIPT = "
-        + repr(script_value)
-        + "\n\n\ndef qux():\n    return 4\n"
+        "SCRIPT = " + repr(script_value) + "\n"
+        + "\n"
+        + "\n"
+        + "def qux():\n"
+        + "    return 4\n"
     )
-    (code_dir / "qux.py").write_text(source, encoding="utf-8")
+    (code_dir / "qux.py").write_text(source)
 
-    tests_dir = tmp_path / "tests_outside"
-    tests_dir.mkdir()
+    tests_dir = base / "tests_outside"
+    tests_dir.mkdir(parents=True)
     test_file = tests_dir / "test_qux_value.py"
-    test_source = (
+    test_file.write_text(
         "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_returns_four():\n"
-        + "    assert qux.qux() == 4\n"
+        "\n"
+        "\n"
+        "def test_qux_returns_four():\n"
+        "    assert qux.qux() == 4\n"
     )
-    test_file.write_text(test_source, encoding="utf-8")
     return repo_root, test_file
 
 
@@ -88,12 +87,18 @@ CASES = [
 @pytest.mark.parametrize(
     "script_value, expected_error",
     CASES,
-    ids=["js-braces-long", "js-semicolon-long", "js-short", "no-js", "js-no-punct"],
+    ids=[
+        "js-braces-long",
+        "js-semicolon-long",
+        "js-braces-short",
+        "plain-words-long",
+        "js-no-semicolon-or-brace",
+    ],
 )
-def test_ac_mut_006_language_outside_asset(tmp_path, script_value, expected_error):
-    repo_root, test_file = _write_fixture(tmp_path, script_value)
+def test_ac_mut_006_javascript_in_string(tmp_path, script_value, expected_error):
+    repo_root, test_file = write_fixture(tmp_path, script_value)
 
-    run_environment = _load_run_environment()
+    run_environment = load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
@@ -102,13 +107,14 @@ def test_ac_mut_006_language_outside_asset(tmp_path, script_value, expected_erro
             "comp-qux", repo_root, [str(test_file.resolve())], environment
         )
 
-        mutation_error = field(result, "mutation_error")
-        mutation_score = field(result, "mutation_score")
+        error = field(result, "mutation_error")
+        score_value = field(result, "mutation_score")
 
-        assert mutation_error == expected_error
         if expected_error is None:
-            assert mutation_score is not None
+            assert error is None, error
+            assert score_value is not None
         else:
-            assert mutation_score is None
+            assert error == expected_error
+            assert score_value is None
     finally:
         environment.close()
