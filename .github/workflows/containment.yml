@@ -1,0 +1,50 @@
+# Hand-authored CI (not generated). Proves D459 where nothing can be harmed:
+# a contained test run can signal only its own processes. It runs
+# verifier-orchestrator's real _kill_marked with its most dangerous mutant,
+# and kill(-1, SIGKILL), inside the box run-environment gives.
+name: containment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: containment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Containment on macOS (sandbox-exec)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: The box holds
+        run: python tools/check_containment.py
+
+  linux:
+    name: Containment on Linux (unshare, bwrap, and no box)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: No box (Ubuntu's default blocks unprivileged user namespaces)
+        run: python tools/check_containment.py --expect-fallback
+      - name: bwrap where unshare is refused
+        run: |
+          sudo apt-get install -y --no-install-recommends bubblewrap
+          python tools/check_containment.py
+      - name: unshare with unprivileged user namespaces allowed
+        run: |
+          sudo apt-get remove -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python tools/check_containment.py

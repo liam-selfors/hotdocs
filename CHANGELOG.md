@@ -7,7 +7,43 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a8 (unreleased)
 
+### Security
+- Test code that hotdocs runs could stop any process you own. Generated
+  tests, and above all mutants of code that stops processes, run with
+  your rights, and one such run ended every application open on the
+  machine at once. Every test run hotdocs starts (criteria, capability
+  scenarios, mutation runs, test-probe's stub runs, and agentic runs of
+  model code on the host) now runs in a box where it can signal only its
+  own processes: `sandbox-exec` on macOS, and `unshare` or `bwrap` on
+  Linux. Mutation runs on macOS also can't write outside their own
+  folder. Where no box is available, `hotdocs` says so on every run,
+  runs mutants one at a time, makes no mutant inside code that sends
+  signals, and doesn't run a test or code that signals PID 0, -1 or a
+  negative PID. On Ubuntu 24.04 and other systems that block
+  unprivileged user namespaces, installing bubblewrap (`bwrap`) may
+  allow the box. If you run hotdocs inside a box of your own, set
+  `HOTDOCS_CONTAINED=1` (D459).
+
+### Changed
+- Mutation scoring is several times faster with the same score: each
+  mutant stops at its first failing test, the tests that run the mutated
+  line go first, fastest first, and mutants run on two jobs at once (set
+  `HOTDOCS_MUTATION_JOBS`, or `mutation_jobs: 1` in a component's
+  frontmatter when its tests share a database or a port). A test running
+  past 10 times its own unmutated time (at least 2 seconds) counts as a
+  hang, and a mutant that times out while the machine is loaded is run
+  once more, alone, before it counts as killed (D457).
+- The mutation sandbox is now a copy of the repo (the files
+  `git ls-files -co --exclude-standard` lists), not just `gen/`, so code
+  that reads repo files works there as it does in verification. A mutant
+  that writes or deletes files changes only the copy, which is restored
+  before the next mutant. Each run has its own temporary folder, removed
+  after it (D458).
+
 ### Fixed
+- A test that fails only in the mutation sandbox is reported with the
+  last lines of its output, and a failed mutation baseline with the last
+  40. A baseline ended by a signal is retried once alone (D458).
 - `hotdocs generate` regenerates a component whose `depends_on` changed
   rather than re-verifying its old code, which no test would catch. The
   provenance record now holds `depends_on`. For an older record it is
