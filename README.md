@@ -30,6 +30,13 @@ ship inside the package; a project holds only its own (`D199`, `D358`).
 correctly the first time. The source is at
 <https://github.com/liam-selfors/hotdocs>.
 
+## Known problem
+
+In 0.1.0a7 and earlier, verifying a component whose code stops processes
+could also stop other programs you have open. See
+[#127](https://github.com/liam-selfors/hotdocs/issues/127) for what to do
+until the next release.
+
 ## How it works
 
 ```
