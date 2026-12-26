@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d722555f687b379dd0f1aa269a2ee88e19f5d6791693079854ccabc418f9c5c6",
+  "spec_bundle_hash": "sha256:a0407b7e60a86d32015ae0831014d5cb0ea4a434c3e616a438fc365d11f32174",
   "spec_bundle_parts": {
-    "spec": "sha256:326e37b84597562b344349406aa8263682f4c9071eb71e6f1e08be0fb1687328",
-    "dependency_code": "sha256:b05ebbabb9ce04773d97695b96aa9f0214c850a92a8be5ce7c2d2625d8c34c03"
+    "spec": "sha256:3def22c67f3d10c1f4eec33d23d571c21403e1f9d7370e2ae0a09539e4766a76",
+    "dependency_code": "sha256:951e045fbbe8eab9645f74e28ac7cc21a866234f229cc49e404087757bb7e1b3"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T04:06:34Z",
+  "generated_at": "2026-12-26T00:07:02Z",
   "verification_run_id": "verifier-orchestrator-attempt-1",
   "verification_report": {
     "component_id": "comp-verifier-orchestrator",
@@ -246,33 +246,22 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8571428571428571,
+    "mutation_score": 0.9230769230769231,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 147,
-    "mutation_killed": 126,
+    "mutation_mutants": 130,
+    "mutation_killed": 120,
     "mutation_survivors": [
-      "verifier_orchestrator.py:100: True -> False",
-      "verifier_orchestrator.py:129: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
-      "verifier_orchestrator.py:547: front.get('sealed') == 'true' and bool(front.get('source_path')) -> front.get('sealed') == 'true' or bool(front.get('source_path'))",
-      "verifier_orchestrator.py:91: not flat.is_file() and package.is_file() -> not flat.is_file() or package.is_file()",
-      "verifier_orchestrator.py:175: _REQ_RE.search(path.read_text(encoding='utf-8')) or re.fullmatch(f'(R-{_ID_TAIL})', path.stem) -> _REQ_RE.search(path.read_text(encoding='utf-8')) and re.fullmatch(f'(R-{_ID_TAIL})', path.stem)",
-      "verifier_orchestrator.py:178: match and match.group(1) not in ids -> match or match.group(1) not in ids",
-      "verifier_orchestrator.py:363: token in runs.split(':') and pid not in (run_pid, os.getpid()) -> token in runs.split(':') or pid not in (run_pid, os.getpid())",
-      "verifier_orchestrator.py:534: value is True or value == 'pass' -> value is True and value == 'pass'",
-      "verifier_orchestrator.py:190: ch == quote -> ch != quote",
-      "verifier_orchestrator.py:350: os.stat(f'/proc/{entry}').st_uid != me -> os.stat(f'/proc/{entry}').st_uid == me",
-      "verifier_orchestrator.py:363: token in runs.split(':') -> token not in runs.split(':')",
-      "verifier_orchestrator.py:363: pid not in (run_pid, os.getpid()) -> pid in (run_pid, os.getpid())",
-      "verifier_orchestrator.py:400: True -> False",
-      "verifier_orchestrator.py:684: token.startswith('-') or component_id is not None -> token.startswith('-') and component_id is not None",
-      "verifier_orchestrator.py:341: parts[1] == str(me) -> parts[1] != str(me)",
-      "verifier_orchestrator.py:382: True -> False",
-      "verifier_orchestrator.py:534: True -> False",
-      "verifier_orchestrator.py:228: False -> True",
-      "verifier_orchestrator.py:270: documented + f'{name} in {rel} has no readable signature' -> documented - f'{name} in {rel} has no readable signature'",
-      "verifier_orchestrator.py:337: True -> False",
-      "verifier_orchestrator.py:622: c['kind'] == 'generated-test' -> c['kind'] != 'generated-test'"
+      "verifier_orchestrator.py:112: True -> False",
+      "verifier_orchestrator.py:146: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+      "verifier_orchestrator.py:214: False -> True",
+      "verifier_orchestrator.py:447: fields.get('sealed', '').lower() == 'true' and bool(source_path) -> fields.get('sealed', '').lower() == 'true' or bool(source_path)",
+      "verifier_orchestrator.py:99: flat.exists() or not package.exists() -> flat.exists() and (not package.exists())",
+      "verifier_orchestrator.py:105: path.name == '__init__.py' -> path.name != '__init__.py'",
+      "verifier_orchestrator.py:337: token in runs.split(':') and pid not in (run_pid, os.getpid()) -> token in runs.split(':') or pid not in (run_pid, os.getpid())",
+      "verifier_orchestrator.py:312: True -> False",
+      "verifier_orchestrator.py:496: True -> False",
+      "verifier_orchestrator.py:620: c.kind == 'generated-test' -> c.kind != 'generated-test'"
     ],
     "assets": [
       {
@@ -658,7 +647,7 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/verifier-orchestrator/verifier_orchestrator.py": "sha256:9440058e93e82d175a46e8c3c85732aaf5ece557f4bec8db888d78b29545c1e2",
+    "gen/verifier-orchestrator/verifier_orchestrator.py": "sha256:7117d61dc63fbc06a5419527194130811ce84cc614f4fc08212855a659e429f4",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_001.py": "sha256:f71a72e0f036ba3be7faf3aa1939d4f5c48d27b92af049f6c79d1f2c242d7b57",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_002.py": "sha256:e0258c88644a89a3dcecd230ac962ba841fe5eddf294b9b865ee15c3d8b666bc",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_003.py": "sha256:21546425db13e82466c17b33a0d2ca1dc30cb1354fd41521714053568d06f541",
@@ -676,7 +665,7 @@
     "verification/verifier-orchestrator/generated-test/test_ac_verify_018.py": "sha256:a23820a86c3a48ff32713221ae7151e34e21108fc85cb0582084072e3ec63750",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_019.py": "sha256:d9bcae0e75825298ec402852ae5d63ae849878dcb0f02326b1e3394ec1b333d7",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_021.py": "sha256:0d067029aecdf38ad26321c1430c1ba30dad96170202b73d51c32b1b21e6f3ca",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_027.py": "sha256:8395bfced4fd04e046b6a1e4e7eb114b97b0f8cfd48019747a8caebbf70643de",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_027.py": "sha256:7591afcc816aef9a4daff1ac8dda32ade026f289d68f243fff8d17ba8e743a62",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_028.py": "sha256:17f9d403a3d02b107a9610ed5963dd544258ca5a8e2326d8cfe13753d74865dc",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_029.py": "sha256:cfde17f72d2e8461529591e4e879b19cd33e323f5c13b5f2752b49270d8469ef",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_030.py": "sha256:667527e90e9ba65c85bd8cb61bc20b6d9dc6a142902dfc82e558181eb18fc57a",
@@ -685,9 +674,18 @@
     "verification/verifier-orchestrator/generated-test/test_ac_verify_034.py": "sha256:d29edd7b24d01644f87a2c5ab42bee3d97df604dae01c44f594f54ad96e35ee7",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_035.py": "sha256:79bbf88d253f782bcbbb539824c42cc12fcda9a0587143d854fb7e350cca205d",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_036.py": "sha256:88ac11040c162796de1de2b5754f9757f7f9d28dea906c83904e48004a35b6ba",
-    "verification/verifier-orchestrator/generated-test/test_ac_verify_037.py": "sha256:fa1c617508f3423fc294b480a79696d5c4dd35b3ad5a33f50f940e503bfc84c0",
+    "verification/verifier-orchestrator/generated-test/test_ac_verify_037.py": "sha256:5f6a64f917084ccc30ca19316635d5c2fb9883eb505c50ff452a7a5fd2a7bf35",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_038.py": "sha256:9274c868eb5fb75e83a55b661a25426263ba2915bf0f3b8e0d4fe5813e0f5ac7",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_039.py": "sha256:16983f3ebcd67680ac1842ec3486dfa9abcc0f2137e41d20bec78d2ead34548f",
     "verification/verifier-orchestrator/generated-test/test_ac_verify_040.py": "sha256:942308cf7aa7a20ae99412f79b49b12dd3685061237f951addd6e8e0a4f33fec"
-  }
+  },
+  "depends_on": [
+    "comp-criterion-compiler",
+    "comp-generator",
+    "comp-mutation-scorer",
+    "comp-run-environment",
+    "comp-spec-bundle-assembler",
+    "comp-test-author",
+    "comp-test-supply"
+  ]
 }
