@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:dc9ccf3c478a1632f7078826a1663c697a0243c99413b4bcb650dd8cbfec12e8",
+  "spec_bundle_hash": "sha256:546c34cd38cc471d98531f24b9f9b76d00b8d630f82154bef5c6f4356edf8314",
   "spec_bundle_parts": {
-    "spec": "sha256:42653991dc2c14141f5dcad12f00ecc428c47c37c18f8eada1cdc17ab6930098",
+    "spec": "sha256:b757cd7be514f956fa9d3b0a37587fd8f933289a1401b7c910cc1109abb05ed0",
     "dependency_code": "sha256:349bd24317ef06d6f6cdebfd604c0d3edbabc4a621fe1ab314f08fbeeba6d8d8"
   },
   "model_pin": "claude-opus-5-5",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T06:28:07Z",
+  "generated_at": "2026-12-26T11:46:36Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -192,26 +192,34 @@
         "lockfile_sha256": null
       }
     ],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-provenance-tracker-ui",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-provenance-tracker-ui",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
+        "line": 115
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
