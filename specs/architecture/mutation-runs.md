@@ -50,11 +50,13 @@ criterion run.
 
 **Restoring the copy.** After the copy is made, a snapshot records each
 file's path, size and modification time in nanoseconds (`os.lstat`, not
-following links), outside `__pycache__`. After every mutant's runs,
-every file whose size or time differs from the snapshot, or that is
-missing, is written back from the original bytes, and every file or
-directory not in the snapshot, outside `__pycache__`, is removed, so one
-mutant's damage never reaches the next.
+following links), outside `__pycache__`. After every run (the
+baseline, each faulty-test run, the coverage run, and each run of a
+mutant), every file whose size or time differs from the snapshot, or
+that is missing, is written back from the original bytes, and every file
+or directory not in the snapshot, outside `__pycache__`, is removed, so
+every run starts on the copy as the snapshot recorded it and one run's
+damage never reaches the next.
 
 **Language outside an asset.** Whenever a baseline would run, before
 it, every `.py` file of
@@ -153,7 +155,8 @@ the mutant's limit.
 
 **A timed-out mutant** (`D457`), one whose run reached a test's limit or
 the mutant's, is killed, unless at that moment `os.getloadavg()[0]` was
-larger than `os.cpu_count()`. Then it runs once more, alone, after every
+larger than `os.cpu_count()`, both read at that moment through the
+module imported as `import os`. Then it runs once more, alone, after every
 other mutant of the component has finished, with the same limits and
 the same runs, and is killed only if that also fails or times out.
 

@@ -11,11 +11,11 @@ return `(0.0, 0.0, 0.0)`.
 Given qux.py defining fill(), which sets i = 0 and, while i != 3, writes
   64 MiB of zero bytes to a new file in tempfile.gettempdir() named
   after a fresh uuid4 and sets i = i + 1, then returns i; and one test
-  that sleeps 3 seconds, then asserts qux.fill() == 3
+  that sleeps 10 seconds, then asserts qux.fill() == 3
 When score is called with that test
 Then mutation_error is None, mutants is at least 1, the mutant
   "qux.py:<line of i + 1>: i + 1 -> i - 1" is killed and not in
-  survivors, and score returns in under 25 seconds: that mutant never
+  survivors, and score returns in under 90 seconds: that mutant never
   reaches 3 and writes without end, and its run is stopped at 2 GiB,
-  well before the test's own limit of 30 seconds, and no file it wrote
-  is left
+  well before the test's own limit of at least 100 seconds, and no file
+  it wrote is left

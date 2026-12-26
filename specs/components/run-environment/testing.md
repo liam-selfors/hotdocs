@@ -48,3 +48,8 @@ or prints the text it names and exits 1. With pytest's `monkeypatch` it
 sets `PATH` to `bin` alone, deletes `HOTDOCS_CONTAINED` unless the
 criterion sets it, and sets `sys.platform` to the platform the
 criterion names, so the tool's real counterpart is never run.
+
+**Linux-only lines.** The `/proc` branches of `end_marked` and the
+`unshare` and `bwrap` probes can only run on Linux. On macOS their
+criteria use stand-ins; the real code is exercised on Linux by the CI
+job `containment` (`tools/check_containment.py`).

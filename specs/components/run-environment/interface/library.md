@@ -9,7 +9,19 @@ prepare_capability(capability_id: str, repo_root: Path) -> RunEnvironment
 containment() -> Containment
 unsafe_signals(paths: list[Path]) -> list[str]
 signalling_lines(path: Path) -> set[int]
+kill_tree(pid: int) -> None
+end_marked(token: str, run_pid: int) -> None
 ```
+
+`kill_tree` and `end_marked` are `specs/architecture/run-environment.md`'s
+"Timeouts" and "Ending a run": `kill_tree` SIGKILLs every process
+descended from `pid`, found from `/bin/ps -A -o pid=,ppid=` when it is
+called, then `pid` itself; `end_marked` SIGKILLs every process of the
+current user whose `HOTDOCS_RUNS`, split on `:`, holds `token`, except
+`run_pid` and the calling process. Neither raises: a process that is gone
+or cannot be signalled is skipped, and when `ps` or `/proc` cannot be
+read, nothing is killed. Every component that starts runs uses these two
+rather than its own (`D459`).
 
 `containment`, `unsafe_signals` and `signalling_lines` are
 `specs/architecture/run-environment.md`'s "Containing a run" and "When a
