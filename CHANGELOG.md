@@ -8,21 +8,13 @@ checkout never reports the same version as a published release (#78).
 ## 0.1.0a8 (unreleased)
 
 ### Security
-- Test code that hotdocs runs could stop any process you own. Generated
-  tests, and above all mutants of code that stops processes, run with
-  your rights, and one such run ended every application open on the
-  machine at once. Every test run hotdocs starts (criteria, capability
-  scenarios, mutation runs, test-probe's stub runs, and agentic runs of
-  model code on the host) now runs in a box where it can signal only its
-  own processes: `sandbox-exec` on macOS, and `unshare` or `bwrap` on
-  Linux. Mutation runs on macOS also can't write outside their own
-  folder. Where no box is available, `hotdocs` says so on every run,
-  runs mutants one at a time, makes no mutant inside code that sends
-  signals, and doesn't run a test or code that signals PID 0, -1 or a
-  negative PID. On Ubuntu 24.04 and other systems that block
-  unprivileged user namespaces, installing bubblewrap (`bwrap`) may
-  allow the box. If you run hotdocs inside a box of your own, set
-  `HOTDOCS_CONTAINED=1` (D459).
+- Fixed a potential risk: test code hotdocs runs could signal other
+  processes of the same user (#127). Every test run hotdocs starts now
+  runs in a box where it can signal only its own processes:
+  `sandbox-exec` on macOS, `unshare` or `bwrap` on Linux. Where no box
+  is available, hotdocs warns on every run and avoids the risk instead.
+  If you run hotdocs inside a box of your own, set `HOTDOCS_CONTAINED=1`
+  (D459).
 
 ### Changed
 - Mutation scoring is several times faster with the same score: each
