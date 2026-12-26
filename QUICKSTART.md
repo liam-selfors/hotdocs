@@ -385,6 +385,22 @@ capability that needs a fresh run as `needs a fresh run; pass --model`.
 With a model, a capability that does not pass is listed with the ids of
 its failed scenarios, or as having none.
 
+**Test runs are boxed.** Every test run hotdocs starts can signal only
+its own processes: `sandbox-exec` on macOS, `unshare` or `bwrap` on
+Linux. Mutation runs on macOS also can't write outside their own
+folder. Two things follow:
+
+- A service a test starts, such as a database server, must be stopped
+  from the same run that started it. A run can't stop a process that
+  another run, or your own shell, started.
+- When no box is available, every run prints
+  `hotdocs: warning: test runs are not contained: ...` with the reason.
+  Mutants then run one at a time, none is made inside code that sends
+  signals, and a test or code that signals PID 0, -1 or a negative PID
+  isn't run. On Ubuntu 24.04, which blocks unprivileged user
+  namespaces, installing bubblewrap (`bwrap`) may give you the box. If
+  you run hotdocs inside a box of your own, set `HOTDOCS_CONTAINED=1`.
+
 ## 7. Known limits
 
 - The secret scan finds API keys, tokens and other high-entropy or
