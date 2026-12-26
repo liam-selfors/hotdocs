@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2daa4950c23650088d870d809f1a85d99e70ad878ab2620631f78843ddd53412
+# hotdocs-criterion: sha256:56b6c98d0968d1a4c471efc3aeb41844898b0019e527df5d98c5a60ff481840e
 import hashlib
 import json
 from pathlib import Path
@@ -6,39 +6,19 @@ from pathlib import Path
 import verifier_orchestrator
 
 
+HASH_KEYS = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
+
+INTERFACE_TEXT = "# Library\n\n```\nqux() -> int\n```"
+GLOSSARY_TEXT = "# Glossary\n\n- **qux** - the fixture function."
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-HASHED_KEYS = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
-
-INTERFACE_TEXT = "# Library\n\n```\nqux() -> int\n```\n\n`qux()` returns 4."
-GLOSSARY_TEXT = "# Glossary\n\n- **Qux** - a fixture term."
-
-
-def bundle_for(criterion_id, covers, criterion_text, requirement_text):
-    return {
-        "component_id": "comp-qux",
-        "criterion_id": criterion_id,
-        "covers": covers,
-        "criterion_text": criterion_text,
-        "requirement_text": requirement_text,
-        "interface": INTERFACE_TEXT,
-        "glossary": GLOSSARY_TEXT,
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {},
-    }
-
-
 def header_for(bundle):
     payload = json.dumps(
-        {k: bundle[k] for k in HASHED_KEYS},
+        {k: bundle[k] for k in HASH_KEYS},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -46,10 +26,15 @@ def header_for(bundle):
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def acceptance_text(ac_id, r_id, then_text):
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def criterion_text_for(cid, then_text):
     return (
-        "# " + ac_id + "\n\n"
-        "Covers: " + r_id + "\n"
+        "# " + cid + "\n\n"
+        "Covers: R-QUX-" + cid[-3:] + "\n"
         "Kind: generated-test\n\n"
         "```gherkin\n"
         "Given comp-qux whose qux() returns 4\n"
@@ -59,10 +44,53 @@ def acceptance_text(ac_id, r_id, then_text):
     )
 
 
-def build_fixture(repo_root, log_path):
-    specs = repo_root / "specs"
-    comp = specs / "components" / "qux"
+def requirement_text_for(rid):
+    return "# " + rid + "\n\n**" + rid + "** - qux() MUST return 4.\n"
 
+
+def bundle_for(cid, rid, then_text):
+    return {
+        "component_id": "comp-qux",
+        "criterion_id": cid,
+        "covers": rid,
+        "criterion_text": criterion_text_for(cid, then_text).strip(),
+        "requirement_text": requirement_text_for(rid).strip(),
+        "interface": INTERFACE_TEXT,
+        "glossary": GLOSSARY_TEXT,
+        "dependency_interfaces": {},
+        "testing": "",
+        "fixtures": {},
+    }
+
+
+def test_body_plain():
+    return (
+        "from pathlib import Path\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_returns_four():\n"
+        "    assert qux.qux() == 4\n"
+    )
+
+
+def test_body_where():
+    return (
+        "from pathlib import Path\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_returns_four_where():\n"
+        "    print(\"WHERE-AM-I\")\n"
+        "    assert qux.qux() == 4\n"
+        "    assert (Path.cwd() / \"specs\").is_dir(), \"WHERE-AM-I\"\n"
+    )
+
+
+def build_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
@@ -78,7 +106,7 @@ def build_fixture(repo_root, log_path):
         "Returns four.\n",
     )
     write(
-        specs / "product" / "qux.md",
+        repo_root / "specs" / "product" / "qux.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
@@ -86,30 +114,25 @@ def build_fixture(repo_root, log_path):
         "owners: [qux-team]\n"
         "---\n\n"
         "# Qux capability\n\n"
-        "Qux returns four.\n",
+        "Users can get four.\n",
     )
-    write(specs / "glossary.md", GLOSSARY_TEXT + "\n")
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
     write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
+    write(comp / "requirements" / "R-QUX-001.md", requirement_text_for("R-QUX-001"))
+    write(comp / "requirements" / "R-QUX-002.md", requirement_text_for("R-QUX-002"))
 
-    req1 = "# R-QUX-001\n\n**R-QUX-001** - qux() MUST return 4."
-    req2 = "# R-QUX-002\n\n**R-QUX-002** - qux() MUST return 4 wherever it runs."
-    write(comp / "requirements" / "R-QUX-001.md", req1 + "\n")
-    write(comp / "requirements" / "R-QUX-002.md", req2 + "\n")
-
-    ac1 = acceptance_text("AC-QUX-001", "R-QUX-001", "the result is 4")
-    ac2 = acceptance_text("AC-QUX-002", "R-QUX-002", "the result is 4 and specs is found")
-    write(comp / "acceptance" / "AC-QUX-001.md", ac1)
-    write(comp / "acceptance" / "AC-QUX-002.md", ac2)
+    then1 = "qux.qux() == 4"
+    then2 = "qux.qux() == 4 and specs/ is in the working directory"
+    write(comp / "acceptance" / "AC-QUX-001.md", criterion_text_for("AC-QUX-001", then1))
+    write(comp / "acceptance" / "AC-QUX-002.md", criterion_text_for("AC-QUX-002", then2))
 
     bundles = {
-        "AC-QUX-001": bundle_for("AC-QUX-001", "R-QUX-001", ac1, req1),
-        "AC-QUX-002": bundle_for("AC-QUX-002", "R-QUX-002", ac2, req2),
+        "AC-QUX-001": bundle_for("AC-QUX-001", "R-QUX-001", then1),
+        "AC-QUX-002": bundle_for("AC-QUX-002", "R-QUX-002", then2),
     }
 
-    # Code under test.
     write(repo_root / "gen" / "qux" / "qux.py", "def qux():\n    return 2 * 2\n")
 
-    # spec-bundle-assembler stand-in.
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         "BUNDLES = " + repr(bundles) + "\n"
@@ -119,7 +142,6 @@ def build_fixture(repo_root, log_path):
         "    return dict(BUNDLES[criterion_id])\n",
     )
 
-    # test-probe stand-in: always ok, no findings.
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
         "class _Report:\n"
@@ -135,75 +157,62 @@ def build_fixture(repo_root, log_path):
         "    return _Report()\n",
     )
 
-    # Cached committed tests with correct headers.
+    contents = {
+        "AC-QUX-001": header_for(bundles["AC-QUX-001"]) + "\n" + test_body_plain(),
+        "AC-QUX-002": header_for(bundles["AC-QUX-002"]) + "\n" + test_body_where(),
+    }
     gt = repo_root / "verification" / "qux" / "generated-test"
-    test1 = (
-        header_for(bundles["AC-QUX-001"]) + "\n"
-        "import qux\n"
-        "\n"
-        "\n"
-        "def test_qux_returns_four():\n"
-        "    assert qux.qux() == 4\n"
-    )
-    test2 = (
-        header_for(bundles["AC-QUX-002"]) + "\n"
-        "from pathlib import Path\n"
-        "\n"
-        "import qux\n"
-        "\n"
-        "\n"
-        "def test_qux_where_am_i():\n"
-        "    print(" + repr("WHERE-AM-I") + ")\n"
-        "    assert qux.qux() == 4\n"
-        "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
-    )
-    write(gt / "test_ac_qux_001.py", test1)
-    write(gt / "test_ac_qux_002.py", test2)
-    return gt
+    write(gt / "test_ac_qux_001.py", contents["AC-QUX-001"])
+    write(gt / "test_ac_qux_002.py", contents["AC-QUX-002"])
+    return contents
 
 
-def make_test_author(log_path):
+def make_test_author(log_path, contents):
     def test_author(bundle):
+        cid = bundle["criterion_id"] if isinstance(bundle, dict) or hasattr(bundle, "__getitem__") else getattr(bundle, "criterion_id")
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("called\n")
+            fh.write(str(cid) + "\n")
         return {
-            "model": "stub",
+            "model": "stand-in",
             "seed": 0,
-            "prompt_version": "v0",
+            "prompt_version": "v1",
             "cache_hit": False,
-            "model_call_error": {"category": "stub", "message": "stub author not expected"},
-            "file": None,
+            "model_call_error": None,
+            "file": {
+                "path": "verification/qux/generated-test/test_" + str(cid).lower().replace("-", "_") + ".py",
+                "content": contents[cid],
+            },
         }
 
     return test_author
 
 
-def test_ac_verify_027_test_failing_in_mutation_sandbox_is_test_origin(tmp_path):
+def test_ac_verify_027_faulty_test_in_mutation_sandbox(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    contents = build_fixture(repo_root)
     log_path = tmp_path / "author.log"
-    gt = build_fixture(repo_root, log_path)
 
     report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(log_path)
+        "comp-qux", repo_root, test_author=make_test_author(log_path, contents)
     )
 
     criteria = {c["id"]: c for c in field(report, "criteria")}
-    assert "AC-QUX-001" in criteria, criteria
-    assert "AC-QUX-002" in criteria, criteria
+    assert set(criteria) == {"AC-QUX-001", "AC-QUX-002"}
 
     first = criteria["AC-QUX-001"]
-    second = criteria["AC-QUX-002"]
-
     assert first["result"] == "pass", first
 
+    second = criteria["AC-QUX-002"]
     assert second["result"] == "fail", second
     assert second["failure_origin"] == "test", second
     message = second["failure_detail"]["message"]
     assert message.startswith("test fails in the mutation sandbox: "), message
     assert "WHERE-AM-I" in message, message
 
+    gt = repo_root / "verification" / "qux" / "generated-test"
     assert not (gt / "test_ac_qux_002.py").exists()
+    assert (gt / "test_ac_qux_001.py").exists()
 
     assert field(report, "mutation_error") is None
     assert field(report, "mutation_score") is not None
