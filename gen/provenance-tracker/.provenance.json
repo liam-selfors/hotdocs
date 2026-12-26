@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:c7c3f6ca265c0269498b0811b375fcec68ad8093ded9e564b71d4a0a079e4013",
+  "spec_bundle_hash": "sha256:0b4f945989c719a1bbaeb8acefb102eb8b72c1914afdb7b34b94527f803d48a0",
   "spec_bundle_parts": {
-    "spec": "sha256:becc570090ed08259702df6844b7b777341263b7b5db93dd1226e0192a89e417",
-    "dependency_code": "sha256:9043709820c7482203eb58914875923bc2eb4593ad4d1786e0d11894f024fab9"
+    "spec": "sha256:85fa7a17225f387c5bcea784b64946e36486731a506e715eea723a68cd4de31d",
+    "dependency_code": "sha256:d79462935b169e5f0074324edba1f0bb5da1cd347f756245569d336941aae112"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-24T06:24:45Z",
+  "generated_at": "2026-12-26T11:42:50Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -227,26 +227,34 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-provenance-tracker",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-provenance-tracker",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
+        "line": 115
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
