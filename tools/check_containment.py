@@ -2,7 +2,8 @@
 """check_containment.py: prove that a contained test run can signal only its own processes (D459).
 
 HAND-AUTHORED REPO TOOL. Run it in CI only, on a machine where nothing can
-be harmed: it runs verifier-orchestrator's real `_kill_marked` with its most
+be harmed: it runs run-environment's real `end_marked`, which
+verifier-orchestrator uses to stop a run's processes, with its most
 dangerous mutant applied, and `kill(-1, SIGKILL)`, inside the box that
 run-environment's containment() gives.
 
@@ -51,30 +52,30 @@ def _alive(proc: subprocess.Popen) -> bool:
     return proc.poll() is None
 
 
-def _mutated_orchestrator(tmp: Path) -> Path:
-    """verifier-orchestrator's module with `token in runs` flipped to `token not in runs`."""
-    source = (REPO / "gen/verifier-orchestrator/verifier_orchestrator.py").read_text(encoding="utf-8")
+def _mutated_run_environment(tmp: Path) -> Path:
+    """run-environment's module with `token in runs` flipped to `token not in runs`."""
+    source = (REPO / "gen/run-environment/run_environment.py").read_text(encoding="utf-8")
     pattern = re.compile(r"\btoken in runs\.split\(")
     if len(pattern.findall(source)) != 1:
-        raise SystemExit("check_containment: _kill_marked's `token in runs.split(` not found exactly once")
-    target = tmp / "vo_mutant.py"
+        raise SystemExit("check_containment: end_marked's `token in runs.split(` not found exactly once")
+    target = tmp / "run_environment_mutant.py"
     target.write_text(pattern.sub("token not in runs.split(", source), encoding="utf-8")
     return target
 
 
 INSIDE = textwrap.dedent('''
     import importlib.util, os, signal, subprocess, sys, time
-    spec = importlib.util.spec_from_file_location("vo_mutant", sys.argv[1])
-    vo = importlib.util.module_from_spec(spec); spec.loader.exec_module(vo)
+    spec = importlib.util.spec_from_file_location("run_environment_mutant", sys.argv[1])
+    rt = importlib.util.module_from_spec(spec); spec.loader.exec_module(rt)
     victim = int(sys.argv[2])
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
                              env=dict(os.environ, HOTDOCS_RUNS="e" * 32))
     time.sleep(0.5)
     # The run must still see its own marked processes, or cleanup by mark (D428) can't work.
     # (Inside a PID namespace the victim outside is invisible, as it should be.)
-    if child.pid not in [pid for pid, _ in vo._marked_processes()]:
+    if child.pid not in [pid for pid, _ in (rt._marks() or [])]:
         print("CANNOT-LIST: the run's own marked child is not among the processes listed"); child.kill(); sys.exit(3)
-    vo._kill_marked("d" * 32, os.getpid())   # the mutant: kills every marked process without this token
+    rt.end_marked("d" * 32, os.getpid())   # the mutant: kills every marked process without this token
     time.sleep(0.5)
     print("CHILD-STOPPED" if child.poll() is not None else "CHILD-RUNNING")
     try:
@@ -119,10 +120,10 @@ def main(argv=None) -> int:
 
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
-        mutant = _mutated_orchestrator(tmp)
+        mutant = _mutated_run_environment(tmp)
         env = dict(os.environ, HOTDOCS_CONTAINED="1")
 
-        # 1. The real mutant of _kill_marked, and a direct kill, inside the box.
+        # 1. The real mutant of end_marked, and a direct kill, inside the box.
         victim = _victim()
         try:
             run = subprocess.run([*box.prefix(), sys.executable, "-c", INSIDE, str(mutant), str(victim.pid)],

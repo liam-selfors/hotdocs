@@ -1,7 +1,8 @@
 # Hand-authored CI (not generated). Proves D459 where nothing can be harmed:
 # a contained test run can signal only its own processes. It runs
-# verifier-orchestrator's real _kill_marked with its most dangerous mutant,
-# and kill(-1, SIGKILL), inside the box run-environment gives.
+# run-environment's real end_marked (which verifier-orchestrator uses to stop
+# a run's processes) with its most dangerous mutant, and kill(-1, SIGKILL),
+# inside the box run-environment gives.
 name: containment
 
 on:
