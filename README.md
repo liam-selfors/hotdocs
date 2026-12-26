@@ -129,7 +129,8 @@ it runs `hotdocs lint` and then `hotdocs verify`, which checks every
 component's and capability's provenance without calling a model. Run
 `python tools/verify_push.py --install-hook` once per clone to make it
 the `pre-push` hook; `python tools/verify_push.py [<commit>]` runs it by
-hand. Pull requests are reviewed and merged by a person.
+hand. The maintainer sets the direction and the decisions. Pull requests
+must pass the checks described above before they're merged.
 
 ## License
 
