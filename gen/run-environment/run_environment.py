@@ -1,4 +1,5 @@
-"""Provision what a component's or capability's tests need before they run."""
+"""Provision what a component's or capability's tests need, and write the
+pytest plugin that gives each run `asset_runner` and each driver's fixture."""
 
 from __future__ import annotations
 
@@ -8,41 +9,16 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_PROFILE = (
-    "(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))"
-    '(allow process-exec (with no-sandbox) (literal "/bin/ps"))'
-)
-_WRITES_BEFORE = '(deny file-write*)(allow file-write* (subpath "'
-_WRITES_AFTER = (
-    '") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper")'
-    ' (regex #"^/dev/fd/") (regex #"^/dev/ttys"))'
-)
+_PLUGIN_NAME = "hotdocs_run_plugins"
 
-_SIGNAL_FUNCS = {("os", "kill"), ("os", "killpg"), ("signal", "pthread_kill")}
-_SIGNAL_METHODS = {"kill", "terminate", "send_signal"}
-
-_FIXTURE_MARK = "HOTDOCS_FIXTURE_ERROR "
-
-_IMPORT_SCRIPT = """import importlib
-import json
-import sys
-
-for name in sys.argv[1:]:
-    try:
-        importlib.import_module("hotdocs_fixtures." + name)
-    except BaseException as exc:
-        print()
-        print("HOTDOCS_FIXTURE_ERROR " + json.dumps([name, type(exc).__name__, str(exc)]))
-        break
-"""
-
-_PLUGIN = '''"""pytest plugin written by hotdocs run-environment."""
+_PLUGIN = '''"""hotdocs run plugin: the asset_runner fixture and each driver's fixture."""
 
 import importlib.util
 import json
@@ -55,7 +31,7 @@ import pytest
 
 
 def _load(adapter):
-    name = Path(adapter).stem
+    name = "hotdocs_adapter_" + Path(adapter).stem
     spec = importlib.util.spec_from_file_location(name, adapter)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -70,94 +46,105 @@ def asset_runner():
     def run(path):
         for entry in entries:
             if entry["path"] == path:
-                module = _load(entry["adapter"])
-                return module.asset_runner(Path(entry["file"]))
+                return _load(entry["adapter"]).asset_runner(Path(entry["file"]))
         declared = ", ".join(entry["path"] for entry in entries) or "none"
         raise KeyError(
-            "asset_runner: %r is not a declared asset (declared: %s)" % (path, declared)
+            "asset_runner: " + repr(path) + " is not a declared asset (declared: " + declared + ")"
         )
 
     return run
 
 
-def _copy_screenshots(request, tmp_path):
+def _keep_screenshots(request, tmp_path):
     target = os.environ.get("HOTDOCS_SCREENSHOTS")
     if not target:
         return
     try:
-        dest = Path(target) / Path(str(request.path)).stem
-        if dest.exists():
-            shutil.rmtree(dest)
-        dest.mkdir(parents=True, exist_ok=True)
+        stem_dir = Path(target) / Path(str(request.path)).stem
+        if stem_dir.exists():
+            shutil.rmtree(stem_dir)
+        for png in sorted((tmp_path / "screenshots").glob("*.png")):
+            try:
+                stem_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(png, stem_dir / png.name)
+            except Exception:
+                pass
     except Exception:
-        return
-    for png in sorted((tmp_path / "screenshots").glob("*.png")):
-        try:
-            shutil.copyfile(png, dest / png.name)
-        except Exception:
-            pass
+        pass
 
 
 def _driver_fixture(entry):
-    def session_fixture(request, tmp_path):
-        module = _load(entry["adapter"])
-        session = module.open_session(Path(entry["repo_root"]), tmp_path)
+    @pytest.fixture(name=entry["fixture"])
+    def fixture(request, tmp_path):
+        session = _load(entry["adapter"]).open_session(Path(entry["repo_root"]), tmp_path)
         try:
             yield session
         finally:
             session.close()
-        _copy_screenshots(request, tmp_path)
+            _keep_screenshots(request, tmp_path)
 
-    return pytest.fixture(name=entry["fixture"])(session_fixture)
+    return fixture
 
 
-for _entry in json.loads(os.environ.get("HOTDOCS_DRIVERS", "[]")):
-    globals()["hotdocs_driver_" + _entry["fixture"]] = _driver_fixture(_entry)
+for _index, _entry in enumerate(json.loads(os.environ.get("HOTDOCS_DRIVERS", "[]"))):
+    globals()["hotdocs_driver_fixture_" + str(_index)] = _driver_fixture(_entry)
 '''
 
+_IMPORT_MARK = "HOTDOCS-FIXTURE-IMPORT-FAILED:"
 
-def _get(obj, key, default=None):
+_IMPORT_SCRIPT = (
+    "import importlib, json, sys\n"
+    "for name in json.loads(sys.argv[1]):\n"
+    "    try:\n"
+    "        importlib.import_module('hotdocs_fixtures.' + name)\n"
+    "    except BaseException as exc:\n"
+    "        sys.stdout.write('\\n' + " + repr(_IMPORT_MARK) + " + json.dumps([name, type(exc).__name__, str(exc)]) + '\\n')\n"
+    "        break\n"
+)
+
+_PROFILE = (
+    '(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))'
+    '(allow process-exec (with no-sandbox) (literal "/bin/ps"))'
+)
+
+_WRITES = (
+    '(deny file-write*)(allow file-write* (subpath "{}") (literal "/dev/null") '
+    '(literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") '
+    '(regex #"^/dev/ttys"))'
+)
+
+_LINUX_ARGS = {
+    "unshare": ["--user", "--map-current-user", "--pid", "--fork", "--mount", "--mount-proc"],
+    "bwrap": ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc"],
+}
+
+_SIGNAL_FUNCS = {"os": {"kill", "killpg"}, "signal": {"pthread_kill"}}
+_SIGNAL_METHODS = {"kill", "terminate", "send_signal"}
+
+
+def _get(obj, key):
     if isinstance(obj, dict):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
+        return obj.get(key)
+    return getattr(obj, key, None)
 
 
 def _tool_root() -> Path:
-    here = Path(os.path.abspath(__file__))
-    return next(p.parent for p in here.parents if p.name == "gen")
+    here = Path(__file__).resolve()
+    return next((p.parent for p in here.parents if p.name == "gen"), here.parent)
 
 
-def _hash(path):
-    if path is None or not path.is_file():
+def _sha(path):
+    if path is None or not Path(path).is_file():
         return None
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _frontmatter(path: Path) -> list[str]:
-    if not path.is_file():
-        return []
-    lines = []
-    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
-        if line.strip() == "---":
-            break
-        lines.append(line)
-    return lines
-
-
-def _items(lines: list[str], key: str) -> list[str]:
-    for line in lines:
-        if line.startswith(key + ":"):
-            inner = line.partition("[")[2].partition("]")[0]
-            return [item.strip() for item in inner.split(",") if item.strip()]
-    return []
-
-
-def _find(repo_root: Path, prefix: str, name: str):
-    rel = Path("gen") / f"{prefix}-{name}" / f"{prefix}_{name.replace('-', '_')}.py"
-    for base in (repo_root, _tool_root()):
-        candidate = base / rel
-        if candidate.exists():
-            return candidate
+def _lookup(repo_root: Path, prefix: str, name: str):
+    module = prefix + "_" + name.replace("-", "_") + ".py"
+    for root in (repo_root, _tool_root()):
+        path = root / "gen" / (prefix + "-" + name) / module
+        if path.is_file():
+            return Path(os.path.abspath(path))
     return None
 
 
@@ -165,62 +152,52 @@ def _load(path: Path):
     name = path.stem
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
     previous = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
+        sys.modules[name] = module
         spec.loader.exec_module(module)
     finally:
         sys.dont_write_bytecode = previous
     return module
 
 
-def _provision(key, adapter, unknown, repo_root, reports, modules):
-    name = key[1]
-    if adapter is None:
-        return False, unknown + name
+def _frontmatter(path: Path) -> list[str]:
     try:
-        module = _load(adapter)
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    lines = []
+    for line in text.splitlines()[1:]:
+        if line.strip() == "---":
+            break
+        lines.append(line)
+    return lines
+
+
+def _list_line(lines: list[str], key: str) -> list[str]:
+    for line in lines:
+        if line.startswith(key + ":"):
+            inner = line[line.find("[") + 1:line.find("]")]
+            return [item.strip() for item in inner.split(",") if item.strip()]
+    return []
+
+
+def _provision(repo_root, name, path, unknown, reports, fixtures):
+    """Provision one adapter; return the failure message, or None."""
+    if path is None:
+        return unknown + ": " + name
+    try:
+        module = _load(path)
         report = module.provision(repo_root)
+        if fixtures is not None:
+            fixtures[name] = module.FIXTURE
     except Exception as exc:
-        return False, f"{name} adapter failed: {type(exc).__name__}: {exc}"
-    reports[key] = report
-    modules[key] = module
-    if not _get(report, "ok"):
-        return False, _get(report, "reason")
-    return True, None
-
-
-def _entry(head: dict, definition: Path, adapter, report) -> dict:
-    entry = dict(head)
-    entry["definition_sha256"] = _hash(definition)
-    entry["adapter_sha256"] = _hash(adapter)
-    entry["versions"] = {} if report is None else _get(report, "versions")
-    entry["lockfile_sha256"] = None if report is None else _get(report, "lockfile_sha256")
-    return entry
-
-
-def _import_fixtures(interpreter, plugin_dir: str, fixtures: list[Path], rel: str):
-    package = Path(plugin_dir) / "hotdocs_fixtures"
-    package.mkdir()
-    (package / "__init__.py").write_bytes(b"")
-    for fixture in fixtures:
-        shutil.copyfile(fixture, package / fixture.name)
-    env = dict(os.environ)
-    env["PYTHONPATH"] = plugin_dir
-    proc = subprocess.run(
-        [interpreter, "-B", "-c", _IMPORT_SCRIPT, *[f.stem for f in fixtures]],
-        cwd=plugin_dir,
-        env=env,
-        capture_output=True,
-        text=True,
-        errors="replace",
-    )
-    for line in proc.stdout.splitlines():
-        if line.startswith(_FIXTURE_MARK):
-            name, kind, message = json.loads(line[len(_FIXTURE_MARK):])
-            return f"fixture {rel}/{name}.py failed to import: {kind}: {message}"
-    return None
+        return f"{name} adapter failed: {type(exc).__name__}: {exc}"
+    reports[name] = report
+    if _get(report, "ok"):
+        return None
+    return str(_get(report, "reason"))
 
 
 @dataclass
@@ -231,25 +208,26 @@ class RunEnvironment:
     assets: list
     drivers: list
     plugin_dir: str | None
-    _asset_env: list = field(default_factory=list, repr=False)
-    _driver_env: list = field(default_factory=list, repr=False)
-    _screenshots: tuple | None = field(default=None, repr=False)
+    _asset_env: list = field(default_factory=list, repr=False, compare=False)
+    _driver_env: list = field(default_factory=list, repr=False, compare=False)
+    _fixtures: list = field(default_factory=list, repr=False, compare=False)
+    _screenshots: tuple | None = field(default=None, repr=False, compare=False)
 
     def pytest_args(self) -> list[str]:
-        return ["-p", "hotdocs_run_plugins"]
+        return ["-p", _PLUGIN_NAME]
 
     def driver_fixtures(self) -> list[str]:
-        return [entry["fixture"] for entry in self._driver_env]
+        return list(self._fixtures)
 
     def env_for(self, code_dir: Path) -> dict[str, str]:
         code_dir = Path(code_dir)
         env = {
-            "HOTDOCS_ASSETS": json.dumps(
-                [
-                    {"path": path, "file": os.path.abspath(code_dir / path), "adapter": adapter}
-                    for path, adapter in self._asset_env
-                ]
-            ),
+            "HOTDOCS_ASSETS": json.dumps([
+                {"path": entry["path"],
+                 "file": os.path.abspath(code_dir / entry["path"]),
+                 "adapter": entry["adapter"]}
+                for entry in self._asset_env
+            ]),
             "HOTDOCS_DRIVERS": json.dumps(self._driver_env),
         }
         if self._screenshots is not None and code_dir.resolve() == self._screenshots[0]:
@@ -271,119 +249,131 @@ class RunEnvironment:
         }
 
 
-def _prepare(repo_root: Path, assets, drivers, fixture_rel, screenshots) -> RunEnvironment:
-    kinds = ["python"]
-    for kind, _path in assets:
-        if kind not in kinds:
-            kinds.append(kind)
-    kind_adapters = {kind: _find(repo_root, "kind", kind) for kind in kinds}
-    driver_adapters = {name: _find(repo_root, "driver", name) for name in drivers}
+def _fixture_failure(repo_root: Path, slug: str, interpreter, plugin_dir: str, files: list[Path]):
+    package = Path(plugin_dir) / "hotdocs_fixtures"
+    package.mkdir()
+    (package / "__init__.py").write_bytes(b"")
+    for file in files:
+        (package / file.name).write_bytes(file.read_bytes())
+    proc = subprocess.run(
+        [str(interpreter), "-B", "-c", _IMPORT_SCRIPT, json.dumps([f.stem for f in files])],
+        capture_output=True, text=True, errors="replace", cwd=plugin_dir,
+        env=dict(os.environ, PYTHONPATH=plugin_dir),
+    )
+    for line in proc.stdout.splitlines():
+        if line.startswith(_IMPORT_MARK):
+            name, exc_type, message = json.loads(line[len(_IMPORT_MARK):])
+            return (f"fixture specs/components/{slug}/acceptance/fixtures/{name}.py "
+                    f"failed to import: {exc_type}: {message}")
+    return None
 
-    steps = [(("kind", k), kind_adapters[k], "unknown asset kind: ") for k in kinds]
-    steps += [(("driver", n), driver_adapters[n], "unknown test driver: ") for n in drivers]
-    reports: dict = {}
-    modules: dict = {}
-    ok, failure = True, None
-    for key, adapter, unknown in steps:
-        ok, failure = _provision(key, adapter, unknown, repo_root, reports, modules)
-        if not ok:
+
+def _prepare(repo_root: Path, slug, assets: list, drivers: list) -> RunEnvironment:
+    kinds = list(dict.fromkeys(["python"] + [kind for kind, _ in assets]))
+    kind_paths = {kind: _lookup(repo_root, "kind", kind) for kind in kinds}
+    names = sorted(set(drivers))
+    driver_paths = {name: _lookup(repo_root, "driver", name) for name in names}
+    kind_reports: dict = {}
+    driver_reports: dict = {}
+    fixtures: dict = {}
+
+    failure = None
+    for kind in kinds:
+        failure = _provision(repo_root, kind, kind_paths[kind], "unknown asset kind",
+                             kind_reports, None)
+        if failure is not None:
             break
+    if failure is None:
+        for name in names:
+            failure = _provision(repo_root, name, driver_paths[name], "unknown test driver",
+                                 driver_reports, fixtures)
+            if failure is not None:
+                break
 
     architecture = repo_root / "specs" / "architecture"
-    asset_entries = [
-        _entry(
-            {"kind": kind, "path": path},
-            architecture / f"asset-kind-{kind}.md",
-            kind_adapters[kind],
-            reports.get(("kind", kind)),
-        )
-        for kind, path in [("python", "."), *assets]
-    ]
-    driver_entries = [
-        _entry(
-            {"name": name},
-            architecture / f"test-driver-{name}.md",
-            driver_adapters[name],
-            reports.get(("driver", name)),
-        )
-        for name in drivers
-    ]
+    asset_entries = []
+    for kind, path in [("python", ".")] + assets:
+        report = kind_reports.get(kind)
+        asset_entries.append({
+            "kind": kind,
+            "path": path,
+            "definition_sha256": _sha(architecture / f"asset-kind-{kind}.md"),
+            "adapter_sha256": _sha(kind_paths[kind]),
+            "versions": dict(_get(report, "versions") or {}),
+            "lockfile_sha256": _get(report, "lockfile_sha256"),
+        })
+    driver_entries = []
+    for name in names:
+        report = driver_reports.get(name)
+        driver_entries.append({
+            "name": name,
+            "definition_sha256": _sha(architecture / f"test-driver-{name}.md"),
+            "adapter_sha256": _sha(driver_paths[name]),
+            "versions": dict(_get(report, "versions") or {}),
+            "lockfile_sha256": _get(report, "lockfile_sha256"),
+        })
 
-    def fail(message):
+    def failed(message):
         return RunEnvironment(False, message, None, asset_entries, driver_entries, None)
 
-    if not ok:
-        return fail(failure)
+    if failure is not None:
+        return failed(failure)
 
-    interpreter = _get(reports[("kind", "python")], "interpreter")
+    interpreter = _get(kind_reports["python"], "interpreter")
 
-    fixtures = []
-    if fixture_rel is not None:
-        fixtures = sorted((repo_root / fixture_rel).glob("*.py"), key=lambda p: p.name)
-    for fixture in fixtures:
-        if not fixture.stem.isidentifier():
-            return fail(f"fixture {fixture_rel}/{fixture.name}: name is not an identifier")
+    files = []
+    if slug is not None:
+        fixtures_dir = repo_root / "specs" / "components" / slug / "acceptance" / "fixtures"
+        files = sorted((p for p in fixtures_dir.glob("*.py") if p.is_file()), key=lambda p: p.name)
+        for file in files:
+            if not file.stem.isidentifier():
+                return failed(f"fixture specs/components/{slug}/acceptance/fixtures/{file.stem}.py: "
+                              "name is not an identifier")
 
     plugin_dir = tempfile.mkdtemp()
-    (Path(plugin_dir) / "hotdocs_run_plugins.py").write_text(_PLUGIN, encoding="utf-8")
-    if fixtures:
-        failure = _import_fixtures(interpreter, plugin_dir, fixtures, fixture_rel)
+    (Path(plugin_dir) / (_PLUGIN_NAME + ".py")).write_text(_PLUGIN, encoding="utf-8")
+    if files:
+        failure = _fixture_failure(repo_root, slug, interpreter, plugin_dir, files)
         if failure is not None:
             shutil.rmtree(plugin_dir, ignore_errors=True)
-            return fail(failure)
+            return failed(failure)
 
-    asset_env = [(path, str(kind_adapters[kind])) for kind, path in assets]
-    driver_env = [
-        {
-            "name": name,
-            "fixture": modules[("driver", name)].FIXTURE,
-            "adapter": str(driver_adapters[name]),
-            "repo_root": str(repo_root),
-        }
-        for name in drivers
-    ]
+    screenshots = None
+    if slug is not None:
+        screenshots = ((repo_root / "gen" / slug).resolve(),
+                       str(repo_root / ".hotdocs" / "screenshots" / slug))
     return RunEnvironment(
-        True,
-        None,
-        interpreter,
-        asset_entries,
-        driver_entries,
-        plugin_dir,
-        asset_env,
-        driver_env,
-        screenshots,
+        True, None, interpreter, asset_entries, driver_entries, plugin_dir,
+        _asset_env=[{"path": path, "adapter": str(kind_paths[kind])} for kind, path in assets],
+        _driver_env=[{"name": name, "fixture": fixtures[name],
+                      "adapter": str(driver_paths[name]), "repo_root": str(repo_root)}
+                     for name in names],
+        _fixtures=[fixtures[name] for name in names],
+        _screenshots=screenshots,
     )
 
 
 def prepare(component_id: str, repo_root: Path) -> RunEnvironment:
     repo_root = Path(os.path.abspath(repo_root))
-    slug = component_id.removeprefix("comp-")
+    slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
     lines = _frontmatter(repo_root / "specs" / "components" / slug / "component.md")
-    assets = [tuple(item.partition(":")[::2]) for item in _items(lines, "assets")]
-    drivers = sorted(_items(lines, "drivers"))
-    screenshots = (
-        (repo_root / "gen" / slug).resolve(),
-        str(repo_root / ".hotdocs" / "screenshots" / slug),
-    )
-    return _prepare(
-        repo_root,
-        assets,
-        drivers,
-        f"specs/components/{slug}/acceptance/fixtures",
-        screenshots,
-    )
+    assets = []
+    for item in _list_line(lines, "assets"):
+        kind, _, path = item.partition(":")
+        assets.append((kind, path))
+    return _prepare(repo_root, slug, assets, _list_line(lines, "drivers"))
 
 
 def prepare_capability(capability_id: str, repo_root: Path) -> RunEnvironment:
     repo_root = Path(os.path.abspath(repo_root))
-    drivers: list[str] = []
-    for doc in sorted((repo_root / "specs" / "product").glob("*.md")):
-        lines = _frontmatter(doc)
-        ids = [line.partition(":")[2].strip() for line in lines if line.startswith("id:")]
+    drivers: list = []
+    for md in sorted((repo_root / "specs" / "product").glob("*.md")):
+        lines = _frontmatter(md)
+        ids = [line[len("id:"):].strip() for line in lines if line.startswith("id:")]
         if capability_id in ids:
-            drivers = sorted(_items(lines, "drivers"))
+            drivers = _list_line(lines, "drivers")
             break
-    return _prepare(repo_root, [], drivers, None, None)
+    return _prepare(repo_root, None, [], drivers)
 
 
 @dataclass
@@ -391,61 +381,52 @@ class Containment:
     contained: bool
     note: str
     tool: str | None
-    _prefix: list = field(default_factory=list, repr=False)
+    _path: str | None = field(default=None, repr=False, compare=False)
 
     def prefix(self, writable: Path | None = None) -> list[str]:
-        if writable is not None and self.tool == "sandbox-exec":
-            profile = _PROFILE + _WRITES_BEFORE + os.path.realpath(writable) + _WRITES_AFTER
-            return self._prefix[:2] + [profile]
-        return list(self._prefix)
+        if self.tool is None:
+            return []
+        if self.tool == "sandbox-exec":
+            profile = _PROFILE
+            if writable is not None:
+                profile = _PROFILE + _WRITES.format(os.path.realpath(writable))
+            return [self._path, "-p", profile]
+        return [self._path, *_LINUX_ARGS[self.tool]]
 
     def to_dict(self) -> dict:
         return {"contained": self.contained, "note": self.note, "tool": self.tool}
 
 
-def _candidates():
-    if sys.platform == "darwin":
-        return [("sandbox-exec", ["-p", _PROFILE], "/usr/bin/true")]
-    if sys.platform.startswith("linux"):
-        return [
-            (
-                "unshare",
-                ["--user", "--map-current-user", "--pid", "--fork", "--mount", "--mount-proc"],
-                "/bin/true",
-            ),
-            (
-                "bwrap",
-                ["--unshare-pid", "--die-with-parent", "--dev-bind", "/", "/", "--proc", "/proc"],
-                "/bin/true",
-            ),
-        ]
-    return []
-
-
 def containment() -> Containment:
     if os.environ.get("HOTDOCS_CONTAINED") == "1":
         return Containment(True, "contained by the caller", None)
+    if sys.platform == "darwin":
+        tools = ["sandbox-exec"]
+    elif sys.platform.startswith("linux"):
+        tools = ["unshare", "bwrap"]
+    else:
+        tools = []
     reasons = []
-    for tool, args, probe in _candidates():
+    for tool in tools:
         path = shutil.which(tool)
         if path is None:
             reasons.append(f"{tool} not found")
             continue
+        if tool == "sandbox-exec":
+            command = [path, "-p", _PROFILE, "/usr/bin/true"]
+        else:
+            command = [path, *_LINUX_ARGS[tool], "/bin/true"]
         try:
-            proc = subprocess.run(
-                [path, *args, probe],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                errors="replace",
-                timeout=10,
-            )
-            if proc.returncode == 0:
-                return Containment(True, f"contained by {tool}", tool, [path, *args])
-            output = proc.stderr + proc.stdout
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            output = str(exc)
-        reasons.append(f"{tool} refused: {(output.splitlines() or [''])[0].strip()}")
+            proc = subprocess.run(command, capture_output=True, timeout=10)
+            code, out, err = proc.returncode, proc.stdout, proc.stderr
+        except subprocess.TimeoutExpired as exc:
+            code, out, err = None, exc.stdout or b"", exc.stderr or b""
+        except OSError as exc:
+            code, out, err = None, b"", str(exc).encode()
+        if code == 0:
+            return Containment(True, f"contained by {tool}", tool, path)
+        text = (err + out).decode(errors="replace").strip()
+        reasons.append(f"{tool} refused: {(text.splitlines() or [''])[0].strip()}")
     why = "; ".join(reasons)
     if "bwrap not found" in reasons:
         why += "; installing bubblewrap (bwrap) may allow containment"
@@ -454,94 +435,205 @@ def containment() -> Containment:
     return Containment(False, note, None)
 
 
-def _parse(path):
+def _parse(path: Path):
     try:
         return ast.parse(Path(path).read_bytes())
     except (OSError, SyntaxError, ValueError):
         return None
 
 
-def _imports(tree) -> dict:
-    names = {}
+def _imported(tree, module_names: dict) -> set:
+    names = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in ("os", "signal", "subprocess"):
+        if isinstance(node, ast.ImportFrom) and node.module in module_names:
             for alias in node.names:
-                names[alias.asname or alias.name] = (node.module, alias.name)
+                if module_names[node.module] is None or alias.name in module_names[node.module]:
+                    names.add(alias.asname or alias.name)
     return names
 
 
-def _qualified(func, imports):
+def _is_signal_call(call: ast.Call, names: set) -> bool:
+    func = call.func
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-        return (func.value.id, func.attr)
-    if isinstance(func, ast.Name):
-        return imports.get(func.id)
-    return None
+        return func.attr in _SIGNAL_FUNCS.get(func.value.id, ())
+    return isinstance(func, ast.Name) and func.id in names
 
 
-def _unsafe_pid(arg) -> bool:
-    if isinstance(arg, ast.UnaryOp):
-        return isinstance(arg.op, ast.USub)
+def _literal_pid(arg) -> bool:
+    if isinstance(arg, ast.UnaryOp) and isinstance(arg.op, ast.USub):
+        return True
     return isinstance(arg, ast.Constant) and isinstance(arg.value, int) and arg.value <= 0
 
 
 def unsafe_signals(paths: list[Path]) -> list[str]:
-    findings = []
+    findings: list[str] = []
     for path in paths:
         if Path(path).suffix != ".py":
             continue
         tree = _parse(path)
         if tree is None:
             continue
-        imports = _imports(tree)
-        found = []
-        for node in ast.walk(tree):
-            if (
-                isinstance(node, ast.Call)
-                and node.args
-                and _qualified(node.func, imports) in _SIGNAL_FUNCS
-                and _unsafe_pid(node.args[0])
-            ):
-                text = f"{path}:{node.lineno}: signals PID {ast.unparse(node.args[0])}"
-                found.append((node.lineno, node.col_offset, text))
-        findings.extend(text for _line, _col, text in sorted(found))
+        names = _imported(tree, _SIGNAL_FUNCS)
+        calls = sorted(
+            (node for node in ast.walk(tree)
+             if isinstance(node, ast.Call) and _is_signal_call(node, names)
+             and node.args and _literal_pid(node.args[0])),
+            key=lambda node: (node.lineno, node.col_offset),
+        )
+        findings += [f"{path}:{node.lineno}: signals PID {ast.unparse(node.args[0])}"
+                     for node in calls]
     return findings
-
-
-def _kill_command(call) -> bool:
-    if not call.args or not isinstance(call.args[0], (ast.List, ast.Tuple)):
-        return False
-    elts = call.args[0].elts
-    return bool(elts) and isinstance(elts[0], ast.Constant) and elts[0].value in ("kill", "pkill")
-
-
-def _sends(call, imports) -> bool:
-    qualified = _qualified(call.func, imports)
-    if qualified in _SIGNAL_FUNCS:
-        return True
-    if isinstance(call.func, ast.Attribute) and call.func.attr in _SIGNAL_METHODS:
-        return True
-    return qualified is not None and qualified[0] == "subprocess" and _kill_command(call)
 
 
 def signalling_lines(path: Path) -> set[int]:
     tree = _parse(path)
     if tree is None:
         return set()
-    imports = _imports(tree)
-    functions = [
-        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    ]
-    calls = {f: [n for n in ast.walk(f) if isinstance(n, ast.Call)] for f in functions}
-    signalling = {f for f in functions if any(_sends(c, imports) for c in calls[f])}
+    names = _imported(tree, _SIGNAL_FUNCS)
+    subprocess_names = _imported(tree, {"subprocess": None})
+
+    def is_subprocess(func) -> bool:
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            return func.value.id == "subprocess"
+        return isinstance(func, ast.Name) and func.id in subprocess_names
+
+    def sends(call: ast.Call) -> bool:
+        if _is_signal_call(call, names):
+            return True
+        if isinstance(call.func, ast.Attribute) and call.func.attr in _SIGNAL_METHODS:
+            return True
+        if is_subprocess(call.func) and call.args:
+            first = call.args[0]
+            return (isinstance(first, (ast.List, ast.Tuple)) and bool(first.elts)
+                    and isinstance(first.elts[0], ast.Constant)
+                    and first.elts[0].value in ("kill", "pkill"))
+        return False
+
+    functions = [node for node in ast.walk(tree)
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    calls = {fn: [c for c in ast.walk(fn) if isinstance(c, ast.Call)] for fn in functions}
+    signalling = {fn for fn in functions if any(sends(c) for c in calls[fn])}
     while True:
-        names = {f.name for f in signalling}
-        more = {
-            f
-            for f in functions
-            if f not in signalling
-            and any(isinstance(c.func, ast.Name) and c.func.id in names for c in calls[f])
-        }
-        if not more:
+        signalling_names = {fn.name for fn in signalling}
+        new = {fn for fn in functions if fn not in signalling
+               and any(isinstance(c.func, ast.Name) and c.func.id in signalling_names
+                       for c in calls[fn])}
+        if not new:
             break
-        signalling |= more
-    return {line for f in signalling for line in range(f.lineno, f.end_lineno + 1)}
+        signalling |= new
+    lines: set[int] = set()
+    for fn in signalling:
+        lines.update(range(fn.lineno, fn.end_lineno + 1))
+    return lines
+
+
+def _proc_pids():
+    try:
+        return [int(name) for name in os.listdir("/proc") if name.isdigit()]
+    except OSError:
+        return None
+
+
+def _ps(args: list[str]):
+    try:
+        return subprocess.run(["/bin/ps", *args], capture_output=True, text=True,
+                              errors="replace").stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _parents():
+    """pid -> parent pid for every process, or None when it cannot be read."""
+    table = {}
+    if sys.platform.startswith("linux"):
+        pids = _proc_pids()
+        if pids is None:
+            return None
+        for pid in pids:
+            try:
+                with open(f"/proc/{pid}/stat") as handle:
+                    data = handle.read()
+            except OSError:
+                continue
+            table[pid] = int(data.rsplit(")", 1)[1].split()[1])
+        return table
+    out = _ps(["-A", "-o", "pid=,ppid="])
+    if out is None:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            table[int(parts[0])] = int(parts[1])
+    return table
+
+
+def _kill(pid: int) -> None:
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def kill_tree(pid: int) -> None:
+    table = _parents()
+    if table is None:
+        return
+    children: dict = {}
+    for child, parent in table.items():
+        children.setdefault(parent, []).append(child)
+    seen = {pid}
+    descendants = []
+    queue = [pid]
+    while queue:
+        current = queue.pop(0)
+        for child in children.get(current, []):
+            if child not in seen:
+                seen.add(child)
+                descendants.append(child)
+                queue.append(child)
+    for child in reversed(descendants):
+        _kill(child)
+    _kill(pid)
+
+
+def _marks():
+    """(pid, HOTDOCS_RUNS) for each process of this user, or None."""
+    marks = []
+    if sys.platform.startswith("linux"):
+        pids = _proc_pids()
+        if pids is None:
+            return None
+        uid = os.getuid()
+        for pid in pids:
+            try:
+                if os.stat(f"/proc/{pid}").st_uid != uid:
+                    continue
+                with open(f"/proc/{pid}/environ", "rb") as handle:
+                    data = handle.read()
+            except OSError:
+                continue
+            for item in data.split(b"\0"):
+                if item.startswith(b"HOTDOCS_RUNS="):
+                    marks.append((pid, item[len(b"HOTDOCS_RUNS="):].decode(errors="replace")))
+        return marks
+    out = _ps(["-x", "-E", "-o", "pid=,command="])
+    if out is None:
+        return None
+    for line in out.splitlines():
+        words = line.split()
+        if not words:
+            continue
+        for word in words[1:]:
+            if word.startswith("HOTDOCS_RUNS="):
+                marks.append((int(words[0]), word[len("HOTDOCS_RUNS="):]))
+    return marks
+
+
+def end_marked(token: str, run_pid: int) -> None:
+    marks = _marks()
+    if marks is None:
+        return
+    spared = {run_pid, os.getpid()}
+    for pid, runs in marks:
+        if token in runs.split(":") and pid not in spared:
+            _kill(pid)

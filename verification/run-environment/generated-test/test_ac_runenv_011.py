@@ -1,14 +1,17 @@
-# hotdocs-criterion: sha256:3211238e7ab2eca8f5767ae40a194d760de1e933372f0522f954f3e9f943679b
+# hotdocs-criterion: sha256:bf84c09fca7bf0ab8c57ac20f387a4c5a6580d86c68dc7309e3c7a2771ae24fa
+"""AC-RUNENV-011: unsafe_signals and signalling_lines read each file's
+syntax tree only; nothing written here is ever run."""
+
 import run_environment
 
 
-def write(path, lines):
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+def write_lines(path, lines):
+    path.write_text("\n".join(lines) + "\n")
     return path
 
 
-def test_unsafe_signals_finds_literal_pid_signals_in_order(tmp_path):
-    a = write(
+def test_unsafe_signals_finds_literal_and_negated_pids(tmp_path):
+    a = write_lines(
         tmp_path / "a.py",
         [
             "import os",
@@ -19,7 +22,7 @@ def test_unsafe_signals_finds_literal_pid_signals_in_order(tmp_path):
             "os.killpg(-pgid, 9)",
         ],
     )
-    b = write(
+    b = write_lines(
         tmp_path / "b.py",
         [
             "import os",
@@ -38,38 +41,38 @@ def test_unsafe_signals_finds_literal_pid_signals_in_order(tmp_path):
 
 
 def test_unsafe_signals_ignores_unparseable_and_non_python_files(tmp_path):
-    bad = write(
-        tmp_path / "bad.py",
+    broken = write_lines(
+        tmp_path / "broken.py",
         [
             "import os",
+            "def (:",
             "os.kill(-1, 9)",
-            "def broken(:",
         ],
     )
-    notes = write(tmp_path / "notes.txt", ["os.kill(-1, 9)"])
+    notes = write_lines(tmp_path / "notes.txt", ["os.kill(-1, 9)"])
 
-    result = run_environment.unsafe_signals([bad, notes])
+    result = run_environment.unsafe_signals([broken, notes])
 
     assert result == []
 
 
-def test_signalling_lines_covers_every_signalling_function(tmp_path):
-    m = write(
+def test_signalling_lines_covers_each_signalling_function(tmp_path):
+    m = write_lines(
         tmp_path / "m.py",
         [
-            "import os",
-            "import subprocess",
-            "def stop(p):",
-            "    os.kill(p, 9)",
-            "def tidy(ps):",
-            "    for p in ps:",
-            "        stop(p)",
-            "def pk():",
-            "    subprocess.run(['pkill', 'x'])",
-            "def quit(pr):",
-            "    pr.terminate()",
-            "def plain(x):",
-            "    return x + 1",
+            "import os",                          # 1
+            "import subprocess",                  # 2
+            "def stop(p):",                       # 3
+            "    os.kill(p, 9)",                  # 4
+            "def tidy(ps):",                      # 5
+            "    for p in ps:",                   # 6
+            "        stop(p)",                    # 7
+            "def pk():",                          # 8
+            "    subprocess.run(['pkill', 'x'])", # 9
+            "def quit(pr):",                      # 10
+            "    pr.terminate()",                 # 11
+            "def plain(x):",                      # 12
+            "    return x + 1",                   # 13
         ],
     )
 

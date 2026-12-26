@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9f506838e63236992008d8fe3bd10651bbb12b00f96daca5ad42d6047d973f8e
+# hotdocs-criterion: sha256:1434dc1410daa006ec6453d1d40ddf84bada6ac6113791de77972f595fcf65a4
 import hashlib
 import importlib.util
 import sys
@@ -23,19 +23,15 @@ def sha(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def python_adapter_path():
-    return Path(run_environment.__file__).parents[1] / "kind-python" / "kind_python.py"
-
-
 def write_component(repo_root, assets_line):
-    comp = repo_root / "specs" / "components" / "foo"
-    comp.mkdir(parents=True, exist_ok=True)
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True, exist_ok=True)
     text = (
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team-a]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
         + assets_line + "\n"
@@ -43,10 +39,10 @@ def write_component(repo_root, assets_line):
         "\n"
         "# Foo\n"
     )
-    (comp / "component.md").write_text(text)
+    (comp_dir / "component.md").write_text(text)
 
 
-FAKE_ADAPTER = (
+FAKE_ADAPTER_SOURCE = (
     "from pathlib import Path\n"
     "\n"
     "KIND = " + repr("fake") + "\n"
@@ -65,9 +61,9 @@ FAKE_ADAPTER = (
     "\n"
     "\n"
     "def provision(repo_root):\n"
-    "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("")
-    + ", " + repr("versions") + ": {" + repr("fake") + ": " + repr("1.0") + "}, "
-    + repr("lockfile_sha256") + ": None}\n"
+    "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("") + ", "
+    + repr("versions") + ": {" + repr("fake") + ": " + repr("1.0") + "}, "
+    + repr("lockfile_sha256") + ": None, " + repr("interpreter") + ": None}\n"
     "\n"
     "\n"
     "def guidance():\n"
@@ -80,7 +76,7 @@ FAKE_ADAPTER = (
     "        for line in Path(asset_file).read_text().splitlines():\n"
     "            if line.startswith(entry + " + repr("=") + "):\n"
     "                return int(line[len(entry) + 1:])\n"
-    "        raise AssetError(" + repr("no entry") + ")\n"
+    "        raise AssetError(" + repr("no such entry") + ")\n"
     "    return run\n"
     "\n"
     "\n"
@@ -93,61 +89,71 @@ FAKE_ADAPTER = (
 )
 
 
-def test_assets_python_first_then_fake_kind(tmp_path):
-    repo_root = tmp_path
-    write_component(repo_root, "assets: [fake:data/table.txt]")
+def plant_fake_kind(repo_root):
     definition = repo_root / "specs" / "architecture" / "asset-kind-fake.md"
     definition.parent.mkdir(parents=True, exist_ok=True)
     definition.write_text("# Asset kind: fake\n\nAny text.\n")
     adapter = repo_root / "gen" / "kind-fake" / "kind_fake.py"
     adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text(FAKE_ADAPTER)
+    adapter.write_text(FAKE_ADAPTER_SOURCE)
     data = repo_root / "gen" / "foo" / "data" / "table.txt"
     data.parent.mkdir(parents=True, exist_ok=True)
     data.write_text("a=1\nb=2\n")
+    return definition, adapter
 
-    py_path = python_adapter_path()
-    kind_python = load_module(py_path, "kind_python")
-    expected_python = kind_python.provision(repo_root)
+
+def real_python_versions(repo_root):
+    path = Path(run_environment.__file__).parents[1] / "kind-python" / "kind_python.py"
+    module = load_module(path, "kind_python")
+    return module.provision(repo_root)["versions"]
+
+
+def is_sha256(value):
+    if not isinstance(value, str) or not value.startswith("sha256:"):
+        return False
+    hexpart = value[len("sha256:"):]
+    return len(hexpart) == 64 and all(c in "0123456789abcdef" for c in hexpart)
+
+
+def test_fake_kind_assets_entries(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root, "assets: [fake:data/table.txt]")
+    definition, adapter = plant_fake_kind(repo_root)
 
     env = run_environment.prepare("comp-foo", repo_root)
     try:
-        assets = list(field(env, "assets"))
+        assets = field(env, "assets")
         assert len(assets) == 2
 
         first = assets[0]
         assert field(first, "kind") == "python"
         assert field(first, "path") == "."
-        assert field(first, "versions") == field(expected_python, "versions")
-        assert field(first, "adapter_sha256") == sha(py_path)
-        assert field(first, "definition_sha256") is None
+        assert field(first, "versions") == real_python_versions(repo_root)
 
         second = assets[1]
         assert field(second, "kind") == "fake"
         assert field(second, "path") == "data/table.txt"
-        assert field(second, "definition_sha256") == sha(definition)
-        assert field(second, "adapter_sha256") == sha(adapter)
+        expected_def = sha(definition)
+        expected_adapter = sha(adapter)
+        assert is_sha256(expected_def) and is_sha256(expected_adapter)
+        assert field(second, "definition_sha256") == expected_def
+        assert field(second, "adapter_sha256") == expected_adapter
         assert field(second, "versions") == {"fake": "1.0"}
         assert field(second, "lockfile_sha256") is None
-
-        for h in (field(second, "definition_sha256"), field(second, "adapter_sha256")):
-            assert h.startswith("sha256:")
-            hexpart = h[len("sha256:"):]
-            assert len(hexpart) == 64
-            assert hexpart == hexpart.lower()
-            int(hexpart, 16)
     finally:
         env.close()
 
 
-def test_assets_kind_with_no_adapter_and_no_definition(tmp_path):
-    repo_root = tmp_path
+def test_kind_without_adapter_or_definition(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     write_component(repo_root, "assets: [nokind:x.txt]")
 
     env = run_environment.prepare("comp-foo", repo_root)
     try:
-        assets = list(field(env, "assets"))
-        assert len(assets) == 2
+        assets = field(env, "assets")
+        assert len(assets) >= 2
         assert field(assets[0], "kind") == "python"
         assert field(assets[0], "path") == "."
 

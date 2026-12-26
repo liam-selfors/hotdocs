@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:64a5257796e1623c5e7837d3ff246a97de461e59d5fef19765507968b5d2b09c
+# hotdocs-criterion: sha256:6d54e06366cbedbc95aa64cc0529ff60b4abb767e2f191024b1b98ea2722031d
 import os
 import subprocess
 from pathlib import Path
@@ -22,7 +22,7 @@ def build_corpus(repo_root):
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
         "assets: [fake:data/table.txt]\n"
@@ -31,14 +31,17 @@ def build_corpus(repo_root):
         "\n"
         "# Foo\n",
     )
-    write(
-        repo_root / "specs" / "architecture" / "asset-kind-fake.md",
-        "# Fake kind\n\nAny text.\n",
-    )
+
+    write(repo_root / "specs" / "architecture" / "asset-kind-fake.md", "# Fake kind\n\nAny text.\n")
+
     kind_src = (
         "from pathlib import Path\n"
         "\n"
-        "KIND = 'fake'\n"
+        "KIND = " + repr("fake") + "\n"
+        "\n"
+        "\n"
+        "class AssetError(Exception):\n"
+        "    pass\n"
         "\n"
         "\n"
         "def layout_errors(asset_file):\n"
@@ -46,26 +49,29 @@ def build_corpus(repo_root):
         "\n"
         "\n"
         "def surface(asset_file):\n"
-        "    return {'names': []}\n"
+        "    return {" + repr("names") + ": []}\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {'ok': True, 'reason': '', 'versions': {'fake': '1.0'}, "
-        "'lockfile_sha256': None, 'interpreter': None}\n"
+        "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("") + ", "
+        + repr("versions") + ": {" + repr("fake") + ": " + repr("1.0") + "}, "
+        + repr("lockfile_sha256") + ": None, " + repr("interpreter") + ": None}\n"
         "\n"
         "\n"
         "def guidance():\n"
-        "    return {'generator': 'Fake generator text.', 'test_author': 'Fake test text.'}\n"
+        "    return {" + repr("generator") + ": " + repr("Fake generator text.") + ", "
+        + repr("test_author") + ": " + repr("Fake test author text.") + "}\n"
         "\n"
         "\n"
         "def asset_runner(asset_file):\n"
-        "    path = Path(asset_file)\n"
+        "    asset_file = Path(asset_file)\n"
         "\n"
         "    def run(entry, args):\n"
-        "        for line in path.read_text().splitlines():\n"
-        "            if line.startswith(entry + '='):\n"
-        "                return int(line[len(entry) + 1:])\n"
-        "        raise KeyError(entry)\n"
+        "        prefix = entry + " + repr("=") + "\n"
+        "        for line in asset_file.read_text().splitlines():\n"
+        "            if line.startswith(prefix):\n"
+        "                return int(line[len(prefix):])\n"
+        "        raise AssetError(" + repr("no entry ") + " + repr(entry))\n"
         "\n"
         "    return run\n"
         "\n"
@@ -78,90 +84,94 @@ def build_corpus(repo_root):
         "    return None\n"
     )
     write(repo_root / "gen" / "kind-fake" / "kind_fake.py", kind_src)
+
     driver_src = (
         "from pathlib import Path\n"
         "\n"
-        "NAME = 'fake'\n"
-        "FIXTURE = 'fake_session'\n"
-        "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return {'ok': True, 'reason': '', 'versions': {'fakedrv': '2.0'}, "
-        "'lockfile_sha256': None}\n"
+        "NAME = " + repr("fake") + "\n"
+        "FIXTURE = " + repr("fake_session") + "\n"
         "\n"
         "\n"
         "def guidance():\n"
-        "    return {'test_author': 'Fake driver text.'}\n"
+        "    return {" + repr("test_author") + ": " + repr("Fake driver text.") + "}\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("") + ", "
+        + repr("versions") + ": {" + repr("fakedrv") + ": " + repr("2.0") + "}, "
+        + repr("lockfile_sha256") + ": None}\n"
         "\n"
         "\n"
         "class _Session:\n"
         "    def __init__(self, repo_root):\n"
-        "        self.value = 'open'\n"
-        "        self._log = Path(repo_root) / 'closed.log'\n"
+        "        self.value = " + repr("open") + "\n"
+        "        self._log = Path(repo_root) / " + repr("closed.log") + "\n"
         "\n"
         "    def close(self):\n"
-        "        with open(self._log, 'a') as handle:\n"
-        "            handle.write('closed\\n')\n"
+        "        with open(self._log, " + repr("a") + ") as handle:\n"
+        "            handle.write(" + repr("closed\n") + ")\n"
         "\n"
         "\n"
         "def open_session(repo_root, work_dir):\n"
         "    return _Session(repo_root)\n"
     )
     write(repo_root / "gen" / "driver-fake" / "driver_fake.py", driver_src)
+
     write(repo_root / "gen" / "foo" / "data" / "table.txt", "a=1\nb=2\n")
 
 
-def inner_test_source():
-    expected = (
-        "asset_runner: 'other.txt' is not a declared asset "
-        "(declared: data/table.txt)"
-    )
-    return (
+def build_test_file(repo_root):
+    expected_message = "asset_runner: 'other.txt' is not a declared asset (declared: data/table.txt)"
+    src = (
         "import pytest\n"
         "\n"
         "\n"
-        "def test_asset_and_driver(asset_runner, fake_session):\n"
+        "def test_runner_and_session(asset_runner, fake_session):\n"
         "    assert asset_runner(" + repr("data/table.txt") + ")(" + repr("b") + ", []) == 2\n"
         "    assert fake_session.value == " + repr("open") + "\n"
         "\n"
         "\n"
         "def test_undeclared_asset(asset_runner):\n"
-        "    with pytest.raises(KeyError) as info:\n"
+        "    with pytest.raises(KeyError) as excinfo:\n"
         "        asset_runner(" + repr("other.txt") + ")\n"
-        "    assert info.value.args[0] == " + repr(expected) + "\n"
+        "    assert excinfo.value.args[0] == " + repr(expected_message) + "\n"
     )
+    path = repo_root / "test_inner_runenv.py"
+    write(path, src)
+    return path
 
 
 def test_ac_runenv_004(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)
+    test_file = build_test_file(repo_root)
 
-    test_file = repo_root / "inner_tests" / "test_inner_runenv.py"
-    write(test_file, inner_test_source())
-
-    env = run_environment.prepare("comp-foo", repo_root)
+    env_obj = run_environment.prepare("comp-foo", repo_root)
     try:
-        assert field(env, "ok") is True, field(env, "failure_message")
-        plugin_dir = field(env, "plugin_dir")
-        assert plugin_dir
-        interpreter = field(env, "interpreter")
+        assert field(env_obj, "ok") is True, field(env_obj, "failure_message")
+        plugin_dir = field(env_obj, "plugin_dir")
+        assert plugin_dir is not None
+        interpreter = field(env_obj, "interpreter")
         assert interpreter
 
-        run_env = dict(os.environ)
-        run_env["PYTHONPATH"] = str(plugin_dir)
-        run_env.update(env.env_for(repo_root / "gen" / "foo"))
+        env = dict(os.environ)
+        env.pop("PYTEST_ADDOPTS", None)
+        env["PYTHONPATH"] = str(plugin_dir)
+        extra = env_obj.env_for(repo_root / "gen" / "foo")
+        for key, value in extra.items():
+            env[key] = value
 
-        cmd = [interpreter, "-m", "pytest"] + list(env.pytest_args()) + [
-            "-q",
+        cmd = [str(interpreter), "-m", "pytest"] + list(env_obj.pytest_args()) + [
             "-p",
             "no:cacheprovider",
+            "-q",
             str(test_file),
         ]
         proc = subprocess.run(
             cmd,
             cwd=str(repo_root),
-            env=run_env,
+            env=env,
             capture_output=True,
             text=True,
             timeout=300,
@@ -172,6 +182,6 @@ def test_ac_runenv_004(tmp_path):
         assert closed_log.is_file()
         assert closed_log.read_text().splitlines() == ["closed"]
     finally:
-        env.close()
+        env_obj.close()
 
     assert not Path(plugin_dir).exists()

@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:1751aeba474fd6c4014c2f30520789098afa0e20e28421a345e8496adf29f3e7",
+  "spec_bundle_hash": "sha256:91f24260abaa77f7614ce06998c1f6df0bda4ff5d28c9a0a8b202abe3c888d47",
   "spec_bundle_parts": {
-    "spec": "sha256:1751aeba474fd6c4014c2f30520789098afa0e20e28421a345e8496adf29f3e7",
+    "spec": "sha256:91f24260abaa77f7614ce06998c1f6df0bda4ff5d28c9a0a8b202abe3c888d47",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T00:45:38Z",
+  "generated_at": "2026-12-26T04:38:06Z",
   "verification_run_id": "run-environment-attempt-1",
   "verification_report": {
     "component_id": "comp-run-environment",
@@ -106,6 +106,12 @@
         "covers": "R-RUNENV-011",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-012",
+        "covers": "R-RUNENV-012",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -119,32 +125,40 @@
       "R-RUNENV-008": "pass",
       "R-RUNENV-009": "pass",
       "R-RUNENV-010": "pass",
-      "R-RUNENV-011": "pass"
+      "R-RUNENV-011": "pass",
+      "R-RUNENV-012": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8490566037735849,
+    "mutation_score": 0.8445945945945946,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 106,
-    "mutation_killed": 90,
+    "mutation_mutants": 148,
+    "mutation_killed": 125,
     "mutation_survivors": [
-      "run_environment.py:170: True -> False",
-      "run_environment.py:511: not call.args or not isinstance(call.args[0], (ast.List, ast.Tuple)) -> not call.args and (not isinstance(call.args[0], (ast.List, ast.Tuple)))",
-      "run_environment.py:514: bool(elts) and isinstance(elts[0], ast.Constant) and (elts[0].value in ('kill', 'pkill')) -> bool(elts) or isinstance(elts[0], ast.Constant) or elts[0].value in ('kill', 'pkill')",
-      "run_environment.py:519: qualified in _SIGNAL_FUNCS -> qualified not in _SIGNAL_FUNCS",
-      "run_environment.py:199: report is None -> report is not None",
-      "run_environment.py:286: True -> False",
-      "run_environment.py:512: False -> True",
-      "run_environment.py:216: True -> False",
-      "run_environment.py:234: False -> True",
-      "run_environment.py:235: False -> True",
-      "run_environment.py:236: False -> True",
-      "run_environment.py:394: False -> True",
-      "run_environment.py:261: True -> False",
-      "run_environment.py:332: True -> False",
-      "run_environment.py:439: True -> False",
-      "run_environment.py:542: isinstance(c.func, ast.Name) and c.func.id in names -> isinstance(c.func, ast.Name) or c.func.id in names"
+      "run_environment.py:156: True -> False",
+      "run_environment.py:459: isinstance(func, ast.Name) and func.id in names -> isinstance(func, ast.Name) or func.id in names",
+      "run_environment.py:505: is_subprocess(call.func) and call.args -> is_subprocess(call.func) or call.args",
+      "run_environment.py:510: False -> True",
+      "run_environment.py:211: False -> True",
+      "run_environment.py:212: False -> True",
+      "run_environment.py:212: False -> True",
+      "run_environment.py:213: False -> True",
+      "run_environment.py:213: False -> True",
+      "run_environment.py:214: False -> True",
+      "run_environment.py:214: False -> True",
+      "run_environment.py:290: failure is not None -> failure is None",
+      "run_environment.py:384: False -> True",
+      "run_environment.py:498: func.id in subprocess_names -> func.id not in subprocess_names",
+      "run_environment.py:507: isinstance(first, (ast.List, ast.Tuple)) and bool(first.elts) and isinstance(first.elts[0], ast.Constant) and (first.elts[0].value in ('kill', 'pkill')) -> isinstance(first, (ast.List, ast.Tuple)) or bool(first.elts) or isinstance(first.elts[0], ast.Constant) or (first.elts[0].value in ('kill', 'pkill'))",
+      "run_environment.py:609: os.stat(f'/proc/{pid}').st_uid != uid -> os.stat(f'/proc/{pid}').st_uid == uid",
+      "run_environment.py:239: True -> False",
+      "run_environment.py:338: True -> False",
+      "run_environment.py:423: exc.stdout or b'' -> exc.stdout and b''",
+      "run_environment.py:423: exc.stderr or b'' -> exc.stderr and b''",
+      "run_environment.py:450: module_names[node.module] is None -> module_names[node.module] is not None",
+      "run_environment.py:539: True -> False",
+      "run_environment.py:519: isinstance(c.func, ast.Name) and c.func.id in signalling_names -> isinstance(c.func, ast.Name) or c.func.id in signalling_names"
     ],
     "assets": [
       {
@@ -193,8 +207,15 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
+        "line": 115
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -530,18 +551,19 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/run-environment/run_environment.py": "sha256:757f7d82d821748f4370198622bd8ee643756bb4e0630297b36430950f42b1da",
-    "verification/run-environment/generated-test/test_ac_runenv_001.py": "sha256:74d80da679ecdec04ff38a1dcf0c0c4b940aef48a50d73c1e8229783e465e56b",
-    "verification/run-environment/generated-test/test_ac_runenv_002.py": "sha256:2dcae493801506bf986720025c32968e557ac48b3fffe4bb7c7c54217fd8684c",
-    "verification/run-environment/generated-test/test_ac_runenv_003.py": "sha256:49a61ca02123e8efb9ca218e1b7e830c0295d14aae46bf5f21252ae9980acd74",
-    "verification/run-environment/generated-test/test_ac_runenv_004.py": "sha256:51da437bd6f7ddbfa9258b9aa16b6dde42a77775b9592d5ff278f5d604145449",
-    "verification/run-environment/generated-test/test_ac_runenv_005.py": "sha256:98ca55b24969b752cf27e61c17a4efe6bf5b684201ed6fe7fd175a9483976b38",
-    "verification/run-environment/generated-test/test_ac_runenv_006.py": "sha256:17437411135dba9b356f4dfc2d5abb674ac7104afa85ef0d50f1c9697b28f7c0",
-    "verification/run-environment/generated-test/test_ac_runenv_007.py": "sha256:a71cfda3a1789f26b1cbbd328128814579537d4c345a3ca93d25a85bcae29f8d",
-    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:3fac224471be177fc59ca5c2d957eba37446c7d837812bd86c3d41f376e262aa",
-    "verification/run-environment/generated-test/test_ac_runenv_009.py": "sha256:05e324ab7ff1efac737ccdf4739c973bf73d6656049d278c89dc08403bd4f6a6",
-    "verification/run-environment/generated-test/test_ac_runenv_010.py": "sha256:252a830ac37f162c2abf9bc30d354e9fc946cf730f2c683ba84ee96b6d045bc5",
-    "verification/run-environment/generated-test/test_ac_runenv_011.py": "sha256:0f32d09c8ec5fc2d120dc092ecd848f2fd840f4e9ba3c3061d672eba33194373"
+    "gen/run-environment/run_environment.py": "sha256:7ae49be9e6e72b5ed65d02e45af14f1f528d5d4fa87ffc8bf8d340a1ec75a7bc",
+    "verification/run-environment/generated-test/test_ac_runenv_001.py": "sha256:56512606acebf13c905f05eeb7fccc49f82580dbec0dcb1fbc1fa18b68e571f2",
+    "verification/run-environment/generated-test/test_ac_runenv_002.py": "sha256:ef95b071e2036563780c45b0fe83298cfba72c398465fa2054cd58c9985a031c",
+    "verification/run-environment/generated-test/test_ac_runenv_003.py": "sha256:dd107dcf16915a7ee8c316e9debeb8fc1f1ebc1f3ad4b96a3da31a5a6cab82f7",
+    "verification/run-environment/generated-test/test_ac_runenv_004.py": "sha256:943d86de7d6878b0735653a2e9ad60b1a326c996aa7add34196bf34140aa83db",
+    "verification/run-environment/generated-test/test_ac_runenv_005.py": "sha256:be2a93b3abff710d37494cdd9a8e59458cc45082c222bd6f79e5244c71f5fac1",
+    "verification/run-environment/generated-test/test_ac_runenv_006.py": "sha256:219acf7324e3d36fa7383156b38fffd04a649760f307b22cd6a1de029f597a36",
+    "verification/run-environment/generated-test/test_ac_runenv_007.py": "sha256:99a7433db57dad68620562dee55a2d3d2a7722f5515791ed64d597987cfa6333",
+    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:04224bd82cb357133223b257628f3d37006af744bdfd610d43368aa49924b0a3",
+    "verification/run-environment/generated-test/test_ac_runenv_009.py": "sha256:e75d92add84c91608980b8a64ce0862d1c910ddd96b474a4193a3d202cb37790",
+    "verification/run-environment/generated-test/test_ac_runenv_010.py": "sha256:bc6fac31aff87377506bf915c26be75555fa9d86434bd8510b5c009821584721",
+    "verification/run-environment/generated-test/test_ac_runenv_011.py": "sha256:1c782292596b977905edcde3314e5af92e7e1888be598398967b14f6ae670c4f",
+    "verification/run-environment/generated-test/test_ac_runenv_012.py": "sha256:afcbb275be7a544f4f89394c2c4133376017560da396d42d7872243a093092fd"
   },
   "depends_on": []
 }
