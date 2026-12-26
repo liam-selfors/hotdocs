@@ -179,6 +179,11 @@ keep the danger out instead:
   in `signal_sites_skipped`, and is neither killed nor a survivor.
 - **One job.** Mutants run one at a time.
 
+Mutants also run one at a time when the caller contains the run (`tool`
+null, `contained by the caller`): every job then shares the caller's
+box, and a mutant in one job could still stop another job's run and
+turn its survivor into a kill. Parallel jobs need a box per run.
+
 **Stand-in tools, for tests.** A test of a component that starts runs
 checks containment without a real box, and never stands in for
 `run-environment` itself: it makes a directory `bin` with an executable

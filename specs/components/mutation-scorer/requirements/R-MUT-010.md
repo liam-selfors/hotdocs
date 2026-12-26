@@ -6,7 +6,7 @@
   `prefix(writable=<the job's tmp>)`, whose working directory is
   `<that tmp>/gen/<slug>`, and the baseline, faulty-test and coverage
   runs with `prefix()` (`specs/architecture/run-environment.md`,
-  "Containing a run", `D459`). When `contained` is false it MUST run one
-  job, and MUST make no mutant on a line `signalling_lines` gives for
+  "Containing a run", `D459`). Whenever `tool` is null it MUST run one
+  job, and when `contained` is false it MUST also make no mutant on a line `signalling_lines` gives for
   its file, counting each such Python site in `signal_sites_skipped`.
   `containment` is that call's `note`.

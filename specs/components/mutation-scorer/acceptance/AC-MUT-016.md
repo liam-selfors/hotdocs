@@ -33,3 +33,12 @@ Given qux.py defining tidy(ps), whose body is "for p in ps:" then
 When score is called with that test
 Then signal_sites_skipped is 1, mutants is 1, and no survivor names the
   line of p > 0
+
+Given HOTDOCS_CONTAINED set to "1", qux.py defining a(x) returning
+  x + 1, b(x) returning x * 3 and c(x) returning x - 2, one test
+  asserting all three and appending os.getcwd() to the log,
+  HOTDOCS_MUTATION_JOBS "2", and no stand-in on PATH
+When score is called with that test
+Then mutants is 3, killed is 3, containment is "contained by the
+  caller", and every run's working directory is the same one directory
+```
