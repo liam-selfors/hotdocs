@@ -1,8 +1,12 @@
-# hotdocs-criterion: sha256:bfe4fec30b0cc089761bb593187d4956e03a50737fb76496d666953b9afb7693
+# hotdocs-criterion: sha256:dfa9c28e96486c78ebcf054e7982b3d84891a56052eb695a02c2aa5fc3667826
 import importlib.util
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 import mutation_scorer
 
@@ -19,128 +23,167 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-QUX_SOURCE = (
-    "from pathlib import Path\n"
-    "\n"
-    "ROOT = Path(__file__).resolve().parents[2]\n"
-    "DRY = True\n"
-    "\n"
-    "\n"
-    "def tidy():\n"
-    "    p = ROOT / " + repr("data") + " / " + repr("keep.txt") + "\n"
-    "    if not DRY:\n"
-    "        p.unlink()\n"
-    "    return p.read_text()\n"
-    "\n"
-    "\n"
-    "def spare(a, b):\n"
-    "    return a + b\n"
-)
-
-SPARE_SITE = "qux.py:15: a + b -> a - b"
-
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-qux\n"
-    "title: Qux\n"
-    "status: draft\n"
-    "owners: [qux-team]\n"
-    "sealed: true\n"
-    "source_path: legacy/qux/\n"
-    "---\n"
-    "\n"
-    "# Qux\n"
-)
-
-
-def _write_repo(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(COMPONENT_MD)
-    code_dir = repo_root / "gen" / "qux"
-    code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text(QUX_SOURCE)
-    data_dir = repo_root / "data"
-    data_dir.mkdir(parents=True)
-    (data_dir / "keep.txt").write_text("x")
-
-
-def _write_test(tests_dir, check_big):
-    tests_dir.mkdir(parents=True, exist_ok=True)
-    body = (
-        "import qux\n"
-        "\n"
-        "\n"
-        "def test_tidy():\n"
-        "    assert qux.tidy() == " + repr("x") + "\n"
-    )
-    if check_big:
-        body += "    assert not (qux.ROOT / " + repr("big") + ").exists()\n"
-    path = tests_dir / "test_keep.py"
-    path.write_text(body)
-    return path.resolve()
-
-
-def _run_score(repo_root, tests):
-    run_env_path = (
+def load_run_environment():
+    path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
         / "run_environment.py"
     )
-    run_environment = load_module(run_env_path, "run_environment")
+    return load_module(path, "run_environment")
+
+
+QUX_LINES = [
+    "from pathlib import Path",
+    "",
+    "ROOT = Path(__file__).resolve().parents[2]",
+    "DRY = True",
+    "",
+    "",
+    "def tidy():",
+    "    p = ROOT / " + repr("data") + " / " + repr("keep.txt"),
+    "    if not DRY:",
+    "        p.unlink()",
+    "    return p.read_text()",
+    "",
+    "",
+    "def spare(a, b):",
+    "    return a + b",
+    "",
+]
+
+QUX_SOURCE = "\n".join(QUX_LINES)
+SPARE_LINE = QUX_LINES.index("    return a + b") + 1
+SPARE_SURVIVOR = "qux.py:" + str(SPARE_LINE) + ": a + b -> a - b"
+
+
+def write_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / "qux"
+    comp.mkdir(parents=True)
+    (comp / "component.md").write_text(
+        "---\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n"
+    )
+    code = repo_root / "gen" / "qux"
+    code.mkdir(parents=True)
+    (code / "qux.py").write_text(QUX_SOURCE)
+    data = repo_root / "data"
+    data.mkdir(parents=True)
+    (data / "keep.txt").write_text("x")
+
+
+def write_test(tests_dir, name, body_lines):
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    path = tests_dir / name
+    path.write_text("\n".join(["import qux", "", ""] + body_lines + [""]))
+    return str(path.resolve())
+
+
+def run_score(repo_root, tests):
+    run_environment = load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
-        return mutation_scorer.score("comp-qux", repo_root, [str(t) for t in tests], environment)
+        return mutation_scorer.score("comp-qux", repo_root, tests, environment)
     finally:
         environment.close()
 
 
-def _git(repo_root, *args):
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
-        cwd=str(repo_root),
-        check=True,
-        capture_output=True,
+def find_git():
+    found = shutil.which("git")
+    if found:
+        return found
+    if os.path.exists("/usr/bin/git"):
+        return "/usr/bin/git"
+    return None
+
+
+def git(git_exe, repo_root, *args):
+    cmd = [
+        git_exe,
+        "-c", "user.name=test",
+        "-c", "user.email=test@example.com",
+        "-c", "commit.gpgsign=false",
+        "-c", "init.defaultBranch=main",
+    ] + list(args)
+    subprocess.run(cmd, cwd=str(repo_root), check=True, capture_output=True)
+
+
+def test_ac_mut_009_copy_outside_git_restored_between_mutants(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_fixture(repo_root)
+    test_path = write_test(
+        tmp_path / "tests",
+        "test_qux_tidy.py",
+        [
+            "def test_tidy():",
+            "    assert qux.tidy() == " + repr("x"),
+        ],
     )
 
+    result = run_score(repo_root, [test_path])
 
-def test_mutant_deleting_a_file_acts_on_its_copy_only_and_copy_is_restored(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    repo_root = (tmp_path / "repo").resolve()
-    _write_repo(repo_root)
-    test_file = _write_test(tmp_path / "tests", check_big=False)
-
-    result = _run_score(repo_root, [test_file])
-
-    assert (repo_root / "data" / "keep.txt").read_text() == "x"
+    keep = repo_root / "data" / "keep.txt"
+    assert keep.is_file()
+    assert keep.read_text() == "x"
     assert field(result, "mutation_error") is None
-    assert field(result, "survivors") == [SPARE_SITE]
+    assert list(field(result, "survivors")) == [SPARE_SURVIVOR]
     mutants = field(result, "mutants")
     killed = field(result, "killed")
     assert mutants >= 2
-    assert killed == mutants - 1
+    assert mutants - killed == 1
 
 
-def test_git_sandbox_copies_only_listed_files_and_leaves_repo_unchanged(tmp_path, monkeypatch):
+def test_ac_mut_009_git_copy_leaves_ignored_and_repo_files(tmp_path, monkeypatch):
+    git_exe = find_git()
+    if git_exe is None:
+        pytest.skip("git is not available")
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    repo_root = (tmp_path / "repo").resolve()
-    _write_repo(repo_root)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_fixture(repo_root)
     (repo_root / ".gitignore").write_text("big/\n")
-    (repo_root / "big").mkdir()
-    blob = repo_root / "big" / "blob.txt"
-    blob.write_text("blob contents")
+    big = repo_root / "big"
+    big.mkdir()
+    blob = big / "blob.txt"
+    blob.write_bytes(b"blob contents\n")
+
+    git(git_exe, repo_root, "init", "-q")
+    git(git_exe, repo_root, "add", "-A")
+    git(git_exe, repo_root, "commit", "-q", "-m", "fixture")
+
+    keep = repo_root / "data" / "keep.txt"
+    keep_bytes = keep.read_bytes()
     blob_bytes = blob.read_bytes()
+    blob_mtime = blob.stat().st_mtime_ns
 
-    _git(repo_root, "init", "-q")
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "fixture")
+    test_path = write_test(
+        tmp_path / "tests",
+        "test_qux_tidy_git.py",
+        [
+            "def test_tidy():",
+            "    assert qux.tidy() == " + repr("x"),
+            "    assert not (qux.ROOT / " + repr("big") + ").exists()",
+        ],
+    )
 
-    test_file = _write_test(tmp_path / "tests", check_big=True)
-
-    result = _run_score(repo_root, [test_file])
+    result = run_score(repo_root, [test_path])
 
     assert field(result, "mutation_error") is None
-    assert field(result, "faulty_tests") == []
-    assert (repo_root / "data" / "keep.txt").read_text() == "x"
+    assert list(field(result, "faulty_tests")) == []
+    assert keep.is_file()
+    assert keep.read_bytes() == keep_bytes
+    assert keep.read_text() == "x"
+    assert blob.is_file()
     assert blob.read_bytes() == blob_bytes
+    assert blob.stat().st_mtime_ns == blob_mtime

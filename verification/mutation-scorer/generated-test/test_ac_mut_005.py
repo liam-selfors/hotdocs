@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c2b5d974be8f37a196ced071dcd3f6cbbfb38e852d11783d2f51f732e028e1ca
+# hotdocs-criterion: sha256:46d2d1c7b52291a4678175ef6bb2fa39a9400f4d9b4bb3fb3bcaa5900e2b677a
 import importlib.util
 import sys
 from pathlib import Path
@@ -56,12 +56,12 @@ FAKE_ADAPTER = (
     "\n"
     "\n"
     "def apply_site(asset_file, site):\n"
-    "    p = Path(asset_file)\n"
-    "    lines = p.read_text().splitlines()\n"
-    "    index = int(site['description'].split(':', 1)[0]) - 1\n"
-    "    key, value = lines[index].split('=', 1)\n"
-    "    lines[index] = key + '=' + str(int(value) + 1)\n"
-    "    p.write_text('\\n'.join(lines) + '\\n')\n"
+    "    number = int(site['description'].split(':', 1)[0])\n"
+    "    path = Path(asset_file)\n"
+    "    lines = path.read_text().splitlines()\n"
+    "    key, value = lines[number - 1].split('=', 1)\n"
+    "    lines[number - 1] = key + '=' + str(int(value) + 1)\n"
+    "    path.write_text('\\n'.join(lines) + '\\n')\n"
 )
 
 
@@ -82,6 +82,7 @@ def build_fixture(tmp_path):
         "\n"
         "# Qux\n"
     )
+
     arch = repo_root / "specs" / "architecture"
     arch.mkdir(parents=True)
     (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nA fake kind for tests.\n")
@@ -92,23 +93,23 @@ def build_fixture(tmp_path):
 
     code_dir = repo_root / "gen" / "qux"
     (code_dir / "data").mkdir(parents=True)
-    (code_dir / "qux.py").write_text("def a(x):\n    return x + 1\n")
+    (code_dir / "qux.py").write_text("def a(x):\n    return x\n")
     (code_dir / "data" / "table.txt").write_text("a=1\nb=2\n")
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_pass.py"
+    test_file = tests_dir / "test_qux_passing.py"
     test_file.write_text(
         "import qux\n"
         "\n"
         "\n"
-        "def test_a():\n"
-        "    assert qux.a(1) == " + repr(2) + "\n"
+        "def test_a_returns_its_argument():\n"
+        "    assert qux.a(3) == 3\n"
     )
     return repo_root, test_file
 
 
-def test_ac_mut_005_adapter_strength_sites_raising_is_adapter_failure(tmp_path):
+def test_ac_mut_005_adapter_strength_sites_failure(tmp_path):
     repo_root, test_file = build_fixture(tmp_path)
 
     run_env_path = (
@@ -127,6 +128,9 @@ def test_ac_mut_005_adapter_strength_sites_raising_is_adapter_failure(tmp_path):
         )
 
         assert field(result, "mutation_score") is None
-        assert field(result, "mutation_error") == "fake adapter failed: ValueError: bad site"
+        assert (
+            field(result, "mutation_error")
+            == "fake adapter failed: ValueError: bad site"
+        )
     finally:
         environment.close()

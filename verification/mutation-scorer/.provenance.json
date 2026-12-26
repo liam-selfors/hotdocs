@@ -1,22 +1,12 @@
 {
-  "spec_bundle_hash": "sha256:cccc5fbb2e2c844b6fa37b0954a8c575164fbdd940f252c8878a5a596be33671",
+  "spec_bundle_hash": "sha256:265b29879e8d40b9a79a88517490feeb1a18125d1c5564ce1e7eafe7e2e0e017",
   "spec_bundle_parts": {
-    "spec": "sha256:188f2c37e9673b2358aaf8eecc5dfc2f11f2b7edbdfb58a650858e1134a4d8bc",
-    "dependency_code": "sha256:880246a6fe8be99bad1618c78a7ab34e99920a4852cca3811563b726fd8cdd7b"
+    "spec": "sha256:8bd851480a15a94e4fbcbc4715ebd9b5083e4aebf5cc15018eb671495c7df0ea",
+    "dependency_code": "sha256:8b2f7f44f514d35f697d6d6420612b97ad7b7415c3a784858f87006158bc31d5"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": [
-    "R-MUT-001",
-    "R-MUT-002",
-    "R-MUT-003",
-    "R-MUT-004",
-    "R-MUT-005",
-    "R-MUT-006",
-    "R-MUT-007",
-    "R-MUT-008",
-    "R-MUT-009"
-  ],
+  "retry_feedback": null,
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -25,40 +15,12 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 2,
+  "attempts": 1,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "verification_failed",
-      "retry_feedback": [],
-      "error_category": null,
-      "failed_requirements": [
-        "R-MUT-001",
-        "R-MUT-002",
-        "R-MUT-003",
-        "R-MUT-004",
-        "R-MUT-005",
-        "R-MUT-006",
-        "R-MUT-007",
-        "R-MUT-008",
-        "R-MUT-009"
-      ],
-      "transcript_sha256": null
-    },
-    {
-      "number": 2,
       "outcome": "passed",
-      "retry_feedback": [
-        "R-MUT-001",
-        "R-MUT-002",
-        "R-MUT-003",
-        "R-MUT-004",
-        "R-MUT-005",
-        "R-MUT-006",
-        "R-MUT-007",
-        "R-MUT-008",
-        "R-MUT-009"
-      ],
+      "retry_feedback": [],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -74,8 +36,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-25T23:41:43Z",
-  "verification_run_id": "mutation-scorer-attempt-2",
+  "generated_at": "2026-12-26T08:46:27Z",
+  "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
     "criteria": [
@@ -168,6 +130,30 @@
         "covers": "R-MUT-009",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-MUT-016",
+        "covers": "R-MUT-010",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-MUT-017",
+        "covers": "R-MUT-002",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-MUT-018",
+        "covers": "R-MUT-008",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-MUT-019",
+        "covers": "R-MUT-009",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -179,32 +165,41 @@
       "R-MUT-006": "pass",
       "R-MUT-007": "pass",
       "R-MUT-008": "pass",
-      "R-MUT-009": "pass"
+      "R-MUT-009": "pass",
+      "R-MUT-010": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9248826291079812,
+    "mutation_score": 0.8636363636363636,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 213,
-    "mutation_killed": 197,
+    "mutation_mutants": 176,
+    "mutation_killed": 152,
     "mutation_survivors": [
-      "mutation_scorer.py:635: time.time() - float(stamp) > limit -> time.time() - float(stamp) <= limit",
-      "mutation_scorer.py:883: 10 * self.baseline_time -> 10 / self.baseline_time",
-      "mutation_scorer.py:614: proc.poll() is None -> proc.poll() is not None",
-      "mutation_scorer.py:635: time.time() - float(stamp) -> time.time() + float(stamp)",
-      "mutation_scorer.py:246: True -> False",
-      "mutation_scorer.py:246: True -> False",
-      "mutation_scorer.py:380: self.tmp / rel -> self.tmp * rel",
-      "mutation_scorer.py:611: entries - job.base[0] -> entries + job.base[0]",
-      "mutation_scorer.py:617: True -> False",
-      "mutation_scorer.py:722: stripped.startswith(fence) and set(stripped) == {fence[0]} -> stripped.startswith(fence) or set(stripped) == {fence[0]}",
-      "mutation_scorer.py:727: k < len(lines) -> k >= len(lines)",
-      "mutation_scorer.py:263: False -> True",
-      "mutation_scorer.py:598: now - counted >= 1.0 -> now - counted < 1.0",
-      "mutation_scorer.py:267: False -> True",
-      "mutation_scorer.py:286: False -> True",
-      "mutation_scorer.py:598: now - counted -> now + counted"
+      "mutation_scorer.py:245: outcome.returncode < 0 -> outcome.returncode >= 0",
+      "mutation_scorer.py:250: '\\n' + '\\n'.join(outcome.output.splitlines()[-40:]) -> '\\n' - '\\n'.join(outcome.output.splitlines()[-40:])",
+      "mutation_scorer.py:541: False -> True",
+      "mutation_scorer.py:610: time.monotonic() + 1.0 -> time.monotonic() - 1.0",
+      "mutation_scorer.py:685: not _passed(outcome) or not os.path.exists(out) -> not _passed(outcome) and (not os.path.exists(out))",
+      "mutation_scorer.py:779: site.location is None or self.coverage is None -> site.location is None and self.coverage is None",
+      "mutation_scorer.py:612: deadline - time.monotonic() -> deadline + time.monotonic()",
+      "mutation_scorer.py:622: time.monotonic() >= next_count -> time.monotonic() < next_count",
+      "mutation_scorer.py:768: lines[:1] == ['---'] and '---' in lines[1:] -> lines[:1] == ['---'] or '---' in lines[1:]",
+      "mutation_scorer.py:303: True -> False",
+      "mutation_scorer.py:588: time.monotonic() - start -> time.monotonic() + start",
+      "mutation_scorer.py:625: time.monotonic() + 1.0 -> time.monotonic() - 1.0",
+      "mutation_scorer.py:268: i + 1 -> i - 1",
+      "mutation_scorer.py:393: st.st_size != entry[0] -> st.st_size == entry[0]",
+      "mutation_scorer.py:473: True -> False",
+      "mutation_scorer.py:502: d != '__pycache__' -> d == '__pycache__'",
+      "mutation_scorer.py:584: proc.poll() is None -> proc.poll() is not None",
+      "mutation_scorer.py:649: 10 * outcome.added[0] -> 10 / outcome.added[0]",
+      "mutation_scorer.py:650: 2 * 1024 ** 3 -> 2 / 1024 ** 3",
+      "mutation_scorer.py:650: 10 * outcome.added[1] -> 10 / outcome.added[1]",
+      "mutation_scorer.py:852: True -> False",
+      "mutation_scorer.py:342: total // _MB -> total % _MB",
+      "mutation_scorer.py:594: total - job.base_bytes -> total + job.base_bytes",
+      "mutation_scorer.py:713: i + 1 -> i - 1"
     ],
     "assets": [
       {
@@ -253,8 +248,15 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": false,
-    "matches": [],
+    "flagged": true,
+    "matches": [
+      {
+        "rule_id": "Hex High Entropy String",
+        "risk_tier": "low",
+        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
+        "line": 115
+      }
+    ],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -590,22 +592,26 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/mutation-scorer/mutation_scorer.py": "sha256:901fe50a7bd28753a5fc531ea946c7f7626bbe77825e920e8bfab640cb80b8a3",
-    "verification/mutation-scorer/generated-test/test_ac_mut_001.py": "sha256:739fc169692816ef1e3557a11df92365656fa231f5c2262272d10a178e487d16",
-    "verification/mutation-scorer/generated-test/test_ac_mut_002.py": "sha256:54ddbe1242e35b0bd40b751d84e87a9ce6462d7b4f5f89ba7d593706eb558dfc",
-    "verification/mutation-scorer/generated-test/test_ac_mut_003.py": "sha256:d6171b35a2a010e60a351c638a2d28acd29bc5a33a9d8cb19bc4f2463d020910",
-    "verification/mutation-scorer/generated-test/test_ac_mut_004.py": "sha256:9bbf0bda1d5cee3003824eb68fa1a9141fcad031a374f66ae058f8a6968fd413",
-    "verification/mutation-scorer/generated-test/test_ac_mut_005.py": "sha256:1a11df5418c89f768ea0434f15af69b161a2f782eaf23d46f36e9f17a5f569fd",
-    "verification/mutation-scorer/generated-test/test_ac_mut_006.py": "sha256:2a01cce68a1e0a0d3ae37cb02274687724ab775b6feddcceedbcd354c9b96eb5",
-    "verification/mutation-scorer/generated-test/test_ac_mut_007.py": "sha256:2f62852587348e4f037bfa7509cc1132c1348b61d4950be9717c80d58b3932a4",
-    "verification/mutation-scorer/generated-test/test_ac_mut_008.py": "sha256:688eacd3a4ea5b839e204a7d62ca072e5e24b4bd6eee3e8eae805ff3b9e77d7e",
-    "verification/mutation-scorer/generated-test/test_ac_mut_009.py": "sha256:841e6ee929eda3f2fdbced429cbb5e71c63d25f04190c9e7abdd442a669014a8",
-    "verification/mutation-scorer/generated-test/test_ac_mut_010.py": "sha256:768091c7c8b4dce9a162716ce737ca979d1aae86f16a1d4fb4257db752255dda",
-    "verification/mutation-scorer/generated-test/test_ac_mut_011.py": "sha256:2ce56fab15a9ab19736f2e5cc3c71065e498f83ed27d52d97421532e00ca371a",
-    "verification/mutation-scorer/generated-test/test_ac_mut_012.py": "sha256:6e28da54f4bc0e910033b08804e0a1ac4481a2f29df2fd9555142caa2e260632",
-    "verification/mutation-scorer/generated-test/test_ac_mut_013.py": "sha256:9e6614fc0c7e2fe24c86de17d53a51f3721932f3667dbbf90b313ef00235e2b1",
-    "verification/mutation-scorer/generated-test/test_ac_mut_014.py": "sha256:9d7e12103eea8655c760b1635d93354780f363251b6bda33105b5df2ef31b428",
-    "verification/mutation-scorer/generated-test/test_ac_mut_015.py": "sha256:131ef8392fa82f491c2b56af5f010a4527faccf9a08dcb28320ee34d2b88fd1f"
+    "gen/mutation-scorer/mutation_scorer.py": "sha256:ba5ba283777655eb056ef158d57f5bd426a0c93273e8b6f56797981fcbd75583",
+    "verification/mutation-scorer/generated-test/test_ac_mut_001.py": "sha256:dd6bd12e2474a1ea1064680224f2eebfcff2197a8def2a0a305541070f3b9e4e",
+    "verification/mutation-scorer/generated-test/test_ac_mut_002.py": "sha256:c1ff6cde22872687e0bb75cdbf0c27700bf10a20824e1f7448f5712ec8ce7f7c",
+    "verification/mutation-scorer/generated-test/test_ac_mut_003.py": "sha256:783caaaf00a7248f465ed6581944d89829779eabe3aef2b2d89dde62051cc3e2",
+    "verification/mutation-scorer/generated-test/test_ac_mut_004.py": "sha256:c7ab879baac445515026ed1615158f4d6718e8869698c0a715beed288c0287b0",
+    "verification/mutation-scorer/generated-test/test_ac_mut_005.py": "sha256:6fe92dd31a9029e8b38dd0655a65bcfa882e61e7d2fb9529fa3019867267ff97",
+    "verification/mutation-scorer/generated-test/test_ac_mut_006.py": "sha256:0b409141cef05483d651d13f2f0ae62e583e0df9b0501d7e456ce8ecbed706dd",
+    "verification/mutation-scorer/generated-test/test_ac_mut_007.py": "sha256:d3a4e0fe060c79827fd33e119cdc66423d8754e78e3d651007697a0918169c3c",
+    "verification/mutation-scorer/generated-test/test_ac_mut_008.py": "sha256:a3c7e214465f72fddc10dca76e2ab53f86c27e50bb3cd35faad2670ebfd36efb",
+    "verification/mutation-scorer/generated-test/test_ac_mut_009.py": "sha256:0069636d2e85e47d3ea8064a47c3f78211ee214fa6960c02bfe23c7c589fea9b",
+    "verification/mutation-scorer/generated-test/test_ac_mut_010.py": "sha256:918f5fbc9a36009cafa4dd684eb9995521a09243cbb14485b0673ac330f86c4e",
+    "verification/mutation-scorer/generated-test/test_ac_mut_011.py": "sha256:a11d1209339c7933562140b9b510a61c4acb6e6fdd8e6e219aec274328d06f44",
+    "verification/mutation-scorer/generated-test/test_ac_mut_012.py": "sha256:69306cc1c10f72f7d3f5822dc876e37e6429aa9c7e8405f897339cb4ad3ef09a",
+    "verification/mutation-scorer/generated-test/test_ac_mut_013.py": "sha256:ce6f25d0e9a57f276ab3a94a745fa9bdaf44104a48080439875ad6c3931886af",
+    "verification/mutation-scorer/generated-test/test_ac_mut_014.py": "sha256:41947aa42ec936f22c90f5a1bbcd4063d245934765de2dc582abe98d3728d51c",
+    "verification/mutation-scorer/generated-test/test_ac_mut_015.py": "sha256:8b3f399ef7e82daf9d3f23c14c349b75f15bdba151629e7f458197f772173c9a",
+    "verification/mutation-scorer/generated-test/test_ac_mut_016.py": "sha256:79446eb0184195914b7ef71f98853edff929f6f88b5bc150caf2a71505268e4a",
+    "verification/mutation-scorer/generated-test/test_ac_mut_017.py": "sha256:1c80ee95bae1c68d92edcd8fb28da8aaac2b4e87e0f9003aa0aecb9b6419b0ee",
+    "verification/mutation-scorer/generated-test/test_ac_mut_018.py": "sha256:0a6c5cd86b5b39dcc4eadc130492340533bd9ad0fce308ef5a2fa3fe82d75fe2",
+    "verification/mutation-scorer/generated-test/test_ac_mut_019.py": "sha256:a07ed32ecc99927569a3d58d7143b80158a6026d6267c34242142ffb9d9ddb0e"
   },
   "depends_on": [
     "comp-run-environment"

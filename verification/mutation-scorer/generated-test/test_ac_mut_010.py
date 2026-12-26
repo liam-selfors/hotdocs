@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f65ecce76a2de88d8838b1a835a10578cda8d38cf3f20ad20c003835ee2319a5
+# hotdocs-criterion: sha256:cf9545b13cbfb62c2d035017a67fc4d45e04f715eb286aa9342cf1ec7bfe3609
 import importlib.util
 import sys
 from pathlib import Path
@@ -26,7 +26,7 @@ def _write_fixture(repo_root):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [test-team]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -45,46 +45,50 @@ def _write_fixture(repo_root):
     )
 
 
-def _test_source(name, assertion, log_path):
+def _test_source(name, call, expected, log_path):
     return (
         "import qux\n"
         "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
         "\n"
         "def " + name + "():\n"
-        "    with open(LOG, 'a') as handle:\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as handle:\n"
         "        handle.write(" + repr(name + "\n") + ")\n"
-        "    assert " + assertion + "\n"
+        "    assert " + call + " == " + repr(expected) + "\n"
     )
 
 
-def test_ac_mut_010_mutant_runs_covering_tests_first_with_x(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-
+def test_ac_mut_010(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_fixture(repo_root)
 
-    log_path = tmp_path / "outside" / "log.txt"
-    log_path.parent.mkdir()
+    log_dir = tmp_path / "log"
+    log_dir.mkdir()
+    log_path = log_dir / "runs.log"
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     test_b = tests_dir / "test_b.py"
+    test_b.write_text(_test_source("test_b", "qux.b(2)", 6, log_path))
     test_a = tests_dir / "test_a.py"
-    test_b.write_text(_test_source("test_b", "qux.b(2) == 6", log_path))
-    test_a.write_text(_test_source("test_a", "qux.a(1) == 2", log_path))
+    test_a.write_text(_test_source("test_a", "qux.a(1)", 2, log_path))
 
-    run_environment = load_module(
+    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
+    # The caller contains the runs, so no write box keeps the tests
+    # from appending to the log outside the sandbox.
+    monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+
+    run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
-        / "run_environment.py",
-        "run_environment",
+        / "run_environment.py"
     )
+    run_environment = load_module(run_env_path, "run_environment")
+
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
-        assert field(environment, "ok") is True, field(environment, "failure_message")
+        assert field(environment, "ok") is True
         result = mutation_scorer.score(
             "comp-qux",
             repo_root,
@@ -94,10 +98,9 @@ def test_ac_mut_010_mutant_runs_covering_tests_first_with_x(tmp_path, monkeypatc
     finally:
         environment.close()
 
-    assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
     assert field(result, "mutants") == 2
-    assert field(result, "survivors") == []
+    assert list(field(result, "survivors")) == []
 
-    lines = log_path.read_text().splitlines()
-    assert lines == ["test_b", "test_a", "test_b", "test_a", "test_a", "test_b"]
+    expected = ["test_b", "test_a", "test_b", "test_a", "test_a", "test_b"]
+    assert log_path.read_text() == "\n".join(expected) + "\n"

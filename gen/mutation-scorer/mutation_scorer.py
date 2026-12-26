@@ -1,34 +1,40 @@
-"""Mutation scorer: how strong a component's passing tests are."""
+"""Mutation scorer: how strong a component's passing tests are.
+
+Copies the repo into a sandbox per job, runs a baseline, finds faulty tests
+when it fails, records coverage, then applies every strength site alone and
+reports the share of mutants the tests kill
+(`specs/architecture/mutation-runs.md`).
+"""
 
 from __future__ import annotations
 
 import ast
-import dataclasses
 import importlib.util
 import json
-import math
 import os
 import re
 import secrets
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from contextlib import suppress
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 BASELINE_TIMEOUT = 300
-MB = 1024 * 1024
-SANDBOX_LIMIT_MB = 500
-EXCLUDED_DIRS = {".git", ".hotdocs", ".venv", "node_modules", "__pycache__"}
-SCORER_DIR = ".hotdocs-mutation-scorer"
-COVER_NAME = "hotdocs_mutation_cover"
-TIMER_NAME = "hotdocs_mutation_timer"
-JS_PATTERN = re.compile(r"\bfunction\s*[\w$]*\s*\(|=>|\b(const|let)\s")
+_MB = 1024 * 1024
+_COPY_LIMIT = 500 * _MB
+_EXCLUDED_DIRS = {".git", ".hotdocs", ".venv", "node_modules", "__pycache__"}
+_JS = re.compile(r"\bfunction\s*[\w$]*\s*\(|=>|\b(const|let)\s")
+_SITE_LINE = re.compile(r"^(.+?):(\d+):")
+_SHARED_FENCE = re.compile(r"```python shared=([a-z][a-z0-9]*(?:-[a-z0-9]+)*)")
+_BEGIN = re.compile(r"# hotdocs-shared begin (\S+)")
+_MUTATION_JOBS_ONE = re.compile(r"mutation_jobs:\s*1")
 
-COVER_PLUGIN = r'''
+_COVERAGE_PLUGIN = r'''
 import json
 import os
 import sys
@@ -36,85 +42,73 @@ import time
 
 import pytest
 
-_ROOT = os.environ["HOTDOCS_MUT_ROOT"]
-_CODE = os.path.realpath(os.environ["HOTDOCS_MUT_CODE_DIR"])
-_OUT = os.environ["HOTDOCS_MUT_COVERAGE"]
+_ROOT = os.path.realpath(os.environ["HOTDOCS_SCORER_ROOT"])
+_OUT = os.environ["HOTDOCS_SCORER_COVERAGE_OUT"]
 _names = {}
 _outside = set()
+_bucket = [_outside]
 _tests = []
-_state = {"current": None}
 
 
 def _rel(filename):
     if filename not in _names:
         real = os.path.realpath(filename)
-        rel = None
-        if real.endswith(".py") and real.startswith(_CODE + os.sep):
-            rel = os.path.relpath(real, _CODE).replace(os.sep, "/")
-        _names[filename] = rel
+        inside = real.endswith(".py") and real.startswith(_ROOT + os.sep)
+        _names[filename] = os.path.relpath(real, _ROOT).replace(os.sep, "/") if inside else None
     return _names[filename]
 
 
-def _record(filename, line):
-    rel = _rel(filename)
-    if rel is None:
-        return False
-    current = _state["current"]
-    (_outside if current is None else current).add((rel, line))
-    return True
+def _key(item):
+    return str(item.path) + "::" + item.nodeid.split("::", 1)[-1]
 
 
-def _node(item):
-    path = str(item.path)
-    if path.startswith(_ROOT + os.sep):
-        path = path[len(_ROOT) + 1:]
-    parts = item.nodeid.split("::", 1)
-    return path + ("::" + parts[1] if len(parts) > 1 else "")
+_monitoring = getattr(sys, "monitoring", None)
+if _monitoring is not None:
+    for _tool in range(6):
+        if _monitoring.get_tool(_tool) is None:
+            break
+    _monitoring.use_tool_id(_tool, "hotdocs-mutation-coverage")
 
+    def _line(code, line):
+        rel = _rel(code.co_filename)
+        if rel is not None:
+            _bucket[0].add((rel, line))
+        return _monitoring.DISABLE
 
-def _start():
-    mon = getattr(sys, "monitoring", None)
-    if mon is not None:
-        for tool in range(6):
-            if mon.get_tool(tool) is None:
-                mon.use_tool_id(tool, "hotdocs-mutation")
-
-                def on_line(code, line):
-                    if _record(code.co_filename, line):
-                        return None
-                    return mon.DISABLE
-
-                mon.register_callback(tool, mon.events.LINE, on_line)
-                mon.set_events(tool, mon.events.LINE)
-                return
+    _monitoring.register_callback(_tool, _monitoring.events.LINE, _line)
+    _monitoring.set_events(_tool, _monitoring.events.LINE)
+    _restart = _monitoring.restart_events
+else:
     import threading
 
-    def local_trace(frame, event, arg):
+    def _local(frame, event, arg):
         if event == "line":
-            _record(frame.f_code.co_filename, frame.f_lineno)
-        return local_trace
+            _bucket[0].add((_rel(frame.f_code.co_filename), frame.f_lineno))
+        return _local
 
-    def global_trace(frame, event, arg):
-        if _rel(frame.f_code.co_filename) is None:
-            return None
-        return local_trace
+    def _trace(frame, event, arg):
+        if _rel(frame.f_code.co_filename) is not None:
+            return _local
+        return None
 
-    threading.settrace(global_trace)
-    sys.settrace(global_trace)
+    sys.settrace(_trace)
+    threading.settrace(_trace)
 
-
-_start()
+    def _restart():
+        pass
 
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_protocol(item, nextitem):
     lines = set()
-    _state["current"] = lines
-    began = time.perf_counter()
+    _bucket[0] = lines
+    _restart()
+    started = time.perf_counter()
     yield
-    took = time.perf_counter() - began
-    _state["current"] = None
-    _tests.append([_node(item), took, sorted(lines)])
+    duration = time.perf_counter() - started
+    _bucket[0] = _outside
+    _restart()
+    _tests.append({"key": _key(item), "duration": duration, "lines": sorted(lines)})
 
 
 def pytest_sessionfinish(session, exitstatus):
@@ -122,42 +116,29 @@ def pytest_sessionfinish(session, exitstatus):
         json.dump({"tests": _tests, "outside": sorted(_outside)}, handle)
 '''
 
-TIMER_PLUGIN = r'''
+_STAMP_PLUGIN = r'''
 import os
 import time
 
 import pytest
 
-_ROOT = os.environ["HOTDOCS_MUT_ROOT"]
-_PATH = os.environ["HOTDOCS_MUT_CURRENT"]
+_STAMP = os.environ["HOTDOCS_SCORER_STAMP"]
 
 
-def _write(text):
-    part = _PATH + ".part"
-    with open(part, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.replace(part, _PATH)
-
-
-def _node(item):
-    path = str(item.path)
-    if path.startswith(_ROOT + os.sep):
-        path = path[len(_ROOT) + 1:]
-    parts = item.nodeid.split("::", 1)
-    return path + ("::" + parts[1] if len(parts) > 1 else "")
+def _key(item):
+    return str(item.path) + "::" + item.nodeid.split("::", 1)[-1]
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_protocol(item, nextitem):
-    _write(_node(item) + "\n" + repr(time.time()))
-
-
-def pytest_runtest_logfinish(nodeid, location):
-    _write("")
+    partial = _STAMP + ".part"
+    with open(partial, "w", encoding="utf-8") as handle:
+        handle.write(repr(time.time()) + "\t" + _key(item))
+    os.replace(partial, _STAMP)
 '''
 
 
-@dataclasses.dataclass
+@dataclass
 class MutationResult:
     mutation_score: float | None
     mutation_error: str | None
@@ -167,35 +148,36 @@ class MutationResult:
     killed: int
     survivors: list
     shared_sites_skipped: int
+    signal_sites_skipped: int
+    containment: str | None
 
     def to_dict(self) -> dict:
-        return dataclasses.asdict(self)
+        return asdict(self)
 
 
-class _Stop(Exception):
-    def __init__(self, message):
+class _Error(Exception):
+    def __init__(self, message: str):
         super().__init__(message)
         self.message = message
 
 
-@dataclasses.dataclass
-class _RunResult:
-    kind: str
-    code: int
-    output: str
+@dataclass
+class _Outcome:
+    returncode: int
+    reason: str | None  # None: exited; "limit": a time limit; "cap": the write cap
     elapsed: float
-    load_high: bool
-    added: tuple
+    output: str
+    added: tuple | None
 
 
-@dataclasses.dataclass
-class _Mutant:
+@dataclass
+class _Site:
     kind: str
     adapter: object
     path: str | None
     site: object
     description: str
-    where: tuple | None
+    location: tuple | None
 
 
 def _get(obj, name):
@@ -204,380 +186,388 @@ def _get(obj, name):
     return getattr(obj, name, None)
 
 
-def _adapter_call(kind, call):
+def _tool_root() -> Path:
+    return next(p.parent for p in Path(__file__).resolve().parents if p.name == "gen")
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
     try:
-        return call()
-    except Exception as exc:
-        raise _Stop(f"{kind} adapter failed: {type(exc).__name__}: {exc}") from exc
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = previous
+    return module
 
 
-def _tool_root():
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "gen":
-            return parent.parent
-    return None
+def _load_run_environment(repo_root: Path):
+    base = repo_root / "gen" / "run-environment"
+    if not base.is_dir():
+        base = _tool_root() / "gen" / "run-environment"
+    return _load_module("run_environment", base / "run_environment.py")
 
 
-def _load_high():
-    return os.getloadavg()[0] > os.cpu_count()
+def _load_adapter(kind: str, repo_root: Path):
+    module = "kind_" + kind.replace("-", "_")
+    path = repo_root / "gen" / f"kind-{kind}" / f"{module}.py"
+    if not path.exists():
+        path = _tool_root() / "gen" / f"kind-{kind}" / f"{module}.py"
+    return _load_module(module, path)
 
 
-def _site_line(description):
-    match = re.match(r"(.+?):(\d+):", str(description))
-    return (match.group(1), int(match.group(2))) if match else None
+def _read_text(path) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
 
 
-def _py_files(code_dir):
-    found = []
-    for dirpath, dirnames, filenames in os.walk(code_dir):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
-        for name in filenames:
-            if name.endswith(".py"):
-                path = Path(dirpath) / name
-                found.append((path.relative_to(code_dir).as_posix(), path))
-    return sorted(found)
-
-
-def _copy_entry(src, dst):
-    dst.parent.mkdir(parents=True, exist_ok=True)
+def _copy_entry(src: str, dst: str) -> None:
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
     if os.path.islink(src):
         os.symlink(os.readlink(src), dst)
     elif os.path.isdir(src):
-        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+        shutil.copytree(src, dst, symlinks=True)
     else:
         shutil.copy2(src, dst)
 
 
-def _scan(root):
-    files = {}
-    dirs = set()
-    stack = [""]
-    while stack:
-        rel = stack.pop()
-        base = os.path.join(root, rel) if rel else str(root)
-        with os.scandir(base) as entries:
-            for entry in entries:
-                child = f"{rel}/{entry.name}" if rel else entry.name
-                if entry.name == "__pycache__" or child == SCORER_DIR:
-                    continue
-                if entry.is_dir(follow_symlinks=False):
-                    dirs.add(child)
-                    stack.append(child)
-                else:
-                    st = entry.stat(follow_symlinks=False)
-                    files[child] = (st.st_size, st.st_mtime_ns)
-    return files, dirs
+def _passed(outcome: _Outcome) -> bool:
+    return outcome.reason is None and outcome.returncode == 0
 
 
-def _count(root, max_entries=math.inf, max_bytes=math.inf):
-    entries = 0
-    size = 0
-    stack = [str(root)]
-    while stack:
-        current = stack.pop()
-        try:
-            scanner = os.scandir(current)
-        except OSError:
+def _baseline_message(outcome: _Outcome) -> str:
+    if outcome.reason == "limit":
+        message = f"mutation baseline timed out in the sandbox after {BASELINE_TIMEOUT} seconds"
+    elif outcome.returncode < 0:
+        message = f"mutation baseline killed in the sandbox by signal {-outcome.returncode}"
+    else:
+        message = f"mutation baseline failed in the sandbox: pytest exited {outcome.returncode}"
+    if outcome.output:
+        message += "\n" + "\n".join(outcome.output.splitlines()[-40:])
+    return message
+
+
+def _adapter_message(kind: str, exc: Exception) -> str:
+    return f"{kind} adapter failed: {type(exc).__name__}: {exc}"
+
+
+def _exempt_lines(path: Path, blocks: dict) -> set:
+    lines = _read_text(path).splitlines()
+    exempt = set()
+    for i, text in enumerate(lines):
+        match = _BEGIN.fullmatch(text.rstrip())
+        if match is None or match.group(1) not in blocks:
             continue
-        with scanner:
-            for entry in scanner:
-                entries += 1
-                try:
-                    if entry.is_dir(follow_symlinks=False):
-                        stack.append(entry.path)
-                    else:
-                        size += entry.stat(follow_symlinks=False).st_size
-                except OSError:
-                    continue
-                if entries > max_entries or size > max_bytes:
-                    return entries, size
-    return entries, size
-
-
-def _descendants(pid):
-    out = subprocess.run(["ps", "-eo", "pid=,ppid="], capture_output=True, text=True).stdout
-    children = {}
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            children.setdefault(int(parts[1]), []).append(int(parts[0]))
-    found = []
-    stack = [pid]
-    while stack:
-        for child in children.get(stack.pop(), []):
-            found.append(child)
-            stack.append(child)
-    return found
-
-
-def _kill(pid):
-    try:
-        os.kill(pid, signal.SIGKILL)
-    except OSError:
-        pass
-
-
-def _kill_tree(proc):
-    for pid in _descendants(proc.pid):
-        _kill(pid)
-    try:
-        proc.kill()
-    except OSError:
-        pass
-    proc.wait()
-
-
-def _marked_processes():
-    found = []
-    if sys.platform == "darwin":
-        out = subprocess.run(
-            ["ps", "-E", "-ww", "-x", "-o", "pid=,command="], capture_output=True
-        ).stdout.decode("utf-8", "replace")
-        for line in out.splitlines():
-            parts = line.strip().split(None, 1)
-            if len(parts) == 2 and parts[0].isdigit():
-                match = re.search(r"(?:^|\s)HOTDOCS_RUNS=(\S*)", parts[1])
-                if match:
-                    found.append((int(parts[0]), match.group(1)))
-        return found
-    uid = os.getuid()
-    for name in os.listdir("/proc"):
-        if not name.isdigit():
-            continue
-        try:
-            if os.stat(f"/proc/{name}").st_uid != uid:
-                continue
-            with open(f"/proc/{name}/environ", "rb") as handle:
-                data = handle.read()
-        except OSError:
-            continue
-        for item in data.split(b"\0"):
-            if item.startswith(b"HOTDOCS_RUNS="):
-                found.append((int(name), item[len(b"HOTDOCS_RUNS="):].decode("utf-8", "replace")))
-    return found
-
-
-def _kill_marked(token, run_pid):
-    me = os.getpid()
-    for pid, runs in _marked_processes():
-        if pid not in (me, run_pid) and token in runs.split(":"):
-            _kill(pid)
+        end_marker = f"# hotdocs-shared end {match.group(1)}"
+        end = next((j for j in range(i + 1, len(lines)) if lines[j].rstrip() == end_marker), None)
+        if end is not None and [l.rstrip() for l in lines[i + 1:end]] == blocks[match.group(1)]:
+            exempt.update(range(i + 1, end + 2))
+    return exempt
 
 
 class _Job:
-    def __init__(self, tmp, slug):
-        self.tmp = tmp
-        self.code_dir = tmp / "gen" / slug
-        self.scorer_dir = tmp / SCORER_DIR
-        self.files = {}
-        self.dirs = set()
-        self.base = (0, 0)
+    """One sandbox copy of the repo, its snapshot and the scorer's own files."""
 
-    def restore(self, repo_root):
-        files, dirs = _scan(self.tmp)
-        for rel in files:
-            if rel not in self.files:
-                os.unlink(self.tmp / rel)
-        for rel in sorted(dirs - self.dirs, key=len):
-            target = self.tmp / rel
-            if os.path.lexists(target):
-                shutil.rmtree(target)
-        for rel in sorted(self.dirs):
-            (self.tmp / rel).mkdir(parents=True, exist_ok=True)
-        for rel, stamp in self.files.items():
-            if files.get(rel) != stamp:
-                target = self.tmp / rel
-                if os.path.lexists(target):
-                    os.unlink(target)
-                _copy_entry(repo_root / rel, target)
-                st = os.lstat(target)
-                self.files[rel] = (st.st_size, st.st_mtime_ns)
+    def __init__(self, repo_root: Path, slug: str):
+        self.repo_root = str(repo_root)
+        self.slug = slug
+        self.tmp = os.path.realpath(tempfile.mkdtemp())
+        self.code_dir = os.path.join(self.tmp, "gen", slug)
+        self.files: dict = {}
+        self.dirs: set = set()
+        self.scorer_dir = None
+        self.scorer_name = None
+        self.base_entries = 0
+        self.base_bytes = 0
 
-    def over_cap(self, caps):
-        max_entries = self.base[0] + caps[0]
-        max_bytes = self.base[1] + caps[1]
-        entries, size = _count(self.tmp, max_entries, max_bytes)
-        return entries > max_entries or size > max_bytes
-
-
-class _Scorer:
-    def __init__(self, component_id, repo_root, tests, environment):
-        self.component_id = component_id
-        self.slug = component_id.removeprefix("comp-")
-        self.repo_root = Path(repo_root)
-        self.repo_resolved = self.repo_root.resolve()
-        self.tests = list(tests)
-        self.active = list(tests)
-        self.env = environment
-        self.jobs = []
-        self.faulty = []
-        self.faulty_output = {}
-        self.skipped = 0
-        self.order = []
-        self.cov_time = {}
-        self.cov_lines = {}
-        self.outside = set()
-        self.test_limits = {}
-        self.baseline_time = 0.0
-        self.mutant_limit = 2.0
-        self.added = (0, 0)
-        self.caps = (0, 0)
-
-    def result(self, score=None, error=None, mutants=0, killed=0, survivors=()):
-        return MutationResult(
-            mutation_score=score,
-            mutation_error=error,
-            faulty_tests=list(self.faulty),
-            faulty_output=dict(self.faulty_output),
-            mutants=mutants,
-            killed=killed,
-            survivors=list(survivors),
-            shared_sites_skipped=self.skipped,
+    def build(self) -> None:
+        listed = self._git_listing()
+        if listed is None:
+            listed = self._walk_listing()
+        for rel in listed:
+            src = os.path.join(self.repo_root, rel)
+            if not os.path.lexists(src):
+                continue
+            _copy_entry(src, os.path.join(self.tmp, rel))
+        if os.path.islink(self.code_dir):
+            os.unlink(self.code_dir)
+        elif os.path.isdir(self.code_dir):
+            shutil.rmtree(self.code_dir)
+        shutil.copytree(
+            os.path.join(self.repo_root, "gen", self.slug),
+            self.code_dir,
+            symlinks=True,
+            ignore=shutil.ignore_patterns("__pycache__"),
         )
-
-    def cleanup(self):
-        for job in self.jobs:
-            shutil.rmtree(job.tmp, ignore_errors=True)
-
-    # -- the sandbox ---------------------------------------------------
+        self._snapshot()
+        self.base_entries, self.base_bytes, _ = self.count()
+        self.scorer_dir = tempfile.mkdtemp(dir=self.tmp, prefix=".hotdocs-scorer-")
+        self.scorer_name = os.path.basename(self.scorer_dir)
+        Path(self.scorer_dir, "hotdocs_scorer_coverage.py").write_text(_COVERAGE_PLUGIN, encoding="utf-8")
+        Path(self.scorer_dir, "hotdocs_scorer_stamp.py").write_text(_STAMP_PLUGIN, encoding="utf-8")
 
     def _git_listing(self):
+        git = shutil.which("git") or "/usr/bin/git"
         try:
             proc = subprocess.run(
-                ["git", "ls-files", "-co", "--exclude-standard", "-z"],
+                [git, "ls-files", "-co", "--exclude-standard", "-z"],
                 cwd=self.repo_root,
-                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
             )
         except OSError:
             return None
         if proc.returncode != 0:
             return None
-        return [p for p in os.fsdecode(proc.stdout).split("\0") if p]
+        return [os.fsdecode(p) for p in proc.stdout.split(b"\0") if p]
 
-    def _copy_repo(self, tmp):
-        listing = self._git_listing()
-        if listing is None:
-            listing = []
-            total = 0
-            for dirpath, dirnames, filenames in os.walk(self.repo_root):
-                dirnames[:] = [d for d in dirnames if d not in EXCLUDED_DIRS]
-                for name in list(dirnames) + filenames:
-                    path = Path(dirpath) / name
-                    if name in filenames or os.path.islink(path):
-                        listing.append(path.relative_to(self.repo_root).as_posix())
-                        total += os.lstat(path).st_size
-            if total > SANDBOX_LIMIT_MB * MB:
-                raise _Stop(f"sandbox copy over 500 MB outside git: {total // MB} MB")
-        for rel in listing:
-            src = self.repo_root / rel
-            if os.path.lexists(src):
-                _copy_entry(src, tmp / rel)
-        code = tmp / "gen" / self.slug
-        if os.path.islink(code):
-            os.unlink(code)
-        elif code.exists():
-            shutil.rmtree(code)
-        shutil.copytree(
-            self.repo_root / "gen" / self.slug,
-            code,
-            symlinks=True,
-            ignore=shutil.ignore_patterns("__pycache__"),
+    def _walk_listing(self) -> list:
+        rels = []
+        total = 0
+        for root, dirs, files in os.walk(self.repo_root):
+            kept = [d for d in dirs if d not in _EXCLUDED_DIRS]
+            links = [d for d in kept if os.path.islink(os.path.join(root, d))]
+            dirs[:] = [d for d in kept if d not in links]
+            for name in files + links:
+                path = os.path.join(root, name)
+                total += os.lstat(path).st_size
+                rels.append(os.path.relpath(path, self.repo_root))
+        if total > _COPY_LIMIT:
+            raise _Error(f"sandbox copy over 500 MB outside git: {total // _MB} MB")
+        return rels
+
+    def _rel(self, root: str, name: str) -> str:
+        return os.path.relpath(os.path.join(root, name), self.tmp)
+
+    def _snapshot(self) -> None:
+        for root, dirs, files in os.walk(self.tmp):
+            names = list(files)
+            keep = []
+            for d in dirs:
+                if d == "__pycache__":
+                    continue
+                if os.path.islink(os.path.join(root, d)):
+                    names.append(d)
+                else:
+                    keep.append(d)
+            dirs[:] = keep
+            for d in keep:
+                self.dirs.add(self._rel(root, d))
+            for name in names:
+                path = os.path.join(root, name)
+                st = os.lstat(path)
+                link = os.readlink(path) if os.path.islink(path) else None
+                self.files[self._rel(root, name)] = [st.st_size, st.st_mtime_ns, link]
+
+    def restore(self) -> None:
+        seen = set()
+        for root, dirs, files in os.walk(self.tmp):
+            names = list(files)
+            keep = []
+            for d in dirs:
+                path = os.path.join(root, d)
+                rel = self._rel(root, d)
+                if d == "__pycache__" or rel == self.scorer_name:
+                    continue
+                if os.path.islink(path):
+                    names.append(d)
+                elif rel in self.dirs:
+                    keep.append(d)
+                else:
+                    shutil.rmtree(path, ignore_errors=True)
+            dirs[:] = keep
+            for name in names:
+                rel = self._rel(root, name)
+                entry = self.files.get(rel)
+                if entry is None:
+                    os.unlink(os.path.join(root, name))
+                    continue
+                seen.add(rel)
+                st = os.lstat(os.path.join(root, name))
+                if st.st_size != entry[0] or st.st_mtime_ns != entry[1]:
+                    self._write_back(rel)
+        for rel in self.dirs:
+            os.makedirs(os.path.join(self.tmp, rel), exist_ok=True)
+        for rel in self.files:
+            if rel not in seen:
+                self._write_back(rel)
+
+    def _write_back(self, rel: str) -> None:
+        target = os.path.join(self.tmp, rel)
+        if os.path.isdir(target) and not os.path.islink(target):
+            shutil.rmtree(target)
+        elif os.path.lexists(target):
+            os.unlink(target)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        entry = self.files[rel]
+        if entry[2] is not None:
+            os.symlink(entry[2], target)
+        else:
+            shutil.copy2(os.path.join(self.repo_root, rel), target)
+        st = os.lstat(target)
+        entry[0], entry[1] = st.st_size, st.st_mtime_ns
+
+    def count(self, caps=None) -> tuple:
+        entries = 0
+        total = 0
+        for root, dirs, files in os.walk(self.tmp):
+            for name in dirs + files:
+                try:
+                    st = os.lstat(os.path.join(root, name))
+                except OSError:
+                    continue
+                entries += 1
+                total += st.st_size
+            if caps is not None and (
+                entries - self.base_entries > caps[0] or total - self.base_bytes > caps[1]
+            ):
+                return entries, total, True
+        return entries, total, False
+
+
+class _Scorer:
+    def __init__(self, component_id: str, repo_root: Path, tests: list, environment):
+        self.component_id = component_id
+        self.slug = component_id.removeprefix("comp-")
+        self.repo_root = repo_root
+        self.tests = list(tests)
+        self.environment = environment
+        self.jobs: list = []
+        self.faulty: list = []
+        self.faulty_output: dict = {}
+        self.note = None
+        self.containment = None
+        self.shared_skipped = 0
+        self.signal_skipped = 0
+        self.mutants = 0
+        self.killed = 0
+        self.survivors: list = []
+        self.coverage = None
+        self.test_limits: dict = {}
+        self.mutant_limit = 2.0
+        self.caps = None
+        self.re = None
+
+    def result(self, value, error) -> MutationResult:
+        return MutationResult(
+            mutation_score=value,
+            mutation_error=error,
+            faulty_tests=list(self.faulty),
+            faulty_output=dict(self.faulty_output),
+            mutants=self.mutants,
+            killed=self.killed,
+            survivors=list(self.survivors),
+            shared_sites_skipped=self.shared_skipped,
+            signal_sites_skipped=self.signal_skipped,
+            containment=self.note,
         )
 
-    def _new_job(self):
-        tmp = Path(tempfile.mkdtemp()).resolve()
-        job = _Job(tmp, self.slug)
+    def cleanup(self) -> None:
+        for job in self.jobs:
+            shutil.rmtree(job.tmp, ignore_errors=True)
+
+    def _new_job(self) -> _Job:
+        job = _Job(self.repo_root, self.slug)
         self.jobs.append(job)
-        self._copy_repo(tmp)
-        job.files, job.dirs = _scan(tmp)
-        job.scorer_dir.mkdir(exist_ok=True)
-        (job.scorer_dir / f"{COVER_NAME}.py").write_text(COVER_PLUGIN, encoding="utf-8")
-        (job.scorer_dir / f"{TIMER_NAME}.py").write_text(TIMER_PLUGIN, encoding="utf-8")
-        job.base = _count(tmp)
+        job.build()
         return job
 
-    def _paths(self, job, tests):
-        paths = []
-        for test in tests:
-            path = Path(test).resolve()
-            if path.is_relative_to(self.repo_resolved):
-                paths.append(str(job.tmp / path.relative_to(self.repo_resolved)))
-            else:
-                paths.append(str(path))
-        return paths
+    def run(self):
+        self.re = _load_run_environment(self.repo_root)
+        job = self._new_job()
+        self._check_javascript(job)
+        self.containment = self.re.containment()
+        self.note = _get(self.containment, "note")
+        if not self._baseline(job):
+            return None
+        self._coverage(job)
+        sites = self._sites(job)
+        results = self._run_mutants(sites)
+        self.mutants = len(results)
+        self.killed = results.count("killed")
+        self.survivors = [s.description for s, r in zip(sites, results) if r != "killed"]
+        return self.killed / self.mutants if self.mutants else 1.0
 
-    # -- language outside an asset -------------------------------------
+    # Language outside an asset
 
-    def _check_language(self, job):
-        for rel, path in _py_files(job.code_dir):
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    def _check_javascript(self, job: _Job) -> None:
+        files = []
+        for root, dirs, names in os.walk(job.code_dir):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for name in names:
+                if name.endswith(".py"):
+                    rel = os.path.relpath(os.path.join(root, name), job.code_dir)
+                    files.append(rel.replace(os.sep, "/"))
+        for rel in sorted(files):
+            tree = ast.parse(Path(job.code_dir, rel).read_bytes())
             docstrings = set()
             for node in ast.walk(tree):
-                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
-                    first = node.body[0]
-                    if (
-                        isinstance(first, ast.Expr)
-                        and isinstance(first.value, ast.Constant)
-                        and isinstance(first.value.value, str)
-                    ):
-                        docstrings.add(id(first.value))
+                if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for first in node.body[:1]:
+                        if (
+                            isinstance(first, ast.Expr)
+                            and isinstance(first.value, ast.Constant)
+                            and isinstance(first.value.value, str)
+                        ):
+                            docstrings.add(id(first.value))
             for node in ast.walk(tree):
                 if (
                     isinstance(node, ast.Constant)
                     and isinstance(node.value, str)
                     and id(node) not in docstrings
                     and len(node.value) >= 200
-                    and JS_PATTERN.search(node.value)
+                    and _JS.search(node.value)
                     and (";" in node.value or "{" in node.value)
                 ):
-                    raise _Stop(
+                    raise _Error(
                         f"javascript in a string at {rel}:{node.lineno}; "
                         "declare it as an asset (specs/architecture/asset-kinds.md)"
                     )
 
-    # -- runs ----------------------------------------------------------
+    # Runs
 
-    def _run(self, job, items, timeout, extra=(), plugin=None, mutant=False, measure=False):
-        run_dir = tempfile.mkdtemp(dir=job.tmp)
+    def _prefix(self, writable=None) -> list:
+        prefix = _get(self.containment, "prefix")
+        if writable is None:
+            return list(prefix())
+        return list(prefix(writable=writable))
+
+    def _run(self, job, args, timeout, prefix, scorer=False, extra_env=None, caps=None, measure=False):
+        run_tmp = tempfile.mkdtemp(dir=job.tmp)
         token = secrets.token_hex(16)
-        out_path = job.scorer_dir / f"out-{token}.log"
-        node_path = job.scorer_dir / f"node-{token}"
-        env = dict(os.environ)
-        env_for = _get(self.env, "env_for")
-        env.update({str(k): str(v) for k, v in dict(env_for(job.code_dir)).items()})
-        python_path = [str(job.code_dir)]
-        if plugin:
-            python_path.append(str(job.scorer_dir))
-        python_path.append(str(_get(self.env, "plugin_dir")))
-        env["PYTHONPATH"] = os.pathsep.join(python_path)
-        env["TMPDIR"] = run_dir
-        env["TMP"] = run_dir
-        env["TEMP"] = run_dir
-        env["PYTHONDONTWRITEBYTECODE"] = "1"
-        inherited = os.environ.get("HOTDOCS_RUNS")
-        env["HOTDOCS_RUNS"] = f"{inherited}:{token}" if inherited else token
-        env["HOTDOCS_MUT_ROOT"] = str(job.tmp)
-        env["HOTDOCS_MUT_CODE_DIR"] = str(job.code_dir)
-        env["HOTDOCS_MUT_CURRENT"] = str(node_path)
-        env["HOTDOCS_MUT_COVERAGE"] = str(job.scorer_dir / "coverage.json")
-        cmd = [
-            str(_get(self.env, "interpreter")),
-            "-m",
-            "pytest",
-            *list(_get(self.env, "pytest_args")()),
-            "--noconftest",
-            *extra,
-        ]
-        if plugin:
-            cmd += ["-p", plugin]
-        cmd += list(items)
-        kind = "exit"
-        load_high = False
-        added = (0, 0)
-        proc = None
-        start = time.monotonic()
+        out_path = os.path.join(job.scorer_dir, f"output-{token}")
+        stamp = os.path.join(job.scorer_dir, f"stamp-{token}")
         try:
+            env = dict(os.environ)
+            env.update(_get(self.environment, "env_for")(Path(job.code_dir)))
+            path = [job.code_dir, job.scorer_dir] if scorer else [job.code_dir]
+            env["PYTHONPATH"] = os.pathsep.join([*path, str(_get(self.environment, "plugin_dir"))])
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            env["HOTDOCS_CONTAINED"] = "1"
+            env["TMPDIR"] = env["TMP"] = env["TEMP"] = run_tmp
+            inherited = os.environ.get("HOTDOCS_RUNS")
+            env["HOTDOCS_RUNS"] = f"{inherited}:{token}" if inherited else token
+            env["HOTDOCS_SCORER_STAMP"] = stamp
+            env.update(extra_env or {})
+            cmd = [
+                *prefix,
+                str(_get(self.environment, "interpreter")),
+                "-m",
+                "pytest",
+                *_get(self.environment, "pytest_args")(),
+                "--noconftest",
+                "-p",
+                "no:cacheprovider",
+                *args,
+            ]
             with open(out_path, "wb") as out:
+                start = time.monotonic()
                 proc = subprocess.Popen(
                     cmd,
                     cwd=job.code_dir,
@@ -587,319 +577,291 @@ class _Scorer:
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-                deadline = start + timeout
-                counted = start
-                while proc.poll() is None:
-                    now = time.monotonic()
-                    if now >= deadline or (mutant and self._test_over(node_path)):
-                        load_high = _load_high()
-                        kind = "timeout"
-                        break
-                    if mutant and now - counted >= 1.0:
-                        counted = now
-                        if job.over_cap(self.caps):
-                            kind = "cap"
-                            break
-                    time.sleep(0.02)
+                reason = None
+                try:
+                    reason = self._watch(proc, job, start + timeout, stamp, caps)
+                finally:
+                    if proc.poll() is None:
+                        self.re.kill_tree(proc.pid)
+                        proc.wait()
+                    self.re.end_marked(token, proc.pid)
                 elapsed = time.monotonic() - start
-                if kind != "exit":
-                    _kill_tree(proc)
-                proc.wait()
-            _kill_marked(token, proc.pid)
+            with open(out_path, "rb") as handle:
+                output = handle.read().decode("utf-8", "replace")
+            added = None
             if measure:
-                entries, size = _count(job.tmp)
-                added = (entries - job.base[0], size - job.base[1])
-            output = out_path.read_bytes().decode("utf-8", "replace")
+                entries, total, _ = job.count()
+                added = (max(0, entries - job.base_entries), max(0, total - job.base_bytes))
+            return _Outcome(proc.returncode, reason, elapsed, output, added)
         finally:
-            if proc is not None and proc.poll() is None:
-                _kill_tree(proc)
-                _kill_marked(token, proc.pid)
-            shutil.rmtree(run_dir, ignore_errors=True)
-            for leftover in (out_path, node_path, job.scorer_dir / f"node-{token}.part"):
-                leftover.unlink(missing_ok=True)
-        return _RunResult(kind, proc.returncode, output, elapsed, load_high, added)
+            shutil.rmtree(run_tmp, ignore_errors=True)
+            for leftover in (out_path, stamp, stamp + ".part"):
+                with suppress(OSError):
+                    os.unlink(leftover)
+            job.restore()
 
-    def _run_settled(self, job, items, timeout, **options):
-        run = self._run(job, items, timeout, **options)
-        if run.kind == "exit" and run.code < 0:
-            run = self._run(job, items, timeout, **options)
-        return run
-
-    def _test_over(self, node_path):
-        try:
-            text = node_path.read_text(encoding="utf-8")
-        except OSError:
-            return False
-        nid, _, stamp = text.rpartition("\n")
-        limit = self.test_limits.get(nid)
-        return limit is not None and time.time() - float(stamp) > limit
-
-    # -- baseline, faulty tests, coverage ------------------------------
-
-    def _baseline(self, job, tests):
-        run = self._run_settled(job, self._paths(job, tests), BASELINE_TIMEOUT, measure=True)
-        if run.kind == "exit" and run.code == 0:
-            self.baseline_time = run.elapsed
-            self.added = run.added
+    def _watch(self, proc, job, deadline, stamp, caps):
+        if caps is None:
+            try:
+                proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+            except subprocess.TimeoutExpired:
+                return "limit"
             return None
-        if run.kind == "timeout":
-            message = f"mutation baseline timed out in the sandbox after {BASELINE_TIMEOUT} seconds"
-        elif run.code < 0:
-            message = f"mutation baseline killed in the sandbox by signal {-run.code}"
-        else:
-            message = f"mutation baseline failed in the sandbox: pytest exited {run.code}"
-        if run.output:
-            message += "\n" + "\n".join(run.output.splitlines()[-40:])
-        return message
-
-    def _find_faulty(self, job):
-        for test in self.tests:
-            run = self._run_settled(job, self._paths(job, [test]), BASELINE_TIMEOUT)
-            if run.kind != "exit" or run.code != 0:
-                self.faulty.append(test)
-                self.faulty_output[test] = "\n".join(run.output.splitlines()[-20:])
-
-    def _coverage(self, job):
-        out = job.scorer_dir / "coverage.json"
-        run = self._run(job, self._paths(job, self.active), BASELINE_TIMEOUT, plugin=COVER_NAME)
-        if run.kind != "exit" or run.code != 0 or not out.is_file():
-            return
-        data = json.loads(out.read_text(encoding="utf-8"))
-        tests = data["tests"]
-        self.order = [entry[0] for entry in tests]
-        self.cov_time = {entry[0]: float(entry[1]) for entry in tests}
-        self.cov_lines = {entry[0]: {(rel, int(line)) for rel, line in entry[2]} for entry in tests}
-        self.outside = {(rel, int(line)) for rel, line in data["outside"]}
-        self.test_limits = {nid: max(2.0, 10 * took) for nid, took in self.cov_time.items()}
-
-    # -- sites ---------------------------------------------------------
-
-    def _load_adapter(self, kind):
-        module = kind.replace("-", "_")
-        rel = Path("gen") / f"kind-{kind}" / f"kind_{module}.py"
-        path = self.repo_root / rel
-        if not path.exists():
-            path = _tool_root() / rel
-        name = f"kind_{module}"
-        spec = importlib.util.spec_from_file_location(name, path)
-        loaded = importlib.util.module_from_spec(spec)
-        sys.modules[name] = loaded
-        previous = sys.dont_write_bytecode
-        sys.dont_write_bytecode = True
-        try:
-            spec.loader.exec_module(loaded)
-        finally:
-            sys.dont_write_bytecode = previous
-        return loaded
-
-    def _shared_blocks(self):
-        library = self.repo_root / "specs" / "components" / self.slug / "interface" / "library.md"
-        if not library.is_file():
-            return {}
-        docs = []
-        for line in library.read_text(encoding="utf-8").splitlines():
-            if line.startswith("Implements:"):
-                docs = [p.strip().strip("`").strip() for p in line[len("Implements:"):].split(",") if p.strip()]
-                break
-        blocks = {}
-        for doc in docs:
-            path = self.repo_root / doc
-            if not path.is_file():
-                continue
-            lines = path.read_text(encoding="utf-8").splitlines()
-            i = 0
-            while i < len(lines):
-                match = re.fullmatch(
-                    r"(`{3,}|~{3,})\s*python\s+shared=([a-z][a-z0-9]*(?:-[a-z0-9]+)*)", lines[i].strip()
-                )
-                if match is None:
-                    i += 1
-                    continue
-                fence = match.group(1)
-                j = i + 1
-                while j < len(lines):
-                    stripped = lines[j].strip()
-                    if stripped.startswith(fence) and set(stripped) == {fence[0]}:
-                        break
-                    j += 1
-                body = [text.rstrip() for text in lines[i + 1:j]]
-                k = j + 1
-                while k < len(lines) and not lines[k].strip():
-                    k += 1
-                owner = lines[k].strip() if k < len(lines) else ""
-                if owner != f"Tested by: comp-{self.slug}":
-                    blocks[match.group(2)] = body
-                i = j + 1
-        return blocks
-
-    def _shared_ranges(self, code_dir):
-        blocks = self._shared_blocks()
-        ranges = {}
-        if not blocks:
-            return ranges
-        for rel, path in _py_files(code_dir):
-            lines = path.read_text(encoding="utf-8").splitlines()
-            i = 0
-            while i < len(lines):
-                match = re.fullmatch(r"# hotdocs-shared begin (\S+)", lines[i].rstrip())
-                if match and match.group(1) in blocks:
-                    end_marker = f"# hotdocs-shared end {match.group(1)}"
-                    end = next((k for k in range(i + 1, len(lines)) if lines[k].rstrip() == end_marker), None)
-                    if end is not None and [text.rstrip() for text in lines[i + 1:end]] == blocks[match.group(1)]:
-                        ranges.setdefault(rel, []).append((i + 1, end + 1))
-                        i = end + 1
-                        continue
-                i += 1
-        return ranges
-
-    def _mutants(self, job):
-        python = self._load_adapter("python")
-        sites = list(_adapter_call("python", lambda: python.strength_sites(job.code_dir)))
-        ranges = self._shared_ranges(job.code_dir)
-        mutants = []
-        for site in sites:
-            description = _get(site, "description")
-            where = _site_line(description)
-            if where is not None and any(a <= where[1] <= b for a, b in ranges.get(where[0], ())):
-                self.skipped += 1
-                continue
-            mutants.append(_Mutant("python", python, None, site, description, where))
-        for asset in list(_get(self.env, "assets"))[1:]:
-            kind = _get(asset, "kind")
-            path = _get(asset, "path")
-            adapter = self._load_adapter(kind)
-            target = job.code_dir / path
-            for site in list(_adapter_call(kind, lambda: adapter.strength_sites(target))):
-                mutants.append(_Mutant(kind, adapter, path, site, _get(site, "description"), None))
-        return mutants
-
-    # -- mutants -------------------------------------------------------
-
-    def _job_count(self):
-        raw = os.environ.get("HOTDOCS_MUTATION_JOBS", "").strip()
-        count = int(raw) if raw.isdigit() and int(raw) > 0 else 2
-        component = self.repo_root / "specs" / "components" / self.slug / "component.md"
-        if component.is_file():
-            lines = component.read_text(encoding="utf-8").splitlines()
-            if lines and lines[0].strip() == "---":
-                for line in lines[1:]:
-                    if line.strip() == "---":
-                        break
-                    key, _, value = line.partition(":")
-                    if key.strip() == "mutation_jobs" and value.strip() == "1":
-                        count = 1
-        return count
-
-    def _plans(self, job, mutant):
-        if mutant.where is None or not self.order:
-            return [self._paths(job, self.active)]
-        line = tuple(mutant.where)
-        covering = [n for n in self.order if line in self.outside or line in self.cov_lines[n]]
-        covering.sort(key=self.cov_time.__getitem__)
-        chosen = set(covering)
-        rest = [n for n in self.order if n not in chosen]
-        return [[os.path.join(str(job.tmp), n) for n in group] for group in (covering, rest) if group]
-
-    def _mutant_runs(self, job, mutant):
-        deadline = time.monotonic() + self.mutant_limit
-        for items in self._plans(job, mutant):
+        next_count = time.monotonic() + 1.0
+        while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                return "deferred" if _load_high() else "killed"
-            run = self._run(job, items, remaining, extra=["-x"], plugin=TIMER_NAME, mutant=True)
-            if run.kind == "cap":
+                return "limit"
+            try:
+                proc.wait(timeout=min(0.1, remaining))
+                return None
+            except subprocess.TimeoutExpired:
+                pass
+            if self._test_over(stamp):
+                return "limit"
+            if time.monotonic() >= next_count:
+                if job.count(caps)[2]:
+                    return "cap"
+                next_count = time.monotonic() + 1.0
+
+    def _test_over(self, stamp: str) -> bool:
+        try:
+            with open(stamp, encoding="utf-8") as handle:
+                started, key = handle.read().split("\t", 1)
+        except FileNotFoundError:
+            return False
+        limit = self.test_limits.get(key)
+        return limit is not None and time.time() - float(started) > limit
+
+    def _signal_retry(self, job, args, measure=False) -> _Outcome:
+        outcome = self._run(job, args, BASELINE_TIMEOUT, self._prefix(), measure=measure)
+        if outcome.reason is None and outcome.returncode < 0:
+            outcome = self._run(job, args, BASELINE_TIMEOUT, self._prefix(), measure=measure)
+        return outcome
+
+    # Baseline and faulty tests
+
+    def _baseline_run(self, job, tests) -> _Outcome:
+        outcome = self._signal_retry(job, [str(t) for t in tests], measure=True)
+        if _passed(outcome):
+            self.mutant_limit = max(2.0, 10 * outcome.elapsed)
+            self.caps = (
+                max(50_000, 10 * outcome.added[0]),
+                max(2 * 1024 ** 3, 10 * outcome.added[1]),
+            )
+        return outcome
+
+    def _baseline(self, job) -> bool:
+        first = self._baseline_run(job, self.tests)
+        if _passed(first):
+            return True
+        for test in self.tests:
+            alone = self._signal_retry(job, [str(test)])
+            if not _passed(alone):
+                self.faulty.append(test)
+                self.faulty_output[test] = "\n".join(alone.output.splitlines()[-20:])
+        if not self.faulty:
+            raise _Error(_baseline_message(first))
+        self.tests = [t for t in self.tests if t not in self.faulty]
+        if not self.tests:
+            return False
+        second = self._baseline_run(job, self.tests)
+        if not _passed(second):
+            raise _Error(_baseline_message(second))
+        return True
+
+    # Coverage
+
+    def _coverage(self, job) -> None:
+        out = os.path.join(job.scorer_dir, "coverage.json")
+        outcome = self._run(
+            job,
+            ["-p", "hotdocs_scorer_coverage", *[str(t) for t in self.tests]],
+            BASELINE_TIMEOUT,
+            self._prefix(),
+            scorer=True,
+            extra_env={"HOTDOCS_SCORER_COVERAGE_OUT": out, "HOTDOCS_SCORER_ROOT": job.code_dir},
+        )
+        if not _passed(outcome) or not os.path.exists(out):
+            return
+        with open(out, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not data["tests"]:
+            return
+        self.coverage = {
+            "order": [t["key"] for t in data["tests"]],
+            "duration": {t["key"]: t["duration"] for t in data["tests"]},
+            "lines": {t["key"]: {(rel, line) for rel, line in t["lines"]} for t in data["tests"]},
+            "outside": {(rel, line) for rel, line in data["outside"]},
+        }
+        self.test_limits = {t["key"]: max(2.0, 10 * t["duration"]) for t in data["tests"]}
+
+    # Sites
+
+    def _shared_blocks(self) -> dict:
+        library = _read_text(
+            self.repo_root / "specs" / "components" / self.slug / "interface" / "library.md"
+        )
+        line = next((l for l in library.splitlines() if l.startswith("Implements:")), "")
+        blocks = {}
+        for doc in re.findall(r"`([^`]+)`", line):
+            lines = _read_text(self.repo_root / doc).splitlines()
+            for i, text in enumerate(lines):
+                match = _SHARED_FENCE.fullmatch(text.strip())
+                if match is None:
+                    continue
+                end = next(j for j in range(i + 1, len(lines)) if lines[j].strip() == "```")
+                owner = "".join(lines[end + 1:end + 2]).strip()
+                if owner != f"Tested by: {self.component_id}":
+                    blocks[match.group(1)] = [l.rstrip() for l in lines[i + 1:end]]
+        return blocks
+
+    def _sites(self, job) -> list:
+        blocks = self._shared_blocks()
+        contained = _get(self.containment, "contained")
+        python = _load_adapter("python", self.repo_root)
+        try:
+            found = list(python.strength_sites(Path(job.code_dir)))
+        except Exception as exc:
+            raise _Error(_adapter_message("python", exc))
+        exempt_cache: dict = {}
+        signal_cache: dict = {}
+        sites = []
+        for site in found:
+            description = _get(site, "description")
+            match = _SITE_LINE.match(description)
+            rel, line = match.group(1), int(match.group(2))
+            if rel not in exempt_cache:
+                exempt_cache[rel] = _exempt_lines(Path(job.code_dir) / rel, blocks)
+            if line in exempt_cache[rel]:
+                self.shared_skipped += 1
+                continue
+            if not contained:
+                if rel not in signal_cache:
+                    signal_cache[rel] = self.re.signalling_lines(Path(job.code_dir) / rel)
+                if line in signal_cache[rel]:
+                    self.signal_skipped += 1
+                    continue
+            sites.append(_Site("python", python, None, site, description, (rel, line)))
+        adapters = {"python": python}
+        for asset in list(_get(self.environment, "assets"))[1:]:
+            kind = _get(asset, "kind")
+            path = _get(asset, "path")
+            if kind not in adapters:
+                adapters[kind] = _load_adapter(kind, self.repo_root)
+            adapter = adapters[kind]
+            try:
+                found = list(adapter.strength_sites(Path(job.code_dir) / path))
+            except Exception as exc:
+                raise _Error(_adapter_message(kind, exc))
+            for site in found:
+                sites.append(_Site(kind, adapter, path, site, _get(site, "description"), None))
+        return sites
+
+    # Mutants
+
+    def _jobs_wanted(self) -> int:
+        if _get(self.containment, "tool") is None:
+            return 1
+        text = _read_text(self.repo_root / "specs" / "components" / self.slug / "component.md")
+        lines = [l.strip() for l in text.splitlines()]
+        front = lines[1:lines.index("---", 1)] if lines[:1] == ["---"] and "---" in lines[1:] else []
+        if any(_MUTATION_JOBS_ONE.fullmatch(l) for l in front):
+            return 1
+        try:
+            jobs = int(os.environ.get("HOTDOCS_MUTATION_JOBS", ""))
+        except ValueError:
+            jobs = 0
+        return jobs if jobs > 0 else 2
+
+    def _plan(self, site: _Site) -> list:
+        tests = [str(t) for t in self.tests]
+        if site.location is None or self.coverage is None:
+            return [tests]
+        cov = self.coverage
+        if site.location in cov["outside"]:
+            covering = list(cov["order"])
+        else:
+            covering = [k for k in cov["order"] if site.location in cov["lines"][k]]
+        covering.sort(key=lambda k: cov["duration"][k])
+        chosen = set(covering)
+        rest = [k for k in cov["order"] if k not in chosen]
+        return [run for run in (covering, rest) if run]
+
+    def _mutant(self, job: _Job, site: _Site, rerun: bool) -> str:
+        target = Path(job.code_dir) if site.path is None else Path(job.code_dir) / site.path
+        try:
+            site.adapter.apply_site(target, site.site)
+        except Exception as exc:
+            job.restore()
+            raise _Error(_adapter_message(site.kind, exc))
+        deadline = time.monotonic() + self.mutant_limit
+        for keys in self._plan(site):
+            outcome = self._run(
+                job,
+                ["-x", "-p", "hotdocs_scorer_stamp", *keys],
+                deadline - time.monotonic(),
+                self._prefix(Path(job.tmp)),
+                scorer=True,
+                caps=self.caps,
+            )
+            if outcome.reason == "cap":
                 return "killed"
-            if run.kind == "timeout":
-                return "deferred" if run.load_high else "killed"
-            if run.code != 0:
+            if outcome.reason == "limit":
+                if not rerun and os.getloadavg()[0] > os.cpu_count():
+                    return "deferred"
+                return "killed"
+            if outcome.returncode != 0:
                 return "killed"
         return "survived"
 
-    def _run_mutant(self, job, mutant, rerun=False):
-        target = job.code_dir if mutant.path is None else job.code_dir / mutant.path
-        try:
-            _adapter_call(mutant.kind, lambda: mutant.adapter.apply_site(target, mutant.site))
-            outcome = self._mutant_runs(job, mutant)
-        finally:
-            job.restore(self.repo_root)
-        return "killed" if rerun and outcome == "deferred" else outcome
-
-    def _run_mutants(self, mutants):
-        total = len(mutants)
-        if not total:
+    def _run_mutants(self, sites: list) -> list:
+        n = len(sites)
+        if n == 0:
             return []
-        while len(self.jobs) < min(self._job_count(), total):
+        jobs_n = min(self._jobs_wanted(), n)
+        while len(self.jobs) < jobs_n:
             self._new_job()
-        outcomes = [None] * total
+        results: list = [None] * n
         lock = threading.Lock()
-        next_index = [len(self.jobs)]
-        failures = []
+        stop = threading.Event()
+        errors: list = []
+        counter = [jobs_n]
 
-        def worker(k):
-            job = self.jobs[k]
-            index = k
-            while index is not None:
+        def worker(index, job):
+            while index is not None and not stop.is_set():
                 try:
-                    outcomes[index] = self._run_mutant(job, mutants[index])
+                    results[index] = self._mutant(job, sites[index], False)
                 except Exception as exc:
-                    with lock:
-                        failures.append((index, exc))
+                    errors.append((index, exc))
+                    stop.set()
                     return
                 with lock:
-                    if next_index[0] < total and not failures:
-                        index = next_index[0]
-                        next_index[0] += 1
-                    else:
-                        index = None
+                    index = counter[0] if counter[0] < n else None
+                    counter[0] += 1
 
-        threads = [threading.Thread(target=worker, args=(k,)) for k in range(len(self.jobs))]
+        threads = [threading.Thread(target=worker, args=(i, self.jobs[i])) for i in range(jobs_n)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        if failures:
-            raise min(failures, key=lambda failure: failure[0])[1]
-        for index, outcome in enumerate(outcomes):
-            if outcome == "deferred":
-                outcomes[index] = self._run_mutant(self.jobs[0], mutants[index], rerun=True)
-        return outcomes
-
-    # -- the whole score -----------------------------------------------
-
-    def run(self):
-        job = self._new_job()
-        self._check_language(job)
-        message = self._baseline(job, self.tests)
-        if message is not None:
-            self._find_faulty(job)
-            if not self.faulty:
-                raise _Stop(message)
-            self.active = [t for t in self.tests if t not in self.faulty]
-            if not self.active:
-                return self.result()
-            message = self._baseline(job, self.active)
-            if message is not None:
-                raise _Stop(message)
-        self.mutant_limit = max(2.0, 10 * self.baseline_time)
-        self.caps = (max(50000, 10 * self.added[0]), max(2 * 1024 ** 3, 10 * self.added[1]))
-        self._coverage(job)
-        mutants = self._mutants(job)
-        outcomes = self._run_mutants(mutants)
-        killed = outcomes.count("killed")
-        survivors = [m.description for m, o in zip(mutants, outcomes) if o != "killed"]
-        score_value = killed / len(mutants) if mutants else 1.0
-        return self.result(score_value, None, len(mutants), killed, survivors)
+        if errors:
+            raise min(errors, key=lambda e: e[0])[1]
+        for i in range(n):
+            if results[i] == "deferred":
+                results[i] = self._mutant(self.jobs[0], sites[i], True)
+        return results
 
 
 def score(component_id: str, repo_root: Path, tests: list[str], environment) -> MutationResult:
-    scorer = _Scorer(component_id, repo_root, tests, environment)
-    if not scorer.tests:
-        return scorer.result()
+    scorer = _Scorer(component_id, Path(repo_root), tests, environment)
+    if not tests:
+        return scorer.result(None, None)
     try:
-        return scorer.run()
-    except _Stop as stop:
-        return scorer.result(error=stop.message)
+        return scorer.result(scorer.run(), None)
+    except _Error as exc:
+        return scorer.result(None, exc.message)
     except Exception as exc:
-        return scorer.result(error=f"mutation run failed: {type(exc).__name__}: {exc}")
+        return scorer.result(None, f"mutation run failed: {type(exc).__name__}: {exc}")
     finally:
         scorer.cleanup()
