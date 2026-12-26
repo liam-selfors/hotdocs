@@ -27,7 +27,7 @@ jobs:
         with:
           python-version: "3.14"
       - name: The box holds
-        run: python tools/check_containment.py
+        run: python tools/check_containment.py --expect-tool sandbox-exec
 
   linux:
     name: Containment on Linux (unshare, bwrap, and no box)
@@ -37,14 +37,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - name: No box (Ubuntu's default blocks unprivileged user namespaces)
-        run: python tools/check_containment.py --expect-fallback
-      - name: bwrap where unshare is refused
+      - name: No box (no tool found)
         run: |
-          sudo apt-get install -y --no-install-recommends bubblewrap
-          python tools/check_containment.py
+          mkdir -p "$RUNNER_TEMP/nobox"
+          ln -s "$(command -v python)" "$RUNNER_TEMP/nobox/python"
+          PATH="$RUNNER_TEMP/nobox" python tools/check_containment.py --expect-fallback
+      - name: bwrap (Ubuntu's default blocks unprivileged user namespaces for unshare)
+        run: |
+          command -v bwrap || sudo apt-get install -y --no-install-recommends bubblewrap
+          python tools/check_containment.py --expect-tool bwrap
       - name: unshare with unprivileged user namespaces allowed
         run: |
-          sudo apt-get remove -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          python tools/check_containment.py
+          python tools/check_containment.py --expect-tool unshare

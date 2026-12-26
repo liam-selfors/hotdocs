@@ -90,6 +90,7 @@ INSIDE = textwrap.dedent('''
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--expect-fallback", action="store_true")
+    parser.add_argument("--expect-tool", help="fail unless containment() chose this tool")
     args = parser.parse_args(argv)
     if os.environ.get("HOTDOCS_CONTAINED") == "1":
         print("check_containment: HOTDOCS_CONTAINED=1, so this runs inside another box and proves nothing; run it in CI")
@@ -102,13 +103,18 @@ def main(argv=None) -> int:
     if args.expect_fallback:
         if box.contained or not box.note.startswith("not contained: "):
             failures.append(f"expected no box, got: {box.note}")
-        if sys.platform.startswith("linux") and "bwrap" not in box.note:
-            failures.append("the note does not say what was tried for bwrap")
+        if sys.platform.startswith("linux") and "bwrap not found" not in box.note:
+            failures.append("the note does not say that bwrap was not found")
+        if sys.platform.startswith("linux") and "installing bubblewrap" not in box.note:
+            failures.append("the note does not suggest installing bubblewrap")
         print("FAIL" if failures else "ok", *failures, sep="\n  ")
         return 1 if failures else 0
 
     if not box.contained or box.tool is None:
         print(f"FAIL\n  no box on this runner: {box.note}")
+        return 1
+    if args.expect_tool and box.tool != args.expect_tool:
+        print(f"FAIL\n  expected {args.expect_tool}, got {box.tool}: {box.note}")
         return 1
 
     with tempfile.TemporaryDirectory() as tmp_name:
