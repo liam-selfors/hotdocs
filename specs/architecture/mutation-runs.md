@@ -58,6 +58,19 @@ or directory not in the snapshot, outside `__pycache__`, is removed, so
 every run starts on the copy as the snapshot recorded it and one run's
 damage never reaches the next.
 
+**A mutant is in place for each of its runs** (`D461`). The restore
+after a mutant's run puts the original file back, so before each of
+its runs, its lone rerun's included, the mutant is applied again with
+its adapter's `apply_site`. Right before each such run, the file the
+site names (a Python site's `<relative path>`, an asset site's asset
+file) is compared with the bytes the mutant's first application left
+there. When they differ, or equal the original file, no further run
+starts, `mutation_score` is `null`, and `mutation_error` is exactly
+
+    mutant not in place before a run: <description>
+
+with `<description>` the site's `description`.
+
 **Language outside an asset.** Whenever a baseline would run, before
 it, every `.py` file of
 the copy, outside `__pycache__`, in order of relative path compared as
@@ -138,7 +151,9 @@ first failing test.
    first runs the tests covering that line, fastest first by their
    coverage time, by node id. With none, this step runs nothing.
 2. If that run exited 0, the remaining tests run, by node id in the
-   order the coverage run met them.
+   order the coverage run met them, against the mutant applied again
+   (`D461`): a mutant only a test outside its covering set catches is
+   killed.
 
 An asset site, or any site when coverage recorded nothing, runs all the
 tests, as the baseline does, with `-x`. A mutant is killed when a run
@@ -158,7 +173,8 @@ the mutant's, is killed, unless at that moment `os.getloadavg()[0]` was
 larger than `os.cpu_count()`, both read at that moment through the
 module imported as `import os`. Then it runs once more, alone, after every
 other mutant of the component has finished, with the same limits and
-the same runs, and is killed only if that also fails or times out.
+the same runs, each with the mutant applied again (`D461`), and is
+killed only if that also fails or times out.
 
 **Each run's temporary folder** (`D458`). Every baseline, faulty-test,
 coverage and mutant run has `TMPDIR`, `TMP` and `TEMP` set to a fresh,
@@ -200,8 +216,8 @@ are handed out in site order, the first `J` one to each job in turn and
 each later one to the first job to finish, so with at least `J` mutants
 every job runs one; results are kept in site order. The
 baseline, faulty-test and coverage runs always run alone, in the first
-job's copy. Every mutant applies to the job's copy, runs, then the copy
-is restored.
+job's copy. Every mutant applies to the job's copy before each of its
+runs, and the copy is restored after each.
 
 
 **An adapter failure.** When a kind's `strength_sites` or `apply_site`

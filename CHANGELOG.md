@@ -7,6 +7,13 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a9 (unreleased)
 
+### Fixed
+- In 0.1.0a8, a mutant caught only by a test that doesn't run the
+  mutated line directly counted as survived, so mutation scores could
+  come out too low, never too high. Each run of a mutant now starts with
+  the mutant in place, and scoring stops with an error if it isn't
+  (D461, #134).
+
 ## 0.1.0a8 (2026-12-26)
 
 ### Security

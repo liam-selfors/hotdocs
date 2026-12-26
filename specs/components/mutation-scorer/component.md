@@ -68,3 +68,4 @@ None.
   output in errors and `faulty_output`.
 - `D459`: `R-MUT-010`, `AC-MUT-016`: every run contained; with no box, one job and no mutants on lines that send signals.
 - `D459`: `AC-MUT-017` to `AC-MUT-019`: the copy restored after each kind of change and counted beyond its own files, per-test and mutant limits, load gating, jobs; `R-MUT-007` uses `run-environment`'s `kill_tree` and `end_marked`.
+- `D461`: `R-MUT-002`, `AC-MUT-020`: the mutant is applied again and checked in place before each of its runs, the lone rerun included.
