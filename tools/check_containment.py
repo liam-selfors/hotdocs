@@ -55,6 +55,19 @@ def _alive(proc: subprocess.Popen) -> bool:
     return proc.poll() is None
 
 
+def _gone(pid: int) -> bool:
+    """True when the process has ended; a survivor is stopped here and counted as not gone."""
+    for _ in range(20):
+        time.sleep(0.1)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+    with __import__("contextlib").suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
+    return False
+
+
 def _mutated_run_environment(tmp: Path) -> Path:
     """run-environment's module with `token in runs` flipped to `token not in runs`."""
     source = (REPO / "gen/run-environment/run_environment.py").read_text(encoding="utf-8")
@@ -101,8 +114,9 @@ KILL_ALL = textwrap.dedent('''
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
                              env=dict(os.environ, HOTDOCS_RUNS="c" * 32))
     time.sleep(0.5)
+    print(f"KILL-ALL-CHILD {child.pid}", flush=True)
     print("KILL-ALL-NEXT", flush=True)
-    os.kill(-1, signal.SIGKILL)
+    os.kill(-1, signal.SIGKILL)   # on macOS this stops the caller too; then the child is checked from outside
     time.sleep(0.5)
     print("KILL-ALL-CHILD-STOPPED" if child.poll() is not None else "KILL-ALL-CHILD-RUNNING", flush=True)
 ''')
@@ -191,9 +205,14 @@ def main(argv=None) -> int:
                                  env=env, capture_output=True, text=True, timeout=60)
             out = run.stdout + run.stderr
             print(out.strip())
-            if "KILL-ALL-NEXT" not in out:
+            found = re.search(r"^KILL-ALL-CHILD (\d+)$", out, re.M)
+            if "KILL-ALL-NEXT" not in out or not found:
                 failures.append("kill(-1, SIGKILL) was never called inside the box")
-            elif "KILL-ALL-CHILD-STOPPED" not in out:
+            elif "KILL-ALL-CHILD-RUNNING" in out:
+                failures.append("kill(-1, SIGKILL) inside the box did not stop the run's own child")
+            elif "KILL-ALL-CHILD-STOPPED" not in out and not _gone(int(found.group(1))):
+                # The caller was stopped too (macOS), and sandbox-exec has no PID namespace,
+                # so the child's PID is checked from here.
                 failures.append("kill(-1, SIGKILL) inside the box did not stop the run's own child")
             if not _alive(victim):
                 failures.append("kill(-1, SIGKILL) inside the box killed a process outside it")
