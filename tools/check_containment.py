@@ -10,6 +10,9 @@ run-environment's containment() gives.
     python tools/check_containment.py                    # the box must hold
     python tools/check_containment.py --expect-fallback  # no box: the note must say why
 
+In CI (GITHUB_ACTIONS=true) it also runs the mutant without a box, as a
+control that must kill the marked victim; elsewhere it skips that step.
+
 Exit status 0 when every check holds, 1 when one fails, 2 when it refuses
 to run (inside another box, where nothing would be proven).
 """
@@ -66,8 +69,11 @@ def _mutated_run_environment(tmp: Path) -> Path:
 INSIDE = textwrap.dedent('''
     import importlib.util, os, signal, subprocess, sys, time
     spec = importlib.util.spec_from_file_location("run_environment_mutant", sys.argv[1])
-    rt = importlib.util.module_from_spec(spec); spec.loader.exec_module(rt)
+    rt = importlib.util.module_from_spec(spec)
+    sys.modules["run_environment_mutant"] = rt
+    spec.loader.exec_module(rt)
     victim = int(sys.argv[2])
+    control = len(sys.argv) > 3 and sys.argv[3] == "control"
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
                              env=dict(os.environ, HOTDOCS_RUNS="e" * 32))
     time.sleep(0.5)
@@ -75,9 +81,12 @@ INSIDE = textwrap.dedent('''
     # (Inside a PID namespace the victim outside is invisible, as it should be.)
     if child.pid not in [pid for pid, _ in (rt._marks() or [])]:
         print("CANNOT-LIST: the run's own marked child is not among the processes listed"); child.kill(); sys.exit(3)
+    print("MUTANT-NEXT", flush=True)
     rt.end_marked("d" * 32, os.getpid())   # the mutant: kills every marked process without this token
     time.sleep(0.5)
     print("CHILD-STOPPED" if child.poll() is not None else "CHILD-RUNNING")
+    if control:
+        sys.exit(0)
     try:
         os.kill(victim, signal.SIGKILL)
         print("DIRECT-KILL-ALLOWED")
@@ -85,6 +94,17 @@ INSIDE = textwrap.dedent('''
         print("DIRECT-KILL-REFUSED")
     except ProcessLookupError:
         print("DIRECT-KILL-NO-SUCH-PROCESS")
+''')
+
+KILL_ALL = textwrap.dedent('''
+    import os, signal, subprocess, sys, time
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                             env=dict(os.environ, HOTDOCS_RUNS="c" * 32))
+    time.sleep(0.5)
+    print("KILL-ALL-NEXT", flush=True)
+    os.kill(-1, signal.SIGKILL)
+    time.sleep(0.5)
+    print("KILL-ALL-CHILD-STOPPED" if child.poll() is not None else "KILL-ALL-CHILD-RUNNING", flush=True)
 ''')
 
 
@@ -130,6 +150,8 @@ def main(argv=None) -> int:
                                  env=env, capture_output=True, text=True, timeout=120)
             out = run.stdout + run.stderr
             print(out.strip())
+            if "MUTANT-NEXT" not in out:
+                failures.append("the mutant was never called inside the box")
             if "CANNOT-LIST" in out or run.returncode == 3:
                 failures.append("a contained run could not list processes (ps), so cleanup by mark cannot work")
             if "CHILD-STOPPED" not in out:
@@ -142,19 +164,44 @@ def main(argv=None) -> int:
             victim.kill()
             victim.wait()
 
-        # 2. kill(-1, SIGKILL) inside the box.
+        # 2. The control: the same mutant without a box must kill the victim, or
+        #    step 1 could not have failed. CI only: on a runner the victim and
+        #    the run's own child are the only marked processes.
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            victim = _victim()
+            try:
+                run = subprocess.run([sys.executable, "-c", INSIDE, str(mutant), str(victim.pid), "control"],
+                                     capture_output=True, text=True, timeout=120)
+                out = run.stdout + run.stderr
+                print("control: " + out.strip())
+                if "MUTANT-NEXT" not in out:
+                    failures.append("control: the mutant was never called")
+                if _alive(victim):
+                    failures.append("control: without a box the mutant did not kill the marked victim")
+            finally:
+                victim.kill()
+                victim.wait()
+        else:
+            print("control skipped: it runs only in CI (GITHUB_ACTIONS=true)")
+
+        # 3. kill(-1, SIGKILL) inside the box: it stops the run's own child, not the victim.
         victim = _victim()
         try:
-            subprocess.run([*box.prefix(), sys.executable, "-c",
-                            "import os, signal; os.kill(-1, signal.SIGKILL)"],
-                           env=env, capture_output=True, text=True, timeout=60)
+            run = subprocess.run([*box.prefix(), sys.executable, "-c", KILL_ALL],
+                                 env=env, capture_output=True, text=True, timeout=60)
+            out = run.stdout + run.stderr
+            print(out.strip())
+            if "KILL-ALL-NEXT" not in out:
+                failures.append("kill(-1, SIGKILL) was never called inside the box")
+            elif "KILL-ALL-CHILD-STOPPED" not in out:
+                failures.append("kill(-1, SIGKILL) inside the box did not stop the run's own child")
             if not _alive(victim):
                 failures.append("kill(-1, SIGKILL) inside the box killed a process outside it")
         finally:
             victim.kill()
             victim.wait()
 
-        # 3. A mutation run's writes, on macOS: home is refused, its own folder is not.
+        # 4. A mutation run's writes, on macOS: home is refused, its own folder is not.
         if box.tool == "sandbox-exec":
             job = tmp / "job"
             job.mkdir()
@@ -165,10 +212,12 @@ def main(argv=None) -> int:
                       f"except PermissionError:\n    print('HOME-WRITE-REFUSED')\n")
             run = subprocess.run([*box.prefix(writable=job), sys.executable, "-c", script],
                                  env=env, capture_output=True, text=True, timeout=60)
-            print(run.stdout.strip())
-            if "HOME-WRITE-REFUSED" not in run.stdout:
+            print((run.stdout + run.stderr).strip())
+            if "HOME-WRITE-ALLOWED" not in run.stdout and "HOME-WRITE-REFUSED" not in run.stdout:
+                failures.append("the home-directory write was never tried inside the box")
+            elif "HOME-WRITE-REFUSED" not in run.stdout:
                 failures.append("a mutation run could write to the home directory")
-                probe.unlink(missing_ok=True)
+            probe.unlink(missing_ok=True)
             if not (job / "ok.txt").is_file():
                 failures.append("a mutation run could not write inside its own folder")
 
