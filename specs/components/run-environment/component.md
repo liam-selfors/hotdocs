@@ -58,3 +58,5 @@ None.
 ## Change log
 
 `D383`, `D452`.
+
+- `D459`: `containment()`, `unsafe_signals` and `signalling_lines`, `R-RUNENV-009` to `R-RUNENV-011`, `AC-RUNENV-009` to `AC-RUNENV-011`.

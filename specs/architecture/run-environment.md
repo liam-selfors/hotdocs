@@ -90,3 +90,110 @@ marked, and cleaned up by its mark:
   environment cannot be read is skipped. The run's own process and this
   process are never killed.
 
+
+## Containing a run
+
+Test code runs with the user's own rights, so without a box it can
+signal any process the user owns: `kill(-1, SIGKILL)` ends every one
+(`D459`). Every test run hotdocs starts is therefore started inside a
+box that lets it signal only its own processes, when the system has
+one. `run-environment`'s `containment()` decides, afresh on each call,
+by the first that applies:
+
+1. `HOTDOCS_CONTAINED` is `1` in the environment: the caller already
+   contains this process (sandboxes do not nest). No prefix; `note`
+   `contained by the caller`.
+2. On macOS, `sandbox-exec` is found with `shutil.which` and
+   `sandbox-exec -p <profile> /usr/bin/true` exits 0 within 10 seconds:
+   the prefix is `["sandbox-exec", "-p", <profile>]`, `note`
+   `contained by sandbox-exec`, `<profile>` exactly
+   `(version 1)(allow default)(deny signal)(allow signal (target same-sandbox))(allow process-exec (with no-sandbox) (literal "/bin/ps"))`.
+   `/bin/ps` is setuid, and `sandbox-exec` refuses to start a setuid
+   program inside a box, so it is the one program started outside it;
+   it only lists processes, and every signal stays refused.
+3. On Linux, `unshare` is found and
+   `unshare --user --map-current-user --pid --fork --mount --mount-proc /bin/true`
+   exits 0 within 10 seconds: that prefix without `/bin/true`, `note`
+   `contained by unshare`. The run keeps the real user id and its own
+   `/proc`, so it sees and can signal only its own processes.
+4. On Linux, else `bwrap` is found and
+   `bwrap --unshare-pid --die-with-parent --dev-bind / / --proc /proc /bin/true`
+   exits 0 within 10 seconds: that prefix without `/bin/true`, `note`
+   `contained by bwrap`.
+5. Otherwise no prefix, `contained` false, and `note`
+   `not contained: <why>`, `<why>` naming each tool tried, in order,
+   as `<tool> not found` or `<tool> refused: <first line of its output>`
+   (its stderr then its stdout, the first line stripped of surrounding
+   space), joined by `; `; on Linux without `bwrap` it ends
+   `; installing bubblewrap (bwrap) may allow containment`. Each call
+   that finds the run not contained writes exactly one line to
+   `sys.stderr`, `hotdocs: warning: test runs are <note>`; a call that
+   finds it contained writes nothing. Callers call it once per `verify`
+   or `score`, so a run warns once.
+
+`sandbox-exec` is tried only on macOS (`sys.platform` `darwin`), and
+`unshare` then `bwrap` only on Linux; each is found with `shutil.which`
+against `PATH` at call time, and a prefix starts with the path
+`shutil.which` returned, followed by the arguments above, the command
+following unchanged.
+
+Every run of test code (a criterion, a scenario, a mutation baseline,
+faulty-test, coverage or mutant run, a `test-probe` stub run, and an
+agentic run of model code on the host) is started as the prefix followed
+by its own command, with `HOTDOCS_CONTAINED=1` in its environment, so a
+hotdocs run inside it never tries a second box.
+
+**Writes, for mutation runs on macOS only.** When the prefix is
+`sandbox-exec`'s, a mutation run's profile is the one above followed by
+`(deny file-write*)(allow file-write* (subpath "<sandbox>") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") (regex #"^/dev/ttys"))`,
+`<sandbox>` the job's `<tmp>` with symbolic links resolved
+(`os.path.realpath`), which holds the run's own `TMPDIR`. A mutant that
+reaches an absolute path or `~` then writes nothing there.
+
+## When a run is not contained
+
+When `contained` is false, nothing fails because of it, and three things
+keep the danger out instead:
+
+- **Literal signals are not run.** Before a run, each Python file of the
+  code being verified and the test file are read with `unsafe_signals`:
+  a call of `os.kill`, `os.killpg` or `signal.pthread_kill`, by
+  attribute or by a name imported from `os` or `signal`, whose first
+  argument is an integer constant of 0 or less, or a unary minus of any
+  expression, is one finding `<path>:<line>: signals PID <source of the
+  argument>`, `<path>` being `str()` of the path as given and the source
+  as `ast.unparse` writes it, such as `/w/qux.py:4: signals PID -1`.
+  The files read are, in this order, each `.py` file of the code being
+  verified, then the test file, every one as a resolved absolute path
+  (`Path.resolve()`), the code files sorted: for a scenario, the code of
+  every realizing component. A run with findings is not started: its criterion,
+  scenario or stub run fails with `failure_origin` `"environment"` and
+  the message `not run while test runs are not contained: <first finding>`.
+- **No mutant can signal.** `mutation-scorer` makes no mutant on a line
+  inside a function that sends signals: one whose body calls `os.kill`,
+  `os.killpg`, `signal.pthread_kill`, a method named `kill`, `terminate`
+  or `send_signal`, a `subprocess` function or `Popen` whose first
+  argument is a list or tuple whose first element is the string `kill`
+  or `pkill`, or a function of the same module that sends signals.
+  `signalling_lines(path)` gives those lines. Each such site is counted
+  in `signal_sites_skipped`, and is neither killed nor a survivor.
+- **One job.** Mutants run one at a time.
+
+**Stand-in tools, for tests.** A test of a component that starts runs
+checks containment without a real box, and never stands in for
+`run-environment` itself: it makes a directory `bin` with an executable
+`bin/sandbox-exec` script (`#!/bin/sh`) that appends one line to
+`bin/sandbox-exec.log`, `cwd=` and the output of `pwd -P`, a tab, then its
+arguments joined by spaces, then exits 0 when its last argument is
+`/usr/bin/true`, and otherwise drops its first two arguments (`-p` and
+the profile) and runs the rest with `exec "$@"`. A line that is not the
+probe so ends with the run's own command.
+With pytest's `monkeypatch` it puts `bin` first on `PATH`, deletes
+`HOTDOCS_CONTAINED` and sets `sys.platform` to `"darwin"`. For "not
+contained" it instead sets `PATH` to an empty directory followed by the
+directory of the interpreter, deletes `HOTDOCS_CONTAINED` and sets
+`sys.platform` to `"darwin"`, so no tool is found. hotdocs starts
+`git` and `ps` by their absolute paths (`/usr/bin/git` when `git` is not
+on `PATH`, `/bin/ps`), and when one cannot be started, `repo_root` is
+not a git work tree, or the run's cleanup kills nothing, without
+raising.

@@ -6,7 +6,20 @@ The importable module is `run_environment`
 ```
 prepare(component_id: str, repo_root: Path) -> RunEnvironment
 prepare_capability(capability_id: str, repo_root: Path) -> RunEnvironment
+containment() -> Containment
+unsafe_signals(paths: list[Path]) -> list[str]
+signalling_lines(path: Path) -> set[int]
 ```
+
+`containment`, `unsafe_signals` and `signalling_lines` are
+`specs/architecture/run-environment.md`'s "Containing a run" and "When a
+run is not contained" (`D459`); they need no `prepare` and never raise.
+`unsafe_signals` reads each path that is a `.py` file and returns its
+findings, file by file in the order given, then by line; a file that
+cannot be read or parsed gives none. `signalling_lines` returns every
+line number, from the `def` line to the function's last line, of each
+function in the file that sends signals, nested functions and methods
+included; `set()` for a file that cannot be parsed.
 
 `prepare` reads `<repo_root>/specs/components/<slug>/component.md`
 frontmatter: its `assets` line as `specs/architecture/asset-kinds.md`

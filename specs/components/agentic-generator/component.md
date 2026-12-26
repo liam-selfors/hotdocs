@@ -3,7 +3,7 @@ id: comp-agentic-generator
 title: Agentic Generator
 status: draft
 owners: [pipeline-team]
-depends_on: [comp-generator, comp-llm-tool-endpoint, comp-kind-container-policy]
+depends_on: [comp-generator, comp-llm-tool-endpoint, comp-kind-container-policy, comp-run-environment]
 assets: [container-policy:sandbox/policy.txt]
 realizes: [P-ZERO-EDIT]
 model_pin: claude-opus-5-5
@@ -61,3 +61,4 @@ None.
 ## Change log
 
 `D309`, `D343`, `D344`, `D404`, `D452`.
+- `D459`: `R-AGENT-012`, `AC-AGENT-015`: model code run on the host is contained.

@@ -66,3 +66,4 @@ None.
   covering tests first with `-x`; a limit per test; a mutant timed out
   on a loaded machine run once more alone; parallel jobs; the sandbox's
   output in errors and `faulty_output`.
+- `D459`: `R-MUT-010`, `AC-MUT-016`: every run contained; with no box, one job and no mutants on lines that send signals.

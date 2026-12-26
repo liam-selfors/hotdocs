@@ -3,7 +3,7 @@ id: comp-test-probe
 title: Test Probe
 status: draft
 owners: [pipeline-team]
-depends_on: []
+depends_on: [comp-run-environment]
 realizes: [P-ZERO-EDIT]
 model_pin: claude-opus-5-5
 sealed: false
@@ -82,3 +82,4 @@ None.
   a string `ast.parse` cannot parse, for any reason, is not embedded
   code, and an unparsable test is a `syntax_error` finding, never an
   exception; `test-probe@1.7.0`.
+- `D459`: `R-PROBE-011`, `AC-PROBE-014`: the stub run is contained; with no box, a test that signals a literal PID of 0 or less is not run.

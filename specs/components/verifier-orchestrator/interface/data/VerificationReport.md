@@ -22,6 +22,7 @@
     "adapter_sha256": "sha256:<hex>", "versions": { "python": "3.12.4" },
     "lockfile_sha256": null }],
   "drivers": [],
+  "containment": "contained by sandbox-exec",
   "overall": "pass"
 }
 ```
@@ -64,3 +65,9 @@ or it failed alone in the mutation sandbox,
 
 **`assets`** and **`drivers`**: the run environment's (`R-VERIFY-020`);
 both `[]` for a sealed component.
+
+`containment` is the `note` of the `containment()` call this `verify`
+made (`specs/architecture/run-environment.md`, `D459`), also when no
+criterion's test then ran because of an `unsafe_signals` finding; it is
+`null` only when `verify` made no such call (a sealed component, or one
+with no `generated-test` or `compiled` criterion).

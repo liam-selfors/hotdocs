@@ -9,7 +9,9 @@
   "mutants": 25,
   "killed": 23,
   "survivors": ["qux.py:12: a < b -> a >= b", "qux.py:30: x + 1 -> x - 1"],
-  "shared_sites_skipped": 4
+  "shared_sites_skipped": 4,
+  "signal_sites_skipped": 0,
+  "containment": "contained by sandbox-exec"
 }
 ```
 
@@ -24,3 +26,9 @@ kill, in site order (`R-MUT-002`), `[]` when none ran.
 `shared_sites_skipped` counts the Python sites dropped as lying
 in a matching shared-block copy (`R-MUT-006`); they are not in
 `mutants`.
+
+`containment` is the `note` of the `containment()` call this `score`
+made, `null` when nothing ran, and `signal_sites_skipped` counts the
+Python sites not mutated because no box contained the runs
+(`specs/architecture/run-environment.md`, "When a run is not
+contained", `D459`); neither kind of skipped site is in `mutants`.
