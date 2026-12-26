@@ -107,11 +107,19 @@ hotdocs verify                  # is everything ready?
 
 After upgrading `hotdocs`, `hotdocs verify` may report components not
 ready although nothing in your project changed: a new release can change
-how a spec is hashed or tighten a gate. `hotdocs generate <component>`
-then re-verifies the committed code and tests and re-records provenance,
-with no model call, as long as git shows the component's specs unchanged
-since its manifest was committed. It regenerates only code that fails
-today's checks. Commit your `gen/` manifests before upgrading.
+how a spec is hashed or tighten a gate. Commit your `gen/` manifests
+before upgrading, then re-verify every stale component at once, with no
+model call for code that still passes:
+
+```
+hotdocs generate --reverify-only --all-stale --model=<model-id>
+```
+
+It re-verifies the committed code and tests and re-records provenance for
+each component whose specs git shows unchanged since its manifest was
+committed, and leaves any other component as it was and reports it. For
+one of those, `hotdocs generate <component>` re-verifies first and
+regenerates only code that fails today's checks.
 
 `generate` makes up to three attempts: when a candidate fails, the next
 attempt is told which requirement ids failed (never the tests
@@ -159,6 +167,8 @@ A component is a directory of small files, as in the example
 - `interface/library.md` — the exact function signatures;
 - `acceptance/AC-<NAME>-001.md` — a `Covers:` line naming a requirement and
   a Given/When/Then with concrete values;
+- `acceptance/fixtures/<module>.py` (optional) — test helpers several
+  criteria import, such as a fixture-file builder (`AUTHORING.md` §2);
 - `constraints.md`.
 
 A component realizes a capability: what the product does for its user,

@@ -12,3 +12,5 @@ See `SPEC_GUIDELINES.md` §3.1.
 - **`P-MERGE-VISIBILITY`** — a partially-failed merge's status is durable
   and queryable per component, and correcting the failure recovers the
   rest for free.
+- **`P-DECISION-INTEGRITY`** — a citation of a superseded decision is
+  discoverable rather than silently going stale.

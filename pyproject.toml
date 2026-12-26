@@ -27,6 +27,12 @@ classifiers = [
 # it (R-INIT-003). D203.
 dynamic = ["dependencies"]
 
+[project.urls]
+Homepage = "https://github.com/liam-selfors/hotdocs"
+Documentation = "https://github.com/liam-selfors/hotdocs/blob/main/QUICKSTART.md"
+Changelog = "https://github.com/liam-selfors/hotdocs/blob/main/CHANGELOG.md"
+Issues = "https://github.com/liam-selfors/hotdocs/issues"
+
 [project.scripts]
 hotdocs = "hotdocs_entry:main"
 

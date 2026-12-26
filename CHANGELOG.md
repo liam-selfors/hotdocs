@@ -31,6 +31,9 @@ checkout never reports the same version as a published release (#78).
   that writes or deletes files changes only the copy, which is restored
   before the next mutant. Each run has its own temporary folder, removed
   after it (D458).
+- The package lists its project links (source, guide, changelog,
+  issues), so PyPI shows them, and the README links to the repository
+  and its guides in full.
 
 ### Fixed
 - A test that fails only in the mutation sandbox is reported with the

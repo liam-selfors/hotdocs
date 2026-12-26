@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/liam-selfors/hotdocs/main/.github/logo-on-dark.svg">
+  <img src="https://raw.githubusercontent.com/liam-selfors/hotdocs/main/.github/logo.svg" alt="hotdocs logo" width="310">
+</picture>
+
 # hotdocs
 
 Spec-driven agentic development: the change-tracked assets are plain-text
@@ -18,10 +23,19 @@ a JavaScript module, each with its own definition and checks
 `pipx install --pip-args=--pre hotdocs` (or `uv tool install
 --prerelease=allow hotdocs`, or `brew install
 liam-selfors/hotdocs/hotdocs`), then see
-`QUICKSTART.md`: run `hotdocs init --example` in a project and generate the
-example component. The tool's own components ship inside the package; a
-project holds only its own (`D199`, `D358`). `AUTHORING.md`
-explains how to write specs that generate correctly the first time.
+[QUICKSTART.md](https://github.com/liam-selfors/hotdocs/blob/main/QUICKSTART.md): run `hotdocs init --example` in a
+project and generate the example component. The tool's own components
+ship inside the package; a project holds only its own (`D199`, `D358`).
+[AUTHORING.md](https://github.com/liam-selfors/hotdocs/blob/main/AUTHORING.md) explains how to write specs that generate
+correctly the first time. The source is at
+<https://github.com/liam-selfors/hotdocs>.
+
+## Known problem
+
+In 0.1.0a7 and earlier, verifying a component whose code stops processes
+could also stop other programs you have open. See
+[#127](https://github.com/liam-selfors/hotdocs/issues/127) for what to do
+until the next release.
 
 ## How it works
 
@@ -60,20 +74,22 @@ The everyday commands:
 | `hotdocs decision new "<title>"`, `capability new <name>`, `component new <name>`, `kind new <kind>` | scaffold a decision, a capability, a component or an asset kind |
 | `hotdocs track ui build` | a readiness page for the corpus |
 | `hotdocs corpus-graph build`, `docs-site build` | the corpus graph and a browsable site |
+| `hotdocs upstream sync` | write the shims for components built on another hotdocs project |
 
 `hotdocs` with no arguments lists every verb.
 
 ## Status
 
-hotdocs is alpha software: releases are pre-releases (`0.1.0a1` is the
-first), and specs, commands and file formats may change between them.
+hotdocs is alpha software: every release so far is a pre-release (see
+the [changelog](https://github.com/liam-selfors/hotdocs/blob/main/CHANGELOG.md)), and specs, commands and file formats
+may change between them.
 Once a stable release exists, pip and uv skip pre-releases unless asked,
 which is what the `--pre` and `--prerelease=allow` above do.
 
 This repository is the worked example: the tool is built from its own
-specs. Every one of the 37 components under `specs/components/` is
-generated from its spec on `claude-opus-5-5` and verified the same way a
-project's are, each with a provenance manifest that `hotdocs verify` checks.
+specs. Every component under `specs/components/` is generated from its
+spec on `claude-opus-5-5` and verified the same way a project's are, each
+with a provenance manifest that `hotdocs verify` checks.
 The hand-written versions that bootstrapped the chain (`generator`,
 `llm-endpoint`, `spec-linter`, `graph-query-engine`, `cache-manager`) were
 used to generate their own replacements, then swapped out once those passed.
@@ -83,10 +99,11 @@ since trusting a compiled criterion means trusting its compiler.
 
 `QUICKSTART.md` §7 lists the known limits of this release.
 `notes/bootstrap-history.md` tells how each component first landed;
-`verification/<slug>/BOOTSTRAP.md` has each one's full account.
+`verification/<slug>/BOOTSTRAP.md`, where a component has one, gives its
+full account.
 
-Decisions are ADRs in `specs/decisions/`, `D1` through `D372` (`D1`–`D75`
-from the 2026-10 baseline reset, the rest recorded as they were made).
+Decisions are ADRs in `specs/decisions/`, numbered in the order they
+were made, starting again from `D1` at the 2026-10 baseline reset.
 `notes/initial-ideas.md` holds the original brainstorm, with its own
 informal numbering.
 
@@ -119,7 +136,8 @@ it runs `hotdocs lint` and then `hotdocs verify`, which checks every
 component's and capability's provenance without calling a model. Run
 `python tools/verify_push.py --install-hook` once per clone to make it
 the `pre-push` hook; `python tools/verify_push.py [<commit>]` runs it by
-hand. Pull requests are reviewed and merged by a person.
+hand. The maintainer sets the direction and the decisions. Pull requests
+must pass the checks described above before they're merged.
 
 ## License
 
