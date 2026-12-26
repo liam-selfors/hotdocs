@@ -1,59 +1,41 @@
-# hotdocs-criterion: sha256:cc3741b70da14063eb5107a50b318092b739325e8dcbf05ff6b063d6aeb74ebc
-"""CS-ZERO-EDIT-001: a ratified spec change merges through the pipeline alone.
-
-A synthetic, lint-clean, non-sealed component (realizing a capability the
-test also writes under specs/product/) is committed as a human's spec merge.
-The pipeline then runs: lint -> generation -> verification -> review packet
--> the pipeline's own merge commit. A stand-in model answers both the
-generator and the test author, each in the reply form its prompt asks for.
-
-The test checks that every gate passes, that no human commit touched
-gen/<component>/ between the spec merge and the pipeline's merge commit, and
-that gen/<component>/ holds only the files generation wrote and the
-provenance manifest. A __pycache__ directory is ignored.
-"""
-
+# hotdocs-criterion: sha256:e229011a1e27f690af5193abe027fc6ce2320741e2f59961d3d135e26e2b47f0
+import hashlib
 import importlib.util
-import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import agentic_generator
+import capability_scenario_verifier
 import component_gate_runner
 import review_packet_builder
 
 
 MODEL = "anthropic:claude-sonnet-5"
-SLUG = "greeter"
-COMPONENT_ID = "comp-" + SLUG
-CAPABILITY_ID = "P-GREET"
+SLUG = "doubler"
+COMPONENT_ID = "comp-doubler"
+CAPABILITY_ID = "P-DOUBLER"
 
-HUMAN_NAME = "Spec Author"
-HUMAN_EMAIL = "spec-author@example.invalid"
-PIPELINE_NAME = "hotdocs-pipeline"
-PIPELINE_EMAIL = "pipeline@hotdocs.invalid"
+HUMAN = ("Spec Author", "spec-author@example.invalid")
+PIPELINE = ("hotdocs-pipeline", "pipeline@hotdocs.invalid")
 
-GENERATED_MODULE = (
-    "def greet(name):\n"
-    "    return \"Hello, \" + name + \"!\"\n"
-)
+GENERATOR_MARKER = re.compile(r"-----BEGIN FILE ([0-9a-f]{32}): ")
+TEST_AUTHOR_MARKER = re.compile(r"-----BEGIN FILE ([0-9a-f]{32})-----")
 
-AUTHORED_TEST = (
-    "import greeter\n"
+CODE = "def double(n):\n" + "    return n * 2\n"
+
+TEST_SOURCE = (
+    "import doubler\n"
     "\n"
     "\n"
-    "def test_greet_says_hello_by_name():\n"
-    "    assert greeter.greet(\"Ada\") == \"Hello, Ada!\"\n"
-    "\n"
-    "\n"
-    "def test_greet_says_hello_to_another_name():\n"
-    "    assert greeter.greet(\"Bo\") == \"Hello, Bo!\"\n"
+    "def test_double_returns_twice_its_argument():\n"
+    "    assert doubler.double(3) == 6\n"
+    "    assert doubler.double(0) == 0\n"
+    "    assert doubler.double(-2) == -4\n"
+    "    assert doubler.double(7) == 14\n"
+    "    assert doubler.double(21) == 42\n"
 )
 
 
@@ -61,20 +43,39 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def maybe_field(value, name, default=None):
+def opt(value, name):
     if value is None:
-        return default
+        return None
     if isinstance(value, dict):
-        return value.get(name, default)
-    return getattr(value, name, default)
+        return value.get(name)
+    return getattr(value, name, None)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+def load_spec_linter():
+    gen = next(p for p in Path(agentic_generator.__file__).resolve().parents if p.name == "gen")
+    base = gen / "spec-linter"
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    return spec_linter
+
+
+def git(repo, author, *args):
+    env = dict(os.environ)
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(key, None)
+    env["GIT_AUTHOR_NAME"] = author[0]
+    env["GIT_AUTHOR_EMAIL"] = author[1]
+    env["GIT_COMMITTER_NAME"] = author[0]
+    env["GIT_COMMITTER_EMAIL"] = author[1]
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    cmd = ["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.devnull] + list(args)
+    proc = subprocess.run(cmd, cwd=str(repo), env=env, capture_output=True, text=True)
+    assert proc.returncode == 0, "git " + " ".join(args) + " failed: " + proc.stderr
+    return proc.stdout
 
 
 def write(path, text):
@@ -82,169 +83,139 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def git(repo_root, *args):
-    completed = subprocess.run(
-        ["git", *args],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return completed.stdout
-
-
-def commit_as(repo_root, name, email, message):
-    git(
-        repo_root,
-        "-c", "user.name=" + name,
-        "-c", "user.email=" + email,
-        "-c", "commit.gpgsign=false",
-        "commit", "--allow-empty", "-q", "-m", message,
-    )
-    return git(repo_root, "rev-parse", "HEAD").strip()
-
-
-def build_corpus(repo_root):
-    specs = repo_root / "specs"
-
+def write_fixture(repo):
+    specs = repo / "specs"
     write(
         specs / "glossary.md",
         "# Glossary\n"
         "\n"
-        "- **Greeting** - the text `greet` returns for a name.\n",
+        "Canonical vocabulary for this fixture corpus.\n"
+        "\n"
+        "- **Doubling** — multiplying an integer by two.\n",
     )
-
-    write(
-        specs / "product" / (CAPABILITY_ID + ".md"),
-        "---\n"
-        "id: " + CAPABILITY_ID + "\n"
-        "title: Greeting\n"
-        "status: ratified\n"
-        "last_ratified_commit: 0000000\n"
-        "owners: [greet-team]\n"
-        "---\n"
-        "\n"
-        "# Greeting\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A caller can greet someone by name.\n"
-        "\n"
-        "## Scope\n"
-        "\n"
-        "In scope: greeting one name. Out of scope: anything else.\n"
-        "\n"
-        "## Capability scenario\n"
-        "\n"
-        "### CS-GREET-001\n"
-        "Covers: " + CAPABILITY_ID + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the name \"Ada\"\n"
-        "When greet is called with it\n"
-        "Then the result is \"Hello, Ada!\"\n"
-        "```\n",
-    )
-
     comp = specs / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Greeter\n"
+        "id: comp-doubler\n"
+        "title: Doubler\n"
         "status: ratified\n"
         "last_ratified_commit: 0000000\n"
-        "owners: [greet-team]\n"
+        "owners: [pipeline-team]\n"
         "depends_on: []\n"
-        "realizes: [" + CAPABILITY_ID + "]\n"
+        "realizes: [P-DOUBLER]\n"
         "---\n"
         "\n"
-        "# Greeter\n"
+        "# Doubler\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Greets someone by name.\n",
+        "Doubles integers.\n",
     )
     write(
         comp / "constraints.md",
         "# Constraints\n"
         "\n"
-        "Pure Python, standard library only, no I/O.\n",
-    )
-    write(
-        comp / "requirements" / "R-GREET-001.md",
-        "# R-GREET-001\n"
-        "\n"
-        "`greet(name)` MUST return the string `Hello, ` followed by `name` "
-        "and then `!`, so `greet(\"Ada\")` is `Hello, Ada!`.\n",
+        "Pure Python, standard library only; `double` has no side effects.\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
-        "One module file, `greeter.py`, never a package.\n"
+        "One module file, `doubler.py`, never a package.\n"
         "\n"
         "```\n"
-        "greet(name: str) -> str\n"
+        "double(n: int) -> int\n"
         "```\n"
         "\n"
-        "`greet` returns `Hello, <name>!`.\n",
+        "`double` returns `n` multiplied by two.\n",
     )
     write(
-        comp / "acceptance" / "AC-GREET-001.md",
-        "# AC-GREET-001\n"
+        comp / "requirements" / "R-DOUBLER-001.md",
+        "# R-DOUBLER-001\n"
         "\n"
-        "Covers: R-GREET-001\n"
+        "`double(n)` MUST return `n * 2` for every integer `n`, negative and zero included.\n",
+    )
+    write(
+        comp / "acceptance" / "AC-DOUBLER-001.md",
+        "# AC-DOUBLER-001\n"
+        "\n"
+        "Covers: R-DOUBLER-001\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given the name \"Ada\"\n"
-        "When greeter.greet is called with it\n"
-        "Then the result is \"Hello, Ada!\"\n"
-        "And for the name \"Bo\" the result is \"Hello, Bo!\"\n"
+        "Given the integers 3, 0, -2 and 7\n"
+        "When double is called with each of them\n"
+        "Then it returns 6, 0, -4 and 14 respectively\n"
+        "```\n",
+    )
+    write(
+        specs / "product" / "P-DOUBLER.md",
+        "---\n"
+        "id: P-DOUBLER\n"
+        "title: Doubling\n"
+        "status: ratified\n"
+        "last_ratified_commit: 0000000\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# Doubling\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A caller can double any integer.\n"
+        "\n"
+        "## Scope\n"
+        "\n"
+        "In scope: integers.\n"
+        "\n"
+        "## Capability scenario\n"
+        "\n"
+        "### CS-DOUBLER-001\n"
+        "Covers: P-DOUBLER\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given the integer 21\n"
+        "When double is called with it\n"
+        "Then it returns 42\n"
         "```\n",
     )
 
-    write(repo_root / ".gitignore", "__pycache__/\n.hotdocs/\n")
 
-
-GENERATOR_MARKER = re.compile(r"-----BEGIN FILE ([0-9a-f]{32}): ")
-AUTHOR_MARKER = re.compile(r"-----BEGIN FILE ([0-9a-f]{32})-----")
-
-
-def make_stand_in_model(log_path):
-    """One backend that answers the generator and the test author, each in its own form."""
-
+def make_backend(log_path):
     def backend(prompt, model, **params):
-        generator_match = GENERATOR_MARKER.search(prompt)
-        if generator_match is not None:
-            nonce = generator_match.group(1)
+        match = GENERATOR_MARKER.search(prompt)
+        if match:
+            nonce = match.group(1)
             text = (
-                "-----BEGIN FILE " + nonce + ": greeter.py-----\n"
-                + GENERATED_MODULE
+                "-----BEGIN FILE " + nonce + ": doubler.py-----\n"
+                + CODE
                 + "-----END FILE " + nonce + "-----\n"
                 + "-----END REPLY " + nonce + "-----\n"
             )
-            role = "generator"
+            kind = "generator"
         else:
-            author_match = AUTHOR_MARKER.search(prompt)
-            assert author_match is not None, "stand-in model got a prompt with no reply marker"
-            nonce = author_match.group(1)
+            match = TEST_AUTHOR_MARKER.search(prompt)
+            if not match:
+                with open(log_path, "a", encoding="utf-8") as fh:
+                    fh.write("other\n")
+                return {
+                    "text": None,
+                    "model": model,
+                    "backend": "stand-in",
+                    "model_call_error": {"category": "network", "message": "stand-in: unrecognised prompt"},
+                }
+            nonce = match.group(1)
             text = (
                 "-----BEGIN FILE " + nonce + "-----\n"
-                + AUTHORED_TEST
+                + TEST_SOURCE
                 + "-----END FILE " + nonce + "-----\n"
             )
-            role = "test-author"
-        with open(log_path, "a", encoding="utf-8") as log:
-            log.write(role + "\n")
-        return {
-            "text": text,
-            "model": model,
-            "backend": "stand-in",
-            "model_call_error": None,
-        }
+            kind = "test_author"
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(kind + "\n")
+        return {"text": text, "model": model, "backend": "stand-in", "model_call_error": None}
 
     return backend
 
@@ -260,92 +231,112 @@ def files_under(directory):
     return found
 
 
-def test_spec_change_merges_with_zero_human_edits_to_gen(tmp_path, monkeypatch):
-    if shutil.which("git") is None:
-        pytest.skip("git is required to observe commits between the spec merge and the pipeline merge")
+def test_cs_zero_edit_001_pipeline_merges_with_zero_human_edits(tmp_path, monkeypatch):
+    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+    monkeypatch.delenv("HOTDOCS_PYTHON", raising=False)
 
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
-    log_path = tmp_path / "model-calls.log"
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    log_path = tmp_path / "backend.log"
+    backend = make_backend(log_path)
 
-    git(repo_root, "init", "-q")
-    commit_as(repo_root, HUMAN_NAME, HUMAN_EMAIL, "root")
+    # Base repository, then a human-authored spec change merged into main.
+    write(repo / ".gitignore", "__pycache__/\n.hotdocs/\n")
+    git(repo, HUMAN, "init", "-q")
+    git(repo, HUMAN, "checkout", "-q", "-b", "main")
+    git(repo, HUMAN, "add", "-A")
+    git(repo, HUMAN, "commit", "-q", "-m", "initial")
+    git(repo, HUMAN, "checkout", "-q", "-b", "spec/doubler")
+    write_fixture(repo)
+    git(repo, HUMAN, "add", "-A")
+    git(repo, HUMAN, "commit", "-q", "-m", "spec: add comp-doubler")
+    git(repo, HUMAN, "checkout", "-q", "main")
+    git(repo, HUMAN, "merge", "-q", "--no-ff", "spec/doubler", "-m", "Merge spec change")
+    spec_merge = git(repo, HUMAN, "rev-parse", "HEAD").strip()
+    assert git(repo, HUMAN, "ls-tree", "-r", "--name-only", spec_merge, "--", "gen/" + SLUG).strip() == ""
 
-    # Given: a ratified, non-sealed, lint-clean component spec bundle.
-    build_corpus(repo_root)
+    # Lint gate.
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo).hard_failures == 0
 
-    gen_root = next(p for p in Path(agentic_generator.__file__).resolve().parents if p.name == "gen")
-    base = gen_root / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec_linter = load_module(path, "spec_linter")
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    # The pipeline works on its own branch from here on.
+    git(repo, PIPELINE, "checkout", "-q", "-b", "pipeline/comp-doubler")
 
-    # The human's spec change is merged.
-    git(repo_root, "add", "-A")
-    spec_merge = commit_as(repo_root, HUMAN_NAME, HUMAN_EMAIL, "Spec: add comp-greeter")
-
-    # When: the pipeline generates and verifies the component.
-    backend = make_stand_in_model(log_path)
-    result = component_gate_runner.run_component_gates(
-        COMPONENT_ID, repo_root, MODEL, 0, backend, max_attempts=3,
-    )
-
-    roles = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
-    assert "generator" in roles, "the generator never asked the stand-in model"
-    assert "test-author" in roles, "the test author never asked the stand-in model"
-
-    # Then: every gate passes.
-    assert field(result, "blocked") is False, (
-        "pipeline blocked: " + repr(field(result, "block_reason"))
-        + " attempts=" + repr(field(result, "attempts"))
-    )
+    # Generation and verification gates.
+    result = component_gate_runner.run_component_gates(COMPONENT_ID, repo, MODEL, 0, backend)
+    assert field(result, "blocked") is False, "blocked: " + repr(field(result, "block_reason"))
     assert field(result, "block_reason") is None
     assert field(result, "model_call_error") is None
+    assert field(result, "provenance_hit") is False
+    assert len(field(result, "attempts")) >= 1
     verification = field(result, "verification")
-    assert verification is not None
     assert field(verification, "overall") == "pass"
-    criteria = field(verification, "criteria")
-    ids = {field(c, "id"): field(c, "result") for c in criteria}
-    assert ids.get("AC-GREET-001") == "pass"
-    assert maybe_field(field(result, "license_scan"), "blocked") is not True
-    assert maybe_field(field(result, "secret_scan"), "flagged") is not True
-    assert field(result, "contradictions") == []
+    assert opt(field(result, "license_scan"), "blocked") is not True
+    assert opt(field(result, "secret_scan"), "flagged") is not True
 
-    # Review packet: built from the pipeline's own results.
-    packet = review_packet_builder.build_review_packet([COMPONENT_ID, "R-GREET-001"], repo_root)
+    # Capability gate for the realized capability.
+    cap = capability_scenario_verifier.run_capability_gates(CAPABILITY_ID, repo, MODEL, 0, backend)
+    cap_report = field(cap, "capability_scenario_report")
+    assert cap_report is not None
+    assert field(field(cap_report, CAPABILITY_ID), "overall") == "pass"
+
+    # Review packet.
+    packet = review_packet_builder.build_review_packet([COMPONENT_ID], repo)
     assert COMPONENT_ID in field(packet, "regenerated_components")
-    packet_report = field(packet, "verification_results")[COMPONENT_ID]
-    assert field(packet_report, "overall") == "pass"
+    assert field(field(field(packet, "verification_results"), COMPONENT_ID), "overall") == "pass"
     flags = field(packet, "compliance_flags")
-    for entry in field(flags, "license_scan"):
-        if field(entry, "component_id") == COMPONENT_ID:
-            assert maybe_field(field(entry, "result"), "blocked") is not True
-    for entry in field(flags, "secret_scan"):
-        assert field(entry, "component_id") != COMPONENT_ID
+    assert list(field(flags, "license_scan")) == []
+    assert list(field(flags, "secret_scan")) == []
 
-    # The pipeline's own merge commit.
-    git(repo_root, "add", "-A")
-    pipeline_merge = commit_as(repo_root, PIPELINE_NAME, PIPELINE_EMAIL, "Pipeline: merge comp-greeter")
+    # The stand-in model answered both the generator and the test author.
+    calls = log_path.read_text(encoding="utf-8").splitlines()
+    assert "generator" in calls
+    assert "test_author" in calls
+    assert "other" not in calls
 
-    # Zero human-authored commits touch gen/<component>/ between the two merges.
-    authors = git(
-        repo_root, "log", "--format=%an <%ae>",
-        spec_merge + ".." + pipeline_merge, "--", "gen/" + SLUG,
-    ).splitlines()
-    assert authors, "the pipeline's merge commit did not add gen/" + SLUG + "/"
-    assert all(a == PIPELINE_NAME + " <" + PIPELINE_EMAIL + ">" for a in authors), authors
+    # gen/<component>/ holds only what generation wrote plus the manifest.
+    gen_dir = repo / "gen" / SLUG
+    assert files_under(gen_dir) == {"doubler.py", ".provenance.json"}
+    assert (gen_dir / "doubler.py").read_text(encoding="utf-8") == CODE
 
-    # gen/<component>/ holds only what generation wrote, plus the provenance manifest.
-    gen_dir = repo_root / "gen" / SLUG
-    assert files_under(gen_dir) == {"greeter.py", ".provenance.json"}
-    assert (gen_dir / "greeter.py").read_text(encoding="utf-8") == GENERATED_MODULE
+    import json
+
     manifest = json.loads((gen_dir / ".provenance.json").read_text(encoding="utf-8"))
-    assert isinstance(manifest, dict)
-    assert manifest.get("provenance_hit") is False
+    assert manifest["provenance_hit"] is False
+    assert manifest["verification_report"]["overall"] == "pass"
+    gen_code_files = {k: v for k, v in manifest["code_files"].items() if k.startswith("gen/" + SLUG + "/")}
+    assert set(gen_code_files) == {"gen/" + SLUG + "/doubler.py"}
+    digest = hashlib.sha256((gen_dir / "doubler.py").read_bytes()).hexdigest()
+    assert gen_code_files["gen/" + SLUG + "/doubler.py"] == "sha256:" + digest
 
-    committed = {
-        p for p in git(repo_root, "ls-tree", "-r", "--name-only", pipeline_merge, "--", "gen/" + SLUG).splitlines()
-        if "__pycache__" not in p.split("/")
-    }
-    assert committed == {"gen/" + SLUG + "/greeter.py", "gen/" + SLUG + "/.provenance.json"}
+    # The pipeline's own commit and merge commit.
+    git(repo, PIPELINE, "add", "-A")
+    git(repo, PIPELINE, "commit", "-q", "-m", "pipeline: regenerate comp-doubler")
+    git(repo, PIPELINE, "checkout", "-q", "main")
+    git(repo, PIPELINE, "merge", "-q", "--no-ff", "pipeline/comp-doubler", "-m", "Merge pipeline output for comp-doubler")
+    merge_commit = git(repo, PIPELINE, "rev-parse", "HEAD").strip()
+    assert git(repo, PIPELINE, "log", "-1", "--format=%an", merge_commit).strip() == PIPELINE[0]
+
+    # Zero human-authored commits touch gen/<component>/ between the spec merge and the pipeline merge.
+    touching = git(
+        repo, PIPELINE, "log", "--full-history", "--format=%H%x09%an%x09%ae",
+        spec_merge + ".." + merge_commit, "--", "gen/" + SLUG,
+    ).strip().splitlines()
+    assert touching, "no commit brought gen/doubler/ in"
+    for line in touching:
+        _, name, email = line.split("\t")
+        assert (name, email) == PIPELINE, "human commit touched gen/: " + line
+    all_authors = git(repo, PIPELINE, "log", "--format=%an", spec_merge + ".." + merge_commit).strip().splitlines()
+    assert all_authors and set(all_authors) == {PIPELINE[0]}
+
+    committed = set(
+        git(repo, PIPELINE, "ls-tree", "-r", "--name-only", merge_commit, "--", "gen/" + SLUG).strip().splitlines()
+    )
+    committed = {p for p in committed if "__pycache__" not in p.split("/")}
+    assert committed == {"gen/" + SLUG + "/doubler.py", "gen/" + SLUG + "/.provenance.json"}
+    assert git(repo, PIPELINE, "show", merge_commit + ":gen/" + SLUG + "/doubler.py") == CODE
+    assert git(repo, PIPELINE, "status", "--porcelain", "--", "gen/" + SLUG).strip() == ""
+
+    # Lint still passes on the merged state.
+    assert spec_linter.lint(None, repo).hard_failures == 0
