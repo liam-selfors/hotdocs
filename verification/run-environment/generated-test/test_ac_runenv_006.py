@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f1e12f095870208b4ee76bf74cca471978705603e4c250d648ced9584446ac83
+# hotdocs-criterion: sha256:9084c684f54f7212324e15278ea19258ed01458fb1769fc67aaef6047550c7d6
 import hashlib
 import importlib.util
 import sys
@@ -27,28 +27,10 @@ def python_adapter_path():
     return Path(run_environment.__file__).parents[1] / "kind-python" / "kind_python.py"
 
 
-def expected_python_entry(repo_root):
-    adapter = python_adapter_path()
-    previous = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        kind_python = load_module(adapter, "kind_python")
-    finally:
-        sys.dont_write_bytecode = previous
-    provisioned = kind_python.provision(repo_root)
-    definition = repo_root / "specs" / "architecture" / "asset-kind-python.md"
-    return {
-        "kind": "python",
-        "path": ".",
-        "definition_sha256": sha256_of(definition) if definition.is_file() else None,
-        "adapter_sha256": sha256_of(adapter),
-        "versions": provisioned["versions"],
-        "lockfile_sha256": provisioned["lockfile_sha256"],
-    }
-
-
 def plant_fake_driver(repo_root):
-    log_path = str(repo_root / "closed.log")
+    driver_dir = repo_root / "gen" / "driver-fake"
+    driver_dir.mkdir(parents=True, exist_ok=True)
+    closed_log = repo_root / "closed.log"
     source = (
         "from pathlib import Path\n"
         "\n"
@@ -61,81 +43,88 @@ def plant_fake_driver(repo_root):
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("")
-        + ", " + repr("versions") + ": {" + repr("fakedrv") + ": " + repr("2.0") + "}, "
+        "    return {" + repr("ok") + ": True, " + repr("reason") + ": " + repr("") + ", "
+        + repr("versions") + ": {" + repr("fakedrv") + ": " + repr("2.0") + "}, "
         + repr("lockfile_sha256") + ": None}\n"
         "\n"
         "\n"
         "class _Session:\n"
         "    def __init__(self, repo_root):\n"
         "        self.value = " + repr("open") + "\n"
-        "        self._log = Path(repo_root) / " + repr("closed.log") + "\n"
+        "        self._repo_root = Path(repo_root)\n"
         "\n"
         "    def close(self):\n"
-        "        with open(self._log, " + repr("a") + ") as handle:\n"
-        "            handle.write(" + repr("closed\n") + ")\n"
+        "        with open(self._repo_root / " + repr("closed.log") + ", " + repr("a") + ") as fh:\n"
+        "            fh.write(" + repr("closed\n") + ")\n"
         "\n"
         "\n"
         "def open_session(repo_root, work_dir):\n"
         "    return _Session(repo_root)\n"
     )
-    assert log_path  # path the fake writes is under repo_root
-    driver_dir = repo_root / "gen" / "driver-fake"
-    driver_dir.mkdir(parents=True, exist_ok=True)
-    (driver_dir / "driver_fake.py").write_text(source)
+    path = driver_dir / "driver_fake.py"
+    path.write_text(source)
+    return path
 
 
-def plant_product(repo_root):
+def write_product(repo_root, name, product_id, drivers_line):
     product_dir = repo_root / "specs" / "product"
     product_dir.mkdir(parents=True, exist_ok=True)
-    (product_dir / "x.md").write_text(
+    text = (
         "---\n"
-        "id: P-X\n"
-        "title: X\n"
+        "id: " + product_id + "\n"
+        "title: Product " + product_id + "\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "drivers: [fake]\n"
-        "---\n"
+        + (drivers_line + "\n" if drivers_line else "")
+        + "---\n"
         "\n"
-        "# X\n"
+        "# Product " + product_id + "\n"
     )
+    (product_dir / name).write_text(text)
 
 
-def build_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    plant_fake_driver(repo_root)
-    plant_product(repo_root)
-    return repo_root
-
-
-def as_plain(entry, names):
-    return {name: field(entry, name) for name in names}
-
-
-ASSET_FIELDS = ["kind", "path", "definition_sha256", "adapter_sha256", "versions", "lockfile_sha256"]
+def expected_python_entry(repo_root):
+    adapter = python_adapter_path()
+    kind_python = load_module(adapter, "kind_python")
+    provisioned = kind_python.provision(repo_root)
+    return adapter, provisioned
 
 
 def test_capability_declaring_fake_driver(tmp_path):
-    repo_root = build_repo(tmp_path)
+    repo_root = tmp_path
+    driver_path = plant_fake_driver(repo_root)
+    write_product(repo_root, "x.md", "P-X", "drivers: [fake]")
+
     env = run_environment.prepare_capability("P-X", repo_root)
     try:
         assert field(env, "ok") is True, field(env, "failure_message")
 
         assets = list(field(env, "assets"))
         assert len(assets) == 1
-        assert as_plain(assets[0], ASSET_FIELDS) == expected_python_entry(repo_root)
+        entry = assets[0]
+        adapter, provisioned = expected_python_entry(repo_root)
+        assert field(entry, "kind") == "python"
+        assert field(entry, "path") == "."
+        assert field(entry, "versions") == provisioned["versions"]
+        assert field(entry, "lockfile_sha256") == provisioned["lockfile_sha256"]
+        assert field(entry, "adapter_sha256") == sha256_of(adapter)
 
         drivers = list(field(env, "drivers"))
         assert len(drivers) == 1
-        assert field(drivers[0], "name") == "fake"
-        assert dict(field(drivers[0], "versions")) == {"fakedrv": "2.0"}
+        drv = drivers[0]
+        assert field(drv, "name") == "fake"
+        assert field(drv, "versions") == {"fakedrv": "2.0"}
+        assert field(drv, "adapter_sha256") == sha256_of(driver_path)
+        assert field(drv, "definition_sha256") is None
     finally:
         env.close()
 
 
-def test_capability_without_product_file_declares_no_drivers(tmp_path):
-    repo_root = build_repo(tmp_path)
+def test_capability_without_product_file_has_no_drivers(tmp_path):
+    repo_root = tmp_path
+    plant_fake_driver(repo_root)
+    write_product(repo_root, "x.md", "P-X", "drivers: [fake]")
+
     env = run_environment.prepare_capability("P-Y", repo_root)
     try:
         assert field(env, "ok") is True, field(env, "failure_message")

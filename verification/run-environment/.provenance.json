@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:e7841b5d262b6f4afacb0da0db7c425e5c98a3650e4987ebe6d7fb635225bfa1",
+  "spec_bundle_hash": "sha256:1751aeba474fd6c4014c2f30520789098afa0e20e28421a345e8496adf29f3e7",
   "spec_bundle_parts": {
-    "spec": "sha256:e7841b5d262b6f4afacb0da0db7c425e5c98a3650e4987ebe6d7fb635225bfa1",
+    "spec": "sha256:1751aeba474fd6c4014c2f30520789098afa0e20e28421a345e8496adf29f3e7",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T08:28:01Z",
+  "generated_at": "2026-12-26T00:45:38Z",
   "verification_run_id": "run-environment-attempt-1",
   "verification_report": {
     "component_id": "comp-run-environment",
@@ -88,6 +88,24 @@
         "covers": "R-RUNENV-008",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-009",
+        "covers": "R-RUNENV-009",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-010",
+        "covers": "R-RUNENV-010",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-011",
+        "covers": "R-RUNENV-011",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -98,29 +116,35 @@
       "R-RUNENV-005": "pass",
       "R-RUNENV-006": "pass",
       "R-RUNENV-007": "pass",
-      "R-RUNENV-008": "pass"
+      "R-RUNENV-008": "pass",
+      "R-RUNENV-009": "pass",
+      "R-RUNENV-010": "pass",
+      "R-RUNENV-011": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8088235294117647,
+    "mutation_score": 0.8490566037735849,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 68,
-    "mutation_killed": 55,
+    "mutation_mutants": 106,
+    "mutation_killed": 90,
     "mutation_survivors": [
-      "run_environment.py:130: True -> False",
-      "run_environment.py:159: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
-      "run_environment.py:185: False -> True",
-      "run_environment.py:185: False -> True",
-      "run_environment.py:186: False -> True",
-      "run_environment.py:186: False -> True",
-      "run_environment.py:187: False -> True",
-      "run_environment.py:187: False -> True",
-      "run_environment.py:188: False -> True",
-      "run_environment.py:188: False -> True",
-      "run_environment.py:292: failure is not None -> failure is None",
-      "run_environment.py:335: True -> False",
-      "run_environment.py:224: True -> False"
+      "run_environment.py:170: True -> False",
+      "run_environment.py:511: not call.args or not isinstance(call.args[0], (ast.List, ast.Tuple)) -> not call.args and (not isinstance(call.args[0], (ast.List, ast.Tuple)))",
+      "run_environment.py:514: bool(elts) and isinstance(elts[0], ast.Constant) and (elts[0].value in ('kill', 'pkill')) -> bool(elts) or isinstance(elts[0], ast.Constant) or elts[0].value in ('kill', 'pkill')",
+      "run_environment.py:519: qualified in _SIGNAL_FUNCS -> qualified not in _SIGNAL_FUNCS",
+      "run_environment.py:199: report is None -> report is not None",
+      "run_environment.py:286: True -> False",
+      "run_environment.py:512: False -> True",
+      "run_environment.py:216: True -> False",
+      "run_environment.py:234: False -> True",
+      "run_environment.py:235: False -> True",
+      "run_environment.py:236: False -> True",
+      "run_environment.py:394: False -> True",
+      "run_environment.py:261: True -> False",
+      "run_environment.py:332: True -> False",
+      "run_environment.py:439: True -> False",
+      "run_environment.py:542: isinstance(c.func, ast.Name) and c.func.id in names -> isinstance(c.func, ast.Name) or c.func.id in names"
     ],
     "assets": [
       {
@@ -506,14 +530,18 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/run-environment/run_environment.py": "sha256:a9e2765f17eb6a7060ba8c9875a527404d59cb5aff7f6a74e70b3d32b7667732",
-    "verification/run-environment/generated-test/test_ac_runenv_001.py": "sha256:5066d6eab6a1d5313e0a30c04447759ea8a1ab00bba73d0dfcc2454750f8751f",
-    "verification/run-environment/generated-test/test_ac_runenv_002.py": "sha256:0a965c23a6a6837c3a45c2647b0e06207fcacb022d4f691c7492ce8fe6f794ea",
-    "verification/run-environment/generated-test/test_ac_runenv_003.py": "sha256:7503225d240868b6d62a66471fa476ad04a665203b96547c8488523b7ee2227d",
-    "verification/run-environment/generated-test/test_ac_runenv_004.py": "sha256:3f0e179db3682973a350d7a7d58527d0b8cef5a1b51df64a7f8d48e559c9cc70",
-    "verification/run-environment/generated-test/test_ac_runenv_005.py": "sha256:7c5da1ca2a982f0225c196323dc646b904d9b649bebaf8d1277af47ca952a33f",
-    "verification/run-environment/generated-test/test_ac_runenv_006.py": "sha256:dd0bfbf4ca56df170b88f05dc472b709f75a2f8910c220989689b0ff07a42daf",
-    "verification/run-environment/generated-test/test_ac_runenv_007.py": "sha256:8f6b7b5e039d364c6ddb5769b4d14da2dfbd87cae300da1e3c246c6469f7d4f9",
-    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:db3ddac080a45a8588194919be14ada246b3c91065c26741f97da3d239113dda"
-  }
+    "gen/run-environment/run_environment.py": "sha256:757f7d82d821748f4370198622bd8ee643756bb4e0630297b36430950f42b1da",
+    "verification/run-environment/generated-test/test_ac_runenv_001.py": "sha256:74d80da679ecdec04ff38a1dcf0c0c4b940aef48a50d73c1e8229783e465e56b",
+    "verification/run-environment/generated-test/test_ac_runenv_002.py": "sha256:2dcae493801506bf986720025c32968e557ac48b3fffe4bb7c7c54217fd8684c",
+    "verification/run-environment/generated-test/test_ac_runenv_003.py": "sha256:49a61ca02123e8efb9ca218e1b7e830c0295d14aae46bf5f21252ae9980acd74",
+    "verification/run-environment/generated-test/test_ac_runenv_004.py": "sha256:51da437bd6f7ddbfa9258b9aa16b6dde42a77775b9592d5ff278f5d604145449",
+    "verification/run-environment/generated-test/test_ac_runenv_005.py": "sha256:98ca55b24969b752cf27e61c17a4efe6bf5b684201ed6fe7fd175a9483976b38",
+    "verification/run-environment/generated-test/test_ac_runenv_006.py": "sha256:17437411135dba9b356f4dfc2d5abb674ac7104afa85ef0d50f1c9697b28f7c0",
+    "verification/run-environment/generated-test/test_ac_runenv_007.py": "sha256:a71cfda3a1789f26b1cbbd328128814579537d4c345a3ca93d25a85bcae29f8d",
+    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:3fac224471be177fc59ca5c2d957eba37446c7d837812bd86c3d41f376e262aa",
+    "verification/run-environment/generated-test/test_ac_runenv_009.py": "sha256:05e324ab7ff1efac737ccdf4739c973bf73d6656049d278c89dc08403bd4f6a6",
+    "verification/run-environment/generated-test/test_ac_runenv_010.py": "sha256:252a830ac37f162c2abf9bc30d354e9fc946cf730f2c683ba84ee96b6d045bc5",
+    "verification/run-environment/generated-test/test_ac_runenv_011.py": "sha256:0f32d09c8ec5fc2d120dc092ecd848f2fd840f4e9ba3c3061d672eba33194373"
+  },
+  "depends_on": []
 }

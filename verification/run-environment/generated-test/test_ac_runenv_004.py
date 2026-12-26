@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:602b732f4ff9251da662a967ce432ed84743087e8467911e9ee461ced7531273
+# hotdocs-criterion: sha256:64a5257796e1623c5e7837d3ff246a97de461e59d5fef19765507968b5d2b09c
 import os
 import subprocess
 from pathlib import Path
@@ -10,168 +10,155 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-KIND_FAKE_SOURCE = (
-    "from pathlib import Path\n"
-    "\n"
-    "KIND = 'fake'\n"
-    "\n"
-    "\n"
-    "class AssetError(Exception):\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "def layout_errors(asset_file):\n"
-    "    return []\n"
-    "\n"
-    "\n"
-    "def surface(asset_file):\n"
-    "    return {'names': []}\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {'ok': True, 'reason': '', 'versions': {'fake': '1.0'},\n"
-    "            'lockfile_sha256': None, 'interpreter': None}\n"
-    "\n"
-    "\n"
-    "def guidance():\n"
-    "    return {'generator': 'Fake generator text.', 'test_author': 'Fake kind text.'}\n"
-    "\n"
-    "\n"
-    "def asset_runner(asset_file):\n"
-    "    path = Path(asset_file)\n"
-    "\n"
-    "    def run(entry, args):\n"
-    "        for line in path.read_text().splitlines():\n"
-    "            if line.startswith(entry + '='):\n"
-    "                return int(line[len(entry) + 1:])\n"
-    "        raise AssetError('no entry ' + entry)\n"
-    "\n"
-    "    return run\n"
-    "\n"
-    "\n"
-    "def strength_sites(asset_file):\n"
-    "    return []\n"
-    "\n"
-    "\n"
-    "def apply_site(asset_file, site):\n"
-    "    return None\n"
-)
-
-DRIVER_FAKE_SOURCE = (
-    "from pathlib import Path\n"
-    "\n"
-    "NAME = 'fake'\n"
-    "FIXTURE = 'fake_session'\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {'ok': True, 'reason': '', 'versions': {'fakedrv': '2.0'},\n"
-    "            'lockfile_sha256': None}\n"
-    "\n"
-    "\n"
-    "def guidance():\n"
-    "    return {'test_author': 'Fake driver text.'}\n"
-    "\n"
-    "\n"
-    "class _Session:\n"
-    "    def __init__(self, repo_root):\n"
-    "        self.value = 'open'\n"
-    "        self._log = Path(repo_root) / 'closed.log'\n"
-    "\n"
-    "    def close(self):\n"
-    "        with open(self._log, 'a') as handle:\n"
-    "            handle.write('closed\\n')\n"
-    "\n"
-    "\n"
-    "def open_session(repo_root, work_dir):\n"
-    "    return _Session(repo_root)\n"
-)
-
-EXPECTED_MESSAGE = (
-    "asset_runner: 'other.txt' is not a declared asset (declared: data/table.txt)"
-)
-
-INNER_TEST_SOURCE = (
-    "import pytest\n"
-    "\n"
-    "\n"
-    "def test_runs_asset_and_driver(asset_runner, fake_session):\n"
-    "    assert asset_runner('data/table.txt')('b', []) == 2\n"
-    "    assert fake_session.value == 'open'\n"
-    "\n"
-    "\n"
-    "def test_undeclared_asset(asset_runner):\n"
-    "    with pytest.raises(KeyError) as info:\n"
-    "        asset_runner('other.txt')\n"
-    "    assert info.value.args[0] == " + repr(EXPECTED_MESSAGE) + "\n"
-)
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
 def build_corpus(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
+    write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
         "assets: [fake:data/table.txt]\n"
         "drivers: [fake]\n"
         "---\n"
         "\n"
-        "# Foo\n"
+        "# Foo\n",
     )
+    write(
+        repo_root / "specs" / "architecture" / "asset-kind-fake.md",
+        "# Fake kind\n\nAny text.\n",
+    )
+    kind_src = (
+        "from pathlib import Path\n"
+        "\n"
+        "KIND = 'fake'\n"
+        "\n"
+        "\n"
+        "def layout_errors(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def surface(asset_file):\n"
+        "    return {'names': []}\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {'ok': True, 'reason': '', 'versions': {'fake': '1.0'}, "
+        "'lockfile_sha256': None, 'interpreter': None}\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {'generator': 'Fake generator text.', 'test_author': 'Fake test text.'}\n"
+        "\n"
+        "\n"
+        "def asset_runner(asset_file):\n"
+        "    path = Path(asset_file)\n"
+        "\n"
+        "    def run(entry, args):\n"
+        "        for line in path.read_text().splitlines():\n"
+        "            if line.startswith(entry + '='):\n"
+        "                return int(line[len(entry) + 1:])\n"
+        "        raise KeyError(entry)\n"
+        "\n"
+        "    return run\n"
+        "\n"
+        "\n"
+        "def strength_sites(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def apply_site(asset_file, site):\n"
+        "    return None\n"
+    )
+    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", kind_src)
+    driver_src = (
+        "from pathlib import Path\n"
+        "\n"
+        "NAME = 'fake'\n"
+        "FIXTURE = 'fake_session'\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {'ok': True, 'reason': '', 'versions': {'fakedrv': '2.0'}, "
+        "'lockfile_sha256': None}\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {'test_author': 'Fake driver text.'}\n"
+        "\n"
+        "\n"
+        "class _Session:\n"
+        "    def __init__(self, repo_root):\n"
+        "        self.value = 'open'\n"
+        "        self._log = Path(repo_root) / 'closed.log'\n"
+        "\n"
+        "    def close(self):\n"
+        "        with open(self._log, 'a') as handle:\n"
+        "            handle.write('closed\\n')\n"
+        "\n"
+        "\n"
+        "def open_session(repo_root, work_dir):\n"
+        "    return _Session(repo_root)\n"
+    )
+    write(repo_root / "gen" / "driver-fake" / "driver_fake.py", driver_src)
+    write(repo_root / "gen" / "foo" / "data" / "table.txt", "a=1\nb=2\n")
 
-    arch = repo_root / "specs" / "architecture"
-    arch.mkdir(parents=True)
-    (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nAny text.\n")
 
-    kind_dir = repo_root / "gen" / "kind-fake"
-    kind_dir.mkdir(parents=True)
-    (kind_dir / "kind_fake.py").write_text(KIND_FAKE_SOURCE)
-
-    driver_dir = repo_root / "gen" / "driver-fake"
-    driver_dir.mkdir(parents=True)
-    (driver_dir / "driver_fake.py").write_text(DRIVER_FAKE_SOURCE)
-
-    data_dir = repo_root / "gen" / "foo" / "data"
-    data_dir.mkdir(parents=True)
-    (data_dir / "table.txt").write_text("a=1\nb=2\n")
+def inner_test_source():
+    expected = (
+        "asset_runner: 'other.txt' is not a declared asset "
+        "(declared: data/table.txt)"
+    )
+    return (
+        "import pytest\n"
+        "\n"
+        "\n"
+        "def test_asset_and_driver(asset_runner, fake_session):\n"
+        "    assert asset_runner(" + repr("data/table.txt") + ")(" + repr("b") + ", []) == 2\n"
+        "    assert fake_session.value == " + repr("open") + "\n"
+        "\n"
+        "\n"
+        "def test_undeclared_asset(asset_runner):\n"
+        "    with pytest.raises(KeyError) as info:\n"
+        "        asset_runner(" + repr("other.txt") + ")\n"
+        "    assert info.value.args[0] == " + repr(expected) + "\n"
+    )
 
 
 def test_ac_runenv_004(tmp_path):
-    repo_root = (tmp_path / "repo").resolve()
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)
 
-    tests_dir = repo_root / "inner_tests"
-    tests_dir.mkdir()
-    test_file = tests_dir / "test_inner.py"
-    test_file.write_text(INNER_TEST_SOURCE)
+    test_file = repo_root / "inner_tests" / "test_inner_runenv.py"
+    write(test_file, inner_test_source())
 
-    env_obj = run_environment.prepare("comp-foo", repo_root)
-    plugin_dir = None
-    closed = False
+    env = run_environment.prepare("comp-foo", repo_root)
     try:
-        assert field(env_obj, "ok") is True, field(env_obj, "failure_message")
-        interpreter = field(env_obj, "interpreter")
-        plugin_dir = field(env_obj, "plugin_dir")
-        assert plugin_dir is not None
-        assert Path(plugin_dir).is_dir()
+        assert field(env, "ok") is True, field(env, "failure_message")
+        plugin_dir = field(env, "plugin_dir")
+        assert plugin_dir
+        interpreter = field(env, "interpreter")
+        assert interpreter
 
         run_env = dict(os.environ)
-        run_env.pop("PYTEST_ADDOPTS", None)
-        run_env.pop("PYTEST_PLUGINS", None)
         run_env["PYTHONPATH"] = str(plugin_dir)
-        run_env.update(env_obj.env_for(repo_root / "gen" / "foo"))
+        run_env.update(env.env_for(repo_root / "gen" / "foo"))
 
-        cmd = [str(interpreter), "-m", "pytest"]
-        cmd += list(env_obj.pytest_args())
-        cmd += ["-p", "no:cacheprovider", "-q", str(test_file)]
-        result = subprocess.run(
+        cmd = [interpreter, "-m", "pytest"] + list(env.pytest_args()) + [
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            str(test_file),
+        ]
+        proc = subprocess.run(
             cmd,
             cwd=str(repo_root),
             env=run_env,
@@ -179,15 +166,12 @@ def test_ac_runenv_004(tmp_path):
             text=True,
             timeout=300,
         )
-        assert result.returncode == 0, result.stdout + "\n" + result.stderr
+        assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
 
-        log = repo_root / "closed.log"
-        assert log.is_file()
-        assert log.read_text().splitlines() == ["closed"]
+        closed_log = repo_root / "closed.log"
+        assert closed_log.is_file()
+        assert closed_log.read_text().splitlines() == ["closed"]
     finally:
-        env_obj.close()
-        closed = True
+        env.close()
 
-    assert closed
-    assert plugin_dir is not None
     assert not Path(plugin_dir).exists()
