@@ -44,6 +44,12 @@ its `generation_result` holds. Otherwise `blocked` is `true` and
 (a `{category, message}` value) when `block_reason` is
 `"model_call_error"`, else `null`.
 
+After a refreshed record (`R-GATE-019`, `R-GATE-020`, `D462`, `D465`)
+`reverified` is `true` as below, `verification` and the scans being the
+committed manifest's. `block_reason` `"environment_failed"` means a
+rerun's every failing criterion had `failure_origin` `"environment"`, so
+nothing was regenerated; `verification` is that rerun's report.
+
 After a passing re-verification (`R-GATE-011`), `reverified` is
 `true`, `blocked` is `false`, `attempts` is `[]`, `verification` and
 the scans are the re-verification's, `miss_reason` is the check's
@@ -73,7 +79,9 @@ reported changed since they were verified (`R-GATE-016`), together
 sorted as strings, `[]` when none, on every path.
 
 `notes` is `check_provenance`'s `notes` on a non-sealed miss (`[]`
-when absent), and `[]` otherwise (`D454`).
+when absent), followed by the line `R-GATE-019` or `R-GATE-020` writes
+before regenerating, exactly as written to `sys.stderr`, and `[]`
+otherwise (`D454`, `D462`, `D465`).
 
 `miss_reason` is `check_provenance`'s `reason` on a non-sealed miss,
 and `null` on a short-circuiting hit or for a sealed component

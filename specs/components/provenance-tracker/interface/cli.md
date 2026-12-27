@@ -24,8 +24,9 @@ even when its record is current; it needs `--model` (`R-TRACK-020`).
 `--rerun-on-env-drift` takes no value: a component or capability whose
 only miss is its environment is run again where `verify` runs, with no
 model, and nothing is recorded (`R-TRACK-018`, `R-TRACK-019`); it is for CI, whose interpreter and tools are
-rarely the generating machine's. `--format=text` (default) prints `ready` or `not ready` and then each
-`not_ready_reasons` entry on its own line; `--format=json` prints the
+rarely the generating machine's. `--format=text` (default) prints `ready` or `not ready`, then each
+`not_ready_reasons` entry on its own line, then `note: <text>` for each
+`notes` entry; `--format=json` prints the
 result as JSON, converted as `R-TRACK-007` converts its inputs.
 
 `track feedback` (`R-TRACK-008`, `D3`) prints the named component's most

@@ -18,7 +18,9 @@
              {"kind": "javascript", "path": "static/app.js",
               "definition_sha256": "sha256:...", "adapter_sha256": "sha256:...",
               "versions": {"node": "24.1.0"}, "lockfile_sha256": null}],
-  "drivers": []
+  "drivers": [],
+  "indirect_code": {"ledger-modeler": "sha256:..."},
+  "testing_hash": "sha256:..."
 }
 ```
 
@@ -27,6 +29,7 @@ unchanged from the gate it names; `generator` is its `GATE_VERSION`, a
 `+`, and its `PROMPT_VERSION` (`R-PROVCHECK-005`). `assets` and `drivers` are the
 component's current values (`R-PROVCHECK-009`), the `python` asset
 entry first, alone when it declares none; callers never pass them to
-`check_provenance`, which computes them itself. `spec_bundle_parts` is the bundle's own (`R-PROVCHECK-011`). Returned as an object exposing the five fields as
-attributes; `spec_bundle_parts` is a plain `dict`, `gate_versions` is a plain `dict[str, str]`, `assets` and `drivers`
+`check_provenance`, which computes them itself. `spec_bundle_parts` is the bundle's own (`R-PROVCHECK-011`). `indirect_code` and `testing_hash` are the bundle's (`R-ASSEMBLE-021`,
+`R-ASSEMBLE-022`). Returned as an object exposing the seven fields as
+attributes; `indirect_code` is a plain `dict[str, str]`; `spec_bundle_parts` is a plain `dict`, `gate_versions` is a plain `dict[str, str]`, `assets` and `drivers`
 plain `list`s of `dict`.

@@ -15,6 +15,7 @@ drivers
 gate_versions
 generated_at
 generation
+indirect_code
 license_scan
 model_pin
 pipeline_version
@@ -24,6 +25,7 @@ retry_feedback
 secret_scan
 spec_bundle_hash
 spec_bundle_parts
+testing_hash
 verification_report
 verification_run_id
 ```
@@ -39,7 +41,8 @@ appears.
   `generation`, `attempts`, `attempt_history`, `pipeline_version`,
   `gate_versions`, `provenance_hit`, `generated_at`,
   `verification_run_id`, `verification_report`, `license_scan`,
-  `secret_scan`, `assets`, `drivers`, `code_files`, `depends_on`.
+  `secret_scan`, `assets`, `drivers`, `code_files`, `depends_on`,
+  `indirect_code`, `testing_hash`.
 - Nullable strings: `spec_bundle_hash`, `model_pin`, `prompt_version`.
   `spec_bundle_parts`: nullable `object`, keys `spec`, `dependency_code`,
   both `string`. `retry_feedback`: nullable `array`, `items`
@@ -53,6 +56,9 @@ appears.
   `boolean`. `gate_versions` and `code_files`: `object`, no
   `properties`, `additionalProperties` `{"type": "string"}`.
   `depends_on`: `array`, `items` `{"type": "string"}`.
+  `indirect_code`: nullable `object`, no `properties`,
+  `additionalProperties` `{"type": "string"}`. `testing_hash`: nullable
+  `string`.
 - `generated_at`: `string`, `pattern`
   `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`.
   `verification_run_id`: `string`, `pattern` `-attempt-[0-9]+$`.

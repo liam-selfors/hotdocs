@@ -30,14 +30,18 @@ The manifest's definition: its top-level keys are exactly these
   "drivers": [],
   "code_files": {"gen/x/x.py": "sha256:...",
                  "verification/x/generated-test/test_ac_x_001.py": "sha256:..."},
-  "depends_on": ["comp-bar", "comp-baz"]
+  "depends_on": ["comp-bar", "comp-baz"],
+  "indirect_code": {"ledger-modeler": "sha256:..."},
+  "testing_hash": "sha256:..."
 }
 ```
 
 `assets` and `drivers` are the `verification_report`'s, verbatim
 (`R-PROV-022`). `code_files` is `code_files(component_id, repo_root)`
 as the manifest is written (`R-PROV-025`, `D449`). `depends_on` is a
-sorted list of strings (`R-PROV-026`, `D454`).
+sorted list of strings (`R-PROV-026`, `D454`). `indirect_code` (an object
+whose values are strings) and `testing_hash` (a string) are the inputs'
+(`R-PROV-027`), each `null` when absent there.
 
 **Shape.** Every key shown is always present, in every object, and no
 other key appears in the manifest, `spec_bundle_parts`, `generation`, an
@@ -45,7 +49,8 @@ other key appears in the manifest, `spec_bundle_parts`, `generation`, an
 value absent from its source is `null`, so these may be `null`, and are
 otherwise of the type given: `spec_bundle_hash`, `model_pin`,
 `prompt_version` (strings), `spec_bundle_parts` (an object of two
-strings), `retry_feedback` (a list of strings), `verification_report`
+strings), `indirect_code` (an object of strings), `testing_hash` (a
+string), `retry_feedback` (a list of strings), `verification_report`
 (an object); in `generation`, `generator_version`, `transcript_sha256`,
 `isolation` (strings) and `turns`, `tool_calls` (integers). Nothing else
 is ever `null`: `generation.mode`, `pipeline_version`, `generated_at`

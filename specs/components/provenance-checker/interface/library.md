@@ -28,7 +28,8 @@ loading these and the asset reads below, it reads nothing under
 `repo_root`: every other corpus read happens inside `assemble`. It reads, in this order:
 
 1. `spec-bundle-assembler`'s `assemble(component_id, repo_root=...,
-   mode="cold")`, taking only its `spec_bundle_hash` and `spec_bundle_parts`
+   mode="cold")`, taking only its `spec_bundle_hash`, `spec_bundle_parts`,
+   `indirect_code` (as a plain `dict[str, str]`) and `testing_hash`
 2. `criterion-compiler`'s `GATE_VERSION`
 3. `test-author`'s `GATE_VERSION`
 4. `verifier-orchestrator`'s `GATE_VERSION`
