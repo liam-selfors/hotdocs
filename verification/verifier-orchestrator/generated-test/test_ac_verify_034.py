@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:dbc128743cae76293e8cf09e01c5bc39aa1a3aa1bd24118996e9b85def47ecb0
+# hotdocs-criterion: sha256:6947d87366ec6f7a8b3308502f6737e4d9bf0b062144a3b18de425f8950182d0
+"""AC-VERIFY-034: interface drift reads only bare fenced blocks (R-VERIFY-004)."""
+
 from pathlib import Path
 
 import verifier_orchestrator
@@ -8,26 +10,45 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+BARE_LINE = "run(a, b)"
+
+LIBRARY_TEMPLATE_HEAD = "# Library\n\n```\n"
+LIBRARY_TEMPLATE_TAIL = (
+    "\n```\n"
+    "\n"
+    "```python\n"
+    "class Helper:\n"
+    "    def __init__(self, name):\n"
+    "        pass\n"
+    "build(x)\n"
+    "```\n"
+)
+
+
+def library_text(bare_line):
+    return LIBRARY_TEMPLATE_HEAD + bare_line + LIBRARY_TEMPLATE_TAIL
+
+
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-FENCE = "`" * 3
-
-
-def library_text(bare_line):
+def assembler_source():
     return (
-        FENCE + "\n"
-        + bare_line + "\n"
-        + FENCE + "\n"
-        + "\n"
-        + FENCE + "python\n"
-        + "class Helper:\n"
-        + "    def __init__(self, name):\n"
-        + "        pass\n"
-        + "build(x)\n"
-        + FENCE + "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': " + repr("R-FOO-001") + ",\n"
+        "        'criterion_text': " + repr("Given x\nWhen y\nThen z") + ",\n"
+        "        'requirement_text': " + repr("run MUST return a.") + ",\n"
+        "        'interface': " + repr("run(a, b)") + ",\n"
+        "        'glossary': '',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
     )
 
 
@@ -59,15 +80,11 @@ def build_fixture(repo_root):
         "owners: [team-foo]\n"
         "---\n"
         "\n"
-        "# P-FOO\n"
-        "\n"
-        "A fixture capability.\n",
+        "# Foo capability\n",
     )
     write(
         comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
-        "\n"
-        "**R-FOO-001** - The component MUST provide run.\n",
+        "# R-FOO-001\n\n**R-FOO-001** \u2014 `run` MUST return `a`.\n",
     )
     write(
         comp / "acceptance" / "AC-FOO-001.md",
@@ -76,45 +93,28 @@ def build_fixture(repo_root):
         "Covers: R-FOO-001\n"
         "Kind: llm-judge\n"
         "\n"
-        + FENCE + "gherkin\n"
+        "```gherkin\n"
         "Given the foo component\n"
-        "When it is reviewed\n"
-        "Then it provides run\n"
-        + FENCE + "\n",
+        "When its interface is read\n"
+        "Then it is clear\n"
+        "```\n",
     )
-    write(comp / "interface" / "library.md", library_text("run(a, b)"))
+    write(comp / "interface" / "library.md", library_text(BARE_LINE))
     write(repo_root / "gen" / "foo" / "foo.py", "def run(a, b):\n    return a\n")
-
-    assembler = (
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-FOO-001',\n"
-        "        'criterion_text': 'Given the foo component When it is reviewed Then it provides run',\n"
-        "        'requirement_text': 'The component MUST provide run.',\n"
-        "        'interface': 'run(a, b)',\n"
-        "        'glossary': '',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "        'fixtures': {},\n"
-        "    }\n"
-    )
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler,
+        assembler_source(),
     )
 
 
 def judge(bundle):
-    return {"result": "pass", "rationale": "ok"}
+    return {"result": "pass", "rationale": "clear"}
 
 
-def test_ac_verify_034(tmp_path, monkeypatch):
+def test_bare_block_documents_and_language_block_does_not(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
-    monkeypatch.chdir(repo_root)
 
     report = verifier_orchestrator.verify("comp-foo", repo_root, judge=judge)
     assert field(report, "interface_drift") is False
@@ -125,9 +125,9 @@ def test_ac_verify_034(tmp_path, monkeypatch):
         library_text("run(a, b, c)"),
     )
 
-    report = verifier_orchestrator.verify("comp-foo", repo_root, judge=judge)
-    assert field(report, "interface_drift") is True
-    assert list(field(report, "interface_drift_findings")) == [
+    report2 = verifier_orchestrator.verify("comp-foo", repo_root, judge=judge)
+    assert field(report2, "interface_drift") is True
+    assert list(field(report2, "interface_drift_findings")) == [
         "run(a, b, c) is documented, but gen/foo/foo.py defines run(a, b)"
     ]
-    assert field(report, "overall") == "fail"
+    assert field(report2, "overall") == "fail"

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:30d8e025307723c3ca03cb3304320a34ba5b2b0586f62f657be28dce6dfefb19
+# hotdocs-criterion: sha256:fa8fb965c5a85e52bcbbde1e80c2d58b4e299a5d04f17d8aa3079dc94ef2f8aa
 import hashlib
 import json
 from pathlib import Path
@@ -6,56 +6,25 @@ from pathlib import Path
 import verifier_orchestrator
 
 
-SLUG = "qux"
-COMPONENT_ID = "comp-qux"
-CRITERIA = {
-    "AC-QUX-001": ("R-QUX-001", "generated-test"),
-    "AC-QUX-002": ("R-QUX-002", "llm-judge"),
-}
+SLUG = "widget"
+COMPONENT_ID = "comp-" + SLUG
+MODULE = "widget"
+CRITERION_ID = "AC-WIDGET-001"
+REQUIREMENT_ID = "R-WIDGET-001"
 
-INTERFACE_TEXT = "# Library\n\n```\nbar(x: int) -> int\n```\n\n`bar` returns `x + 1`.\n"
-GLOSSARY_TEXT = "# Glossary\n\n- **Qux** - a fixture component.\n"
-
-CACHED_TEST_BODY = (
-    "import qux\n"
-    "\n"
-    "\n"
-    "def test_bar_adds_one():\n"
-    "    assert qux.bar(2) == 3\n"
-    "    assert qux.bar(0) == 1\n"
-    "    assert qux.bar(-5) == -4\n"
+CRITERION_TEXT = (
+    "Given a widget module\n"
+    "When its test runs\n"
+    "Then the test passes"
 )
+REQUIREMENT_TEXT = "**R-WIDGET-001** — The widget module MUST exist."
+INTERFACE_TEXT = "# Library\n\nThe module `widget` declares no callables."
+GLOSSARY_TEXT = "# Glossary"
+TESTING_TEXT = ""
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def bundle_for(criterion_id):
-    covers, _kind = CRITERIA[criterion_id]
-    return {
-        "component_id": COMPONENT_ID,
-        "criterion_id": criterion_id,
-        "covers": covers,
-        "criterion_text": "Given x is 2\nWhen bar is invoked with 2\nThen it returns 3 for " + criterion_id,
-        "requirement_text": "**" + covers + "** - bar MUST return x + 1.",
-        "interface": INTERFACE_TEXT,
-        "glossary": GLOSSARY_TEXT,
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {},
-    }
-
-
-def header_for(bundle):
-    keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
-    payload = json.dumps(
-        {k: bundle[k] for k in keys},
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def write(path, text):
@@ -63,97 +32,89 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
+def bundle_dict():
+    return {
+        "component_id": COMPONENT_ID,
+        "criterion_id": CRITERION_ID,
+        "covers": REQUIREMENT_ID,
+        "criterion_text": CRITERION_TEXT,
+        "requirement_text": REQUIREMENT_TEXT,
+        "interface": INTERFACE_TEXT,
+        "glossary": GLOSSARY_TEXT,
+        "dependency_interfaces": {},
+        "testing": TESTING_TEXT,
+        "fixtures": {},
+    }
+
+
+def header_line():
+    bundle = bundle_dict()
+    payload = json.dumps(
+        {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def build_fixture(repo_root, log_path):
     comp = repo_root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [test-team]\n"
         "depends_on: []\n"
-        "realizes: [P-QUX]\n"
+        "realizes: [P-WIDGET]\n"
         "---\n"
         "\n"
-        "# Qux\n"
+        "# Widget\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Adds one to a number.\n",
+        "A fixture component for verification.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(comp / "interface" / "library.md", INTERFACE_TEXT)
+    write(comp / "requirements" / (REQUIREMENT_ID + ".md"),
+          "# " + REQUIREMENT_ID + "\n\n" + REQUIREMENT_TEXT + "\n")
     write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n\n**R-QUX-001** - bar MUST return x + 1.\n",
-    )
-    write(
-        comp / "requirements" / "R-QUX-002.md",
-        "# R-QUX-002\n\n**R-QUX-002** - The interface MUST be clear.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
+        comp / "acceptance" / (CRITERION_ID + ".md"),
+        "# " + CRITERION_ID + "\n"
         "\n"
-        "Covers: R-QUX-001\n"
+        "Covers: " + REQUIREMENT_ID + "\n"
         "Kind: generated-test\n"
         "\n"
-        "```gherkin\n"
-        "Given x is 2\n"
-        "When bar is invoked with 2\n"
-        "Then it returns 3\n"
-        "```\n",
+        "```gherkin\n" + CRITERION_TEXT + "\n```\n",
     )
+    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
     write(
-        comp / "acceptance" / "AC-QUX-002.md",
-        "# AC-QUX-002\n"
-        "\n"
-        "Covers: R-QUX-002\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "```gherkin\n"
-        "Given the qux interface\n"
-        "When a reader reads it\n"
-        "Then it is clear\n"
-        "```\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "qux-cap.md",
+        repo_root / "specs" / "product" / "P-WIDGET.md",
         "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [test-team]\n"
         "---\n"
         "\n"
-        "# Qux capability\n"
-        "\n"
-        "Adds one.\n",
+        "# Widget capability\n",
     )
-    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT)
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
 
-    # The code under test.
-    write(repo_root / "gen" / SLUG / "qux.py", "def bar(x):\n    return x + 1\n")
+    # Code under test: an empty module (no mutation sites, no callables).
+    write(repo_root / "gen" / SLUG / (MODULE + ".py"), "")
 
-    # spec-bundle-assembler stand-in.
-    bundles = {cid: bundle_for(cid) for cid in CRITERIA}
+    # Stand-in spec-bundle-assembler.
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "import copy\n"
-        "\n"
-        "BUNDLES = " + repr(bundles) + "\n"
-        "\n"
-        "\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
+        "BUNDLE = " + repr(bundle_dict()) + "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return copy.deepcopy(BUNDLES[criterion_id])\n",
+        "    return dict(BUNDLE)\n",
     )
 
-    # test-probe stand-in: always ok, no findings.
+    # Stand-in test-probe: always ok, no findings.
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
         "class ProbeReport:\n"
@@ -164,15 +125,17 @@ def build_fixture(repo_root):
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
-        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    return ProbeReport()\n",
     )
 
-    # A committed generated-test file with a correct header, so no model is needed.
+    # A committed generated test with a correct header, so no authoring is needed.
     write(
-        repo_root / "verification" / SLUG / "generated-test" / "test_ac_qux_001.py",
-        header_for(bundles["AC-QUX-001"]) + "\n" + CACHED_TEST_BODY,
+        repo_root / "verification" / SLUG / "generated-test" / "test_ac_widget_001.py",
+        header_line() + "\n"
+        "\n"
+        "def test_widget_passes():\n"
+        "    assert True\n",
     )
 
 
@@ -181,22 +144,17 @@ def make_test_author(log_path):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
         return {
-            "model": "fake-model",
+            "model": "stand-in",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
             "model_call_error": None,
             "file": {
-                "path": "verification/qux/generated-test/test_ac_qux_001.py",
-                "content": CACHED_TEST_BODY,
+                "path": "verification/widget/generated-test/test_ac_widget_001.py",
+                "content": "def test_widget_passes():\n    assert True\n",
             },
         }
-
     return test_author
-
-
-def judge(bundle):
-    return {"result": "pass", "rationale": "The interface is clear."}
 
 
 def check_report_dict(d):
@@ -204,73 +162,53 @@ def check_report_dict(d):
     assert d["component_id"] == COMPONENT_ID
     for key in ("criteria", "mutation_score", "interface_drift", "overall"):
         assert key in d, key
-
     criteria = d["criteria"]
     assert isinstance(criteria, list)
-    ids = [c["id"] for c in criteria]
-    assert sorted(ids) == sorted(CRITERIA), ids
-    assert len(ids) == len(set(ids))
-    for c in criteria:
-        assert c["result"] in ("pass", "fail", "skipped")
-        assert c["covers"] == CRITERIA[c["id"]][0]
-        assert c["kind"] == CRITERIA[c["id"]][1]
-
-    score = d["mutation_score"]
-    assert score is None or (isinstance(score, (int, float)) and 0.0 <= score <= 1.0)
+    assert [c["id"] for c in criteria] == [CRITERION_ID]
+    assert criteria[0]["result"] in ("pass", "fail", "skipped")
+    assert d["mutation_score"] is None or isinstance(d["mutation_score"], (int, float))
     assert isinstance(d["interface_drift"], bool)
     assert d["overall"] in ("pass", "fail")
 
 
-def test_verify_returns_one_report_with_required_parts(tmp_path):
+def test_verify_produces_exactly_one_report(tmp_path, monkeypatch, capsys):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root)
     log_path = tmp_path / "author.log"
+    build_fixture(repo_root, log_path)
+    monkeypatch.chdir(repo_root)
 
     report = verifier_orchestrator.verify(
-        COMPONENT_ID,
-        repo_root,
-        judge=judge,
-        test_author=make_test_author(log_path),
+        COMPONENT_ID, repo_root, test_author=make_test_author(log_path)
     )
 
     # Exactly one report: a single object, not a collection of reports.
     assert report is not None
     assert not isinstance(report, (list, tuple, set))
-    assert hasattr(report, "to_dict")
+    assert field(report, "component_id") == COMPONENT_ID
 
     criteria = field(report, "criteria")
     assert isinstance(criteria, list)
-    assert sorted(c["id"] for c in criteria) == sorted(CRITERIA)
-    for c in criteria:
-        assert c["result"] in ("pass", "fail", "skipped")
+    assert len(criteria) == 1
+    assert field(criteria[0], "id") == CRITERION_ID
+    assert field(criteria[0], "result") in ("pass", "fail", "skipped")
 
-    assert field(report, "overall") in ("pass", "fail")
-    assert isinstance(field(report, "interface_drift"), bool)
     score = field(report, "mutation_score")
     assert score is None or isinstance(score, (int, float))
+    assert isinstance(field(report, "interface_drift"), bool)
+    assert field(report, "overall") in ("pass", "fail")
 
-    d = report.to_dict()
-    check_report_dict(d)
-    assert d["overall"] == field(report, "overall")
-    assert d["mutation_score"] == score
-    assert d["interface_drift"] == field(report, "interface_drift")
-    # The JSON form round-trips as one document.
-    assert json.loads(json.dumps(d)) == d
+    as_dict = report.to_dict()
+    check_report_dict(as_dict)
+    assert as_dict["overall"] == field(report, "overall")
+    json.dumps(as_dict)
 
-
-def test_cli_json_prints_exactly_one_report(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
-
+    # The CLI's JSON form is exactly one JSON document holding the report.
+    capsys.readouterr()
     code = verifier_orchestrator.main(
         [COMPONENT_ID, "--repo-root", str(repo_root), "--format=json"]
     )
     out = capsys.readouterr().out
-
-    # One JSON document and nothing else on stdout.
-    d = json.loads(out)
-    check_report_dict(d)
-    assert code in (0, 1)
-    assert code == (0 if d["overall"] == "pass" else 1)
+    doc = json.loads(out)  # raises if stdout holds more than one document
+    check_report_dict(doc)
+    assert code == (0 if doc["overall"] == "pass" else 1)

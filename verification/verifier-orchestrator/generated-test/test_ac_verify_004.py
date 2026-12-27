@@ -1,13 +1,7 @@
-# hotdocs-criterion: sha256:1778d3326680aa485fe691927cf9bfa256040816827a15d386eed3ecf509f6bb
-import json
+# hotdocs-criterion: sha256:770a0896b4c6dcc9d3691f40aca0c7a6abc36d5554e40ca6aee0f1b390154cfd
 from pathlib import Path
 
 import verifier_orchestrator
-
-
-SLUG = "drift-fix"
-COMPONENT_ID = "comp-drift-fix"
-MODULE = "drift_fix"
 
 
 def field(value, name):
@@ -19,146 +13,157 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def assembler_source():
-    return (
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-DRIFT-001',\n"
-        "        'criterion_text': 'Given x When y Then z',\n"
-        "        'requirement_text': 'R-DRIFT-001 text',\n"
-        "        'interface': 'interface text',\n"
-        "        'glossary': '',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "        'fixtures': {},\n"
-        "    }\n"
+FENCE = "`" * 3
+
+
+def build_fixture(repo_root):
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Qux** - a fixture term.\n")
+
+    write(
+        repo_root / "specs" / "product" / "qux.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "---\n"
+        "\n"
+        "# Qux capability\n"
+        "\n"
+        "The qux capability.\n",
     )
 
-
-def build_fixture(repo_root, module_source):
-    comp = repo_root / "specs" / "components" / SLUG
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Drift Fixture\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [qux-team]\n"
         "depends_on: []\n"
-        "realizes: [P-DRIFT]\n"
+        "realizes: [P-QUX]\n"
         "---\n"
         "\n"
-        "# Drift Fixture\n"
+        "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
         "A fixture component for interface drift.\n",
     )
     write(
-        repo_root / "specs" / "product" / "drift.md",
-        "---\n"
-        "id: P-DRIFT\n"
-        "title: Drift capability\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "---\n"
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n"
         "\n"
-        "# P-DRIFT\n"
-        "\n"
-        "A capability the fixture realizes.\n",
+        "**R-QUX-001** - The qux documentation MUST be clear.\n",
     )
     write(
-        comp / "requirements" / "R-DRIFT-001.md",
-        "# R-DRIFT-001\n"
+        comp / "acceptance" / "AC-QUX-001.md",
+        "# AC-QUX-001\n"
         "\n"
-        "**R-DRIFT-001** - The component MUST be documented clearly.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-DRIFT-001.md",
-        "# AC-DRIFT-001\n"
-        "\n"
-        "Covers: R-DRIFT-001\n"
+        "Covers: R-QUX-001\n"
         "Kind: llm-judge\n"
         "\n"
-        "```gherkin\n"
-        "Given the component's documentation\n"
-        "When a reviewer reads it\n"
+        + FENCE + "gherkin\n"
+        "Given the qux documentation\n"
+        "When a reader reads it\n"
         "Then it is clear\n"
-        "```\n",
+        + FENCE + "\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
-        "```\n"
-        "run_job(alpha, beta) -> int\n"
-        "missing_fn(x)\n"
-        "```\n"
+        + FENCE + "\n"
+        "run(a, b) -> int\n"
+        "stop(x) -> None\n"
+        + FENCE + "\n"
         "\n"
         "An example, never documentation:\n"
         "\n"
-        "```python\n"
-        "ignored_fn(a)\n"
-        "```\n",
+        + FENCE + "python\n"
+        "ghost(z)\n"
+        + FENCE + "\n",
     )
-    write(repo_root / "gen" / SLUG / (MODULE + ".py"), module_source)
+
+    write(
+        repo_root / "gen" / "qux" / "qux.py",
+        "def run(a):\n"
+        "    return a\n"
+        "\n"
+        "\n"
+        "def helper(q):\n"
+        "    return q\n",
+    )
+
+    bundle = {
+        "component_id": "comp-qux",
+        "criterion_id": "AC-QUX-001",
+        "covers": "R-QUX-001",
+        "criterion_text": "Given the qux documentation When a reader reads it Then it is clear",
+        "requirement_text": "The qux documentation MUST be clear.",
+        "interface": "run(a, b) -> int",
+        "glossary": "",
+        "dependency_interfaces": {},
+        "testing": "",
+        "fixtures": {},
+    }
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
+        "BUNDLE = " + repr(bundle) + "\n"
+        "\n"
+        "\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    result = dict(BUNDLE)\n"
+        "    result['component_id'] = component_id\n"
+        "    result['criterion_id'] = criterion_id\n"
+        "    return result\n",
+    )
+
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        "class ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return " + repr({"ok": True, "findings": []}) + "\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return ProbeReport()\n",
     )
 
 
 def judge(bundle):
-    return {"result": "pass", "rationale": "clear enough"}
-
-
-def run_verify(repo_root):
-    return verifier_orchestrator.verify(COMPONENT_ID, repo_root, judge=judge)
+    return {"result": "pass", "rationale": "The documentation is clear."}
 
 
 def test_interface_drift_fails_verdict(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(
-        repo_root,
-        "def run_job(alpha):\n"
-        "    return 1\n",
-    )
+    build_fixture(repo_root)
 
-    report = run_verify(repo_root)
+    report = verifier_orchestrator.verify("comp-qux", repo_root, judge=judge)
 
     assert field(report, "interface_drift") is True
     assert field(report, "overall") == "fail"
 
-    file_rel = "gen/" + SLUG + "/" + MODULE + ".py"
-    expected = [
-        "run_job(alpha, beta) is documented, but " + file_rel + " defines run_job(alpha)",
-        "missing_fn(x) is documented, but " + file_rel + " does not define it",
+    findings = list(field(report, "interface_drift_findings"))
+    assert findings == [
+        "run(a, b) is documented, but gen/qux/qux.py defines run(a)",
+        "stop(x) is documented, but gen/qux/qux.py does not define it",
     ]
-    assert list(field(report, "interface_drift_findings")) == expected
+    # An example block's callable and an undocumented public name are never drift.
+    assert not any("ghost" in f for f in findings)
+    assert not any("helper" in f for f in findings)
 
     as_dict = report.to_dict()
     assert as_dict["interface_drift"] is True
     assert as_dict["overall"] == "fail"
-    json.dumps(as_dict)
-
-
-def test_matching_interface_has_no_drift(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(
-        repo_root,
-        "def run_job(alpha, beta):\n"
-        "    return alpha\n"
-        "\n"
-        "\n"
-        "def missing_fn(x):\n"
-        "    return x\n",
-    )
-
-    report = run_verify(repo_root)
-
-    assert field(report, "interface_drift") is False
-    assert list(field(report, "interface_drift_findings")) == []
+    assert as_dict["interface_drift_findings"] == findings

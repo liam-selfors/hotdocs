@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:898c443e74a1c54ebfc0aa08e3dbe8c36c19fb8eec9c94af995af7add23570d8
+# hotdocs-criterion: sha256:e96f30f4f352d5a65b569f98fea5a8b481bc48dd80cb4c3f16347c5e5a853bfe
 import hashlib
 import json
 from pathlib import Path
@@ -6,22 +6,32 @@ from pathlib import Path
 import verifier_orchestrator
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
+COMPONENT_ID = "comp-qux"
+SLUG = "qux"
+CRITERION_ID = "AC-QUX-001"
+REQUIREMENT_ID = "R-QUX-001"
 
 BUNDLE = {
-    "component_id": "comp-qux",
-    "criterion_id": "AC-QUX-001",
-    "covers": "R-QUX-001",
-    "criterion_text": "Given a qux\nWhen it runs\nThen a marker is written",
-    "requirement_text": "**R-QUX-001** - Qux MUST write a marker.",
-    "interface": "# Library\n\nQux has no callables.",
-    "glossary": "# Glossary",
+    "component_id": COMPONENT_ID,
+    "criterion_id": CRITERION_ID,
+    "covers": REQUIREMENT_ID,
+    "criterion_text": "Given the qux component\nWhen its test runs\nThen it writes a marker",
+    "requirement_text": "**R-QUX-001** — The qux component MUST exist.",
+    "interface": "# Library\n\nNo callables.",
+    "glossary": "# Glossary\n\nFixture glossary.",
     "dependency_interfaces": {},
     "testing": "",
     "fixtures": {},
 }
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def header_line(bundle):
@@ -35,82 +45,80 @@ def header_line(bundle):
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "qux"
+def build_fixture(repo_root, marker):
+    write(
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n\nFixture glossary.\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "qux-capability.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [test-team]\n"
+        "---\n"
+        "\n"
+        "# Qux capability\n"
+        "\n"
+        "Fixture capability.\n",
+    )
+    comp = repo_root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
+        "id: " + COMPONENT_ID + "\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [test-team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
         "\n"
         "# Qux\n"
         "\n"
-        "A fixture component.\n",
+        "## Purpose\n"
+        "\n"
+        "Fixture component.\n",
     )
     write(
-        repo_root / "specs" / "product" / "qux.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
+        comp / "requirements" / (REQUIREMENT_ID + ".md"),
+        "# " + REQUIREMENT_ID + "\n"
         "\n"
-        "# P-QUX\n"
-        "\n"
-        "A fixture capability.\n",
-    )
-    write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n\n**R-QUX-001** - Qux MUST write a marker.\n",
+        "**R-QUX-001** — The qux component MUST exist.\n",
     )
     write(
         comp / "interface" / "library.md",
-        "# Library\n\nQux has no callables.\n",
+        "# Library\n\nNo callables.\n",
     )
     write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
+        comp / "acceptance" / (CRITERION_ID + ".md"),
+        "# " + CRITERION_ID + "\n"
         "\n"
-        "Covers: R-QUX-001\n"
+        "Covers: " + REQUIREMENT_ID + "\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a qux\n"
-        "When it runs\n"
-        "Then a marker is written\n"
+        "Given the qux component\n"
+        "When its test runs\n"
+        "Then it writes a marker\n"
         "```\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
 
-    # Code under test: empty module, the test imports nothing from it.
-    write(repo_root / "gen" / "qux" / "qux.py", "")
+    # Code under test: an empty module (the test imports nothing from it).
+    write(repo_root / "gen" / SLUG / "qux.py", "")
 
-    # spec-bundle-assembler stand-in.
+    # spec-bundle-assembler stand-in with a known bundle.
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         "BUNDLE = " + repr(BUNDLE) + "\n"
-        "\n"
-        "\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
         "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return dict(BUNDLE)\n",
     )
 
-    # test-probe stand-in: always ok, no findings.
+    # test-probe stand-in that always passes.
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
         "class ProbeReport:\n"
@@ -126,35 +134,37 @@ def build_fixture(repo_root):
         "    return ProbeReport()\n",
     )
 
-    marker = repo_root / "marker.txt"
-    cached = repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py"
-    write(
-        cached,
+    # Current cached test: correct header, writes the marker and passes.
+    # A write refused by a mutation sandbox is tolerated so the test still passes there.
+    cached = (
         header_line(BUNDLE) + "\n"
         "from pathlib import Path\n"
+        "\n"
+        "MARKER = Path(" + repr(str(marker)) + ")\n"
         "\n"
         "\n"
         "def test_writes_marker():\n"
         "    try:\n"
-        "        Path(" + repr(str(marker)) + ").write_text('ran\\n')\n"
+        "        MARKER.write_text('ran\\n')\n"
         "    except OSError:\n"
-        "        pass\n",
+        "        pass\n"
     )
-    return marker
+    test_name = "test_" + CRITERION_ID.lower().replace("-", "_") + ".py"
+    write(repo_root / "verification" / SLUG / "generated-test" / test_name, cached)
 
 
-def test_cached_generated_test_runs_and_passes(tmp_path):
+def test_cached_current_test_runs_and_passes(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    marker = build_fixture(repo_root)
+    marker = repo_root / "marker.txt"
+    build_fixture(repo_root, marker)
     assert not marker.exists()
 
-    report = verifier_orchestrator.verify("comp-qux", repo_root)
+    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root, test_author=None)
+
+    assert marker.exists(), "the cached test did not run: no marker file was written"
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(matching) == 1, criteria
-    criterion = matching[0]
-
-    assert marker.exists()
-    assert field(criterion, "result") == "pass", criterion
+    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(matching) == 1, "expected one entry for " + CRITERION_ID + ", got " + repr(criteria)
+    assert field(matching[0], "result") == "pass", repr(matching[0])
