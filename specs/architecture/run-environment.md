@@ -155,11 +155,13 @@ run does not get the terminal's Ctrl+C; hotdocs does, and ends the run
 that way.
 
 **Writes, for mutation runs on macOS only.** When the prefix is
-`sandbox-exec`'s, a mutation run's profile is the one above followed by
+`sandbox-exec`'s, every mutation run's profile (baseline, faulty-test,
+coverage and mutant runs alike, `D464`) is the one above followed by
 `(deny file-write*)(allow file-write* (subpath "<sandbox>") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") (regex #"^/dev/ttys"))`,
 `<sandbox>` the job's `<tmp>` with symbolic links resolved
 (`os.path.realpath`), which holds the run's own `TMPDIR`. A mutant that
-reaches an absolute path or `~` then writes nothing there.
+reaches an absolute path or `~` then writes nothing there, and a test
+that writes there fails the baseline and is faulty, never a kill.
 
 ## When a run is not contained
 

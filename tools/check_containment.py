@@ -16,6 +16,9 @@ box, `kill(getppid())`. A bystander in the launcher's process group must
 survive each. With --expect-fallback the run has no box, so only `kill(0)`
 and `killpg` are checked: a session does not stop a signal sent to a PID.
 
+On macOS it also scores a test that writes to the home directory with
+the real mutation-scorer: the baseline must find it faulty (D464).
+
 In CI (GITHUB_ACTIONS=true) it also runs the mutant without a box, and a
 run without a new session, as controls that must reach their victims;
 elsewhere it skips those steps.
@@ -200,6 +203,41 @@ def _group_checks(prefix: list, kinds: list, env: dict, failures: list) -> None:
         print("group control skipped: it runs only in CI (GITHUB_ACTIONS=true)")
 
 
+def _baseline_write_check(tmp: Path) -> list[str]:
+    """Score a one-test component whose test writes to the home directory (D464)."""
+    proj = tmp / "proj"
+    probe = Path.home() / f".hotdocs-baseline-probe-{os.getpid()}"
+    (proj / "specs/components/qux").mkdir(parents=True)
+    (proj / "specs/components/qux/component.md").write_text(
+        "---\nid: comp-qux\ntitle: Qux\nstatus: draft\nowners: [x]\ndepends_on: []\n---\n\n# Qux\n")
+    (proj / "gen/qux").mkdir(parents=True)
+    (proj / "gen/qux/qux.py").write_text("def a(x):\n    return x + 1\n")
+    tests = proj / "verification/qux/generated-test"
+    tests.mkdir(parents=True)
+    test = tests / "test_writes_home.py"
+    test.write_text("from pathlib import Path\nimport qux\n\n\ndef test_a():\n"
+                    f"    Path({str(probe)!r}).write_text('x')\n"
+                    "    assert qux.a(1) == 2\n")
+    run_env = _load(REPO / "gen/run-environment/run_environment.py", "run_environment")
+    scorer = _load(REPO / "gen/mutation-scorer/mutation_scorer.py", "mutation_scorer")
+    env = run_env.prepare("comp-qux", proj)
+    try:
+        result = scorer.score("comp-qux", proj, [str(test)], env)
+    finally:
+        wrote = probe.exists()
+        probe.unlink(missing_ok=True)
+    get = lambda k: result.get(k) if isinstance(result, dict) else getattr(result, k, None)
+    faulty = [str(Path(t).name) for t in (get("faulty_tests") or [])]
+    print(f"baseline write check: faulty_tests {faulty}, killed {get('killed')}, mutation_score {get('mutation_score')}")
+    failures = []
+    if wrote:
+        failures.append("a scorer run could write to the home directory")
+    if test.name not in faulty:
+        failures.append("a test that writes outside its copy was not faulty in the baseline")
+    if get("killed"):
+        failures.append("a test that writes outside its copy was counted as a kill")
+    return failures
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--expect-fallback", action="store_true")
@@ -320,7 +358,11 @@ def main(argv=None) -> int:
             if not (job / "ok.txt").is_file():
                 failures.append("a mutation run could not write inside its own folder")
 
-        # 5. Signals to the run's own group and to its parent, from a run in a session of its own (D463).
+            # 5. The real scorer on macOS: a test that writes outside its copy fails the
+            #    baseline and is faulty, never a kill (D464).
+            failures.extend(_baseline_write_check(tmp))
+
+        # 6. Signals to the run's own group and to its parent, from a run in a session of its own (D463).
         _group_checks(list(box.prefix()), ["kill0", "killpg", "parent"], env, failures)
 
     print("FAIL" if failures else "ok", *failures, sep="\n  ")

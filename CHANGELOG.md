@@ -11,6 +11,18 @@ checkout never reports the same version as a published release (#78).
 - Every test run now starts in its own session, so on Linux it can't
   signal hotdocs or the program that started it (D463).
 
+### Fixed
+- In 0.1.0a8, a mutant caught only by a test that doesn't run the
+  mutated line directly counted as survived, so mutation scores could
+  come out too low. Each run of a mutant now starts with
+  the mutant in place, and scoring stops with an error if it isn't
+  (D461, #134).
+- In 0.1.0a8, a test with slow setup, or on macOS a test that writes
+  outside its own folder, could be counted as catching a mutant it
+  never saw, so scores could come out too high. Score again with
+  0.1.0a9 if your tests have setup that takes a second or more
+  (D464, #136).
+
 ## 0.1.0a8 (2026-12-26)
 
 ### Security
