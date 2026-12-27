@@ -153,7 +153,8 @@ RUN_SIGNAL = textwrap.dedent('''
 LAUNCHER = textwrap.dedent('''
     import json, os, subprocess, sys, time
     prefix, kind, same = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3] == "same-session"
-    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"BYSTANDER {bystander.pid}", flush=True)
     time.sleep(0.3)
     run = subprocess.Popen([*prefix, sys.executable, "-c", sys.argv[4], kind],
