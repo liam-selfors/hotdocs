@@ -1,12 +1,10 @@
-# hotdocs-criterion: sha256:9824c45b305567deef3459af3e3df0a59cf4b00495d4b7e00b5d99d7bcddc790
+# hotdocs-criterion: sha256:3231af866d35924043fe8e8963d22200f3234af4402df9111b1370b01fc13655
 import sys
 from pathlib import Path
 
 import capability_scenario_verifier
 
 
-SCENARIO_ID = "CS-X-001"
-CAPABILITY_ID = "P-X"
 TEST_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
 
 
@@ -14,19 +12,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def optional_field(value, name):
+def opt_field(value, name):
     if isinstance(value, dict):
         return value.get(name)
     return getattr(value, name, None)
-
-
-def capability_entry(report, capability_id):
-    if isinstance(report, dict):
-        return report[capability_id]
-    try:
-        return report[capability_id]
-    except (TypeError, KeyError):
-        return getattr(report, capability_id)
 
 
 def write(path, text):
@@ -35,7 +24,7 @@ def write(path, text):
 
 
 def build_repo(repo_root):
-    # The planted python adapter.
+    # The planted python adapter (test spec).
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -54,14 +43,13 @@ def build_repo(repo_root):
         "title: Foo\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "depends_on: []\n"
         "realizes: [P-X]\n"
         "sealed: false\n"
         "---\n"
         "\n"
         "# Foo\n"
         "\n"
-        "A fixture component.\n",
+        "A component.\n",
     )
     write(
         repo_root / "gen" / "foo" / "foo.py",
@@ -79,7 +67,7 @@ def build_repo(repo_root):
         "owners: [pipeline-team]\n"
         "---\n"
         "\n"
-        "# X\n"
+        "# P-X\n"
         "\n"
         "### CS-X-001\n"
         "\n"
@@ -87,16 +75,16 @@ def build_repo(repo_root):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a thing\n"
-        "When it runs\n"
+        "Given a foo\n"
+        "When it is used\n"
         "Then it works\n"
         "```\n",
     )
 
-    # Small fake dependencies, never expected to be needed here.
+    # Fake test-author and llm-endpoint modules (fixtures doc).
     write(
         repo_root / "gen" / "test-author" / "test_author.py",
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "def author_test(bundle, model, seed=0, repo_root=None, llm_backend=None):\n"
         "    return {\n"
         "        \"component_id\": \"comp-foo\",\n"
         "        \"criterion_id\": bundle[\"criterion_id\"],\n"
@@ -113,15 +101,16 @@ def build_repo(repo_root):
     )
     write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        "def complete(prompt, model, *, backend=None, **params):\n"
+        "def complete(prompt, model, backend=None, **params):\n"
         "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
         "            \"model_call_error\": None}\n",
     )
 
 
-def make_test_author(content, calls):
+def make_author(content, log_path):
     def test_author(bundle):
-        calls.append(bundle)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("called\n")
         return {
             "model_call_error": None,
             "file": {"path": TEST_PATH, "content": content},
@@ -134,49 +123,43 @@ def run(tmp_path, content):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_repo(repo_root)
-    calls = []
+    log_path = tmp_path / "author.log"
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, test_author=make_test_author(content, calls)
+        ["comp-foo"], repo_root, judge=None, test_author=make_author(content, log_path)
     )
-    assert calls, "the injected test_author was never called"
-    entry = capability_entry(report, CAPABILITY_ID)
-    scenarios = list(field(entry, "scenarios"))
-    matching = [s for s in scenarios if field(s, "id") == SCENARIO_ID]
-    assert len(matching) == 1, scenarios
-    return repo_root, entry, matching[0]
+    assert log_path.is_file(), "the injected test_author was never called"
+    cap = field(report, "P-X")
+    scenarios = list(field(cap, "scenarios"))
+    assert len(scenarios) == 1
+    entry = scenarios[0]
+    assert field(entry, "id") == "CS-X-001"
+    assert field(entry, "kind") == "generated-test"
+    return cap, entry
 
 
-def test_only_skipped_test_is_fail_with_skipped_reason(tmp_path):
+def test_all_skipped_is_fail(tmp_path):
     content = (
         "import pytest\n"
         "\n"
         "\n"
         "def test_x():\n"
-        "    pytest.skip(\"no browser\")\n"
+        "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    repo_root, entry, scenario = run(tmp_path, content)
-    assert (repo_root / TEST_PATH).read_text(encoding="utf-8") == content
-    assert field(scenario, "kind") == "generated-test"
-    assert field(scenario, "result") == "fail"
-    assert field(entry, "overall") == "fail"
-    reason = optional_field(scenario, "reason")
-    assert isinstance(reason, str), scenario
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "fail"
+    assert field(cap, "overall") == "fail"
+    reason = opt_field(entry, "reason")
+    assert reason is not None
     assert "skipped" in reason
 
 
 def test_no_test_function_is_fail(tmp_path):
-    content = (
-        "VALUE = 1\n"
-        "\n"
-        "\n"
-        "def helper():\n"
-        "    return VALUE\n"
-    )
-    _repo_root, _entry, scenario = run(tmp_path, content)
-    assert field(scenario, "result") == "fail"
+    content = "VALUE = 1\n"
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "fail"
 
 
-def test_one_passing_one_skipped_is_pass_without_reason(tmp_path):
+def test_one_passed_one_skipped_is_pass(tmp_path):
     content = (
         "import pytest\n"
         "\n"
@@ -186,11 +169,11 @@ def test_one_passing_one_skipped_is_pass_without_reason(tmp_path):
         "\n"
         "\n"
         "def test_skips():\n"
-        "    pytest.skip(\"no browser\")\n"
+        "    pytest.skip(" + repr("no browser") + ")\n"
     )
-    _repo_root, entry, scenario = run(tmp_path, content)
-    assert field(scenario, "result") == "pass"
-    assert optional_field(scenario, "reason") is None
-    if isinstance(scenario, dict):
-        assert "reason" not in scenario
-    assert field(entry, "overall") == "pass"
+    cap, entry = run(tmp_path, content)
+    assert field(entry, "result") == "pass"
+    if isinstance(entry, dict):
+        assert entry.get("reason") is None
+    else:
+        assert getattr(entry, "reason", None) is None
