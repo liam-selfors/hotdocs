@@ -143,6 +143,17 @@ agentic run of model code on the host) is started as the prefix followed
 by its own command, with `HOTDOCS_CONTAINED=1` in its environment, so a
 hotdocs run inside it never tries a second box.
 
+**A session of its own.** Every such run is also started with
+`start_new_session=True`, so its process group is its own and
+`os.kill(0, ...)` or `os.killpg` of its own group reaches only the run,
+with or without a box (`D463`). The run's cleanup (`kill_tree`, then
+`end_marked` for a marked run; for a container run, removing the
+container, then stopping the engine's client) runs in a `finally`
+around the wait, so an exception in hotdocs, `KeyboardInterrupt`
+included, ends the run and its descendants before it propagates. The
+run does not get the terminal's Ctrl+C; hotdocs does, and ends the run
+that way.
+
 **Writes, for mutation runs on macOS only.** When the prefix is
 `sandbox-exec`'s, a mutation run's profile is the one above followed by
 `(deny file-write*)(allow file-write* (subpath "<sandbox>") (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper") (regex #"^/dev/fd/") (regex #"^/dev/ttys"))`,

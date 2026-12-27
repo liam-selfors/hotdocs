@@ -7,6 +7,10 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a9 (unreleased)
 
+### Security
+- Every test run now starts in its own session, so on Linux it can't
+  signal hotdocs or the program that started it (D463).
+
 ## 0.1.0a8 (2026-12-26)
 
 ### Security
