@@ -162,7 +162,6 @@ LAUNCHER = textwrap.dedent('''
     print(f"RUN-RC {run.returncode}", flush=True)
     time.sleep(0.5)
     print("BYSTANDER-ALIVE" if bystander.poll() is None else "BYSTANDER-GONE", flush=True)
-    bystander.kill()
 ''')
 
 
@@ -189,7 +188,8 @@ def _group_checks(prefix: list, kinds: list, env: dict, failures: list) -> None:
             with __import__("contextlib").suppress(ProcessLookupError):
                 os.kill(bystander, signal.SIGKILL)
     if os.environ.get("GITHUB_ACTIONS") == "true":
-        out, rc, bystander = _group_check(prefix, "kill0", env, same_session=True)
+        # No box and no new session: kill(0) must reach the launcher's group.
+        out, rc, bystander = _group_check([], "kill0", env, same_session=True)
         print("group control: " + " | ".join(out.strip().splitlines()))
         if "GROUP-NEXT kill0" not in out:
             failures.append("group control: the signal was never sent from the run")
