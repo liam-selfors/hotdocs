@@ -19,12 +19,12 @@ Then mutants is 1 and killed is 1: test_fast took well under a second
   it, though they are well inside the mutant's own limit of more than
   10 seconds
 
-Given a test file with one test that sleeps 6 seconds, then 6 seconds
+Given a test file with one test that sleeps 3 seconds, then 3 seconds
   more only when qux.a(1) == 0, and asserts qux.a(1) in (2, 0)
 When score is called with that file
 Then mutants is 1, killed is 0 and survivors is ["qux.py:2: x + 1 ->
-  x - 1"]: 12 seconds are inside both that test's limit and the mutant's,
-  each at least 60 seconds
+  x - 1"]: 6 seconds are inside both that test's limit and the mutant's,
+  each at least 30 seconds
 
 Given os.cpu_count set to return 4 and os.getloadavg to return (1.5, 0.0,
   0.0), a marker file outside repo_root, and one test that appends a line
