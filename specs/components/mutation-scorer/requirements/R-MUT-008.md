@@ -12,3 +12,5 @@
   reaches one killed. The score, `mutants`, `killed` and `survivors` MUST be those of
   running every test against every mutant: the order and `-x` only
   decide how soon a kill is seen.
+  A test's own limit MUST apply only during its call phase, and its
+  coverage time MUST be the duration of that phase alone (`D464`).

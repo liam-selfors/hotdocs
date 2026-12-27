@@ -160,13 +160,17 @@ tests, as the baseline does, with `-x`. A mutant is killed when a run
 exits nonzero or its time limit is reached, and survives when every run
 exited 0, so the score is that of running every test against it.
 
-**A time limit for each test** (`D457`). Every run of a mutant also
-loads a pytest plugin of the scorer's own that writes each test's node
-id to a file when the test starts. A test the coverage run timed may run
-for 2 seconds or 10 times that time, whichever is larger; when it runs
-longer, the run is ended with its whole process tree and counts as
-having reached its limit. A test the coverage run did not time has only
-the mutant's limit.
+**A time limit for each test** (`D457`, `D464`). The coverage run times
+each test's body only: the time from the start to the end of its call
+phase (`pytest_runtest_call`), fixture setup and teardown excluded.
+Every run of a mutant also loads a pytest plugin of the scorer's own
+that writes a test's node id and the time to a file when its call
+phase starts, and removes that file when the phase ends. While the file
+is there, the test may run for 2 seconds or 10 times its coverage time,
+whichever is larger; when it runs longer, the run is ended with its
+whole process tree and counts as having reached its limit. Setup and
+teardown, and a test the coverage run did not time, have only the
+mutant's limit.
 
 **A timed-out mutant** (`D457`), one whose run reached a test's limit or
 the mutant's, is killed, unless at that moment `os.getloadavg()[0]` was
