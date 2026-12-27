@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cf9545b13cbfb62c2d035017a67fc4d45e04f715eb286aa9342cf1ec7bfe3609
+# hotdocs-criterion: sha256:d7ba94c68a8d42a693d817dd773b733f8141f21b3af3ff8bfdbef4b899afc75f
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,10 +18,21 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_ac_mut_010_each_mutant_runs_covering_tests_first_and_stops_at_first_failure(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    log_path = tmp_path / "outside" / "log.txt"
+    log_path.parent.mkdir()
+
+    _write(
+        repo_root / "specs" / "components" / "qux" / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
@@ -31,61 +42,50 @@ def _write_fixture(repo_root):
         "source_path: legacy/qux/\n"
         "---\n"
         "\n"
-        "# Qux\n"
+        "# Qux\n",
     )
-    code_dir = repo_root / "gen" / "qux"
-    code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text(
+    _write(
+        repo_root / "gen" / "qux" / "qux.py",
         "def a(x):\n"
         "    return x + 1\n"
         "\n"
         "\n"
         "def b(x):\n"
-        "    return x * 3\n"
+        "    return x * 3\n",
     )
 
-
-def _test_source(name, call, expected, log_path):
-    return (
+    test_b = tests_dir / "test_b.py"
+    _write(
+        test_b,
         "import qux\n"
         "\n"
         "\n"
-        "def " + name + "():\n"
+        "def test_b():\n"
         "    with open(" + repr(str(log_path)) + ", 'a') as handle:\n"
-        "        handle.write(" + repr(name + "\n") + ")\n"
-        "    assert " + call + " == " + repr(expected) + "\n"
+        "        handle.write(" + repr("test_b\n") + ")\n"
+        "    assert qux.b(2) == 6\n",
     )
-
-
-def test_ac_mut_010(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _write_fixture(repo_root)
-
-    log_dir = tmp_path / "log"
-    log_dir.mkdir()
-    log_path = log_dir / "runs.log"
-
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    test_b = tests_dir / "test_b.py"
-    test_b.write_text(_test_source("test_b", "qux.b(2)", 6, log_path))
     test_a = tests_dir / "test_a.py"
-    test_a.write_text(_test_source("test_a", "qux.a(1)", 2, log_path))
+    _write(
+        test_a,
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_a():\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as handle:\n"
+        "        handle.write(" + repr("test_a\n") + ")\n"
+        "    assert qux.a(1) == 2\n",
+    )
 
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    # The caller contains the runs, so no write box keeps the tests
-    # from appending to the log outside the sandbox.
+    # The log lives outside the sandbox: run without a write-restricting box,
+    # as a caller that already contains this process would.
     monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
-    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
 
-    run_env_path = (
-        Path(mutation_scorer.__file__).resolve().parents[1]
-        / "run-environment"
-        / "run_environment.py"
+    run_environment = load_module(
+        Path(mutation_scorer.__file__).resolve().parents[1] / "run-environment" / "run_environment.py",
+        "run_environment",
     )
-    run_environment = load_module(run_env_path, "run_environment")
-
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True
@@ -98,9 +98,10 @@ def test_ac_mut_010(tmp_path, monkeypatch):
     finally:
         environment.close()
 
+    assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
     assert field(result, "mutants") == 2
-    assert list(field(result, "survivors")) == []
+    assert field(result, "survivors") == []
 
-    expected = ["test_b", "test_a", "test_b", "test_a", "test_a", "test_b"]
-    assert log_path.read_text() == "\n".join(expected) + "\n"
+    lines = log_path.read_text().splitlines()
+    assert lines == ["test_b", "test_a", "test_b", "test_a", "test_a", "test_b"]

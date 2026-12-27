@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d84d890724f2c7f826bde14d6f3230894f41de7d4033b2b1d485a49dbebcc3b1
+# hotdocs-criterion: sha256:98131535c47fd1eee6c4fe66a4d2f1742d8caeb34494c9c912b3bf1fc8b6a04a
 import importlib.util
 import os
 import signal
@@ -22,40 +22,55 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _is_zombie(pid):
-    stat_path = Path("/proc/" + str(pid) + "/stat")
-    if stat_path.exists():
-        try:
-            text = stat_path.read_text()
-            after = text.rsplit(")", 1)[1].split()
-            return bool(after) and after[0] == "Z"
-        except Exception:
-            return False
-    ps = "/bin/ps" if os.path.exists("/bin/ps") else "ps"
-    try:
-        out = subprocess.run(
-            [ps, "-o", "stat=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        ).stdout.strip()
-    except Exception:
-        return False
-    if not out:
-        return True  # ps does not list it: treat as gone
-    return out.startswith("Z")
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
-def _is_running(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return not _is_zombie(pid)
+def _build_fixture(tmp_path):
+    repo_root = tmp_path / "repo"
+    _write(
+        repo_root / "specs" / "components" / "qux" / "component.md",
+        "---\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n",
+    )
+    _write(repo_root / "gen" / "qux" / "qux.py", "def qux():\n    return 4\n")
+    return repo_root
+
+
+def _build_test_file(tmp_path, pid_file):
+    child_src = (
+        "import subprocess\n"
+        "import sys\n"
+        "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'], start_new_session=True)\n"
+        "with open(" + repr(str(pid_file)) + ", 'a') as f:\n"
+        "    f.write(str(p.pid) + '\\n')\n"
+    )
+    test_src = (
+        "import subprocess\n"
+        "import sys\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "CHILD = " + repr(child_src) + "\n"
+        "\n"
+        "\n"
+        "def test_qux_after_orphaned_grandchild():\n"
+        "    child = subprocess.Popen([sys.executable, '-c', CHILD], start_new_session=True)\n"
+        "    child.wait(timeout=60)\n"
+        "    assert qux.qux() == 4\n"
+    )
+    test_path = tmp_path / "tests" / "test_qux_orphan.py"
+    _write(test_path, test_src)
+    return test_path
 
 
 def _read_pids(pid_file):
@@ -69,72 +84,52 @@ def _read_pids(pid_file):
     return pids
 
 
-def _write_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "qux"
-    comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
-        "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/qux/\n"
-        "---\n"
-        "\n"
-        "# Qux\n"
-    )
-    code_dir = repo_root / "gen" / "qux"
-    code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text("def qux():\n    return 4\n")
+def _running(pid):
+    # Reap it if it happens to be our own child, so a zombie is not counted.
+    try:
+        os.waitpid(pid, os.WNOHANG)
+    except (ChildProcessError, OSError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    except OSError:
+        return False
+    stat = Path("/proc") / str(pid) / "stat"
+    if stat.parent.is_dir():
+        try:
+            text = stat.read_text()
+            state = text[text.rindex(")") + 1 :].split()[0]
+            return state not in ("Z", "X")
+        except (OSError, ValueError, IndexError):
+            return False
+    try:
+        out = subprocess.run(
+            ["/bin/ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        ).stdout.strip()
+    except Exception:
+        return True
+    if not out:
+        return False
+    return not out.startswith("Z")
 
 
-def test_ac_mut_008_no_orphaned_grandchild_outlives_score(tmp_path, monkeypatch):
-    # The caller "contains" the run, so no box prefix (and no write denial
-    # or pid namespace) applies; ending marked runs must still happen.
+def test_ac_mut_008_no_grandchild_outlives_score(tmp_path, monkeypatch):
+    # The write rule of a sandbox-exec box would stop the test writing its
+    # pid file outside the job's sandbox; this criterion is about ending
+    # marked runs, so the runs are treated as contained by the caller.
     monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
 
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _write_fixture(repo_root)
-
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    pid_file = tmp_path / "grandchild_pids.txt"
-
-    child_code = (
-        "import subprocess, sys\n"
-        "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)'],"
-        " start_new_session=True, stdin=subprocess.DEVNULL,"
-        " stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
-        "f = open(sys.argv[1], 'a')\n"
-        "f.write(str(g.pid) + chr(10))\n"
-        "f.close()\n"
-    )
-
-    test_source = (
-        "import subprocess\n"
-        "import sys\n"
-        "\n"
-        "import qux\n"
-        "\n"
-        "PID_FILE = " + repr(str(pid_file)) + "\n"
-        "CHILD = " + repr(child_code) + "\n"
-        "\n"
-        "\n"
-        "def test_qux():\n"
-        "    child = subprocess.Popen(\n"
-        "        [sys.executable, '-c', CHILD, PID_FILE],\n"
-        "        start_new_session=True,\n"
-        "        stdin=subprocess.DEVNULL,\n"
-        "        stdout=subprocess.DEVNULL,\n"
-        "        stderr=subprocess.DEVNULL,\n"
-        "    )\n"
-        "    child.wait()\n"
-        "    assert qux.qux() == 4\n"
-    )
-    test_file = tests_dir / "test_qux_grandchild.py"
-    test_file.write_text(test_source)
+    repo_root = _build_fixture(tmp_path)
+    pid_file = tmp_path / "pids" / "grandchildren.txt"
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    test_path = _build_test_file(tmp_path, pid_file)
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
@@ -142,38 +137,37 @@ def test_ac_mut_008_no_orphaned_grandchild_outlives_score(tmp_path, monkeypatch)
         / "run_environment.py"
     )
     run_environment = load_module(run_env_path, "run_environment")
-
     environment = run_environment.prepare("comp-qux", repo_root)
+    pids = []
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
 
         result = mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], environment
+            "comp-qux", repo_root, [str(test_path)], environment
         )
         returned_at = time.monotonic()
-        assert result is not None
 
         pids = _read_pids(pid_file)
         assert pids, (
-            "the test never wrote a grandchild pid; mutation_error="
+            "the test never recorded a grandchild pid; mutation_error="
             + repr(field(result, "mutation_error"))
+            + " faulty_output="
+            + repr(field(result, "faulty_output"))
         )
 
         deadline = returned_at + 5.0
-        alive = [p for p in pids if _is_running(p)]
+        alive = [p for p in pids if _running(p)]
         while alive and time.monotonic() < deadline:
             time.sleep(0.1)
-            alive = [p for p in alive if _is_running(p)]
+            alive = [p for p in alive if _running(p)]
         assert alive == [], (
-            "processes still running 5 seconds after score returned: " + repr(alive)
+            "processes written to the pid file still running 5 seconds after score returned: "
+            + repr(alive)
         )
     finally:
-        for pid in _read_pids(pid_file):
+        for p in pids or _read_pids(pid_file):
             try:
-                os.kill(pid, signal.SIGKILL)
-            except Exception:
+                os.kill(p, signal.SIGKILL)
+            except OSError:
                 pass
-        try:
-            environment.close()
-        except Exception:
-            pass
+        environment.close()

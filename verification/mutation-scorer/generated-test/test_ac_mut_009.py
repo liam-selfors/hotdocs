@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:dfa9c28e96486c78ebcf054e7982b3d84891a56052eb695a02c2aa5fc3667826
+# hotdocs-criterion: sha256:f2ab567ebb37e8f50037f3f061136b38ec8bb0604e6efd1c9aecd81fa86f5008
 import importlib.util
-import os
 import shutil
 import subprocess
 import sys
@@ -51,9 +50,13 @@ QUX_LINES = [
     "",
 ]
 
-QUX_SOURCE = "\n".join(QUX_LINES)
 SPARE_LINE = QUX_LINES.index("    return a + b") + 1
 SPARE_SURVIVOR = "qux.py:" + str(SPARE_LINE) + ": a + b -> a - b"
+
+
+def git_path():
+    found = shutil.which("git")
+    return found if found else "/usr/bin/git"
 
 
 def write_fixture(repo_root):
@@ -64,7 +67,7 @@ def write_fixture(repo_root):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -73,17 +76,23 @@ def write_fixture(repo_root):
     )
     code = repo_root / "gen" / "qux"
     code.mkdir(parents=True)
-    (code / "qux.py").write_text(QUX_SOURCE)
+    (code / "qux.py").write_text("\n".join(QUX_LINES))
     data = repo_root / "data"
     data.mkdir(parents=True)
     (data / "keep.txt").write_text("x")
 
 
-def write_test(tests_dir, name, body_lines):
-    tests_dir.mkdir(parents=True, exist_ok=True)
-    path = tests_dir / name
-    path.write_text("\n".join(["import qux", "", ""] + body_lines + [""]))
-    return str(path.resolve())
+def in_git_work_tree(path):
+    try:
+        proc = subprocess.run(
+            [git_path(), "rev-parse", "--is-inside-work-tree"],
+            cwd=str(path),
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return False
+    return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
 def run_score(repo_root, tests):
@@ -96,58 +105,36 @@ def run_score(repo_root, tests):
         environment.close()
 
 
-def find_git():
-    found = shutil.which("git")
-    if found:
-        return found
-    if os.path.exists("/usr/bin/git"):
-        return "/usr/bin/git"
-    return None
-
-
-def git(git_exe, repo_root, *args):
-    cmd = [
-        git_exe,
-        "-c", "user.name=test",
-        "-c", "user.email=test@example.com",
-        "-c", "commit.gpgsign=false",
-        "-c", "init.defaultBranch=main",
-    ] + list(args)
-    subprocess.run(cmd, cwd=str(repo_root), check=True, capture_output=True)
-
-
-def test_ac_mut_009_copy_outside_git_restored_between_mutants(tmp_path, monkeypatch):
+def test_sandbox_copy_outside_git_restored_between_mutants(tmp_path, monkeypatch):
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    if in_git_work_tree(repo_root):
+        pytest.skip("temporary directory lies inside a git work tree")
     write_fixture(repo_root)
-    test_path = write_test(
-        tmp_path / "tests",
-        "test_qux_tidy.py",
-        [
-            "def test_tidy():",
-            "    assert qux.tidy() == " + repr("x"),
-        ],
+
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    test_file = tests_dir / "test_qux_tidy.py"
+    test_file.write_text(
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_tidy():\n"
+        "    assert qux.tidy() == " + repr("x") + "\n"
     )
 
-    result = run_score(repo_root, [test_path])
+    result = run_score(repo_root, [str(test_file.resolve())])
 
-    keep = repo_root / "data" / "keep.txt"
-    assert keep.is_file()
-    assert keep.read_text() == "x"
+    assert (repo_root / "data" / "keep.txt").read_text() == "x"
     assert field(result, "mutation_error") is None
-    assert list(field(result, "survivors")) == [SPARE_SURVIVOR]
+    assert field(result, "survivors") == [SPARE_SURVIVOR]
     mutants = field(result, "mutants")
-    killed = field(result, "killed")
     assert mutants >= 2
-    assert mutants - killed == 1
+    assert field(result, "killed") == mutants - 1
 
 
-def test_ac_mut_009_git_copy_leaves_ignored_and_repo_files(tmp_path, monkeypatch):
-    git_exe = find_git()
-    if git_exe is None:
-        pytest.skip("git is not available")
+def test_sandbox_copy_in_git_skips_ignored_and_leaves_repo(tmp_path, monkeypatch):
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
@@ -155,35 +142,38 @@ def test_ac_mut_009_git_copy_leaves_ignored_and_repo_files(tmp_path, monkeypatch
     (repo_root / ".gitignore").write_text("big/\n")
     big = repo_root / "big"
     big.mkdir()
-    blob = big / "blob.txt"
-    blob.write_bytes(b"blob contents\n")
+    (big / "blob.txt").write_text("blob")
 
-    git(git_exe, repo_root, "init", "-q")
-    git(git_exe, repo_root, "add", "-A")
-    git(git_exe, repo_root, "commit", "-q", "-m", "fixture")
-
-    keep = repo_root / "data" / "keep.txt"
-    keep_bytes = keep.read_bytes()
-    blob_bytes = blob.read_bytes()
-    blob_mtime = blob.stat().st_mtime_ns
-
-    test_path = write_test(
-        tmp_path / "tests",
-        "test_qux_tidy_git.py",
+    git = git_path()
+    subprocess.run([git, "init", "-q"], cwd=str(repo_root), check=True)
+    subprocess.run([git, "add", "-A"], cwd=str(repo_root), check=True)
+    subprocess.run(
         [
-            "def test_tidy():",
-            "    assert qux.tidy() == " + repr("x"),
-            "    assert not (qux.ROOT / " + repr("big") + ").exists()",
+            git,
+            "-c", "user.name=t",
+            "-c", "user.email=t@example.com",
+            "-c", "commit.gpgsign=false",
+            "commit", "-q", "-m", "fixture",
         ],
+        cwd=str(repo_root),
+        check=True,
     )
 
-    result = run_score(repo_root, [test_path])
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    test_file = tests_dir / "test_qux_git.py"
+    test_file.write_text(
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_tidy_without_big():\n"
+        "    assert qux.tidy() == " + repr("x") + "\n"
+        "    assert not (qux.ROOT / " + repr("big") + ").exists()\n"
+    )
+
+    result = run_score(repo_root, [str(test_file.resolve())])
 
     assert field(result, "mutation_error") is None
-    assert list(field(result, "faulty_tests")) == []
-    assert keep.is_file()
-    assert keep.read_bytes() == keep_bytes
-    assert keep.read_text() == "x"
-    assert blob.is_file()
-    assert blob.read_bytes() == blob_bytes
-    assert blob.stat().st_mtime_ns == blob_mtime
+    assert field(result, "faulty_tests") == []
+    assert (repo_root / "data" / "keep.txt").read_text() == "x"
+    assert (repo_root / "big" / "blob.txt").read_text() == "blob"

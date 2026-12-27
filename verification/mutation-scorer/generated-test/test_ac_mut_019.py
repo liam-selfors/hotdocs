@@ -1,10 +1,9 @@
-# hotdocs-criterion: sha256:18f82fce30965299b5509cf0f4a86fbb52d5f75c876f6fe16fec60071466ac05
+# hotdocs-criterion: sha256:43254c833a0fd18205ffeba5f71c86b8ab73fda1359ee67ad7b776ed36d6934f
 import importlib.util
 import os
+import stat
 import sys
 from pathlib import Path
-
-import pytest
 
 import mutation_scorer
 
@@ -45,8 +44,8 @@ TEST_SOURCE = (
 )
 
 
-def write_fixture(root, mutation_jobs_line):
-    repo_root = root / "repo"
+def write_fixture(tmp_path, mutation_jobs_line):
+    repo_root = tmp_path / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     frontmatter = (
@@ -54,104 +53,103 @@ def write_fixture(root, mutation_jobs_line):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
     )
     if mutation_jobs_line:
-        frontmatter += "mutation_jobs: 1\n"
-    frontmatter += "---\n\n# Qux\n"
+        frontmatter = frontmatter + "mutation_jobs: 1\n"
+    frontmatter = frontmatter + "---\n\n# Qux\n"
     (comp_dir / "component.md").write_text(frontmatter)
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text(QUX_SOURCE)
 
-    tests_dir = root / "tests"
+    tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     test_file = tests_dir / "test_qux_all.py"
     test_file.write_text(TEST_SOURCE)
-    return repo_root, test_file
+    return repo_root, test_file.resolve()
 
 
-def write_stand_in(root):
-    bin_dir = root / "bin"
+def install_stand_in(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = bin_dir / "sandbox-exec.log"
-    script = (
+    script = bin_dir / "sandbox-exec"
+    log_q = "'" + str(log).replace("'", "'\\''") + "'"
+    content = (
         "#!/bin/sh\n"
-        "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> " + repr(str(log)) + "\n"
+        "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> " + log_q + "\n"
         "for last; do :; done\n"
-        "if [ \"$last\" = \"/usr/bin/true\" ]; then\n"
-        "  exit 0\n"
-        "fi\n"
+        "if [ \"$last\" = \"/usr/bin/true\" ]; then exit 0; fi\n"
         "shift 2\n"
         "exec \"$@\"\n"
     )
-    exe = bin_dir / "sandbox-exec"
-    exe.write_text(script)
-    exe.chmod(0o755)
-    return bin_dir, log
+    script.write_text(content)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    return log
 
 
-def run_dirs(log):
-    dirs = set()
-    if not log.is_file():
-        return dirs
+def run_cwds(log):
+    assert log.is_file(), "the stand-in sandbox-exec was never run"
+    cwds = []
     for line in log.read_text().splitlines():
         if not line.startswith("cwd="):
             continue
-        head, _, args = line.partition("\t")
-        if args.rstrip().endswith("/usr/bin/true"):
+        cwd, _, args = line[len("cwd="):].partition("\t")
+        if args.strip().endswith("/usr/bin/true"):
             continue
-        cwd = head[len("cwd="):]
-        if cwd.rstrip("/").endswith("/gen/qux"):
-            dirs.add(cwd.rstrip("/"))
-    return dirs
+        if not cwd.replace("\\", "/").rstrip("/").endswith("/gen/qux"):
+            continue
+        cwds.append(cwd)
+    return cwds
 
 
-@pytest.mark.parametrize(
-    "jobs_env, mutation_jobs_line, expected_dirs, check_counts",
-    [
-        ("0", False, 2, True),
-        ("3", False, 3, False),
-        ("3", True, 1, False),
-    ],
-)
-def test_ac_mut_019_one_box_and_copy_per_job(
-    tmp_path, monkeypatch, jobs_env, mutation_jobs_line, expected_dirs, check_counts
-):
+def run_score(tmp_path, monkeypatch, jobs, mutation_jobs_line):
     repo_root, test_file = write_fixture(tmp_path, mutation_jobs_line)
-    bin_dir, log = write_stand_in(tmp_path)
-
-    run_env_path = (
+    log = install_stand_in(tmp_path, monkeypatch)
+    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", jobs)
+    re_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
         / "run_environment.py"
     )
-    run_environment = load_module(run_env_path, "run_environment")
-
+    run_environment = load_module(re_path, "run_environment")
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
-
-        monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
-        monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
-        monkeypatch.setattr(sys, "platform", "darwin")
-        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", jobs_env)
-
-        result = mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], environment
-        )
+        result = mutation_scorer.score("comp-qux", repo_root, [str(test_file)], environment)
     finally:
         environment.close()
+    return result, log
 
-    error = field(result, "mutation_error")
-    log_text = log.read_text() if log.is_file() else "<no log>"
-    assert error is None, error
 
-    if check_counts:
-        assert field(result, "mutants") == 3, result
-        assert field(result, "killed") == 3, result
+def test_jobs_zero_means_default_two(tmp_path, monkeypatch):
+    result, log = run_score(tmp_path, monkeypatch, "0", False)
+    assert field(result, "mutation_error") is None, field(result, "mutation_error")
+    assert field(result, "mutants") == 3
+    assert field(result, "killed") == 3
+    cwds = run_cwds(log)
+    assert cwds, log.read_text()
+    assert len(set(cwds)) == 2, sorted(set(cwds))
 
-    dirs = run_dirs(log)
-    assert len(dirs) == expected_dirs, (sorted(dirs), log_text)
+
+def test_jobs_three_uses_three_copies(tmp_path, monkeypatch):
+    result, log = run_score(tmp_path, monkeypatch, "3", False)
+    assert field(result, "mutation_error") is None, field(result, "mutation_error")
+    assert field(result, "mutants") == 3
+    cwds = run_cwds(log)
+    assert len(set(cwds)) == 3, sorted(set(cwds))
+
+
+def test_component_mutation_jobs_one_overrides(tmp_path, monkeypatch):
+    result, log = run_score(tmp_path, monkeypatch, "3", True)
+    assert field(result, "mutation_error") is None, field(result, "mutation_error")
+    assert field(result, "mutants") == 3
+    cwds = run_cwds(log)
+    assert cwds, log.read_text()
+    assert len(set(cwds)) == 1, sorted(set(cwds))

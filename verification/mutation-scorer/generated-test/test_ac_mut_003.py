@@ -1,10 +1,18 @@
-# hotdocs-criterion: sha256:4c1957831421363c0009751a02f9105bd872b3db2a0e0dd0cd20985d473ba905
+# hotdocs-criterion: sha256:9b5e2aac16deb35e0bafc60dcbf890d1b1f94152e68715891898a306482a0ebb
 import importlib.util
 import sys
 import time
 from pathlib import Path
 
 import mutation_scorer
+
+
+JS = "function f(a, b) { return a === b; }" + " " * 200
+
+EXPECTED_JS_ERROR = (
+    "javascript in a string at qux.py:3; declare it as an asset "
+    "(specs/architecture/asset-kinds.md)"
+)
 
 
 def load_module(path, module_name):
@@ -19,7 +27,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_run_environment():
+def _run_environment_module():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -28,112 +36,93 @@ def load_run_environment():
     return load_module(path, "run_environment")
 
 
-JS = "function f(a, b) { return a === b; }" + " " * 200
-
-
-def make_fixture(tmp_path, code, test_source):
+def _write_fixture(tmp_path, qux_source, test_source):
     repo_root = tmp_path / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
-    component_md = (
+    (comp_dir / "component.md").write_text(
         "---\n"
         + "id: comp-qux\n"
         + "title: Qux\n"
         + "status: draft\n"
-        + "owners: [pipeline-team]\n"
+        + "owners: [qux-team]\n"
         + "sealed: true\n"
         + "source_path: legacy/qux/\n"
         + "---\n"
         + "\n"
         + "# Qux\n"
     )
-    (comp_dir / "component.md").write_text(component_md, encoding="utf-8")
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text(code, encoding="utf-8")
-    tests_dir = tmp_path / "tests_outside"
+    (code_dir / "qux.py").write_text(qux_source)
+
+    tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_ac_mut_003.py"
-    test_file.write_text(test_source, encoding="utf-8")
-    return repo_root, test_file.resolve()
+    test_file = tests_dir / "test_qux_behaviour.py"
+    test_file.write_text(test_source)
+    return repo_root, [str(test_file.resolve())]
 
 
-def run_score(repo_root, test_file):
-    run_environment = load_run_environment()
+def _score(repo_root, tests):
+    run_environment = _run_environment_module()
     environment = run_environment.prepare("comp-qux", repo_root)
-    assert field(environment, "ok") is True
     try:
-        return mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file)], environment
-        )
+        assert field(environment, "ok") is True, field(environment, "failure_message")
+        start = time.monotonic()
+        result = mutation_scorer.score("comp-qux", repo_root, tests, environment)
+        elapsed = time.monotonic() - start
     finally:
         environment.close()
+    return result, elapsed
 
 
-TEST_RETURNS_4 = (
-    "import qux\n"
-    + "\n"
-    + "\n"
-    + "def test_qux_returns_4():\n"
-    + "    assert qux.qux() == 4\n"
-)
-
-
-def test_javascript_in_string_ends_scoring(tmp_path):
-    code = (
-        '"""Doc."""\n'
-        + "\n"
-        + "SCRIPT = "
+def test_javascript_in_a_string_ends_scoring(tmp_path):
+    qux_source = (
+        '"""Doc."""\n\nSCRIPT = '
         + repr(JS)
-        + "\n"
-        + "\n"
-        + "\n"
-        + "def qux():\n"
-        + "    return 4\n"
+        + "\n\n\ndef qux():\n    return 4\n"
     )
-    repo_root, test_file = make_fixture(tmp_path, code, TEST_RETURNS_4)
-    result = run_score(repo_root, test_file)
+    test_source = (
+        "import qux\n\n\ndef test_qux():\n    assert qux.qux() == 4\n"
+    )
+    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
+
+    result, _ = _score(repo_root, tests)
+
     assert field(result, "mutation_score") is None
-    assert field(result, "mutation_error") == (
-        "javascript in a string at qux.py:3; declare it as an asset "
-        + "(specs/architecture/asset-kinds.md)"
-    )
+    assert field(result, "mutation_error") == EXPECTED_JS_ERROR
 
 
-def test_javascript_in_docstring_is_not_checked(tmp_path):
-    code = (
-        repr(JS)
-        + "\n"
-        + "\n"
-        + "\n"
-        + "def qux():\n"
-        + "    return 4\n"
+def test_javascript_in_a_docstring_is_not_a_finding(tmp_path):
+    qux_source = repr(JS) + "\n\n\ndef qux():\n    return 4\n"
+    test_source = (
+        "import qux\n\n\ndef test_qux():\n    assert qux.qux() == 4\n"
     )
-    repo_root, test_file = make_fixture(tmp_path, code, TEST_RETURNS_4)
-    result = run_score(repo_root, test_file)
+    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
+
+    result, _ = _score(repo_root, tests)
+
     assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
 
 
-def test_non_terminating_mutant_is_killed_in_time(tmp_path):
-    code = (
+def test_non_terminating_mutant_is_killed_by_its_timeout(tmp_path):
+    qux_source = (
         "def qux(x):\n"
         + "    i = 0\n"
         + "    while i < x: i = i + 1\n"
         + "    return i\n"
     )
     test_source = (
-        "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_counts_to_x():\n"
-        + "    assert qux.qux(3) == 3\n"
+        "import qux\n\n\ndef test_qux():\n    assert qux.qux(3) == 3\n"
     )
-    repo_root, test_file = make_fixture(tmp_path, code, test_source)
-    started = time.monotonic()
-    result = run_score(repo_root, test_file)
-    elapsed = time.monotonic() - started
+    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
+
+    result, elapsed = _score(repo_root, tests)
+
     assert elapsed < 60, elapsed
-    assert field(result, "mutation_error") is None
-    assert field(result, "mutants") >= 1
-    assert field(result, "killed") == field(result, "mutants")
+    assert field(result, "mutation_error") is None, field(result, "mutation_error")
+    mutants = field(result, "mutants")
+    killed = field(result, "killed")
+    assert mutants >= 1
+    assert killed == mutants
