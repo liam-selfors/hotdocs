@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9f94ef719f5a92e31f1e0c0359aacc40b0447a78886e909ec34567006ace4d70
+# hotdocs-criterion: sha256:7821a34c5b676a69dc4fe32278521faea887ffb9bb0ae0c17e8e3955a0f5e816
 import hashlib
 import json
 from pathlib import Path
@@ -11,26 +11,14 @@ def field(value, name):
 
 
 CRITERION_TEXT = (
-    "Given comp-qux whose gen/qux/qux.py defines g(a, b) returning a < b and\n"
-    "  h(a, b) returning a // b\n"
-    "When verify runs\n"
-    "Then the cached test passes"
+    "Given qux's g\n"
+    "When g is called with 1, 2 and with 2, 1\n"
+    "Then it returns True then False"
 )
-
-REQUIREMENT_TEXT = (
-    "**R-QUX-001** - g(a, b) MUST return a < b, and h(a, b) MUST return a // b."
-)
-
-INTERFACE_TEXT = (
-    "# Library\n"
-    "\n"
-    "```\n"
-    "g(a, b) -> bool\n"
-    "h(a, b) -> int\n"
-    "```\n"
-)
-
-GLOSSARY_TEXT = "# Glossary\n\n- **Qux** - a fixture term.\n"
+REQUIREMENT_TEXT = "**R-QUX-001** - `g(a, b)` MUST return `a < b`."
+INTERFACE_TEXT = "# Library\n\n```\ng(a, b)\nh(a, b)\n```"
+GLOSSARY_TEXT = "# Glossary\n\n- **Qux** - a fixture component."
+TESTING_TEXT = ""
 
 
 def bundle_dict():
@@ -40,15 +28,15 @@ def bundle_dict():
         "covers": "R-QUX-001",
         "criterion_text": CRITERION_TEXT,
         "requirement_text": REQUIREMENT_TEXT,
-        "interface": INTERFACE_TEXT.strip(),
-        "glossary": GLOSSARY_TEXT.strip(),
+        "interface": INTERFACE_TEXT,
+        "glossary": GLOSSARY_TEXT,
         "dependency_interfaces": {},
-        "testing": "",
+        "testing": TESTING_TEXT,
         "fixtures": {},
     }
 
 
-def header_for(bundle):
+def header_line(bundle):
     keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
     payload = json.dumps(
         {k: bundle[k] for k in keys},
@@ -65,35 +53,34 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root, log_path):
-    comp = repo_root / "specs" / "components" / "qux"
+def build_fixture(repo_root):
+    bundle = bundle_dict()
 
     write(
         repo_root / "specs" / "glossary.md",
-        GLOSSARY_TEXT,
+        GLOSSARY_TEXT + "\n",
     )
-
     write(
-        repo_root / "specs" / "product" / "qux-capability.md",
+        repo_root / "specs" / "product" / "qux.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
         "status: draft\n"
-        "owners: [qux-team]\n"
+        "owners: [pipeline-team]\n"
         "---\n"
         "\n"
         "# Qux capability\n"
         "\n"
         "Compares and divides numbers.\n",
     )
-
+    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [qux-team]\n"
+        "owners: [pipeline-team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
@@ -104,14 +91,14 @@ def build_fixture(repo_root, log_path):
         "\n"
         "Compares and divides numbers.\n",
     )
-
     write(
         comp / "requirements" / "R-QUX-001.md",
         "# R-QUX-001\n\n" + REQUIREMENT_TEXT + "\n",
     )
-
-    write(comp / "interface" / "library.md", INTERFACE_TEXT)
-
+    write(
+        comp / "interface" / "library.md",
+        INTERFACE_TEXT + "\n",
+    )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
         "# AC-QUX-001\n"
@@ -119,9 +106,7 @@ def build_fixture(repo_root, log_path):
         "Covers: R-QUX-001\n"
         "Kind: generated-test\n"
         "\n"
-        "```gherkin\n"
-        + CRITERION_TEXT
-        + "\n```\n",
+        "```gherkin\n" + CRITERION_TEXT + "\n```\n",
     )
 
     write(
@@ -134,26 +119,18 @@ def build_fixture(repo_root, log_path):
         "    return a // b\n",
     )
 
-    bundle = bundle_dict()
-
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "import copy\n"
-        "\n"
         "BUNDLE = " + repr(bundle) + "\n"
         "\n"
         "\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return copy.deepcopy(BUNDLE)\n",
+        "    return dict(BUNDLE)\n",
     )
 
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
-        "class _ProbeReport:\n"
+        "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
@@ -163,15 +140,15 @@ def build_fixture(repo_root, log_path):
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _ProbeReport()\n",
+        "    return ProbeReport()\n",
     )
 
     cached = (
-        header_for(bundle) + "\n"
+        header_line(bundle) + "\n"
         "import qux\n"
         "\n"
         "\n"
-        "def test_g_orders():\n"
+        "def test_g():\n"
         "    assert qux.g(1, 2) is True\n"
         "    assert qux.g(2, 1) is False\n"
     )
@@ -180,43 +157,42 @@ def build_fixture(repo_root, log_path):
         cached,
     )
 
-    def test_author_stand_in(bundle):
-        with open(log_path, "a", encoding="utf-8") as fh:
+
+def test_half_killed_mutants_fail_overall_but_criterion_passes(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_fixture(repo_root)
+
+    author_log = tmp_path / "author.log"
+
+    def recording_author(bundle):
+        with open(author_log, "a", encoding="utf-8") as fh:
             fh.write("called\n")
         return {
             "model": "stand-in",
             "seed": 0,
-            "prompt_version": "v1",
+            "prompt_version": "v0",
             "cache_hit": False,
-            "model_call_error": {"category": "unavailable", "message": "stand-in"},
+            "model_call_error": {"category": "unexpected", "message": "must not be called"},
             "file": None,
         }
 
-    return test_author_stand_in
+    report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=recording_author)
 
-
-def test_ac_verify_006_score_half_fails_overall(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "author.log"
-    author = build_fixture(repo_root, log_path)
-
-    report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=author)
-
-    assert field(report, "mutation_score") == 0.5
-    assert field(report, "mutation_error") is None
-    assert field(report, "mutation_threshold") == 0.8
+    criteria = field(report, "criteria")
+    entry = next(c for c in criteria if field(c, "id") == "AC-QUX-001")
+    assert field(entry, "result") == "pass", entry
 
     mutants = field(report, "mutation_mutants")
     killed = field(report, "mutation_killed")
-    assert isinstance(mutants, int)
-    assert isinstance(killed, int)
-    assert mutants >= 2
+    assert field(report, "mutation_error") is None
+    assert field(report, "mutation_score") == 0.5, (
+        field(report, "mutation_score"),
+        mutants,
+        killed,
+        field(report, "mutation_survivors"),
+    )
+    assert field(report, "mutation_threshold") == 0.8
+    assert isinstance(mutants, int) and mutants >= 2
     assert killed * 2 == mutants
-
-    criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(matching) == 1
-    assert field(matching[0], "result") == "pass"
-
     assert field(report, "overall") == "fail"

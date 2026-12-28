@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:46d2d1c7b52291a4678175ef6bb2fa39a9400f4d9b4bb3fb3bcaa5900e2b677a
+# hotdocs-criterion: sha256:3e132ecdbcc791c93e3952be1e8bd46f5b57f976e244bbf2cc1c1f756bac6435
 import importlib.util
 import sys
 from pathlib import Path
@@ -56,17 +56,16 @@ FAKE_ADAPTER = (
     "\n"
     "\n"
     "def apply_site(asset_file, site):\n"
-    "    number = int(site['description'].split(':', 1)[0])\n"
+    "    line_no = int(site['description'].split(':')[0])\n"
     "    path = Path(asset_file)\n"
     "    lines = path.read_text().splitlines()\n"
-    "    key, value = lines[number - 1].split('=', 1)\n"
-    "    lines[number - 1] = key + '=' + str(int(value) + 1)\n"
+    "    key, value = lines[line_no - 1].split('=')\n"
+    "    lines[line_no - 1] = key + '=' + str(int(value) + 1)\n"
     "    path.write_text('\\n'.join(lines) + '\\n')\n"
 )
 
 
-def build_fixture(tmp_path):
-    repo_root = tmp_path / "repo"
+def build_fixture(repo_root):
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
@@ -74,7 +73,7 @@ def build_fixture(tmp_path):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [qux-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "assets: [fake:data/table.txt]\n"
@@ -85,7 +84,7 @@ def build_fixture(tmp_path):
 
     arch = repo_root / "specs" / "architecture"
     arch.mkdir(parents=True)
-    (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nA fake kind for tests.\n")
+    (arch / "asset-kind-fake.md").write_text("# Fake asset kind\n\nAny text.\n")
 
     kind_dir = repo_root / "gen" / "kind-fake"
     kind_dir.mkdir(parents=True)
@@ -93,24 +92,28 @@ def build_fixture(tmp_path):
 
     code_dir = repo_root / "gen" / "qux"
     (code_dir / "data").mkdir(parents=True)
-    (code_dir / "qux.py").write_text("def a(x):\n    return x\n")
+    (code_dir / "qux.py").write_text(
+        "def a():\n"
+        "    return " + repr(1) + "\n"
+    )
     (code_dir / "data" / "table.txt").write_text("a=1\nb=2\n")
 
-    tests_dir = tmp_path / "tests"
+
+def test_ac_mut_005_fake_adapter_strength_sites_failure(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_fixture(repo_root)
+
+    tests_dir = tmp_path / "tests_outside"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_passing.py"
+    test_file = tests_dir / "test_qux_passes.py"
     test_file.write_text(
         "import qux\n"
         "\n"
         "\n"
-        "def test_a_returns_its_argument():\n"
-        "    assert qux.a(3) == 3\n"
+        "def test_a():\n"
+        "    assert qux.a() == " + repr(1) + "\n"
     )
-    return repo_root, test_file
-
-
-def test_ac_mut_005_adapter_strength_sites_failure(tmp_path):
-    repo_root, test_file = build_fixture(tmp_path)
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]

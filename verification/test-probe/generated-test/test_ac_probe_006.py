@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5b7a5c5db4aca051d78cf20ed0fe4a03fc904c00d87a5abad0957e1a85f9d365
+# hotdocs-criterion: sha256:f3cc2d73e738dc28085a96bc33dbb7c82fc77fc19102b97dc19df1b087f97883
 import os
 import tempfile
 
@@ -18,12 +18,12 @@ def _temp_dirs():
     return names
 
 
-def test_clean_probe_has_no_findings_and_leaves_no_temp_dir():
+def test_clean_pass_and_no_leftover_temp_dir():
     source = (
         "import slugify\n"
         "\n"
         "\n"
-        "def test_lowercases():\n"
+        "def test_a():\n"
         "    assert slugify.slugify(" + repr("A") + ") == " + repr("a") + "\n"
     )
     before = _temp_dirs()
@@ -31,39 +31,43 @@ def test_clean_probe_has_no_findings_and_leaves_no_temp_dir():
     after = _temp_dirs()
 
     assert field(report, "ok") is True
-    assert list(field(report, "findings")) == []
+    assert field(report, "findings") == []
     assert field(report, "tests_run") == 1
     assert field(report, "tests_reached") == 1
-
-    added = sorted(name for name in after - before if name.startswith("tmp"))
-    assert added == [], "probe left temporary directories: " + repr(added)
+    added = after - before
+    assert added == set(), "probe left directories behind: " + repr(sorted(added))
 
 
 def test_findings_ordered_by_check_and_to_dict_shape():
-    source = "import zz_no_such_module_q\n\ndef test_x():\n    assert undefined_q == 1\n"
+    source = (
+        "import zz_no_such_module_q\n"
+        "\n"
+        "def test_x():\n"
+        "    assert undefined_q == 1\n"
+    )
     report = test_probe.probe(source, {}, "slugify")
+    findings = field(report, "findings")
+    kinds = [f["kind"] for f in findings]
 
-    findings = list(field(report, "findings"))
-    kinds = [field(f, "kind") for f in findings]
-    assert "undefined_name" in kinds, findings
-    assert "unknown_import" in kinds, findings
-
+    assert "undefined_name" in kinds
+    assert "unknown_import" in kinds
     undefined_index = kinds.index("undefined_name")
     unknown_index = kinds.index("unknown_import")
-    assert undefined_index < unknown_index, findings
+    assert undefined_index < unknown_index
 
-    undefined = findings[undefined_index]
-    unknown = findings[unknown_index]
-    assert field(undefined, "line") == 4
-    assert field(unknown, "line") == 1
+    assert findings[undefined_index]["line"] == 4
+    assert findings[unknown_index]["line"] == 1
+    assert field(report, "ok") is False
 
-    data = report.to_dict()
-    assert isinstance(data, dict)
-    assert isinstance(data["findings"], list)
-    assert len(data["findings"]) == len(findings)
-    for entry in data["findings"]:
+    as_dict = report.to_dict()
+    assert isinstance(as_dict, dict)
+    dict_findings = as_dict["findings"]
+    assert isinstance(dict_findings, list)
+    assert len(dict_findings) == len(findings)
+    for entry in dict_findings:
         assert isinstance(entry, dict)
-        assert set(entry.keys()) == {"kind", "severity", "line", "message"}, entry
+        assert set(entry.keys()) == {"kind", "severity", "line", "message"}
+    assert [e["kind"] for e in dict_findings] == kinds
 
 
 def test_same_line_findings_ordered_by_message():
@@ -75,14 +79,13 @@ def test_same_line_findings_ordered_by_message():
         "    assert zeta_q == alpha_q\n"
     )
     report = test_probe.probe(source, {}, "slugify")
+    findings = field(report, "findings")
+    undefined = [f for f in findings if f["kind"] == "undefined_name"]
 
-    findings = list(field(report, "findings"))
-    undefined = [f for f in findings if field(f, "kind") == "undefined_name"]
-    assert len(undefined) == 2, findings
-    for f in undefined:
-        assert field(f, "line") == 5
-    messages = [field(f, "message") for f in undefined]
-    assert messages == [
-        "undefined name " + repr("alpha_q"),
-        "undefined name " + repr("zeta_q"),
-    ], messages
+    assert len(undefined) == 2
+    assert all(f["line"] == 5 for f in undefined)
+    assert [f["message"] for f in undefined] == [
+        "undefined name 'alpha_q'",
+        "undefined name 'zeta_q'",
+    ]
+    assert field(report, "ok") is False

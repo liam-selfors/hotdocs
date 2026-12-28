@@ -62,3 +62,4 @@ None.
 
 `D309`, `D343`, `D344`, `D404`, `D452`.
 - `D459`: `R-AGENT-012`, `AC-AGENT-015`: model code run on the host is contained.
+- `D463`: `R-AGENT-013`, `AC-AGENT-016`: every command run starts in a session of its own and is ended in a `finally`.

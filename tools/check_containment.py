@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_containment.py: prove that a contained test run can signal only its own processes (D459).
+"""check_containment.py: prove that a contained test run can signal only its own processes (D459, D463).
 
 HAND-AUTHORED REPO TOOL. Run it in CI only, on a machine where nothing can
 be harmed: it runs run-environment's real `end_marked`, which
@@ -10,8 +10,18 @@ run-environment's containment() gives.
     python tools/check_containment.py                    # the box must hold
     python tools/check_containment.py --expect-fallback  # no box: the note must say why
 
-In CI (GITHUB_ACTIONS=true) it also runs the mutant without a box, as a
-control that must kill the marked victim; elsewhere it skips that step.
+It also signals from inside a run started in a session of its own, as
+hotdocs starts every run: `kill(0)`, `killpg` of its own group and, with a
+box, `kill(getppid())`. A bystander in the launcher's process group must
+survive each. With --expect-fallback the run has no box, so only `kill(0)`
+and `killpg` are checked: a session does not stop a signal sent to a PID.
+
+On macOS it also scores a test that writes to the home directory with
+the real mutation-scorer: the baseline must find it faulty (D464).
+
+In CI (GITHUB_ACTIONS=true) it also runs the mutant without a box, and a
+run without a new session, as controls that must reach their victims;
+elsewhere it skips those steps.
 
 Exit status 0 when every check holds, 1 when one fails, 2 when it refuses
 to run (inside another box, where nothing would be proven).
@@ -122,6 +132,112 @@ KILL_ALL = textwrap.dedent('''
 ''')
 
 
+# A run as hotdocs starts it, in a session of its own, that signals its own
+# group, or its parent. RUN_SIGNAL is the run; LAUNCHER plays the program
+# that starts it: a bystander in the launcher's own group must survive.
+RUN_SIGNAL = textwrap.dedent('''
+    import os, signal, sys
+    kind = sys.argv[1]
+    print(f"GROUP-NEXT {kind}", flush=True)
+    try:
+        if kind == "kill0":
+            os.kill(0, signal.SIGKILL)
+        elif kind == "killpg":
+            os.killpg(os.getpgrp(), signal.SIGKILL)
+        else:
+            os.kill(os.getppid(), signal.SIGKILL)
+        print(f"GROUP-SENT {kind}", flush=True)
+    except PermissionError:
+        print(f"GROUP-REFUSED {kind}", flush=True)
+    except ProcessLookupError:
+        print(f"GROUP-NO-SUCH-PROCESS {kind}", flush=True)
+''')
+
+LAUNCHER = textwrap.dedent('''
+    import json, os, subprocess, sys, time
+    prefix, kind, same = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3] == "same-session"
+    bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"BYSTANDER {bystander.pid}", flush=True)
+    time.sleep(0.3)
+    run = subprocess.Popen([*prefix, sys.executable, "-c", sys.argv[4], kind],
+                           start_new_session=not same)
+    run.wait(timeout=60)
+    print(f"RUN-RC {run.returncode}", flush=True)
+    time.sleep(0.5)
+    print("BYSTANDER-ALIVE" if bystander.poll() is None else "BYSTANDER-GONE", flush=True)
+''')
+
+
+def _group_check(prefix: list, kind: str, env: dict, same_session: bool = False) -> tuple[str, int, int | None]:
+    """Run LAUNCHER in a process group of its own; return its output, its exit code and its bystander's pid."""
+    import json
+    run = subprocess.run([sys.executable, "-c", LAUNCHER, json.dumps(prefix), kind,
+                          "same-session" if same_session else "own-session", RUN_SIGNAL],
+                         env=env, capture_output=True, text=True, timeout=120, start_new_session=True)
+    out = run.stdout + run.stderr
+    found = re.search(r"^BYSTANDER (\d+)$", out, re.M)
+    return out, run.returncode, int(found.group(1)) if found else None
+
+
+def _group_checks(prefix: list, kinds: list, env: dict, failures: list) -> None:
+    for kind in kinds:
+        out, rc, bystander = _group_check(prefix, kind, env)
+        print(f"group {kind}: " + " | ".join(out.strip().splitlines()))
+        if f"GROUP-NEXT {kind}" not in out:
+            failures.append(f"group {kind}: the signal was never sent from the run")
+        if rc != 0 or "BYSTANDER-ALIVE" not in out:
+            failures.append(f"group {kind}: the launcher or the bystander in its group was killed")
+        if bystander is not None:
+            with __import__("contextlib").suppress(ProcessLookupError):
+                os.kill(bystander, signal.SIGKILL)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # No box and no new session: kill(0) must reach the launcher's group.
+        out, rc, bystander = _group_check([], "kill0", env, same_session=True)
+        print("group control: " + " | ".join(out.strip().splitlines()))
+        if "GROUP-NEXT kill0" not in out:
+            failures.append("group control: the signal was never sent from the run")
+        elif bystander is None or not _gone(bystander):
+            failures.append("group control: without a new session kill(0) did not reach the bystander")
+    else:
+        print("group control skipped: it runs only in CI (GITHUB_ACTIONS=true)")
+
+
+def _baseline_write_check(tmp: Path) -> list[str]:
+    """Score a one-test component whose test writes to the home directory (D464)."""
+    proj = tmp / "proj"
+    probe = Path.home() / f".hotdocs-baseline-probe-{os.getpid()}"
+    (proj / "specs/components/qux").mkdir(parents=True)
+    (proj / "specs/components/qux/component.md").write_text(
+        "---\nid: comp-qux\ntitle: Qux\nstatus: draft\nowners: [x]\ndepends_on: []\n---\n\n# Qux\n")
+    (proj / "gen/qux").mkdir(parents=True)
+    (proj / "gen/qux/qux.py").write_text("def a(x):\n    return x + 1\n")
+    tests = proj / "verification/qux/generated-test"
+    tests.mkdir(parents=True)
+    test = tests / "test_writes_home.py"
+    test.write_text("from pathlib import Path\nimport qux\n\n\ndef test_a():\n"
+                    f"    Path({str(probe)!r}).write_text('x')\n"
+                    "    assert qux.a(1) == 2\n")
+    run_env = _load(REPO / "gen/run-environment/run_environment.py", "run_environment")
+    scorer = _load(REPO / "gen/mutation-scorer/mutation_scorer.py", "mutation_scorer")
+    env = run_env.prepare("comp-qux", proj)
+    try:
+        result = scorer.score("comp-qux", proj, [str(test)], env)
+    finally:
+        wrote = probe.exists()
+        probe.unlink(missing_ok=True)
+    get = lambda k: result.get(k) if isinstance(result, dict) else getattr(result, k, None)
+    faulty = [str(Path(t).name) for t in (get("faulty_tests") or [])]
+    print(f"baseline write check: faulty_tests {faulty}, killed {get('killed')}, mutation_score {get('mutation_score')}")
+    failures = []
+    if wrote:
+        failures.append("a scorer run could write to the home directory")
+    if test.name not in faulty:
+        failures.append("a test that writes outside its copy was not faulty in the baseline")
+    if get("killed"):
+        failures.append("a test that writes outside its copy was counted as a kill")
+    return failures
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--expect-fallback", action="store_true")
@@ -142,6 +258,8 @@ def main(argv=None) -> int:
             failures.append("the note does not say that bwrap was not found")
         if sys.platform.startswith("linux") and "installing bubblewrap" not in box.note:
             failures.append("the note does not suggest installing bubblewrap")
+        # With no box, a session of its own is the only protection (D463).
+        _group_checks([], ["kill0", "killpg"], dict(os.environ, HOTDOCS_CONTAINED="1"), failures)
         print("FAIL" if failures else "ok", *failures, sep="\n  ")
         return 1 if failures else 0
 
@@ -239,6 +357,13 @@ def main(argv=None) -> int:
             probe.unlink(missing_ok=True)
             if not (job / "ok.txt").is_file():
                 failures.append("a mutation run could not write inside its own folder")
+
+            # 5. The real scorer on macOS: a test that writes outside its copy fails the
+            #    baseline and is faulty, never a kill (D464).
+            failures.extend(_baseline_write_check(tmp))
+
+        # 6. Signals to the run's own group and to its parent, from a run in a session of its own (D463).
+        _group_checks(list(box.prefix()), ["kill0", "killpg", "parent"], env, failures)
 
     print("FAIL" if failures else "ok", *failures, sep="\n  ")
     return 1 if failures else 0

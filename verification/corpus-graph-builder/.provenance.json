@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:cdefae5f594001821878f90dd9a29a95bf1d859b3273dd39891799e84cca14b1",
+  "spec_bundle_hash": "sha256:21c3bba962bd6381e7967062b969f198970fc8582c89bb59ad1fef957711175a",
   "spec_bundle_parts": {
     "spec": "sha256:da00d8d4880b4be1fe9780c49ba212a3f2a1fbc6409a283bb47f0c4006ee20e9",
-    "dependency_code": "sha256:6f851ed9e61d31584fccd90d32265d40eb398692075707a29d358a96ad637a56"
+    "dependency_code": "sha256:b7bc70882da7156505db3828f4392b39f65c1d9595cd8010829c29e9b2ba99d7"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:39:08Z",
+  "generated_at": "2026-12-28T01:51:14Z",
   "verification_run_id": "corpus-graph-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-graph-builder",
@@ -209,15 +209,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-        "line": 115
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",

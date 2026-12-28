@@ -1,12 +1,9 @@
-# hotdocs-criterion: sha256:3d4c817c92fe45371f219d23b2a885260eda2059930a0bb9e0ea73f9941dc2c2
+# hotdocs-criterion: sha256:7da9331ab63ebe932deba257afb9b7b53ec418ea7fb43dac8183ed25898baf02
 import importlib.util
 import sys
 from pathlib import Path
 
 import mutation_scorer
-
-
-SPARE_SITE = "qux.py:6: a + b -> a - b"
 
 
 def load_module(path, module_name):
@@ -21,15 +18,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_run_environment():
-    path = (
-        Path(mutation_scorer.__file__).resolve().parents[1]
-        / "run-environment"
-        / "run_environment.py"
-    )
-    return load_module(path, "run_environment")
-
-
 QUX_SOURCE = (
     "def a(x):\n"
     "    return x + 1\n"
@@ -39,6 +27,7 @@ QUX_SOURCE = (
     "    return a + b\n"
 )
 
+SPARE_SITE = "qux.py:6: a + b -> a - b"
 
 TEST_SOURCE = (
     "import os\n"
@@ -50,19 +39,19 @@ TEST_SOURCE = (
     "ROOT = Path(qux.__file__).resolve().parents[2]\n"
     "\n"
     "\n"
-    "def test_writes_into_the_repo():\n"
-    "    assert (ROOT / " + repr("data/keep.txt") + ").read_text() == " + repr("x") + "\n"
-    "    assert (ROOT / " + repr("data/gone.txt") + ").exists()\n"
-    "    assert not (ROOT / " + repr("data/new.txt") + ").exists()\n"
-    "    assert not (ROOT / " + repr("data/made") + ").exists()\n"
-    "    (ROOT / " + repr("data/keep.txt") + ").write_text(" + repr("y") + ")\n"
-    "    (ROOT / " + repr("data/gone.txt") + ").unlink()\n"
-    "    (ROOT / " + repr("data/new.txt") + ").write_text(" + repr("new") + ")\n"
-    "    (ROOT / " + repr("data/made") + ").mkdir()\n"
-    "    (ROOT / " + repr("data/made/f.txt") + ").write_text(" + repr("f") + ")\n"
-    "    fd, name = tempfile.mkstemp()\n"
-    "    with os.fdopen(fd, " + repr("wb") + ") as handle:\n"
-    "        handle.write(b" + repr("\0")[1:-1].join(["'", "'"]) + " * (1024 * 1024))\n"
+    "def test_writes_then_checks_a():\n"
+    "    assert (ROOT / 'data/keep.txt').read_text() == 'x'\n"
+    "    assert (ROOT / 'data/gone.txt').exists()\n"
+    "    assert not (ROOT / 'data/new.txt').exists()\n"
+    "    assert not (ROOT / 'data/made').exists()\n"
+    "    (ROOT / 'data/keep.txt').write_text('y')\n"
+    "    (ROOT / 'data/gone.txt').unlink()\n"
+    "    (ROOT / 'data/new.txt').write_text('n')\n"
+    "    (ROOT / 'data/made').mkdir()\n"
+    "    (ROOT / 'data/made/f.txt').write_text('f')\n"
+    "    fd, path = tempfile.mkstemp()\n"
+    "    with os.fdopen(fd, 'wb') as handle:\n"
+    "        handle.write(b'\\0' * (1024 * 1024))\n"
     "    assert qux.a(1) == 2\n"
 )
 
@@ -76,7 +65,7 @@ def build_fixture(tmp_path, many=False):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -86,65 +75,72 @@ def build_fixture(tmp_path, many=False):
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text(QUX_SOURCE)
-
-    data_dir = repo_root / "data"
-    data_dir.mkdir()
-    (data_dir / "keep.txt").write_text("x")
-    (data_dir / "gone.txt").write_text("g")
+    data = repo_root / "data"
+    data.mkdir()
+    (data / "keep.txt").write_text("x")
+    (data / "gone.txt").write_text("g")
     if many:
-        many_dir = data_dir / "many"
+        many_dir = data / "many"
         many_dir.mkdir()
-        for index in range(26000):
-            open(many_dir / ("f" + str(index) + ".txt"), "wb").close()
-
+        for i in range(26000):
+            open(many_dir / ("f" + repr(i) + ".txt"), "w").close()
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_scenario.py"
-    test_file.write_text(TEST_SOURCE)
-    return repo_root, test_file
+    test_path = tests_dir / "test_writes.py"
+    test_path.write_text(TEST_SOURCE)
+    return repo_root, test_path
 
 
-def run_score(monkeypatch, repo_root, test_file):
-    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    monkeypatch.setattr(mutation_scorer.os, "getloadavg", lambda: (0.0, 0.0, 0.0))
-    run_environment = load_run_environment()
-    environment = run_environment.prepare("comp-qux", repo_root)
+def run_score(repo_root, test_path):
+    run_environment = load_module(
+        Path(mutation_scorer.__file__).resolve().parents[1]
+        / "run-environment"
+        / "run_environment.py",
+        "run_environment",
+    )
+    env = run_environment.prepare("comp-qux", repo_root)
     try:
-        assert field(environment, "ok") is True, field(environment, "failure_message")
+        assert field(env, "ok") is True, field(env, "failure_message")
         return mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], environment
+            "comp-qux", repo_root, [str(test_path.resolve())], env
         )
     finally:
-        environment.close()
+        env.close()
 
 
-def assert_repo_untouched(repo_root):
+def setup_env(monkeypatch):
+    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
+    monkeypatch.setattr(
+        mutation_scorer.os, "getloadavg", lambda: (0.0, 0.0, 0.0)
+    )
+
+
+def test_each_run_starts_on_the_restored_copy(tmp_path, monkeypatch):
+    setup_env(monkeypatch)
+    repo_root, test_path = build_fixture(tmp_path)
+
+    result = run_score(repo_root, test_path)
+
+    assert field(result, "mutation_error") is None
+    assert list(field(result, "survivors")) == [SPARE_SITE]
+    assert field(result, "mutants") == 2
+    assert field(result, "killed") == 1
+    assert field(result, "mutation_score") == 0.5
     assert (repo_root / "data" / "keep.txt").read_text() == "x"
     assert (repo_root / "data" / "gone.txt").exists()
-    assert (repo_root / "data" / "gone.txt").read_text() == "g"
     assert not (repo_root / "data" / "new.txt").exists()
     assert not (repo_root / "data" / "made").exists()
 
 
-def test_each_run_starts_on_the_restored_copy(tmp_path, monkeypatch):
-    repo_root, test_file = build_fixture(tmp_path)
+def test_copy_files_not_counted_against_entry_cap(tmp_path, monkeypatch):
+    setup_env(monkeypatch)
+    repo_root, test_path = build_fixture(tmp_path, many=True)
 
-    result = run_score(monkeypatch, repo_root, test_file)
-
-    assert field(result, "mutation_error") is None
-    assert field(result, "survivors") == [SPARE_SITE]
-    assert field(result, "mutants") == 2
-    assert field(result, "killed") == 1
-    assert_repo_untouched(repo_root)
-
-
-def test_copy_files_are_not_counted_against_the_entry_cap(tmp_path, monkeypatch):
-    repo_root, test_file = build_fixture(tmp_path, many=True)
-
-    result = run_score(monkeypatch, repo_root, test_file)
+    result = run_score(repo_root, test_path)
 
     assert field(result, "mutation_error") is None
-    assert field(result, "survivors") == [SPARE_SITE]
+    assert list(field(result, "survivors")) == [SPARE_SITE]
     assert field(result, "mutants") == 2
     assert field(result, "killed") == 1
-    assert_repo_untouched(repo_root)
+    assert (repo_root / "data" / "keep.txt").read_text() == "x"
+    assert (repo_root / "data" / "gone.txt").exists()

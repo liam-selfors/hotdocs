@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a66ff4bb79ab4c5142a3bc594ebc226f1782f47aaee0c3ad1c42206729897337
+# hotdocs-criterion: sha256:7cb72b5ed988f4905b0d90e007e4a04d910cb5a655fc25f20ff3e5bfaa8a09fc
 import hashlib
 import importlib.util
 import sys
@@ -19,15 +19,22 @@ def load_module(path, module_name):
     return module
 
 
-def _write_component(repo_root, extra_lines):
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    comp_dir.mkdir(parents=True, exist_ok=True)
+def sha256_of(path):
+    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def component_md(extra_lines):
     lines = [
         "---",
         "id: comp-foo",
         "title: Foo",
         "status: draft",
-        "owners: [test-team]",
+        "owners: [pipeline-team]",
         "sealed: true",
         "source_path: legacy/foo/",
     ]
@@ -36,48 +43,34 @@ def _write_component(repo_root, extra_lines):
     lines.append("")
     lines.append("# Foo")
     lines.append("")
-    (comp_dir / "component.md").write_text("\n".join(lines))
+    return "\n".join(lines)
 
 
-def _close(env):
-    close = getattr(env, "close", None)
-    if callable(close):
-        close()
+def close_env(env):
+    try:
+        plugin_dir = field(env, "plugin_dir")
+    except Exception:
+        plugin_dir = None
+    if plugin_dir is not None:
+        env.close()
 
 
-def test_provision_raising_reports_adapter_failure(tmp_path):
+def test_provision_raising_is_reported_not_raised(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-
-    _write_component(repo_root, ["assets: [fake:data/table.txt]"])
-
-    arch = repo_root / "specs" / "architecture"
-    arch.mkdir(parents=True, exist_ok=True)
-    (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nAny text.\n")
-
-    data_dir = repo_root / "gen" / "foo" / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / "table.txt").write_text("a=1\nb=2\n")
-
-    kind_dir = repo_root / "gen" / "kind-fake"
-    kind_dir.mkdir(parents=True, exist_ok=True)
-    source = (
+    write(
+        repo_root / "specs" / "components" / "foo" / "component.md",
+        component_md(["assets: [fake:data/table.txt]"]),
+    )
+    write(repo_root / "gen" / "foo" / "data" / "table.txt", "a=1\nb=2\n")
+    write(
+        repo_root / "specs" / "architecture" / "asset-kind-fake.md",
+        "# Asset kind: fake\n\nA fake kind for tests.\n",
+    )
+    adapter_src = (
         "from pathlib import Path\n"
         "\n"
         "KIND = " + repr("fake") + "\n"
-        "\n"
-        "\n"
-        "def layout_errors(asset_file):\n"
-        "    return []\n"
-        "\n"
-        "\n"
-        "def surface(asset_file):\n"
-        "    return {" + repr("names") + ": []}\n"
-        "\n"
-        "\n"
-        "def guidance():\n"
-        "    return {" + repr("generator") + ": " + repr("Fake generator text.")
-        + ", " + repr("test_author") + ": " + repr("Fake test author text.") + "}\n"
         "\n"
         "\n"
         "def asset_runner(asset_file):\n"
@@ -89,25 +82,17 @@ def test_provision_raising_reports_adapter_failure(tmp_path):
         "    return run\n"
         "\n"
         "\n"
-        "def strength_sites(asset_file):\n"
-        "    return []\n"
-        "\n"
-        "\n"
-        "def apply_site(asset_file, site):\n"
-        "    return None\n"
-        "\n"
-        "\n"
         "def provision(repo_root):\n"
         "    raise RuntimeError(" + repr("boom") + ")\n"
     )
-    (kind_dir / "kind_fake.py").write_text(source)
+    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", adapter_src)
 
     env = run_environment.prepare("comp-foo", repo_root)
     try:
         assert field(env, "ok") is False
         assert field(env, "failure_message") == "fake adapter failed: RuntimeError: boom"
     finally:
-        _close(env)
+        close_env(env)
 
 
 def test_missing_component_md_declares_nothing(tmp_path):
@@ -117,8 +102,7 @@ def test_missing_component_md_declares_nothing(tmp_path):
 
     adapter_path = Path(run_environment.__file__).parents[1] / "kind-python" / "kind_python.py"
     kind_python = load_module(adapter_path, "kind_python")
-    expected = kind_python.provision(repo_root)
-    expected_adapter_sha = "sha256:" + hashlib.sha256(adapter_path.read_bytes()).hexdigest()
+    provisioned = kind_python.provision(repo_root)
 
     env = run_environment.prepare("comp-foo", repo_root)
     try:
@@ -129,9 +113,9 @@ def test_missing_component_md_declares_nothing(tmp_path):
         assert field(entry, "kind") == "python"
         assert field(entry, "path") == "."
         assert field(entry, "definition_sha256") is None
-        assert field(entry, "adapter_sha256") == expected_adapter_sha
-        assert field(entry, "versions") == field(expected, "versions")
-        assert field(entry, "lockfile_sha256") == field(expected, "lockfile_sha256")
+        assert field(entry, "adapter_sha256") == sha256_of(adapter_path)
+        assert field(entry, "versions") == provisioned["versions"]
+        assert field(entry, "lockfile_sha256") == provisioned["lockfile_sha256"]
         assert list(field(env, "drivers")) == []
     finally:
-        _close(env)
+        close_env(env)

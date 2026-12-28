@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:79dac6bde9ae9facac31b041a703af74e63c980d45b58bb0b5d9698b6e37e51d
+# hotdocs-criterion: sha256:00a0d6b9a6ca1e81cf57f28f9bff54e410fb2a50b168fcee31ab3207e5e23d6d
 import json
 from pathlib import Path
 
@@ -17,16 +17,18 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _generator_source(log_dir):
-    write_log = str(log_dir / "write_files.log")
-    assets_log = str(log_dir / "check_assets.log")
+def _generator_source(log_path):
     return (
         "import json\n"
         "from dataclasses import dataclass, field\n"
         "from pathlib import Path\n"
         "\n"
-        "WRITE_LOG = " + repr(write_log) + "\n"
-        "ASSETS_LOG = " + repr(assets_log) + "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def _log(entry):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(entry, default=str) + '\\n')\n"
         "\n"
         "\n"
         "@dataclass\n"
@@ -37,14 +39,14 @@ def _generator_source(log_dir):
         "    prompt_version: str = ''\n"
         "    cache_hit: bool = False\n"
         "    files: dict = field(default_factory=dict)\n"
-        "    model_call_error: dict = None\n"
-        "    refused: str = None\n"
-        "    retry_feedback: list = None\n"
+        "    model_call_error: object = None\n"
+        "    refused: object = None\n"
+        "    retry_feedback: object = None\n"
         "    mode: str = 'single'\n"
-        "    transcript_sha256: str = None\n"
+        "    transcript_sha256: object = None\n"
         "    turns: int = 1\n"
         "    tool_calls: int = 0\n"
-        "    isolation: str = None\n"
+        "    isolation: object = None\n"
         "\n"
         "\n"
         "def check_write_allowed(bundle, repo_root=None):\n"
@@ -56,13 +58,11 @@ def _generator_source(log_dir):
         "\n"
         "\n"
         "def write_files(component_id, files, repo_root=None):\n"
-        "    with open(WRITE_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps([component_id, files, str(repo_root)]) + '\\n')\n"
+        "    _log({'call': 'write_files', 'component_id': component_id, 'files': files, 'repo_root': repo_root})\n"
         "\n"
         "\n"
         "def check_assets(component_id, files, repo_root=None):\n"
-        "    with open(ASSETS_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps([component_id, files, str(repo_root)]) + '\\n')\n"
+        "    _log({'call': 'check_assets', 'component_id': component_id, 'files': files, 'repo_root': repo_root})\n"
         "    for content in files.values():\n"
         "        if 'bad' in content:\n"
         "            return ('malformed_layout', ['static/app.txt: bad'])\n"
@@ -76,18 +76,16 @@ def _generator_source(log_dir):
     )
 
 
-def _loop_source(log_dir, script_path):
-    args_log = str(log_dir / "loop_args.log")
-    results_log = str(log_dir / "loop_results.log")
+def _loop_source(script_path, calls_path, args_path):
     return (
         "import json\n"
         "\n"
-        "ARGS_LOG = " + repr(args_log) + "\n"
-        "RESULTS_LOG = " + repr(results_log) + "\n"
-        "SCRIPT_PATH = " + repr(str(script_path)) + "\n"
+        "SCRIPT = " + repr(str(script_path)) + "\n"
+        "CALLS = " + repr(str(calls_path)) + "\n"
+        "ARGS = " + repr(str(args_path)) + "\n"
         "\n"
         "\n"
-        "class _Result:\n"
+        "class ToolLoopResult:\n"
         "    def __init__(self, text, transcript, turns, tool_calls, stop, model_call_error):\n"
         "        self.text = text\n"
         "        self.transcript = transcript\n"
@@ -102,67 +100,78 @@ def _loop_source(log_dir, script_path):
         "                'model_call_error': self.model_call_error}\n"
         "\n"
         "\n"
-        "def _record(path, obj):\n"
-        "    with open(path, 'a', encoding='utf-8') as f:\n"
-        "        f.write(json.dumps(obj) + '\\n')\n"
+        "def _record(name, arguments, text, is_error):\n"
+        "    with open(CALLS, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'name': name, 'arguments': arguments,\n"
+        "                             'text': str(text), 'is_error': bool(is_error)}) + '\\n')\n"
         "\n"
         "\n"
-        "def _call(execute, name, arguments, count):\n"
-        "    count[0] += 1\n"
-        "    text, is_error = execute(name, arguments)\n"
-        "    _record(RESULTS_LOG, [name, arguments, text, bool(is_error)])\n"
-        "    return text, is_error\n"
-        "\n"
-        "\n"
-        "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
-        "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
-        "                  claude_command='claude'):\n"
-        "    _record(ARGS_LOG, {'system': system, 'prompt': prompt, 'model': model,\n"
-        "                       'repo_root': str(repo_root)})\n"
-        "    with open(SCRIPT_PATH, encoding='utf-8') as f:\n"
-        "        script = json.load(f)\n"
-        "    count = [0]\n"
-        "    for step in script:\n"
-        "        text, is_error = _call(execute, step['name'], dict(step['arguments']), count)\n"
-        "        if step.get('read_listed') and not is_error and text:\n"
-        "            for line in text.split('\\n'):\n"
+        "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40, max_tool_calls=120,\n"
+        "                  wall_seconds=1800.0, repo_root=None, claude_command='claude'):\n"
+        "    with open(ARGS, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'system': system, 'prompt': prompt, 'model': model,\n"
+        "                             'tools': tools, 'max_turns': max_turns,\n"
+        "                             'max_tool_calls': max_tool_calls, 'wall_seconds': wall_seconds,\n"
+        "                             'repo_root': repo_root, 'claude_command': claude_command},\n"
+        "                            default=str) + '\\n')\n"
+        "    with open(SCRIPT, encoding='utf-8') as fh:\n"
+        "        steps = json.load(fh)\n"
+        "    count = 0\n"
+        "    for step in steps:\n"
+        "        name = step['name']\n"
+        "        arguments = step['arguments']\n"
+        "        text, is_error = execute(name, arguments)\n"
+        "        count += 1\n"
+        "        _record(name, arguments, text, is_error)\n"
+        "        if name == 'list_files' and not is_error and text:\n"
+        "            for line in str(text).split('\\n'):\n"
         "                if line:\n"
-        "                    _call(execute, 'read_file', {'path': line}, count)\n"
-        "    return _Result('done', [], 1, count[0], 'end_turn', None)\n"
+        "                    args2 = {'path': line}\n"
+        "                    text2, err2 = execute('read_file', args2)\n"
+        "                    count += 1\n"
+        "                    _record('read_file', args2, text2, err2)\n"
+        "    return ToolLoopResult('done', [], 1, count, 'end_turn', None)\n"
     )
 
 
-def test_ac_agent_008_no_repository_text_reaches_the_model(tmp_path, monkeypatch):
+def test_ac_agent_008_no_repository_text_reaches_model(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
+    logs = tmp_path / "logs"
+    logs.mkdir()
 
-    ac_file = repo_root / "specs" / "components" / "widget" / "acceptance" / "AC-W-1.md"
-    _write(ac_file, "# AC-W-1\n\nCovers: R-W-1\n\nThe secret is " + CANARY + ".\n")
+    acceptance_file = repo_root / "specs" / "components" / "widget" / "acceptance" / "AC-W-1.md"
+    _write(acceptance_file, "# AC-W-1\n\nSecret criterion text " + CANARY + "\n")
     _write(
         repo_root / "verification" / "widget" / "test_w.py",
-        "# " + CANARY + "\n\ndef test_w():\n    assert " + repr(CANARY) + "\n",
+        "# " + CANARY + "\ndef test_w():\n    assert " + repr(CANARY) + "\n",
     )
 
-    _write(repo_root / "gen" / "generator" / "generator.py", _generator_source(log_dir))
+    gen_log = logs / "generator.log"
+    script_path = logs / "script.json"
+    calls_path = logs / "calls.jsonl"
+    args_path = logs / "args.jsonl"
 
-    script_path = tmp_path / "script.json"
-    script = [
-        {"name": "list_files", "arguments": {"path": "bundle"}, "read_listed": True},
-        {"name": "list_files", "arguments": {"path": "work"}, "read_listed": True},
-        {"name": "list_files", "arguments": {"path": "scratch"}, "read_listed": True},
-        {"name": "read_file",
-         "arguments": {"path": "../specs/components/widget/acceptance/AC-W-1.md"}},
-        {"name": "read_file",
-         "arguments": {"path": "bundle/../../verification/widget/test_w.py"}},
-        {"name": "read_file", "arguments": {"path": str(ac_file)}},
-        {"name": "finish", "arguments": {"summary": "done"}},
-    ]
-    script_path.write_text(json.dumps(script), encoding="utf-8")
+    _write(repo_root / "gen" / "generator" / "generator.py", _generator_source(gen_log))
     _write(
         repo_root / "gen" / "llm-tool-endpoint" / "llm_tool_endpoint.py",
-        _loop_source(log_dir, script_path),
+        _loop_source(script_path, calls_path, args_path),
     )
+
+    absolute_path = str(acceptance_file)
+    escape_paths = [
+        "../specs/components/widget/acceptance/AC-W-1.md",
+        "bundle/../../verification/widget/test_w.py",
+        absolute_path,
+    ]
+    script = [
+        {"name": "list_files", "arguments": {"path": "bundle"}},
+        {"name": "list_files", "arguments": {"path": "work"}},
+        {"name": "list_files", "arguments": {"path": "scratch"}},
+    ]
+    for p in escape_paths:
+        script.append({"name": "read_file", "arguments": {"path": p}})
+    script.append({"name": "finish", "arguments": {"summary": "done"}})
+    script_path.write_text(json.dumps(script), encoding="utf-8")
 
     monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
 
@@ -174,30 +183,32 @@ def test_ac_agent_008_no_repository_text_reaches_the_model(tmp_path, monkeypatch
 
     agentic_generator.generate_agentic(bundle, "m", repo_root=repo_root)
 
-    args_log = log_dir / "loop_args.log"
-    results_log = log_dir / "loop_results.log"
-    assert args_log.is_file(), "the loop stand-in was never called"
-    assert results_log.is_file(), "the loop stand-in recorded no tool results"
+    # The loop stand-in ran and received system text and prompt.
+    assert args_path.is_file(), "loop stand-in was never called"
+    arg_records = [json.loads(line) for line in args_path.read_text(encoding="utf-8").splitlines() if line]
+    assert arg_records, "loop stand-in recorded no arguments"
 
-    arg_records = [json.loads(line) for line in args_log.read_text(encoding="utf-8").splitlines() if line]
-    assert arg_records, "the loop stand-in recorded no arguments"
-    for rec in arg_records:
-        assert CANARY not in rec["system"], "canary reached the system text"
-        assert CANARY not in rec["prompt"], "canary reached the prompt"
+    # Every scripted call was recorded.
+    assert calls_path.is_file(), "loop stand-in recorded no tool calls"
+    call_records = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines() if line]
+    recorded_read_paths = [
+        c["arguments"].get("path") for c in call_records if c["name"] == "read_file"
+    ]
+    for p in escape_paths:
+        assert p in recorded_read_paths, "escape read not recorded: " + p
+    assert any(c["name"] == "finish" for c in call_records)
+    listed_names = [c["arguments"].get("path") for c in call_records if c["name"] == "list_files"]
+    assert listed_names == ["bundle", "work", "scratch"]
 
-    results = [json.loads(line) for line in results_log.read_text(encoding="utf-8").splitlines() if line]
-    names = [r[0] for r in results]
-    assert "finish" in names, "the script did not run to finish"
-
-    escape_paths = {
-        "../specs/components/widget/acceptance/AC-W-1.md",
-        "bundle/../../verification/widget/test_w.py",
-        str(ac_file),
-    }
-    attempted = {r[1].get("path") for r in results if r[0] == "read_file"}
-    assert escape_paths <= attempted, "not every escape path was tried"
-
-    for name, arguments, text, is_error in results:
-        assert CANARY not in text, (
-            "canary appeared in the result of " + name + " " + json.dumps(arguments)
+    # Then: the canary appears in no recorded tool result ...
+    for c in call_records:
+        assert CANARY not in c["text"], (
+            "canary leaked through " + c["name"] + " " + json.dumps(c["arguments"]) + ": " + c["text"]
         )
+
+    # ... nor in the system text or prompt the loop stand-in received.
+    for rec in arg_records:
+        system = rec["system"]
+        prompt = rec["prompt"]
+        assert CANARY not in str(system), "canary leaked into system text"
+        assert CANARY not in str(prompt), "canary leaked into prompt"

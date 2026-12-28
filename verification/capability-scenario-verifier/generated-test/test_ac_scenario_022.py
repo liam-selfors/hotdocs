@@ -1,36 +1,22 @@
-# hotdocs-criterion: sha256:e102850c94560e76e78f73880ac4a2bc8c39b2f134906084508bb78a3a3c4de5
-import json
+# hotdocs-criterion: sha256:1356cd0fcbd3e9061eff01b5a98740dbae7a4a3dc88817637747cd46f6ebaee7
+import sys
 from pathlib import Path
 
-import pytest
-
 import capability_scenario_verifier
+
+
+PASS_SOURCE = "def test_x():\n    assert True\n"
+FAIL_SOURCE = "def test_x():\n    assert False\n"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def capability_entry(report, capability_id):
-    if isinstance(report, dict):
-        return report[capability_id]
-    if hasattr(report, "to_dict"):
-        return report.to_dict()[capability_id]
-    return getattr(report, capability_id)
-
-
-def scenario_entry(capability, scenario_id):
-    scenarios = field(capability, "scenarios")
-    for entry in scenarios:
-        if field(entry, "id") == scenario_id:
-            return entry
-    raise AssertionError("no scenario entry " + repr(scenario_id) + " in " + repr(scenarios))
-
-
-def optional(entry, name):
-    if isinstance(entry, dict):
-        return entry.get(name)
-    return getattr(entry, name, None)
+def opt_field(value, name, default=None):
+    if isinstance(value, dict):
+        return value.get(name, default)
+    return getattr(value, name, default)
 
 
 def write(path, text):
@@ -38,75 +24,74 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-OK_ADAPTER = (
-    "import sys\n"
-    "\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-    "            \"interpreter\": sys.executable}\n"
-)
+def build_repo(repo_root, compiler_source, provision_ok=True):
+    repo_root = Path(repo_root)
+    log = repo_root / "fake_calls.log"
 
-FAILING_ADAPTER = (
-    "def provision(repo_root):\n"
-    "    return {\"ok\": False, \"reason\": \"python environment: no lock\", \"versions\": {},\n"
-    "            \"lockfile_sha256\": None, \"interpreter\": None}\n"
-)
+    # Realizing component.
+    write(
+        repo_root / "specs" / "components" / "x" / "component.md",
+        "---\n"
+        "id: comp-x\n"
+        "title: X\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "realizes: [P-X]\n"
+        "sealed: false\n"
+        "---\n"
+        "\n"
+        "# X\n",
+    )
+    write(repo_root / "gen" / "x" / "x.py", "def value():\n    return 1\n")
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-x\n"
-    "title: X\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "realizes: [P-X]\n"
-    "sealed: false\n"
-    "---\n"
-    "\n"
-    "# X\n"
-    "\n"
-    "A component realizing P-X.\n"
-)
+    # Capability with one compiled scenario.
+    write(
+        repo_root / "specs" / "product" / "x.md",
+        "---\n"
+        "id: P-X\n"
+        "title: Capability X\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# Capability X\n"
+        "\n"
+        "### CS-X-001\n"
+        "\n"
+        "Covers: P-X\n"
+        "Kind: compiled\n"
+        "\n"
+        "```gherkin\n"
+        "Given a thing is 1\n"
+        "When nothing happens\n"
+        "Then result equals 1\n"
+        "```\n",
+    )
 
-PRODUCT_MD = (
-    "---\n"
-    "id: P-X\n"
-    "title: X capability\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "---\n"
-    "\n"
-    "# P-X\n"
-    "\n"
-    "### CS-X-001\n"
-    "\n"
-    "Covers: P-X\n"
-    "Kind: compiled\n"
-    "\n"
-    "```gherkin\n"
-    "Given a thing\n"
-    "When it runs\n"
-    "Then it passes\n"
-    "```\n"
-)
+    # Planted python adapter.
+    if provision_ok:
+        provision_body = (
+            "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, "
+            "\"lockfile_sha256\": None,\n"
+            "            \"interpreter\": sys.executable}\n"
+        )
+    else:
+        provision_body = (
+            "    return {\"ok\": False, \"reason\": \"python environment: no lock\", "
+            "\"versions\": {},\n"
+            "            \"lockfile_sha256\": None, \"interpreter\": None}\n"
+        )
+    write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        "import sys\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n" + provision_body,
+    )
 
-FAKE_TEST_AUTHOR = (
-    "def author_test(bundle, model, seed=0, repo_root=None, llm_backend=None):\n"
-    "    return {\"model_call_error\": None, \"file\": {\"path\": "
-    + repr("verification/capabilities/P-X/generated-test/test_cs_x_001.py")
-    + ", \"content\": "
-    + repr("def test_x():\n    assert True\n")
-    + "}}\n"
-)
-
-FAKE_LLM_ENDPOINT = (
-    "def complete(prompt, model, backend=None, **params):\n"
-    "    return {\"text\": \"ok\", \"model\": model, \"backend\": \"fake\", \"model_call_error\": None}\n"
-)
-
-
-def fake_compiler(source):
-    return (
+    # Fake criterion compiler.
+    write(
+        repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
         "class ParsedCriterion:\n"
         "    def __init__(self, criterion_id=None, covers=None, kind=None, gherkin=None, file=None):\n"
         "        self.criterion_id = criterion_id\n"
@@ -117,62 +102,71 @@ def fake_compiler(source):
         "\n"
         "\n"
         "def compile_criterion(parsed, surface=None):\n"
-        "    return {\"status\": \"compiled\", \"source\": " + repr(source) + "}\n"
+        "    return {\"status\": \"compiled\", \"source\": " + repr(compiler_source) + "}\n",
     )
 
-
-def build_repo(repo_root, source, adapter):
-    write(repo_root / "specs" / "components" / "x" / "component.md", COMPONENT_MD)
-    write(repo_root / "gen" / "x" / "x.py", "def f():\n    return 1\n")
-    write(repo_root / "specs" / "product" / "x.md", PRODUCT_MD)
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", adapter)
-    write(repo_root / "gen" / "test-author" / "test_author.py", FAKE_TEST_AUTHOR)
-    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", FAKE_LLM_ENDPOINT)
+    # Fake test-author and llm-endpoint (must never be used).
     write(
-        repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
-        fake_compiler(source),
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "def author_test(bundle, model, seed=0, repo_root=None, llm_backend=None):\n"
+        "    with open(" + repr(str(log)) + ", \"a\") as fh:\n"
+        "        fh.write(\"author_test\\n\")\n"
+        "    return {\"component_id\": None, \"criterion_id\": bundle[\"criterion_id\"],\n"
+        "            \"model\": model, \"seed\": seed, \"prompt_version\": \"v1\",\n"
+        "            \"cache_hit\": False,\n"
+        "            \"file\": {\"path\": \"verification/capabilities/P-X/generated-test/test_cs_x_001.py\",\n"
+        "                     \"content\": " + repr(PASS_SOURCE) + "},\n"
+        "            \"model_call_error\": None, \"repair_attempts\": 0, \"probe_findings\": []}\n",
     )
-    committed = repo_root / "verification" / "capabilities" / "P-X" / "compiled" / "test_cs_x_001.py"
+    write(
+        repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
+        "def complete(prompt, model, backend=None, **params):\n"
+        "    with open(" + repr(str(log)) + ", \"a\") as fh:\n"
+        "        fh.write(\"complete\\n\")\n"
+        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
+        "            \"model_call_error\": None}\n",
+    )
+
+    committed = (
+        repo_root / "verification" / "capabilities" / "P-X" / "compiled" / "test_cs_x_001.py"
+    )
     write(committed, "# old")
     return committed
 
 
-@pytest.fixture(autouse=True)
-def _contained(monkeypatch):
-    monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
+def scenario_entry(report, scenario_id):
+    cap = field(report, "P-X") if not isinstance(report, dict) else report["P-X"]
+    scenarios = field(cap, "scenarios")
+    matches = [s for s in scenarios if field(s, "id") == scenario_id]
+    assert len(matches) == 1, scenarios
+    return cap, matches[0]
 
 
-def test_passing_compiled_source_passes_and_leaves_committed_file(tmp_path):
-    repo_root = tmp_path / "repo"
-    committed = build_repo(repo_root, "def test_x():\n    assert True\n", OK_ADAPTER)
+def test_compiled_scenario_passes_and_committed_file_untouched(tmp_path):
+    committed = build_repo(tmp_path, PASS_SOURCE)
 
-    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", repo_root)
+    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", tmp_path)
 
-    capability = capability_entry(report, "P-X")
-    entry = scenario_entry(capability, "CS-X-001")
-    assert field(entry, "result") == "pass", entry
-    assert field(capability, "overall") == "pass", capability
+    cap, entry = scenario_entry(report, "CS-X-001")
+    assert field(entry, "result") == "pass"
+    assert field(cap, "overall") == "pass"
     assert committed.read_text(encoding="utf-8") == "# old"
 
 
-def test_failing_compiled_source_fails(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root, "def test_x():\n    assert False\n", OK_ADAPTER)
+def test_compiled_scenario_fails_when_source_fails(tmp_path):
+    build_repo(tmp_path, FAIL_SOURCE)
 
-    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", repo_root)
+    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", tmp_path)
 
-    capability = capability_entry(report, "P-X")
-    entry = scenario_entry(capability, "CS-X-001")
-    assert field(entry, "result") == "fail", entry
+    _cap, entry = scenario_entry(report, "CS-X-001")
+    assert field(entry, "result") == "fail"
 
 
-def test_environment_failure_fails_with_environment_flag(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_repo(repo_root, "def test_x():\n    assert True\n", FAILING_ADAPTER)
+def test_compiled_scenario_fails_with_environment_when_provision_not_ok(tmp_path):
+    build_repo(tmp_path, PASS_SOURCE, provision_ok=False)
 
-    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", repo_root)
+    report = capability_scenario_verifier.rerun_capability_scenarios("P-X", tmp_path)
 
-    capability = capability_entry(report, "P-X")
-    entry = scenario_entry(capability, "CS-X-001")
-    assert field(entry, "result") == "fail", entry
-    assert optional(entry, "environment") is True, entry
+    _cap, entry = scenario_entry(report, "CS-X-001")
+    assert field(entry, "result") == "fail"
+    assert opt_field(entry, "environment") is True

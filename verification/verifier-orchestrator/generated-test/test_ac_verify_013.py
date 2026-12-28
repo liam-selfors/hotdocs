@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5e36d05a9b8904721039f6070444269031547bfb805d283e532bd98891c1d348
+# hotdocs-criterion: sha256:d9d4a1e598721c0c45cd32848eef27d3105834d267d2a803c8ec0b7f75ebff0a
 import shutil
 from pathlib import Path
 
@@ -22,16 +22,7 @@ def live_root():
 
 
 def build_fixture(repo_root):
-    # Real criterion compiler, copied into repo_root (never the tool-root fallback).
-    src = live_root() / "pipeline" / "criterion-compiler"
-    dst = repo_root / "pipeline" / "criterion-compiler"
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(
-        src, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc")
-    )
-
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Widget** — a thing.\n")
-
+    # Capability the unsealed fixture component realizes.
     write(
         repo_root / "specs" / "product" / "qux.md",
         "---\n"
@@ -43,8 +34,9 @@ def build_fixture(repo_root):
         "\n"
         "# Qux capability\n"
         "\n"
-        "Makes widgets.\n",
+        "Makes values.\n",
     )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNo terms.\n")
 
     comp = repo_root / "specs" / "components" / "qux"
     write(
@@ -62,24 +54,25 @@ def build_fixture(repo_root):
         "\n"
         "## Purpose\n"
         "\n"
-        "Makes widgets.\n",
+        "Makes a value.\n",
     )
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
         comp / "requirements" / "R-QUX-001.md",
         "# R-QUX-001\n"
         "\n"
-        "**R-QUX-001** — `make_widget(x)` MUST return an object whose `foo` is 5.\n",
+        "**R-QUX-001** \u2014 `make_value(x)` MUST return an object whose\n"
+        "`foo` is 5.\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
-        "make_widget(x)\n"
+        "make_value(x)\n"
         "```\n"
         "\n"
-        "Returns an object with attribute `foo`.\n",
+        "`make_value` returns an object with attribute `foo`.\n",
     )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
@@ -89,24 +82,68 @@ def build_fixture(repo_root):
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
-        "Given a value is 1\n"
-        "When make_widget is invoked with [value]\n"
+        "Given a seed is 1\n"
+        "When make_value is invoked with {\"x\": seed}\n"
         "Then foo equals 5\n"
         "```\n",
     )
 
-    # Generated code under test returns foo == 3.
+    # Generated code under test: returns foo == 3.
     write(
         repo_root / "gen" / "qux" / "qux.py",
-        "import types\n"
+        "class Value:\n"
+        "    def __init__(self, foo):\n"
+        "        self.foo = foo\n"
         "\n"
         "\n"
-        "def make_widget(x):\n"
-        "    return types.SimpleNamespace(foo=3)\n",
+        "def make_value(x):\n"
+        "    return Value(3)\n",
+    )
+
+    # Stand-in spec-bundle-assembler.
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': 'R-QUX-001',\n"
+        "        'criterion_text': 'Given a seed is 1',\n"
+        "        'requirement_text': 'R-QUX-001',\n"
+        "        'interface': 'make_value(x)',\n"
+        "        'glossary': '',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n",
+    )
+
+    # Stand-in test-probe: always ok.
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
+        "class _Report:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': True, 'findings': []}\n"
+        "\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return _Report()\n",
+    )
+
+    # The real criterion-compiler, copied into repo_root.
+    src = live_root() / "pipeline" / "criterion-compiler"
+    shutil.copytree(
+        src,
+        repo_root / "pipeline" / "criterion-compiler",
+        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc"),
     )
 
 
-def test_failed_compiled_criterion_carries_expected_and_actual(tmp_path):
+def test_compiled_failure_carries_expected_and_actual(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
@@ -126,11 +163,10 @@ def test_failed_compiled_criterion_carries_expected_and_actual(tmp_path):
 
     expected = field(detail, "expected")
     actual = field(detail, "actual")
-
     assert expected == 5, detail
     assert type(expected) is int, detail
     assert actual == 3, detail
     assert type(actual) is int, detail
 
     message = field(detail, "message")
-    assert isinstance(message, str) and message, detail
+    assert isinstance(message, str) and message.strip(), detail

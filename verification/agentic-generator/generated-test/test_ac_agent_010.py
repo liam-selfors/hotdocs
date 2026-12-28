@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:044293c84932957ab0be3da29852ab36bd1ed5a8f35257ad0cf71110c36d0a06
+# hotdocs-criterion: sha256:08942557157840b1f8f21e0549c07ea962e0096d6f63977a68777fd93bb7c0d9
 import json
-import os
 from pathlib import Path
 
 import agentic_generator
@@ -10,28 +9,24 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _generator_source(log_dir):
+def _generator_source(write_log, assets_log):
     return (
+        "import dataclasses\n"
         "import json\n"
         "import os\n"
-        "from dataclasses import dataclass, field\n"
         "\n"
-        "LOG_DIR = " + repr(str(log_dir)) + "\n"
-        "\n"
-        "\n"
-        "def _log(name, obj):\n"
-        "    with open(os.path.join(LOG_DIR, name), 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(obj, default=str) + '\\n')\n"
+        "WRITE_LOG = " + repr(str(write_log)) + "\n"
+        "ASSETS_LOG = " + repr(str(assets_log)) + "\n"
         "\n"
         "\n"
-        "@dataclass\n"
+        "@dataclasses.dataclass\n"
         "class GenerationResult:\n"
         "    component_id: str = ''\n"
         "    spec_bundle_hash: str = ''\n"
         "    model: str = ''\n"
         "    prompt_version: str = ''\n"
         "    cache_hit: bool = False\n"
-        "    files: dict = field(default_factory=dict)\n"
+        "    files: dict = dataclasses.field(default_factory=dict)\n"
         "    model_call_error: object = None\n"
         "    refused: object = None\n"
         "    retry_feedback: object = None\n"
@@ -50,12 +45,22 @@ def _generator_source(log_dir):
         "    return [('Spec', 'SPEC TEXT'), ('Component interface', 'IFACE TEXT')]\n"
         "\n"
         "\n"
+        "def _record(path, component_id, files, repo_root):\n"
+        "    entry = {\n"
+        "        'component_id': component_id,\n"
+        "        'files': dict(files),\n"
+        "        'repo_root': None if repo_root is None else str(repo_root),\n"
+        "    }\n"
+        "    with open(path, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps(entry, sort_keys=True) + '\\n')\n"
+        "\n"
+        "\n"
         "def write_files(component_id, files, repo_root=None):\n"
-        "    _log('write_files.log', [component_id, files, None if repo_root is None else str(repo_root)])\n"
+        "    _record(WRITE_LOG, component_id, files, repo_root)\n"
         "\n"
         "\n"
         "def check_assets(component_id, files, repo_root=None):\n"
-        "    _log('check_assets.log', [component_id, files, None if repo_root is None else str(repo_root)])\n"
+        "    _record(ASSETS_LOG, component_id, files, repo_root)\n"
         "    if any('bad' in content for content in files.values()):\n"
         "        return ('malformed_layout', ['static/app.txt: bad'])\n"
         "    return (None, [])\n"
@@ -68,86 +73,89 @@ def _generator_source(log_dir):
     )
 
 
-def _loop_source(log_dir, script_path):
+def _loop_source(script_path, args_log, steps_log):
     return (
+        "import dataclasses\n"
         "import json\n"
-        "import os\n"
         "\n"
-        "LOG_DIR = " + repr(str(log_dir)) + "\n"
         "SCRIPT = " + repr(str(script_path)) + "\n"
+        "ARGS_LOG = " + repr(str(args_log)) + "\n"
+        "STEPS_LOG = " + repr(str(steps_log)) + "\n"
         "\n"
         "\n"
-        "def _log(name, obj):\n"
-        "    with open(os.path.join(LOG_DIR, name), 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(obj, default=str) + '\\n')\n"
-        "\n"
-        "\n"
+        "@dataclasses.dataclass\n"
         "class ToolLoopResult:\n"
-        "    def __init__(self, text, transcript, turns, tool_calls, stop, model_call_error):\n"
-        "        self.text = text\n"
-        "        self.transcript = transcript\n"
-        "        self.turns = turns\n"
-        "        self.tool_calls = tool_calls\n"
-        "        self.stop = stop\n"
-        "        self.model_call_error = model_call_error\n"
+        "    text: str = ''\n"
+        "    transcript: list = dataclasses.field(default_factory=list)\n"
+        "    turns: int = 0\n"
+        "    tool_calls: int = 0\n"
+        "    stop: str = 'end_turn'\n"
+        "    model_call_error: object = None\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'text': self.text, 'transcript': self.transcript, 'turns': self.turns,\n"
-        "                'tool_calls': self.tool_calls, 'stop': self.stop,\n"
-        "                'model_call_error': self.model_call_error}\n"
+        "        return dataclasses.asdict(self)\n"
         "\n"
         "\n"
         "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
         "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
         "                  claude_command='claude'):\n"
-        "    _log('loop_args.log', {'system': system, 'prompt': prompt, 'model': model,\n"
-        "                           'tools': [t.get('name') for t in tools],\n"
-        "                           'max_turns': max_turns, 'max_tool_calls': max_tool_calls,\n"
-        "                           'wall_seconds': wall_seconds, 'repo_root': repo_root,\n"
-        "                           'claude_command': claude_command})\n"
+        "    with open(ARGS_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({\n"
+        "            'model': model,\n"
+        "            'tools': [t.get('name') for t in tools],\n"
+        "            'max_turns': max_turns,\n"
+        "            'max_tool_calls': max_tool_calls,\n"
+        "            'repo_root': None if repo_root is None else str(repo_root),\n"
+        "        }) + '\\n')\n"
         "    with open(SCRIPT, encoding='utf-8') as fh:\n"
         "        steps = json.load(fh)\n"
-        "    count = 0\n"
+        "    transcript = [{'role': 'user', 'content': prompt}]\n"
+        "    calls = 0\n"
         "    for step in steps:\n"
-        "        name = step['name']\n"
-        "        arguments = step['arguments']\n"
-        "        text, is_error = execute(name, arguments)\n"
-        "        count += 1\n"
-        "        _log('steps.log', [name, arguments, text, is_error])\n"
-        "    transcript = [{'role': 'user', 'content': 'go'}, {'role': 'assistant', 'content': 'done'}]\n"
-        "    return ToolLoopResult('done', transcript, 2, count, 'end_turn', None)\n"
+        "        text, is_error = execute(step['name'], step['arguments'])\n"
+        "        calls += 1\n"
+        "        with open(STEPS_LOG, 'a', encoding='utf-8') as fh:\n"
+        "            fh.write(json.dumps([step['name'], step['arguments'], text, bool(is_error)]) + '\\n')\n"
+        "        transcript.append({'role': 'tool', 'name': step['name'],\n"
+        "                           'arguments': step['arguments'], 'text': text,\n"
+        "                           'is_error': bool(is_error)})\n"
+        "    transcript.append({'role': 'assistant', 'content': 'done'})\n"
+        "    return ToolLoopResult(text='done', transcript=transcript, turns=len(steps) + 1,\n"
+        "                          tool_calls=calls, stop='end_turn', model_call_error=None)\n"
     )
 
 
-def _setup(tmp_path, monkeypatch, app_content):
-    repo = tmp_path / "repo"
+def _setup(tmp_path, app_content):
     logs = tmp_path / "logs"
-    repo.mkdir()
     logs.mkdir()
-    (repo / "gen" / "generator").mkdir(parents=True)
-    (repo / "gen" / "llm-tool-endpoint").mkdir(parents=True)
-    script = tmp_path / "script.json"
-    script.write_text(
-        json.dumps(
-            [
-                {"name": "write_file", "arguments": {"path": "work/widget_maker.py", "content": "A = 1"}},
-                {"name": "write_file", "arguments": {"path": "work/static/app.txt", "content": app_content}},
-                {"name": "finish", "arguments": {"summary": "done"}},
-            ]
-        ),
-        encoding="utf-8",
+    write_log = logs / "write_files.log"
+    assets_log = logs / "check_assets.log"
+    args_log = logs / "loop_args.log"
+    steps_log = logs / "loop_steps.log"
+    script_path = logs / "script.json"
+
+    gen_dir = tmp_path / "gen" / "generator"
+    gen_dir.mkdir(parents=True)
+    (gen_dir / "generator.py").write_text(_generator_source(write_log, assets_log), encoding="utf-8")
+
+    loop_dir = tmp_path / "gen" / "llm-tool-endpoint"
+    loop_dir.mkdir(parents=True)
+    (loop_dir / "llm_tool_endpoint.py").write_text(
+        _loop_source(script_path, args_log, steps_log), encoding="utf-8"
     )
-    (repo / "gen" / "generator" / "generator.py").write_text(_generator_source(logs), encoding="utf-8")
-    (repo / "gen" / "llm-tool-endpoint" / "llm_tool_endpoint.py").write_text(
-        _loop_source(logs, script), encoding="utf-8"
-    )
-    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
-    bundle = {
-        "component_id": "comp-widget-maker",
-        "spec_bundle_hash": "sha256:" + "0" * 64,
-        "hint_code": None,
+
+    script = [
+        {"name": "write_file", "arguments": {"path": "work/widget_maker.py", "content": "A = 1"}},
+        {"name": "write_file", "arguments": {"path": "work/static/app.txt", "content": app_content}},
+        {"name": "finish", "arguments": {"summary": "done"}},
+    ]
+    script_path.write_text(json.dumps(script), encoding="utf-8")
+
+    return {
+        "write_log": write_log,
+        "assets_log": assets_log,
+        "steps_log": steps_log,
     }
-    return repo, logs, bundle
 
 
 def _read_log(path):
@@ -156,50 +164,66 @@ def _read_log(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _assert_steps_ok(logs):
-    steps = _read_log(logs / "steps.log")
-    assert len(steps) == 3, steps
-    for name, arguments, text, is_error in steps:
-        assert is_error is False, (name, arguments, text)
+def _bundle():
+    return {
+        "component_id": "comp-widget-maker",
+        "spec_bundle_hash": "sha256:" + "0" * 64,
+        "hint_code": None,
+    }
+
+
+def _check_steps(paths):
+    steps = _read_log(paths["steps_log"])
+    assert [s[0] for s in steps] == ["write_file", "write_file", "finish"], steps
+    for name, _args, text, is_error in steps:
+        assert is_error is False, (name, text)
 
 
 def test_check_assets_error_is_returned_and_nothing_written(tmp_path, monkeypatch):
-    repo, logs, bundle = _setup(tmp_path, monkeypatch, "bad")
+    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
+    paths = _setup(tmp_path, "bad")
 
-    result = agentic_generator.generate_agentic(bundle, "m", repo_root=repo)
+    result = agentic_generator.generate_agentic(_bundle(), "m", repo_root=tmp_path)
 
-    _assert_steps_ok(logs)
+    _check_steps(paths)
     assert field(result, "model_call_error") == {
         "category": "malformed_layout",
         "message": "static/app.txt: bad",
     }
     assert field(result, "files") == {}
     assert field(result, "mode") == "agentic"
-    assert _read_log(logs / "write_files.log") == []
 
-    calls = _read_log(logs / "check_assets.log")
+    assert _read_log(paths["write_log"]) == []
+
+    calls = _read_log(paths["assets_log"])
     assert len(calls) == 1, calls
-    component_id, files, root = calls[0]
-    assert component_id == "comp-widget-maker"
-    assert files == {"widget_maker.py": "A = 1", "static/app.txt": "bad"}
-    assert root is not None
-    assert Path(root).resolve() == repo.resolve()
+    call = calls[0]
+    assert call["component_id"] == "comp-widget-maker"
+    assert call["files"] == {"widget_maker.py": "A = 1", "static/app.txt": "bad"}
+    assert call["repo_root"] is not None
+    assert Path(call["repo_root"]).resolve() == tmp_path.resolve()
 
 
-def test_clean_candidate_is_returned_and_written_once(tmp_path, monkeypatch):
-    repo, logs, bundle = _setup(tmp_path, monkeypatch, "ok")
+def test_passing_check_assets_writes_candidate_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
+    paths = _setup(tmp_path, "ok")
 
-    result = agentic_generator.generate_agentic(bundle, "m", repo_root=repo)
+    result = agentic_generator.generate_agentic(_bundle(), "m", repo_root=tmp_path)
 
-    _assert_steps_ok(logs)
+    _check_steps(paths)
     expected = {"widget_maker.py": "A = 1", "static/app.txt": "ok"}
-    assert field(result, "files") == expected
     assert field(result, "model_call_error") is None
+    assert field(result, "files") == expected
+    assert field(result, "mode") == "agentic"
 
-    writes = _read_log(logs / "write_files.log")
+    asset_calls = _read_log(paths["assets_log"])
+    assert len(asset_calls) == 1, asset_calls
+    assert asset_calls[0]["files"] == expected
+
+    writes = _read_log(paths["write_log"])
     assert len(writes) == 1, writes
-    component_id, files, root = writes[0]
-    assert component_id == "comp-widget-maker"
-    assert files == expected
-    assert root is not None
-    assert Path(root).resolve() == repo.resolve()
+    write = writes[0]
+    assert write["component_id"] == "comp-widget-maker"
+    assert write["files"] == expected
+    assert write["repo_root"] is not None
+    assert Path(write["repo_root"]).resolve() == tmp_path.resolve()

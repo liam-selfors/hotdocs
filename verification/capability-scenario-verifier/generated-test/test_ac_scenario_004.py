@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:ae3ebfa7b499ed6fc5de4da24fd2e23f03e2a8aae9e026938f65809e1b831272
-import json
-import sys
+# hotdocs-criterion: sha256:a6aac7215563c5a30a01ad8e9b26fa022d7a58ead098a8f539ae499e8bc98c65
+import os
 from pathlib import Path
 
 import capability_scenario_verifier
@@ -8,6 +7,7 @@ import capability_scenario_verifier
 
 CAPABILITY_ID = "P-X"
 SCENARIO_ID = "CS-X-001"
+COMPONENT_ID = "comp-foo"
 TEST_PATH = "verification/capabilities/P-X/generated-test/test_cs_x_001.py"
 TEST_CONTENT = "def test_x():\n    assert True\n"
 
@@ -22,7 +22,19 @@ def capability_entry(report, capability_id):
     try:
         return report[capability_id]
     except Exception:
-        return getattr(report, capability_id)
+        pass
+    to_dict = getattr(report, "to_dict", None)
+    if callable(to_dict):
+        return to_dict()[capability_id]
+    raise AssertionError("cannot read capability " + repr(capability_id) + " from report " + repr(report))
+
+
+def scenario_entry(report, capability_id, scenario_id):
+    cap = capability_entry(report, capability_id)
+    for entry in field(cap, "scenarios"):
+        if field(entry, "id") == scenario_id:
+            return entry
+    raise AssertionError("no scenario " + repr(scenario_id) + " in " + repr(cap))
 
 
 def write(path, text):
@@ -30,8 +42,12 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_repo(repo_root):
-    # Planted python adapter, so no scenario depends on the tool's own.
+def make_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "author_test.log"
+
+    # Planted python adapter.
     write(
         repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
@@ -42,15 +58,15 @@ def build_repo(repo_root):
         "            \"interpreter\": sys.executable}\n",
     )
 
-    # A realizing, unsealed component.
+    # A realizing component.
     write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
-        "id: comp-foo\n"
+        "id: " + COMPONENT_ID + "\n"
         "title: Foo\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
-        "realizes: [P-X]\n"
+        "realizes: [" + CAPABILITY_ID + "]\n"
         "sealed: false\n"
         "---\n"
         "\n"
@@ -58,15 +74,15 @@ def build_repo(repo_root):
     )
     write(
         repo_root / "gen" / "foo" / "foo.py",
-        "def run():\n"
+        "def foo():\n"
         "    return 1\n",
     )
 
-    # The capability, with one generated-test scenario.
+    # The capability with one generated-test scenario.
     write(
         repo_root / "specs" / "product" / "x.md",
         "---\n"
-        "id: P-X\n"
+        "id: " + CAPABILITY_ID + "\n"
         "title: X\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
@@ -74,29 +90,30 @@ def build_repo(repo_root):
         "\n"
         "# X\n"
         "\n"
-        "### CS-X-001\n"
+        "### " + SCENARIO_ID + "\n"
         "\n"
-        "Covers: P-X\n"
+        "Covers: " + CAPABILITY_ID + "\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
         "Given a foo\n"
         "When it runs\n"
-        "Then it passes\n"
+        "Then it works\n"
         "```\n",
     )
 
-    # Small fake test-author and llm-endpoint modules, never called with
-    # injected callables but supplied as the fixtures document says.
+    # Fake test-author module, matching author_test's documented signature.
     write(
         repo_root / "gen" / "test-author" / "test_author.py",
-        "GATE_VERSION = " + repr("generated_test@3.0.0") + "\n"
+        "GATE_VERSION = \"generated_test@3.0.0\"\n"
         "\n"
         "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    with open(" + repr(str(log_path)) + ", \"a\", encoding=\"utf-8\") as fh:\n"
+        "        fh.write(str(bundle.get(\"criterion_id\")) + \"\\n\")\n"
         "    return {\n"
-        "        \"component_id\": None,\n"
-        "        \"criterion_id\": bundle[\"criterion_id\"],\n"
+        "        \"component_id\": bundle.get(\"component_id\"),\n"
+        "        \"criterion_id\": bundle.get(\"criterion_id\"),\n"
         "        \"model\": model,\n"
         "        \"seed\": seed,\n"
         "        \"prompt_version\": \"v1\",\n"
@@ -107,19 +124,21 @@ def build_repo(repo_root):
         "        \"probe_findings\": [],\n"
         "    }\n",
     )
+
+    # Fake llm-endpoint module.
     write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
         "def complete(prompt, model, *, backend=None, **params):\n"
-        "    return {\"text\": \"PASS\", \"model\": model, \"backend\": \"fake\",\n"
+        "    return {\"text\": \"pass\", \"model\": model, \"backend\": \"fake\",\n"
         "            \"model_call_error\": None}\n",
     )
 
+    return repo_root
 
-def make_test_author(log_path):
+
+def make_recording_author(calls):
     def test_author(bundle):
-        keys = sorted(bundle.keys()) if isinstance(bundle, dict) else sorted(vars(bundle).keys())
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(keys) + "\n")
+        calls.append(bundle)
         return {
             "model_call_error": None,
             "file": {"path": TEST_PATH, "content": TEST_CONTENT},
@@ -128,61 +147,50 @@ def make_test_author(log_path):
     return test_author
 
 
-def read_log(log_path):
-    if not log_path.exists():
-        return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-def scenario_result(report, scenario_id):
-    entry = capability_entry(report, CAPABILITY_ID)
-    for scenario in field(entry, "scenarios"):
-        if field(scenario, "id") == scenario_id:
-            return field(scenario, "result")
-    raise AssertionError("scenario " + scenario_id + " not in report")
-
-
 def test_generated_test_scenario_dispatched_on_every_call(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
-    log_path = tmp_path / "test_author.log"
-    author = make_test_author(log_path)
+    repo_root = make_repo(tmp_path)
+    calls = []
+    author = make_recording_author(calls)
 
     capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, test_author=author
+        [COMPONENT_ID], repo_root, test_author=author
     )
-    assert len(read_log(log_path)) == 1
-
-    capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, test_author=author
-    )
-    assert len(read_log(log_path)) == 2
-
-
-def test_bundle_keys_are_exactly_the_scenario_shape(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
-    log_path = tmp_path / "test_author.log"
-
-    capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root, test_author=make_test_author(log_path)
-    )
-
-    calls = read_log(log_path)
     assert len(calls) == 1
-    assert set(calls[0]) == {"capability_id", "scenario_id", "covers", "kind", "gherkin", "file"}
-    assert len(calls[0]) == 6
+
+    capability_scenario_verifier.run_capability_scenarios(
+        [COMPONENT_ID], repo_root, test_author=author
+    )
+    assert len(calls) == 2
 
 
-def test_generated_test_scenario_without_test_author_fails(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
+def test_bundle_has_exactly_the_scenario_keys(tmp_path):
+    repo_root = make_repo(tmp_path)
+    calls = []
+    author = make_recording_author(calls)
+
+    capability_scenario_verifier.run_capability_scenarios(
+        [COMPONENT_ID], repo_root, test_author=author
+    )
+
+    assert len(calls) == 1
+    bundle = calls[0]
+    assert isinstance(bundle, dict)
+    assert set(bundle.keys()) == {
+        "capability_id",
+        "scenario_id",
+        "covers",
+        "kind",
+        "gherkin",
+        "file",
+    }
+
+
+def test_generated_test_scenario_fails_without_test_author(tmp_path):
+    repo_root = make_repo(tmp_path)
 
     report = capability_scenario_verifier.run_capability_scenarios(
-        ["comp-foo"], repo_root
+        [COMPONENT_ID], repo_root
     )
 
-    assert scenario_result(report, SCENARIO_ID) == "fail"
+    entry = scenario_entry(report, CAPABILITY_ID, SCENARIO_ID)
+    assert field(entry, "result") == "fail"

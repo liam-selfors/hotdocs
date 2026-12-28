@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6e2952dd719e2b7cf0e784c07a0ee57e07a363aca2f7e5831d3327794e074d80
+# hotdocs-criterion: sha256:1d0df4125fed1a5ffedc93e38795c3001cdce05eb0debac33bdd39ef3807fbf0
 import importlib.util
 import sys
 from pathlib import Path
@@ -19,147 +19,147 @@ def field(value, name):
 
 
 def load_run_environment():
-    path = (
-        Path(mutation_scorer.__file__).resolve().parents[1]
-        / "run-environment"
-        / "run_environment.py"
-    )
+    path = Path(mutation_scorer.__file__).resolve().parents[1] / "run-environment" / "run_environment.py"
     return load_module(path, "run_environment")
 
 
-def make_repo(tmp_path):
-    repo_root = tmp_path / "repo"
+QUX_SOURCE = "def qux():\n    return 2 * 2\n"
+
+
+def make_repo(base):
+    repo_root = base / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
         "---\n"
-        + "id: comp-qux\n"
-        + "title: Qux\n"
-        + "status: draft\n"
-        + "owners: [qux-team]\n"
-        + "sealed: true\n"
-        + "source_path: legacy/qux/\n"
-        + "---\n"
-        + "\n"
-        + "# Qux\n"
+        "id: comp-qux\n"
+        "title: Qux\n"
+        "status: draft\n"
+        "owners: [qux-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/qux/\n"
+        "---\n"
+        "\n"
+        "# Qux\n"
     )
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text("def qux():\n    return 2 * 2\n")
+    (code_dir / "qux.py").write_text(QUX_SOURCE)
     return repo_root
 
 
-def tests_dir(tmp_path):
-    d = tmp_path / "tests"
-    d.mkdir(parents=True, exist_ok=True)
+def make_test_files_dir(base):
+    d = base / "suite"
+    d.mkdir()
     return d
 
 
-def run_score(repo_root, tests):
+def run_score(repo_root, files):
     run_environment = load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
-    assert field(environment, "ok") is True, field(environment, "failure_message")
     try:
-        return mutation_scorer.score(
-            "comp-qux", repo_root, [str(t) for t in tests], environment
-        )
+        assert field(environment, "ok") is True
+        return mutation_scorer.score("comp-qux", repo_root, [str(t) for t in files], environment)
     finally:
         environment.close()
 
 
-def test_test_failing_only_in_sandbox_is_faulty_with_its_output(tmp_path):
-    repo_root = make_repo(tmp_path)
-    tdir = tests_dir(tmp_path)
+def contain_by_caller(monkeypatch):
+    # The marker lies outside every sandbox's writable area; as when hotdocs
+    # itself runs this test, the caller is taken to contain the runs.
+    monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
 
-    first = tdir / "test_qux_value.py"
+
+def test_a_test_failing_only_in_the_sandbox_is_faulty_and_the_rest_score(tmp_path, monkeypatch):
+    contain_by_caller(monkeypatch)
+    repo_root = make_repo(tmp_path)
+    tdir = make_test_files_dir(tmp_path)
+
+    first = tdir / "test_qux_first.py"
     first.write_text(
         "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_value():\n"
-        + "    assert qux.qux() == 4\n"
+        "\n"
+        "\n"
+        "def test_qux_first():\n"
+        "    assert qux.qux() == 4\n"
     )
-    second = tdir / "test_qux_cwd.py"
+    second = tdir / "test_qux_second.py"
     second.write_text(
         "from pathlib import Path\n"
-        + "\n"
-        + "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_cwd():\n"
-        + "    print(" + repr("SANDBOX-SAYS-HELLO") + ")\n"
-        + "    assert qux.qux() == 4\n"
-        + "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_second():\n"
+        "    print(" + repr("SANDBOX-SAYS-HELLO") + ", flush=True)\n"
+        "    assert qux.qux() == 4\n"
+        "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
     )
 
     result = run_score(repo_root, [first, second])
 
-    assert field(result, "faulty_tests") == [str(second)]
+    faulty_tests = [str(p) for p in field(result, "faulty_tests")]
+    assert faulty_tests == [str(second)]
     faulty_output = field(result, "faulty_output")
-    assert list(faulty_output.keys()) == [str(second)]
-    assert "SANDBOX-SAYS-HELLO" in faulty_output[str(second)]
+    outputs = {str(k): v for k, v in dict(faulty_output).items()}
+    assert str(second) in outputs
+    assert "SANDBOX-SAYS-HELLO" in outputs[str(second)]
     assert field(result, "mutation_error") is None
 
 
-def test_baseline_ended_by_signal_runs_once_more_and_passes(tmp_path, monkeypatch):
-    # The marker lives outside repo_root and outside the scorer's sandbox.
-    # A sandbox-exec box for mutation runs denies writes outside the job's
-    # <tmp>, so this criterion is run as when hotdocs already contains the
-    # process (as a criterion run under hotdocs does): HOTDOCS_CONTAINED=1.
-    monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
-
+def test_a_baseline_ending_from_a_signal_runs_once_more_and_passes(tmp_path, monkeypatch):
+    contain_by_caller(monkeypatch)
     repo_root = make_repo(tmp_path)
-    tdir = tests_dir(tmp_path)
-    marker_dir = tmp_path / "markers"
-    marker_dir.mkdir()
-    marker = marker_dir / "killed-once"
+    tdir = make_test_files_dir(tmp_path)
+    marker = tmp_path / "marker"
     assert not marker.exists()
 
     test_file = tdir / "test_qux_signal.py"
     test_file.write_text(
         "import os\n"
-        + "import signal\n"
-        + "from pathlib import Path\n"
-        + "\n"
-        + "import qux\n"
-        + "\n"
-        + "MARKER = Path(" + repr(str(marker)) + ")\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_signal():\n"
-        + "    if not MARKER.exists():\n"
-        + "        MARKER.write_text(" + repr("x") + ")\n"
-        + "        os.kill(os.getpid(), signal.SIGKILL)\n"
-        + "    assert qux.qux() == 4\n"
+        "import signal\n"
+        "from pathlib import Path\n"
+        "\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux_signal():\n"
+        "    marker = Path(" + repr(str(marker)) + ")\n"
+        "    if not marker.exists():\n"
+        "        marker.write_text(" + repr("seen") + ")\n"
+        "        os.kill(os.getpid(), signal.SIGKILL)\n"
+        "    assert qux.qux() == 4\n"
     )
 
     result = run_score(repo_root, [test_file])
 
     assert marker.exists()
     assert field(result, "mutation_error") is None
-    assert field(result, "faulty_tests") == []
+    assert list(field(result, "faulty_tests")) == []
     assert field(result, "mutation_score") == 1.0
 
 
-def test_only_test_failing_alone_leaves_no_score_and_no_error(tmp_path):
+def test_a_lone_always_failing_test_is_faulty_and_nothing_is_scored(tmp_path, monkeypatch):
+    contain_by_caller(monkeypatch)
     repo_root = make_repo(tmp_path)
-    tdir = tests_dir(tmp_path)
+    tdir = make_test_files_dir(tmp_path)
 
     test_file = tdir / "test_qux_loud.py"
     test_file.write_text(
         "import qux\n"
-        + "\n"
-        + "\n"
-        + "def test_qux_loud():\n"
-        + "    print(" + repr("LOUD-FAILURE") + ")\n"
-        + "    assert False\n"
+        "\n"
+        "\n"
+        "def test_qux_loud():\n"
+        "    print(" + repr("LOUD-FAILURE") + ", flush=True)\n"
+        "    assert False\n"
     )
 
     result = run_score(repo_root, [test_file])
 
-    assert field(result, "faulty_tests") == [str(test_file)]
-    faulty_output = field(result, "faulty_output")
-    assert list(faulty_output.keys()) == [str(test_file)]
-    assert "LOUD-FAILURE" in faulty_output[str(test_file)]
+    faulty_tests = [str(p) for p in field(result, "faulty_tests")]
+    assert faulty_tests == [str(test_file)]
+    outputs = {str(k): v for k, v in dict(field(result, "faulty_output")).items()}
+    assert str(test_file) in outputs
+    assert "LOUD-FAILURE" in outputs[str(test_file)]
     assert field(result, "mutation_score") is None
     assert field(result, "mutation_error") is None

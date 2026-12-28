@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:521de619aef5ed672637257c658801eb6b91d31ccaced41571badde341ab3ca0
+# hotdocs-criterion: sha256:cb487da4db20844731989edff81489cbd8c7d7365c6b1942631fdb7b039e94e0
 import test_probe
 
 
@@ -6,12 +6,8 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _findings(report):
-    return list(field(report, "findings"))
-
-
-def _f(finding, name):
-    return field(finding, name)
+def kinds(report):
+    return [field(f, "kind") for f in field(report, "findings")]
 
 
 def test_five_tests_classified():
@@ -43,21 +39,21 @@ def test_five_tests_classified():
     report = test_probe.probe(source, {}, "slugify")
     assert field(report, "tests_run") == 5
     assert field(report, "tests_reached") == 2
-    findings = _findings(report)
-    assert len(findings) == 2, findings
-    bugs = [f for f in findings if _f(f, "kind") == "test_bug"]
-    vacuous = [f for f in findings if _f(f, "kind") == "vacuous"]
-    assert len(bugs) == 1, findings
-    assert len(vacuous) == 1, findings
-    assert _f(bugs[0], "message").startswith("test_missing: "), bugs[0]
-    assert _f(vacuous[0], "severity") == "warn"
-    assert _f(vacuous[0], "message") == (
+    findings = field(report, "findings")
+    assert len(findings) == 2
+    bugs = [f for f in findings if field(f, "kind") == "test_bug"]
+    vac = [f for f in findings if field(f, "kind") == "vacuous"]
+    assert len(bugs) == 1
+    assert len(vac) == 1
+    assert field(bugs[0], "message").startswith("test_missing: ")
+    assert field(vac[0], "severity") == "warn"
+    assert field(vac[0], "message") == (
         "test_constant passed without reaching the code under test"
     )
     assert field(report, "ok") is False
 
 
-def test_fixture_reaching_stub_shared_by_two_tests():
+def test_fixture_reaching_stub_then_later_setup_failure():
     source = (
         "import pytest\n"
         "from slugify import slugify\n"
@@ -78,11 +74,11 @@ def test_fixture_reaching_stub_shared_by_two_tests():
     report = test_probe.probe(source, {}, "slugify")
     assert field(report, "tests_run") == 2
     assert field(report, "tests_reached") == 1
-    assert _findings(report) == []
+    assert list(field(report, "findings")) == []
     assert field(report, "ok") is True
 
 
-def test_setup_assertion_error_with_nothing_reached_is_test_bug():
+def test_assertion_error_setup_without_earlier_reach_is_test_bug():
     source = (
         "import pytest\n"
         "\n"
@@ -96,10 +92,10 @@ def test_setup_assertion_error_with_nothing_reached_is_test_bug():
         "    assert run\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    findings = _findings(report)
-    assert len(findings) == 1, findings
-    assert _f(findings[0], "kind") == "test_bug"
-    assert _f(findings[0], "message") == (
+    findings = field(report, "findings")
+    assert len(findings) == 1
+    assert field(findings[0], "kind") == "test_bug"
+    assert field(findings[0], "message") == (
         'test_x: failed on setup with "AssertionError"'
     )
 
@@ -109,13 +105,11 @@ def test_timeout_gives_probe_timeout():
         "import time\n"
         "\n"
         "\n"
-        "def test_slow():\n"
+        "def test_sleep():\n"
         "    time.sleep(30)\n"
     )
     report = test_probe.probe(source, {}, "slugify", timeout=2)
-    findings = _findings(report)
-    assert len(findings) == 1, findings
-    assert _f(findings[0], "kind") == "probe_timeout"
+    assert kinds(report) == ["probe_timeout"]
     assert field(report, "ok") is False
 
 
@@ -124,23 +118,25 @@ def test_module_body_raising_is_collection_error():
         "raise RuntimeError(\"boom\")\n"
         "\n"
         "\n"
-        "def test_x():\n"
+        "def test_after():\n"
         "    assert True\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    findings = _findings(report)
-    assert len(findings) == 1, findings
-    assert _f(findings[0], "kind") == "collection_error"
+    assert kinds(report) == ["collection_error"]
     assert field(report, "tests_run") == 0
 
 
 def test_runtime_name_error_is_test_bug():
     source = (
+        "from slugify import slugify\n"
+        "\n"
+        "\n"
         "def test_x():\n"
         "    eval(\"undefined_q\")\n"
+        "    assert slugify(\"A\") == \"a\"\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    findings = _findings(report)
-    assert len(findings) == 1, findings
-    assert _f(findings[0], "kind") == "test_bug"
-    assert _f(findings[0], "message").startswith("test_x: NameError"), findings[0]
+    findings = field(report, "findings")
+    assert len(findings) == 1
+    assert field(findings[0], "kind") == "test_bug"
+    assert field(findings[0], "message").startswith("test_x: NameError")

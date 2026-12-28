@@ -1,8 +1,6 @@
-# hotdocs-criterion: sha256:d6274a758fc18b68d064e0c503f40eff829653898b989462ed1b7c80e4464a3d
+# hotdocs-criterion: sha256:0450d53560a852e506ec0c94970f16a683c6dd7528d34cd5e7ca6556f302938a
 import json
 from pathlib import Path
-
-import pytest
 
 import verifier_orchestrator
 
@@ -12,6 +10,7 @@ def field(value, name):
 
 
 def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
@@ -24,46 +23,129 @@ def acceptance_text(criterion_id, covers):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a foo value\n"
-        "When the foo thing happens\n"
-        "Then the foo thing is done\n"
+        "Given a value of 1\n"
+        "When bar is called with it\n"
+        "Then it returns 1\n"
         "```\n"
     )
 
 
-def requirement_text(req_id):
+def assembler_source():
     return (
-        "# " + req_id + "\n"
-        "\n"
-        "**" + req_id + "** — The foo thing MUST be done.\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': criterion_id.replace('AC-', 'R-', 1),\n"
+        "        'criterion_text': 'Given a value of 1 When bar is called with it Then it returns 1',\n"
+        "        'requirement_text': 'bar MUST return its argument.',\n"
+        "        'interface': 'bar(x) -> int',\n"
+        "        'glossary': 'Glossary.',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
     )
 
 
-def build_fixture(base, raise_line):
-    repo_root = base / "repo"
-    repo_root.mkdir(parents=True)
-    supplied_dir = base / "supplied"
-    supplied_dir.mkdir(parents=True)
-    supply_log = base / "supply.log"
-    scorer_log = base / "scorer.log"
+def probe_source():
+    return (
+        "class ProbeReport:\n"
+        "    def __init__(self):\n"
+        "        self.ok = True\n"
+        "        self.findings = []\n"
+        "    def to_dict(self):\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
+        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+        "    return ProbeReport()\n"
+    )
 
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Foo** — a foo thing.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "foo.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
+
+def supply_source(mode, supplied_path):
+    return (
+        "from pathlib import Path\n"
         "\n"
-        "# Foo capability\n"
+        "MODE = " + repr(mode) + "\n"
+        "SUPPLIED = " + repr(str(supplied_path)) + "\n"
         "\n"
-        "Foo things get done.\n",
+        "class SuppliedTest:\n"
+        "    def __init__(self, criterion_id, path):\n"
+        "        self.criterion_id = criterion_id\n"
+        "        self.path = path\n"
+        "        self.authored = False\n"
+        "        self.test_authoring = None\n"
+        "        self.failure_origin = None\n"
+        "        self.failure_message = None\n"
+        "    def to_dict(self):\n"
+        "        return {\n"
+        "            'criterion_id': self.criterion_id,\n"
+        "            'path': self.path,\n"
+        "            'authored': self.authored,\n"
+        "            'test_authoring': self.test_authoring,\n"
+        "            'failure_origin': self.failure_origin,\n"
+        "            'failure_message': self.failure_message,\n"
+        "        }\n"
+        "\n"
+        "def supply(component_id, criterion_id, repo_root, *, test_author=None, interpreter=None, assets=(), drivers=()):\n"
+        "    if criterion_id == 'AC-FOO-001':\n"
+        "        if MODE == 'interrupt':\n"
+        "            raise KeyboardInterrupt()\n"
+        "        raise UnicodeEncodeError('utf-8', " + repr("\ud800") + ", 0, 1, 'surrogates not allowed')\n"
+        "    return SuppliedTest(criterion_id, SUPPLIED)\n"
+        "\n"
+        "def discard(component_id, criterion_id, repo_root):\n"
+        "    return None\n"
     )
+
+
+def scorer_source(log_path):
+    return (
+        "import json\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "class MutationResult:\n"
+        "    def __init__(self):\n"
+        "        self.mutation_score = 1.0\n"
+        "        self.mutation_error = None\n"
+        "        self.faulty_tests = []\n"
+        "        self.faulty_output = {}\n"
+        "        self.mutants = 0\n"
+        "        self.killed = 0\n"
+        "        self.survivors = []\n"
+        "        self.shared_sites_skipped = 0\n"
+        "        self.signal_sites_skipped = 0\n"
+        "        self.containment = None\n"
+        "    def to_dict(self):\n"
+        "        return {\n"
+        "            'mutation_score': self.mutation_score,\n"
+        "            'mutation_error': self.mutation_error,\n"
+        "            'faulty_tests': list(self.faulty_tests),\n"
+        "            'faulty_output': dict(self.faulty_output),\n"
+        "            'mutants': self.mutants,\n"
+        "            'killed': self.killed,\n"
+        "            'survivors': list(self.survivors),\n"
+        "            'shared_sites_skipped': self.shared_sites_skipped,\n"
+        "            'signal_sites_skipped': self.signal_sites_skipped,\n"
+        "            'containment': self.containment,\n"
+        "        }\n"
+        "\n"
+        "def score(component_id, repo_root, tests, environment):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps([str(t) for t in tests]) + '\\n')\n"
+        "    return MutationResult()\n"
+    )
+
+
+def build_fixture(tmp_path, mode):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    supplied = (tmp_path / "supplied" / "test_ac_foo_002.py")
+    write(supplied, "def test_ok():\n    assert 1 + 1 == 2\n")
+    supplied = supplied.resolve()
+    log_path = (tmp_path / "score.log").resolve()
+
     comp = repo_root / "specs" / "components" / "foo"
     write(
         comp / "component.md",
@@ -80,174 +162,93 @@ def build_fixture(base, raise_line):
         "\n"
         "## Purpose\n"
         "\n"
-        "Does foo things.\n",
+        "Returns its argument.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(comp / "interface" / "library.md", "# Library\n\nNothing callable is documented.\n")
-    write(comp / "requirements" / "R-FOO-001.md", requirement_text("R-FOO-001"))
-    write(comp / "requirements" / "R-FOO-002.md", requirement_text("R-FOO-002"))
+    write(
+        repo_root / "specs" / "product" / "P-FOO.md",
+        "---\n"
+        "id: P-FOO\n"
+        "title: Foo capability\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# P-FOO\n"
+        "\n"
+        "Foo capability.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNothing here.\n")
+    write(
+        comp / "requirements" / "R-FOO-001.md",
+        "# R-FOO-001\n\n**R-FOO-001** — `bar` MUST return its argument.\n",
+    )
+    write(
+        comp / "requirements" / "R-FOO-002.md",
+        "# R-FOO-002\n\n**R-FOO-002** — `bar` MUST return an int for an int.\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\n```\nbar(x) -> int\n```\n",
+    )
     write(comp / "acceptance" / "AC-FOO-001.md", acceptance_text("AC-FOO-001", "R-FOO-001"))
     write(comp / "acceptance" / "AC-FOO-002.md", acceptance_text("AC-FOO-002", "R-FOO-002"))
 
-    # The component's own (empty) code.
-    write(repo_root / "gen" / "foo" / "foo.py", "")
-
-    # The sound, passing test file the stand-in supply hands out for AC-FOO-002.
-    supplied_test = supplied_dir / "test_ac_foo_002.py"
-    write(
-        supplied_test,
-        "def test_passes():\n"
-        "    assert 1 + 1 == 2\n",
-    )
-
-    # Stand-in spec-bundle-assembler.
+    write(repo_root / "gen" / "foo" / "foo.py", "def bar(x):\n    return x\n")
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-FOO-' + criterion_id[-3:],\n"
-        "        'criterion_text': 'Given a foo value',\n"
-        "        'requirement_text': 'The foo thing MUST be done.',\n"
-        "        'interface': '# Library',\n"
-        "        'glossary': '# Glossary',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "        'fixtures': {},\n"
-        "    }\n",
+        assembler_source(),
     )
-
-    # Stand-in test-supply.
-    write(
-        repo_root / "gen" / "test-supply" / "test_supply.py",
-        "LOG = " + repr(str(supply_log)) + "\n"
-        "TEST_PATH = " + repr(str(supplied_test)) + "\n"
-        "\n"
-        "\n"
-        "class SuppliedStandIn:\n"
-        "    def __init__(self, criterion_id, path):\n"
-        "        self.criterion_id = criterion_id\n"
-        "        self.path = path\n"
-        "        self.authored = False\n"
-        "        self.test_authoring = None\n"
-        "        self.failure_origin = None\n"
-        "        self.failure_message = None\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'criterion_id': self.criterion_id,\n"
-        "            'path': self.path,\n"
-        "            'authored': self.authored,\n"
-        "            'test_authoring': self.test_authoring,\n"
-        "            'failure_origin': self.failure_origin,\n"
-        "            'failure_message': self.failure_message,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "def supply(component_id, criterion_id, repo_root, *, test_author=None, interpreter=None, assets=(), drivers=()):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write('supply ' + criterion_id + '\\n')\n"
-        "    if criterion_id == 'AC-FOO-001':\n"
-        "        " + raise_line + "\n"
-        "    return SuppliedStandIn(criterion_id, TEST_PATH)\n"
-        "\n"
-        "\n"
-        "def discard(component_id, criterion_id, repo_root):\n"
-        "    return None\n",
-    )
-
-    # Stand-in mutation-scorer.
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
+    write(repo_root / "gen" / "test-supply" / "test_supply.py", supply_source(mode, supplied))
     write(
         repo_root / "gen" / "mutation-scorer" / "mutation_scorer.py",
-        "import json\n"
-        "\n"
-        "LOG = " + repr(str(scorer_log)) + "\n"
-        "\n"
-        "\n"
-        "class MutationResultStandIn:\n"
-        "    def __init__(self):\n"
-        "        self.mutation_score = 1.0\n"
-        "        self.mutation_error = None\n"
-        "        self.faulty_tests = []\n"
-        "        self.faulty_output = {}\n"
-        "        self.mutants = 0\n"
-        "        self.killed = 0\n"
-        "        self.survivors = []\n"
-        "        self.shared_sites_skipped = 0\n"
-        "        self.signal_sites_skipped = 0\n"
-        "        self.containment = None\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'mutation_score': self.mutation_score,\n"
-        "            'mutation_error': self.mutation_error,\n"
-        "            'faulty_tests': list(self.faulty_tests),\n"
-        "            'faulty_output': dict(self.faulty_output),\n"
-        "            'mutants': self.mutants,\n"
-        "            'killed': self.killed,\n"
-        "            'survivors': list(self.survivors),\n"
-        "            'shared_sites_skipped': self.shared_sites_skipped,\n"
-        "            'signal_sites_skipped': self.signal_sites_skipped,\n"
-        "            'containment': self.containment,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "def score(component_id, repo_root, tests, environment):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write(json.dumps([str(t) for t in tests]) + '\\n')\n"
-        "    return MutationResultStandIn()\n",
+        scorer_source(log_path),
     )
-
-    return repo_root, supplied_test, supply_log, scorer_log
-
-
-def criterion_by_id(report, criterion_id):
-    matches = [c for c in field(report, "criteria") if field(c, "id") == criterion_id]
-    assert len(matches) == 1, field(report, "criteria")
-    return matches[0]
+    return repo_root, supplied, log_path
 
 
-def test_exception_while_handling_criterion_fails_it_alone(tmp_path):
-    raise_line = 'raise UnicodeEncodeError("utf-8", "\\ud800", 0, 1, "surrogates not allowed")'
-    repo_root, supplied_test, supply_log, scorer_log = build_fixture(tmp_path, raise_line)
+def criterion(report, criterion_id):
+    for entry in field(report, "criteria"):
+        if field(entry, "id") == criterion_id:
+            return entry
+    raise AssertionError("no criterion " + criterion_id + " in report")
+
+
+def test_handling_exception_fails_only_that_criterion(tmp_path):
+    repo_root, supplied, log_path = build_fixture(tmp_path, "unicode")
 
     report = verifier_orchestrator.verify("comp-foo", repo_root)
 
     assert field(report, "component_id") == "comp-foo"
     assert field(report, "overall") == "fail"
 
-    expected_exc = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
-    expected_message = (
-        "specs/components/foo/acceptance/AC-FOO-001.md: UnicodeEncodeError: "
-        + str(expected_exc)
-    )
-
-    first = criterion_by_id(report, "AC-FOO-001")
+    exc = UnicodeEncodeError("utf-8", "\ud800", 0, 1, "surrogates not allowed")
+    first = criterion(report, "AC-FOO-001")
     assert field(first, "result") == "fail"
     assert field(first, "failure_origin") == "environment"
     detail = field(first, "failure_detail")
-    assert field(detail, "message") == expected_message
+    assert field(detail, "message") == (
+        "specs/components/foo/acceptance/AC-FOO-001.md: UnicodeEncodeError: " + str(exc)
+    )
     assert field(detail, "expected") is None
     assert field(detail, "actual") is None
 
-    second = criterion_by_id(report, "AC-FOO-002")
+    second = criterion(report, "AC-FOO-002")
     assert field(second, "result") == "pass"
 
-    supply_lines = supply_log.read_text(encoding="utf-8").splitlines()
-    assert "supply AC-FOO-001" in supply_lines
-    assert "supply AC-FOO-002" in supply_lines
-
-    assert scorer_log.is_file(), "mutation-scorer's score was never called"
-    calls = [json.loads(line) for line in scorer_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(calls) >= 1
+    assert log_path.is_file(), "mutation-scorer's score was never called"
+    calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert calls, "mutation-scorer's score was never called"
     for tests in calls:
-        assert len(tests) == 1, tests
-        assert Path(tests[0]).resolve() == supplied_test.resolve()
+        assert [Path(t).resolve() for t in tests] == [supplied]
 
 
-def test_keyboard_interrupt_propagates_out_of_verify(tmp_path):
-    repo_root, supplied_test, supply_log, scorer_log = build_fixture(tmp_path, "raise KeyboardInterrupt()")
+def test_keyboard_interrupt_propagates(tmp_path):
+    repo_root, supplied, log_path = build_fixture(tmp_path, "interrupt")
 
-    with pytest.raises(KeyboardInterrupt):
+    propagated = False
+    try:
         verifier_orchestrator.verify("comp-foo", repo_root)
+    except KeyboardInterrupt:
+        propagated = True
+    assert propagated, "KeyboardInterrupt did not propagate out of verify"

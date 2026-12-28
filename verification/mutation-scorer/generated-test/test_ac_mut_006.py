@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:15dc7568c2694be9b321670e618774ae8c8a8626f1f644aa8b85d11923543afb
+# hotdocs-criterion: sha256:a609b1a3a04241d319a01fb51948246532f6bcf159eeb1a67601503af5ec5d72
 import importlib.util
 import sys
 from pathlib import Path
@@ -26,17 +26,8 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_run_environment():
-    path = (
-        Path(mutation_scorer.__file__).resolve().parents[1]
-        / "run-environment"
-        / "run_environment.py"
-    )
-    return load_module(path, "run_environment")
-
-
-def write_fixture(base, script_value):
-    repo_root = base / "repo"
+def _write_fixture(tmp_path, script_value):
+    repo_root = tmp_path / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
@@ -44,7 +35,7 @@ def write_fixture(base, script_value):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [qux-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -62,59 +53,56 @@ def write_fixture(base, script_value):
     )
     (code_dir / "qux.py").write_text(source)
 
-    tests_dir = base / "tests_outside"
-    tests_dir.mkdir(parents=True)
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
     test_file = tests_dir / "test_qux_value.py"
     test_file.write_text(
         "import qux\n"
-        "\n"
-        "\n"
-        "def test_qux_returns_four():\n"
-        "    assert qux.qux() == 4\n"
+        + "\n"
+        + "\n"
+        + "def test_qux():\n"
+        + "    assert qux.qux() == 4\n"
     )
     return repo_root, test_file
 
 
-CASES = [
-    ("function f(a) { return a; }" + " " * 200, LINE1_MESSAGE),
-    ("function f(a) ; return a" + " " * 200, LINE1_MESSAGE),
-    ("function f(a) { return a; }" + " " * 100, None),
-    ("plain words, no code here; {x}" + " " * 200, None),
-    ("function f(a) return a" + " " * 200, None),
-]
+def _load_run_environment():
+    path = (
+        Path(mutation_scorer.__file__).resolve().parents[1]
+        / "run-environment"
+        / "run_environment.py"
+    )
+    return load_module(path, "run_environment")
 
 
 @pytest.mark.parametrize(
     "script_value, expected_error",
-    CASES,
-    ids=[
-        "js-braces-long",
-        "js-semicolon-long",
-        "js-braces-short",
-        "plain-words-long",
-        "js-no-semicolon-or-brace",
+    [
+        ("function f(a) { return a; }" + " " * 200, LINE1_MESSAGE),
+        ("function f(a) ; return a" + " " * 200, LINE1_MESSAGE),
+        ("function f(a) { return a; }" + " " * 100, None),
+        ("plain words, no code here; {x}" + " " * 200, None),
+        ("function f(a) return a" + " " * 200, None),
     ],
 )
 def test_ac_mut_006_javascript_in_string(tmp_path, script_value, expected_error):
-    repo_root, test_file = write_fixture(tmp_path, script_value)
+    repo_root, test_file = _write_fixture(tmp_path, script_value)
 
-    run_environment = load_run_environment()
+    run_environment = _load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
-
         result = mutation_scorer.score(
             "comp-qux", repo_root, [str(test_file.resolve())], environment
         )
-
-        error = field(result, "mutation_error")
-        score_value = field(result, "mutation_score")
-
-        if expected_error is None:
-            assert error is None, error
-            assert score_value is not None
-        else:
-            assert error == expected_error
-            assert score_value is None
     finally:
         environment.close()
+
+    error = field(result, "mutation_error")
+    score = field(result, "mutation_score")
+    if expected_error is None:
+        assert error is None, error
+        assert score is not None
+    else:
+        assert error == expected_error
+        assert score is None

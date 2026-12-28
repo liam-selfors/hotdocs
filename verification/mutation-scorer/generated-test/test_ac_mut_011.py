@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c3b344d2e9de9b6fe6300dc881540c50ba695363f91b34a3ffba5dc23d67e7dd
+# hotdocs-criterion: sha256:9e8823587a13443f3700eaf334f1e8511f4133fa90125a37cb2f5048168051b4
 import importlib.util
 import os
 import sys
@@ -42,7 +42,7 @@ def make_repo(tmp_path):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [qux-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -55,7 +55,7 @@ def make_repo(tmp_path):
     return repo_root
 
 
-def write_test_file(tmp_path, name, source):
+def write_test(tmp_path, name, source):
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir(parents=True, exist_ok=True)
     path = tests_dir / name
@@ -63,11 +63,9 @@ def write_test_file(tmp_path, name, source):
     return str(path.resolve())
 
 
-def common_setup(monkeypatch, load):
+def setup_env(monkeypatch, load):
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    # The marker lies outside the sandbox; the scenarios rely on the runs
-    # being able to write it, which a mutation run's sandbox-exec write
-    # profile would forbid. Containment is not what this criterion tests.
+    # The marker lies outside the sandbox: the runs must be able to write it.
     monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
     monkeypatch.setattr(mutation_scorer.os, "getloadavg", lambda: load)
 
@@ -85,8 +83,8 @@ def run_score(repo_root, tests):
     return result, elapsed
 
 
-def test_hang_caught_at_per_test_limit(tmp_path, monkeypatch):
-    common_setup(monkeypatch, (0.0, 0.0, 0.0))
+def test_hang_caught_at_the_tests_own_limit(tmp_path, monkeypatch):
+    setup_env(monkeypatch, (0.0, 0.0, 0.0))
     repo_root = make_repo(tmp_path)
     source = (
         "import time\n"
@@ -103,7 +101,7 @@ def test_hang_caught_at_per_test_limit(tmp_path, monkeypatch):
         "    assert True\n"
         "    time.sleep(5)\n"
     )
-    test_path = write_test_file(tmp_path, "test_qux_hang.py", source)
+    test_path = write_test(tmp_path, "test_qux_limit_one.py", source)
 
     result, elapsed = run_score(repo_root, [test_path])
 
@@ -111,28 +109,29 @@ def test_hang_caught_at_per_test_limit(tmp_path, monkeypatch):
     assert elapsed < 30, elapsed
     assert field(result, "mutants") == 1
     assert field(result, "killed") == 1
-    assert list(field(result, "survivors")) == []
+    assert field(result, "survivors") == []
 
 
 def test_timeout_under_load_reruns_alone_and_survives(tmp_path, monkeypatch):
-    common_setup(monkeypatch, (float(os.cpu_count()) + 1.0, 0.0, 0.0))
+    setup_env(monkeypatch, (os.cpu_count() + 1.0, 0.0, 0.0))
     repo_root = make_repo(tmp_path)
-    marker = tmp_path / "marker_loaded.txt"
+    marker = str((tmp_path / "marker_loaded.txt").resolve())
     source = (
+        "import os\n"
         "import time\n"
-        "from pathlib import Path\n"
         "import qux\n"
         "\n"
-        "MARKER = Path(" + repr(str(marker)) + ")\n"
+        "MARKER = " + repr(marker) + "\n"
         "\n"
         "\n"
-        "def test_first():\n"
+        "def test_one():\n"
         "    assert qux.a(1) in (2, 0)\n"
-        "    if qux.a(1) == 0 and not MARKER.exists():\n"
-        "        MARKER.write_text('x\\n')\n"
+        "    if qux.a(1) == 0 and not os.path.exists(MARKER):\n"
+        "        with open(MARKER, 'w') as handle:\n"
+        "            handle.write('hung\\n')\n"
         "        time.sleep(60)\n"
     )
-    test_path = write_test_file(tmp_path, "test_qux_loaded.py", source)
+    test_path = write_test(tmp_path, "test_qux_limit_two.py", source)
 
     result, elapsed = run_score(repo_root, [test_path])
 
@@ -140,36 +139,35 @@ def test_timeout_under_load_reruns_alone_and_survives(tmp_path, monkeypatch):
     assert elapsed < 60, elapsed
     assert field(result, "mutants") == 1
     assert field(result, "killed") == 0
-    assert list(field(result, "survivors")) == [SURVIVOR]
-    assert marker.exists()
+    assert field(result, "survivors") == [SURVIVOR]
+    assert Path(marker).exists()
 
 
 def test_timeout_unloaded_is_killed_without_rerun(tmp_path, monkeypatch):
-    common_setup(monkeypatch, (0.0, 0.0, 0.0))
+    setup_env(monkeypatch, (0.0, 0.0, 0.0))
     repo_root = make_repo(tmp_path)
-    marker = tmp_path / "marker_runs.txt"
+    marker = str((tmp_path / "marker_runs.txt").resolve())
     source = (
         "import time\n"
-        "from pathlib import Path\n"
         "import qux\n"
         "\n"
-        "MARKER = Path(" + repr(str(marker)) + ")\n"
+        "MARKER = " + repr(marker) + "\n"
         "\n"
         "\n"
-        "def test_first():\n"
+        "def test_one():\n"
         "    assert qux.a(1) in (2, 0)\n"
         "    with open(MARKER, 'a') as handle:\n"
         "        handle.write('run\\n')\n"
         "    if qux.a(1) == 0:\n"
         "        time.sleep(60)\n"
     )
-    test_path = write_test_file(tmp_path, "test_qux_runs.py", source)
+    test_path = write_test(tmp_path, "test_qux_limit_three.py", source)
 
-    result, _elapsed = run_score(repo_root, [test_path])
+    result, elapsed = run_score(repo_root, [test_path])
 
     assert field(result, "mutation_error") is None
     assert field(result, "mutants") == 1
     assert field(result, "killed") == 1
-    assert list(field(result, "survivors")) == []
-    lines = marker.read_text().splitlines()
+    assert field(result, "survivors") == []
+    lines = Path(marker).read_text().splitlines()
     assert len(lines) == 3, lines

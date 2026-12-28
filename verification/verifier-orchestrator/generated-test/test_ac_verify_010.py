@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:70702e9d30a8da1ef519c5db1fb071130031aef2309120ba40376a6b59c009ff
+# hotdocs-criterion: sha256:51e8450b5563fc4b5f7ad4541e839b128bd4ecd24dc04e5e3071f053c36ba177
+"""AC-VERIFY-010: a generated-test criterion with no cached test and no
+test_author configured is recorded as fail (failure_origin "test"), never
+skipped, and the overall verdict is fail."""
+
 import json
 from pathlib import Path
 
@@ -15,144 +19,135 @@ def write(path, text):
 
 
 CRITERION_TEXT = (
-    "Given a value of 3\n"
-    "When bar is called with it\n"
-    "Then the result is 3\n"
+    "Given a widget input of 1\n"
+    "When make_widget is called with it\n"
+    "Then the result is 2\n"
 )
-REQUIREMENT_TEXT = "**R-QUX-001** — `bar(x)` MUST return `x` unchanged."
-INTERFACE_TEXT = "# Library\n\n```\nbar(x)\n```\n\n`bar` returns its argument."
+REQUIREMENT_TEXT = "**R-WIDGET-001** — `make_widget(x)` MUST return `x + 1`."
+INTERFACE_TEXT = "# Library\n\n```\nmake_widget(x)\n```"
 
 
 def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "qux"
     write(
         repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Qux** — the fixture component.\n",
+        "# Glossary\n\n- **Widget** — a thing under test.\n",
     )
     write(
-        repo_root / "specs" / "product" / "qux.md",
+        repo_root / "specs" / "product" / "widget.md",
         "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
         "status: draft\n"
-        "owners: [team-qux]\n"
+        "owners: [team]\n"
         "---\n"
-        "# Qux capability\n\n"
-        "The fixture capability that comp-qux realizes.\n",
+        "# Widget capability\n\n"
+        "Users can make widgets.\n",
     )
+    comp = repo_root / "specs" / "components" / "widget"
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [team-qux]\n"
+        "owners: [team]\n"
         "depends_on: []\n"
-        "realizes: [P-QUX]\n"
+        "realizes: [P-WIDGET]\n"
         "---\n"
-        "# Qux\n\n"
+        "# Widget\n\n"
         "## Purpose\n\n"
-        "A fixture component with one generated-test criterion.\n",
+        "Makes widgets.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    write(comp / "requirements" / "R-WIDGET-001.md",
+          "# R-WIDGET-001\n\n" + REQUIREMENT_TEXT + "\n")
     write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
     write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n\n" + REQUIREMENT_TEXT + "\n",
-    )
-    write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n\n"
-        "Covers: R-QUX-001\n"
+        comp / "acceptance" / "AC-WIDGET-001.md",
+        "# AC-WIDGET-001\n\n"
+        "Covers: R-WIDGET-001\n"
         "Kind: generated-test\n\n"
         "```gherkin\n" + CRITERION_TEXT + "```\n",
     )
+    write(
+        repo_root / "gen" / "widget" / "widget.py",
+        "def make_widget(x):\n    return x + 1\n",
+    )
 
-    # Code under test.
-    write(repo_root / "gen" / "qux" / "qux.py", "def bar(x):\n    return x\n")
+    log = repo_root / "calls.log"
 
-    # spec-bundle-assembler stand-in.
+    # spec-bundle-assembler stand-in
     bundle = {
-        "component_id": "comp-qux",
-        "criterion_id": "AC-QUX-001",
-        "covers": "R-QUX-001",
+        "component_id": "comp-widget",
+        "criterion_id": "AC-WIDGET-001",
+        "covers": "R-WIDGET-001",
         "criterion_text": CRITERION_TEXT,
         "requirement_text": REQUIREMENT_TEXT,
         "interface": INTERFACE_TEXT,
-        "glossary": "- **Qux** — the fixture component.",
+        "glossary": "- **Widget** — a thing under test.",
         "dependency_interfaces": {},
         "testing": "",
         "fixtures": {},
     }
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "BUNDLE = " + repr(bundle) + "\n\n"
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n\n"
+        "import json\n"
+        "\n"
+        "_BUNDLE = json.loads(" + repr(json.dumps(bundle)) + ")\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    b = dict(BUNDLE)\n"
-        "    b['component_id'] = component_id\n"
-        "    b['criterion_id'] = criterion_id\n"
-        "    return b\n",
+        "    with open(" + repr(str(log)) + ", 'a') as fh:\n"
+        "        fh.write('assemble ' + str(criterion_id) + '\\n')\n"
+        "    out = dict(_BUNDLE)\n"
+        "    out['component_id'] = component_id\n"
+        "    out['criterion_id'] = criterion_id\n"
+        "    return out\n",
     )
 
-    # test-probe stand-in: always ok, no findings.
-    probe_log = repo_root / "probe.log"
+    # test-probe stand-in: always ok, no findings
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
-        "LOG = " + repr(str(probe_log)) + "\n\n"
-        "class ProbeReport:\n"
+        "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('probe\\n')\n"
-        "    return ProbeReport()\n",
+        "    with open(" + repr(str(log)) + ", 'a') as fh:\n"
+        "        fh.write('probe\\n')\n"
+        "    return _Report()\n",
     )
-    return repo_root
 
 
 def test_generated_test_without_cache_or_author_fails(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo")
-    cached = (
-        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py"
-    )
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_fixture(repo_root)
+
+    cached = repo_root / "verification" / "widget" / "generated-test" / "test_ac_widget_001.py"
     assert not cached.exists()
 
-    report = verifier_orchestrator.verify("comp-qux", repo_root, test_author=None)
+    report = verifier_orchestrator.verify("comp-widget", repo_root, judge=None, test_author=None)
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(matching) == 1
+    matching = [c for c in criteria if field(c, "id") == "AC-WIDGET-001"]
+    assert len(matching) == 1, criteria
     entry = matching[0]
+
     assert field(entry, "kind") == "generated-test"
     assert field(entry, "result") != "skipped"
     assert field(entry, "result") == "fail"
     assert field(entry, "failure_origin") == "test"
+    assert "test_authoring" not in entry if isinstance(entry, dict) else True
+
     assert field(report, "overall") == "fail"
 
     as_dict = report.to_dict()
-    json.dumps(as_dict)
-    dict_entry = [c for c in as_dict["criteria"] if c["id"] == "AC-QUX-001"][0]
-    assert dict_entry["result"] == "fail"
-    assert dict_entry["failure_origin"] == "test"
+    json_entry = [c for c in as_dict["criteria"] if c["id"] == "AC-WIDGET-001"][0]
+    assert json_entry["result"] == "fail"
+    assert json_entry["failure_origin"] == "test"
     assert as_dict["overall"] == "fail"
 
-
-def test_cli_exits_one_for_failed_generated_test(tmp_path, capsys):
-    repo_root = build_fixture(tmp_path / "repo")
-
-    code = verifier_orchestrator.main(
-        ["comp-qux", "--repo-root=" + str(repo_root), "--format=json"]
-    )
-    out = capsys.readouterr().out
-
-    assert code == 1
-    data = json.loads(out)
-    entry = [c for c in data["criteria"] if c["id"] == "AC-QUX-001"][0]
-    assert entry["result"] == "fail"
-    assert entry["failure_origin"] == "test"
-    assert data["overall"] == "fail"
+    # no test file was conjured up under verification/
+    assert not cached.exists()

@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:a6191989e94faba6aa70b3a362ff60c99f0b8b4f60f5c70107916bb090f448aa
+# hotdocs-criterion: sha256:e1124d5dbcd94773833ef5856db0fb036270d86ba533a276b0a2ca6275d3a176
 import os
-import shlex
 import sys
 from pathlib import Path
 
@@ -11,44 +10,45 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_stand_in_sandbox_exec(tmp_path):
+def _make_stand_in_sandbox_exec(tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    log = bin_dir / "sandbox-exec.log"
     script = bin_dir / "sandbox-exec"
-    text = (
+    source = (
         "#!/bin/sh\n"
-        + "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> "
-        + shlex.quote(str(log))
-        + "\n"
-        + "for last; do :; done\n"
-        + "if [ \"$last\" = \"/usr/bin/true\" ]; then\n"
-        + "  exit 0\n"
+        + 'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        + "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> \"$here/sandbox-exec.log\"\n"
+        + 'last=""\n'
+        + 'for a in "$@"; do last="$a"; done\n'
+        + 'if [ "$last" = "/usr/bin/true" ]; then\n'
+        + "    exit 0\n"
         + "fi\n"
         + "shift 2\n"
-        + "exec \"$@\"\n"
+        + 'exec "$@"\n'
     )
-    script.write_text(text)
+    script.write_text(source)
     script.chmod(0o755)
-    return bin_dir, log
+    return bin_dir
 
 
-def test_contained_run_goes_through_sandbox_exec(tmp_path, monkeypatch):
-    bin_dir, log = make_stand_in_sandbox_exec(tmp_path)
+def test_contained_stub_run_starts_under_sandbox_exec(tmp_path, monkeypatch):
+    bin_dir = _make_stand_in_sandbox_exec(tmp_path)
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
     monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
 
-    source = "\n".join([
-        "import qux",
-        "",
-        "",
-        "def test_f():",
-        "    assert qux.f() == 1",
-        "",
-    ])
-    report = test_probe.probe(source, {"dependency_interfaces": {}}, "qux")
+    test_source = (
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_f():\n"
+        "    assert qux.f() == 1\n"
+    )
+    bundle = {"dependency_interfaces": {}, "fixtures": {}}
 
+    report = test_probe.probe(test_source, bundle, "qux", timeout=120.0)
+
+    log = bin_dir / "sandbox-exec.log"
     assert log.is_file(), "stand-in sandbox-exec was never called"
     lines = [line for line in log.read_text().splitlines() if line.strip()]
     run_lines = [
@@ -62,23 +62,25 @@ def test_contained_run_goes_through_sandbox_exec(tmp_path, monkeypatch):
     assert "unsafe_signal" not in kinds, repr(findings)
 
 
-def test_not_contained_literal_signal_is_refused(tmp_path, monkeypatch):
+def test_not_contained_literal_signal_gives_unsafe_signal(tmp_path, monkeypatch):
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setenv(
-        "PATH", str(empty) + os.pathsep + str(Path(sys.executable).parent))
+        "PATH", str(empty) + os.pathsep + str(Path(sys.executable).parent)
+    )
     monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
 
-    source = "\n".join([
-        "import os",
-        "import qux",
-        "def test_x():",
-        "    assert qux.f() == 2 and False",
-        "    os.kill(-1, 9)",
-        "",
-    ])
-    report = test_probe.probe(source, {"dependency_interfaces": {}}, "qux")
+    test_source = (
+        "import os\n"
+        "import qux\n"
+        "def test_x():\n"
+        "    assert qux.f() == 2 and False\n"
+        "    os.kill(-1, 9)\n"
+    )
+    bundle = {"dependency_interfaces": {}, "fixtures": {}}
+
+    report = test_probe.probe(test_source, bundle, "qux", timeout=120.0)
 
     assert field(report, "ok") is False
     findings = field(report, "findings")
@@ -87,5 +89,5 @@ def test_not_contained_literal_signal_is_refused(tmp_path, monkeypatch):
     finding = unsafe[0]
     assert field(finding, "line") == 5
     assert field(finding, "severity") == "error"
-    assert field(finding, "message").endswith("signals PID -1"), repr(finding)
+    assert str(field(finding, "message")).endswith("signals PID -1"), repr(finding)
     assert field(report, "tests_run") == 0

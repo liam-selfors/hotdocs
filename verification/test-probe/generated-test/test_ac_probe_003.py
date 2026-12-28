@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3513759934a912450e6d01a148b478f54b7e55c8604d1d7717b0e6574db03ed9
+# hotdocs-criterion: sha256:6bb6cb66cb026ce0a342cb327d9c383982e9c8e29b24e238f133cf4cb9f9199f
 import test_probe
 
 
@@ -6,7 +6,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FULL_SOURCE = (
+SOURCE = (
     "import json\n"
     "import your_module_here\n"
     "from slugify import slugify\n"
@@ -25,27 +25,25 @@ def _unknown_imports(report):
     return [f for f in findings if field(f, "kind") == "unknown_import"]
 
 
-def test_unresolvable_import_reported_with_line_and_message():
-    report = test_probe.probe(FULL_SOURCE, {}, "slugify")
+def test_unknown_import_reported_once_with_line_and_message():
+    report = test_probe.probe(SOURCE, {}, "slugify")
     assert field(report, "ok") is False
     unknown = _unknown_imports(report)
-    assert len(unknown) == 1, field(report, "findings")
+    assert len(unknown) == 1, unknown
     finding = unknown[0]
     assert field(finding, "line") == 2
     assert field(finding, "message") == "cannot import 'your_module_here'"
 
 
-def test_source_without_unresolvable_import_has_no_unknown_import():
-    lines = FULL_SOURCE.split("\n")
-    del lines[1]
-    source = "\n".join(lines)
+def test_without_second_line_no_unknown_import():
+    lines = SOURCE.split("\n")
+    source = "\n".join(lines[:1] + lines[2:])
     assert "your_module_here" not in source
     report = test_probe.probe(source, {}, "slugify")
-    unknown = _unknown_imports(report)
-    assert unknown == [], field(report, "findings")
+    assert _unknown_imports(report) == []
 
 
-def test_relative_stdlib_dotted_and_guarded_imports_not_reported():
+def test_relative_stdlib_and_guarded_imports_not_reported():
     source = (
         "from . import helpers\n"
         "from os import path\n"
@@ -55,9 +53,9 @@ def test_relative_stdlib_dotted_and_guarded_imports_not_reported():
         "except (OSError, ImportError):\n"
         "    yaml_nonexistent_q = None\n"
         "\n"
+        "\n"
         "def test_sep():\n"
-        "    assert isinstance(path.sep, str)\n"
+        "    assert path.sep\n"
     )
     report = test_probe.probe(source, {}, "slugify")
-    unknown = _unknown_imports(report)
-    assert unknown == [], field(report, "findings")
+    assert _unknown_imports(report) == []

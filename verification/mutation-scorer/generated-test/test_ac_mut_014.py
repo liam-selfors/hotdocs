@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:68ad715bea382ec9e184452f0cb73f25c1fac5b306974f9106c316605a794508
+# hotdocs-criterion: sha256:1a5763ea6f5196bb534270d3c54c66085da551a7cf9dc6c30dde983405bb2dfe
 import importlib.util
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -21,50 +20,56 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+def write_fixture(repo_root):
+    comp_dir = repo_root / "specs" / "components" / "qux"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
+        "---\n"
+        + "id: comp-qux\n"
+        + "title: Qux\n"
+        + "status: draft\n"
+        + "owners: [qux-team]\n"
+        + "sealed: true\n"
+        + "source_path: legacy/qux/\n"
+        + "---\n"
+        + "\n"
+        + "# Qux\n"
+    )
+    code_dir = repo_root / "gen" / "qux"
+    code_dir.mkdir(parents=True)
+    (code_dir / "qux.py").write_text("def a(x):\n    return x + 1\n")
+
+
+def write_scored_test(tests_dir, log_path):
+    tests_dir.mkdir(parents=True)
+    test_file = tests_dir / "test_qux_tmp.py"
+    source = (
+        "import tempfile\n"
+        + "\n"
+        + "import qux\n"
+        + "\n"
+        + "LOG = " + repr(str(log_path)) + "\n"
+        + "\n"
+        + "\n"
+        + "def test_a():\n"
+        + "    with open(LOG, 'a') as f:\n"
+        + "        f.write(tempfile.gettempdir() + " + repr("\n") + ")\n"
+        + "    for _ in range(5):\n"
+        + "        tempfile.mkdtemp()\n"
+        + "    assert qux.a(1) == 2\n"
+    )
+    test_file.write_text(source)
+    return test_file
 
 
 def test_ac_mut_014(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _write(
-        repo_root / "specs" / "components" / "qux" / "component.md",
-        "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
-        "status: draft\n"
-        "owners: [qux-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/qux/\n"
-        "---\n"
-        "\n"
-        "# Qux\n",
-    )
-    _write(repo_root / "gen" / "qux" / "qux.py", "def a(x):\n    return x + 1\n")
+    write_fixture(repo_root)
 
-    log = tmp_path / "logs" / "tmpdirs.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-
-    tests_dir = tmp_path / "tests"
-    tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_tmp.py"
-    inner = (
-        "import tempfile\n"
-        "import qux\n"
-        "\n"
-        "LOG = " + repr(str(log)) + "\n"
-        "\n"
-        "\n"
-        "def test_tmp():\n"
-        "    with open(LOG, 'a') as handle:\n"
-        "        handle.write(tempfile.gettempdir() + '\\n')\n"
-        "    for _ in range(5):\n"
-        "        tempfile.mkdtemp()\n"
-        "    assert qux.a(1) == 2\n"
-    )
-    test_file.write_text(inner)
+    log_path = tmp_path / "logs" / "tmpdirs.log"
+    log_path.parent.mkdir()
+    test_file = write_scored_test(tmp_path / "tests", log_path)
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
@@ -74,51 +79,70 @@ def test_ac_mut_014(tmp_path):
     run_environment = load_module(run_env_path, "run_environment")
 
     environment = run_environment.prepare("comp-qux", repo_root)
-    home_tmp = None
+    assert field(environment, "ok") is True, field(environment, "failure_message")
+
+    home_tmp = tmp_path / "home_tmp"
+    home_tmp.mkdir()
+
     try:
-        assert field(environment, "ok") is True
-
-        home_tmp = Path(tempfile.mkdtemp())
-        assert not str(home_tmp.resolve()).startswith(str(repo_root.resolve()) + os.sep)
-
-        keys = ("TMPDIR", "HOTDOCS_MUTATION_JOBS", "HOTDOCS_CONTAINED")
-        saved_env = {key: os.environ.get(key) for key in keys}
+        saved_tmpdir = os.environ.get("TMPDIR")
+        saved_jobs = os.environ.get("HOTDOCS_MUTATION_JOBS")
+        saved_contained = os.environ.get("HOTDOCS_CONTAINED")
         saved_tempdir = tempfile.tempdir
+        set_contained = False
         try:
             os.environ["TMPDIR"] = str(home_tmp)
             os.environ["HOTDOCS_MUTATION_JOBS"] = "1"
-            # Keep runs free to write the log file outside the sandbox: on
-            # macOS a sandbox-exec box would deny writes outside the job's <tmp>.
-            os.environ["HOTDOCS_CONTAINED"] = "1"
             tempfile.tempdir = None
+            # The scored test logs to a file outside the sandbox; on macOS a
+            # sandbox-exec mutation profile would deny that write, so when
+            # nothing already contains this process there, the test stands in
+            # as the containing caller.
+            if sys.platform == "darwin" and saved_contained != "1":
+                os.environ["HOTDOCS_CONTAINED"] = "1"
+                set_contained = True
             result = mutation_scorer.score(
                 "comp-qux", repo_root, [str(test_file)], environment
             )
         finally:
-            for key, value in saved_env.items():
-                if value is None:
-                    os.environ.pop(key, None)
+            if saved_tmpdir is None:
+                os.environ.pop("TMPDIR", None)
+            else:
+                os.environ["TMPDIR"] = saved_tmpdir
+            if saved_jobs is None:
+                os.environ.pop("HOTDOCS_MUTATION_JOBS", None)
+            else:
+                os.environ["HOTDOCS_MUTATION_JOBS"] = saved_jobs
+            if set_contained:
+                if saved_contained is None:
+                    os.environ.pop("HOTDOCS_CONTAINED", None)
                 else:
-                    os.environ[key] = value
+                    os.environ["HOTDOCS_CONTAINED"] = saved_contained
             tempfile.tempdir = saved_tempdir
-
-        assert field(result, "mutation_score") == 1.0
-
-        assert log.is_file()
-        logged = [line.strip() for line in log.read_text().splitlines() if line.strip()]
-        assert len(logged) >= 2, logged
-
-        home_real = os.path.realpath(str(home_tmp))
-        for directory in logged:
-            assert os.path.realpath(directory) != home_real, logged
-
-        assert len(set(os.path.realpath(d) for d in logged)) == len(logged), logged
-
-        for directory in logged:
-            assert not os.path.exists(directory), directory
-
-        assert os.listdir(str(home_tmp)) == []
     finally:
         environment.close()
-        if home_tmp is not None:
-            shutil.rmtree(str(home_tmp), ignore_errors=True)
+
+    assert field(result, "mutation_score") == 1.0, (
+        "mutation_score " + repr(field(result, "mutation_score"))
+        + ", mutation_error " + repr(field(result, "mutation_error"))
+        + ", faulty_output " + repr(field(result, "faulty_output"))
+    )
+
+    assert log_path.is_file(), "the scored test never wrote its log"
+    logged = [line for line in log_path.read_text().splitlines() if line.strip()]
+    assert len(logged) >= 2, repr(logged)
+
+    home_resolved = home_tmp.resolve()
+    for entry in logged:
+        assert entry != str(home_tmp), repr(entry)
+        assert Path(entry).resolve() != home_resolved, repr(entry)
+
+    assert len(set(logged)) == len(logged), repr(logged)
+    resolved = [str(Path(entry).resolve()) for entry in logged]
+    assert len(set(resolved)) == len(resolved), repr(resolved)
+
+    for entry in logged:
+        assert not os.path.exists(entry), repr(entry) + " still exists"
+
+    leftover = sorted(p.name for p in home_tmp.iterdir())
+    assert leftover == [], repr(leftover)

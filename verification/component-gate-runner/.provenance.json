@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:df19465522a4db9340e8e41c3fd1500b12dbb26c851dcebbefc860544ae41aae",
+  "spec_bundle_hash": "sha256:8625a5876e5a2009e398fa06a8c23a0362173d46c4342515f2462397b86a9d15",
   "spec_bundle_parts": {
     "spec": "sha256:88b56b08176b17be15526989f3fbc8239309a44ecbdd27132f5e7d39754758a9",
-    "dependency_code": "sha256:78ddbade66868e609cbd7253c8306a7750191c851599e553b3d9c9e0534a7621"
+    "dependency_code": "sha256:8ae93e60a08512ecf110178577cdd8e44fe823d2c81dfbcf9fab7e02d6824ec1"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:48:00Z",
+  "generated_at": "2026-12-28T01:57:50Z",
   "verification_run_id": "component-gate-runner-attempt-1",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -305,15 +305,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-        "line": 115
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",

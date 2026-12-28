@@ -1,11 +1,8 @@
-# hotdocs-criterion: sha256:ec2515e47c46f4938bdf6863a13bd4281a0d2ca75005d6d5a8a0ae8716df885c
+# hotdocs-criterion: sha256:75b2a96b2e4f2f5bcd861a5706e69dba9c3140d20bf14c215f0cf39668eba323
 import json
 from pathlib import Path
 
 import verifier_orchestrator
-
-
-CRITERION_ID = "AC-FOO-003b"
 
 
 def field(value, name):
@@ -19,32 +16,13 @@ def write(path, text):
 
 def build_fixture(repo_root, assembler_log):
     comp = repo_root / "specs" / "components" / "foo"
-
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Thing** - a thing.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "P-FOO.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "---\n"
-        "\n"
-        "# Foo capability\n"
-        "\n"
-        "A capability realized by comp-foo.\n",
-    )
     write(
         comp / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team-a]\n"
-        "depends_on: []\n"
+        "owners: [team]\n"
         "realizes: [P-FOO]\n"
         "---\n"
         "\n"
@@ -52,43 +30,57 @@ def build_fixture(repo_root, assembler_log):
         "\n"
         "## Purpose\n"
         "\n"
-        "Returns a value.\n",
+        "Adds one to a number.\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "foo.md",
+        "---\n"
+        "id: P-FOO\n"
+        "title: Foo capability\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# Foo capability\n"
+        "\n"
+        "Numbers can be incremented.\n",
     )
     write(
         comp / "requirements" / "R-FOO-003.md",
         "# R-FOO-003\n"
         "\n"
-        "**R-FOO-003** - `bar_value()` MUST return 1.\n",
+        "**R-FOO-003** — `bar_value(x)` MUST return `x + 1`.\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
-        "bar_value() -> int\n"
-        "```\n",
+        "bar_value(x)\n"
+        "```\n"
+        "\n"
+        "Returns `x + 1`.\n",
     )
     write(
-        comp / "acceptance" / (CRITERION_ID + ".md"),
-        "# " + CRITERION_ID + "\n"
+        comp / "acceptance" / "AC-FOO-003b.md",
+        "# AC-FOO-003b\n"
         "\n"
         "Covers: R-FOO-003\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given the foo module\n"
-        "When bar_value is called\n"
-        "Then it returns 1\n"
+        "Given the number 1\n"
+        "When bar_value is called with it\n"
+        "Then it returns 2\n"
         "```\n",
     )
-
     write(
         repo_root / "gen" / "foo" / "foo.py",
-        "def bar_value():\n"
-        "    return 1\n",
+        "def bar_value(x):\n"
+        "    return x + 1\n",
     )
-
-    assembler_source = (
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    with open(" + repr(str(assembler_log)) + ", 'a', encoding='utf-8') as fh:\n"
         "        fh.write(criterion_id + '\\n')\n"
@@ -96,69 +88,61 @@ def build_fixture(repo_root, assembler_log):
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
         "        'covers': 'R-FOO-003',\n"
-        "        'criterion_text': 'criterion text for ' + criterion_id,\n"
-        "        'requirement_text': " + repr("**R-FOO-003** - `bar_value()` MUST return 1.") + ",\n"
-        "        'interface': " + repr("bar_value() -> int") + ",\n"
-        "        'glossary': " + repr("Glossary") + ",\n"
+        "        'criterion_text': 'Given the number 1 When bar_value is called Then it returns 2',\n"
+        "        'requirement_text': 'bar_value(x) MUST return x + 1.',\n"
+        "        'interface': 'bar_value(x)',\n"
+        "        'glossary': '',\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': '',\n"
         "        'fixtures': {},\n"
-        "    }\n"
+        "    }\n",
     )
     write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source,
-    )
-
-    probe_source = (
+        repo_root / "gen" / "test-probe" / "test_probe.py",
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
+        "\n"
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
+        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
+        "    return _Report()\n",
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source)
 
 
 def make_test_author(author_log):
-    content = (
+    test_source = (
         "import foo\n"
         "\n"
+        "\n"
         "def test_bar_value():\n"
-        "    assert foo.bar_value() == 1\n"
+        "    assert foo.bar_value(1) == 2\n"
     )
 
-    def test_author_stub(bundle):
-        if isinstance(bundle, dict):
-            cid = bundle.get("criterion_id")
-        else:
-            try:
-                cid = bundle["criterion_id"]
-            except Exception:
-                cid = getattr(bundle, "criterion_id", None)
+    def author(bundle):
+        crit = field(bundle, "criterion_id")
         with open(author_log, "a", encoding="utf-8") as fh:
-            fh.write(str(cid) + "\n")
+            fh.write(json.dumps({"criterion_id": crit}) + "\n")
         return {
             "component_id": "comp-foo",
-            "criterion_id": cid,
-            "model": "stub-model",
+            "criterion_id": crit,
+            "model": "stand-in",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
+            "model_call_error": None,
             "file": {
                 "path": "verification/foo/generated-test/test_ac_foo_003b.py",
-                "content": content,
+                "content": test_source,
             },
-            "model_call_error": None,
             "repair_attempts": 0,
             "probe_findings": [],
         }
 
-    return test_author_stub
+    return author
 
 
 def test_criterion_id_with_letter_suffix_passed_unchanged(tmp_path):
@@ -168,7 +152,6 @@ def test_criterion_id_with_letter_suffix_passed_unchanged(tmp_path):
     logs.mkdir()
     assembler_log = logs / "assembler.log"
     author_log = logs / "author.log"
-
     build_fixture(repo_root, assembler_log)
 
     report = verifier_orchestrator.verify(
@@ -176,21 +159,26 @@ def test_criterion_id_with_letter_suffix_passed_unchanged(tmp_path):
     )
 
     criteria = field(report, "criteria")
-    ids = [field(c, "id") for c in criteria]
-    assert ids == [CRITERION_ID], ids
-
+    assert len(criteria) == 1
     entry = criteria[0]
     assert field(entry, "id") == "AC-FOO-003b"
-    assert field(entry, "kind") == "generated-test"
 
-    # test_author was called, with a bundle for "AC-FOO-003b".
+    # test_author was called, with a bundle assembled for "AC-FOO-003b"
     assert author_log.is_file(), "test_author was never called"
-    author_ids = [l for l in author_log.read_text(encoding="utf-8").splitlines() if l]
-    assert author_ids, "test_author was never called"
-    assert all(i == "AC-FOO-003b" for i in author_ids), author_ids
+    author_calls = [
+        json.loads(line)
+        for line in author_log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert author_calls, "test_author was never called"
+    assert all(c["criterion_id"] == "AC-FOO-003b" for c in author_calls)
 
-    # The bundle was assembled by assemble_criterion for "AC-FOO-003b" exactly.
+    # assemble_criterion was asked for exactly "AC-FOO-003b", never altered
     assert assembler_log.is_file(), "assemble_criterion was never called"
-    assembled_ids = [l for l in assembler_log.read_text(encoding="utf-8").splitlines() if l]
+    assembled_ids = [
+        line
+        for line in assembler_log.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     assert assembled_ids, "assemble_criterion was never called"
-    assert all(i == "AC-FOO-003b" for i in assembled_ids), assembled_ids
+    assert all(i == "AC-FOO-003b" for i in assembled_ids)
