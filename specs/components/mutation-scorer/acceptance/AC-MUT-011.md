@@ -5,7 +5,9 @@ Kind: generated-test
 
 A *marker* is a file outside `repo_root` whose path is written into the
 test's source. The scenarios call `score` with `HOTDOCS_MUTATION_JOBS`
-set to `1`, and set `mutation_scorer.os.getloadavg` (with pytest's
+set to `1` and `HOTDOCS_CONTAINED` set to `1` (with pytest's
+`monkeypatch`), so no run gets the macOS write rule and a run may write
+the marker, and set `mutation_scorer.os.getloadavg` (with pytest's
 `monkeypatch`) to return the load each names, `os.cpu_count()` being the
 real one. `gen/qux/qux.py` is exactly `def a(x):\n    return x + 1\n`.
 

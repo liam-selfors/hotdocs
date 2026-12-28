@@ -48,8 +48,12 @@ temporary `repo_root`, so no real environment (Node) is needed:
   needed. The asset file itself need not exist.
 - `<repo_root>/gen/foo/.provenance.json`: the manifest, with
   `spec_bundle_hash`, `gate_versions` `{}`, `verification_report`
-  `{"criteria": []}`, `license_scan` and `secret_scan` `{}`, and
-  `assets` as the scenario gives.
+  `{"criteria": []}`, `license_scan` and `secret_scan` `{}`,
+  `assets` as the scenario gives, `drivers` `[]`, `depends_on` `[]`
+  (and comp-foo's frontmatter `depends_on: []`), and
+  `spec_bundle_parts`, `indirect_code` and `testing_hash` `null`. None
+  of these makes a check before `R-PROVCHECK-009` miss; a criterion's
+  hit or miss rests on what its scenario changes.
 
 Unless a scenario says otherwise, `provision` reports `ok` true and
 `versions` `{"fakec": "2.0.0"}`, and the expected assets value E is
@@ -60,8 +64,14 @@ and `kind_fake.py`'s bytes.
 For `current_provenance_key`, also plant the dependency stand-ins
 `interface/library.md` lists, as `AC-PROVCHECK-009` does.
 
-A kind named in no `specs/asset-kinds/` file and no `gen/kind-<kind>/`
-directory, here or in the tool, is unknown (`nokind`).
+A kind with no `specs/architecture/asset-kind-<kind>.md` and no
+`gen/kind-<kind>/` directory, here or in the tool, is unknown (`nokind`).
+
+The real `run-environment` is used. When a kind's `provision` reports
+`ok` false, `prepare` stops there, calling no later adapter (the
+`python` kind first, then declared kinds in order), and its
+`failure_message` is that `reason` verbatim; a kind with no adapter
+gives `unknown asset kind: <kind>`.
 
 ## Code and record copies
 
@@ -72,8 +82,13 @@ manifest a criterion writes to `gen/foo/.provenance.json` has
 are written to `verification/foo/.provenance.json` (`D449`), whenever
 the scenario writes or rewrites the `gen/` copy.
 
-`AC-PROVCHECK-021` plants no stand-in for `provenance-writer`, so the
-checker uses the tool root's. The test loads that same module by path,
+No criterion plants a stand-in for `provenance-writer`, so the checker
+uses the tool root's `code_files`, which lists every file under
+`gen/foo/` (the manifest aside) and `verification/foo/generated-test/`.
+After a scenario plants `gen/foo/foo.py`, the reason is `code differs`
+and `code_changes` lists it; a missing `verification/foo/.provenance.json`
+while the `gen/` copy is present is `records differ`. For
+`AC-PROVCHECK-021`, The test loads that same module by path,
 `gen/provenance-writer/provenance_writer.py` under the directory that
 holds the `gen/` directory of the imported `provenance_checker`
 module's `__file__`, and takes its `code_files("comp-foo", repo_root)`
@@ -81,8 +96,9 @@ after planting the scenario's files. Its manifest's
 `spec_bundle_parts` is `null` and `check_provenance` is called with
 none, so `dependency code differs` and `hash formula differs`
 (`R-PROVCHECK-011`, `R-PROVCHECK-012`) never come from the spec hash:
-another `spec_bundle_hash` is `spec_bundle_hash differs`, and
-`code_changes` is listed with it.
+another `spec_bundle_hash`, of any form, is `spec_bundle_hash differs`,
+and `code_changes` is listed with it. The same holds in every criterion
+whose manifest has `spec_bundle_parts` `null`.
 
 ## Stand-ins
 

@@ -17,4 +17,11 @@ after the first (`python`) entry; each kind's adapter is found by
 parent of the nearest directory named `gen` above this module's own
 file.
 
+`score` loads `run-environment` by path, never by name:
+`<repo_root>/gen/run-environment/run_environment.py`, or, when that
+file doesn't exist, the tool root's. It loads it once per `score` call
+and calls its `containment`, `signalling_lines`, `kill_tree` and
+`end_marked` as attributes of that loaded module, with no copies of its
+own.
+
 Implements: `specs/architecture/mutation-runs.md`, `specs/architecture/asset-kinds.md`, `specs/architecture/run-environment.md`, `specs/architecture/shared-code.md`

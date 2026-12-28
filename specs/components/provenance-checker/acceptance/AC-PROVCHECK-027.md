@@ -4,11 +4,14 @@ Covers: R-PROVCHECK-009
 Kind: generated-test
 
 Fixture and the expected value E: `testing.md`, "The fake `python`
-adapter" and "A fake asset kind". The manifest has spec_bundle_hash H,
+adapter", "A fake asset kind" and "Code and record copies". comp-foo
+declares `assets: [fake:static/a.fake]`; the python adapter reports ok
+true, and only the fake kind's `provision` reports ok false. The manifest has spec_bundle_hash H,
 assets E, and a `verification_report` `{"overall": "pass"}`,
 `license_scan` `{"blocked": false}` and `secret_scan`
 `{"flagged": false}`; the fake adapter's provision reports ok false and
-reason "fake engine is not running".
+reason "fake engine is not running", so `prepare`'s
+`failure_message` is that reason.
 
 ```gherkin
 Given that manifest

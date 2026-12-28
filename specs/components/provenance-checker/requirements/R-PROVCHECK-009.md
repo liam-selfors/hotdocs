@@ -21,3 +21,11 @@
   `environment_error` its `failure_message`, and `verification_report`,
   `license_scan` and `secret_scan` the manifest's own, as on a hit
   (`D448`, `D468`).
+  A component is sealed here exactly when its `component.md` frontmatter
+  has the line `sealed: true`, whatever else it holds or lacks; an absent
+  `component.md` declares no assets and no drivers, is not sealed, and
+  by its absence alone never makes `check_provenance` miss or raise. The
+  judge check misses with `llm-judge results not trusted` only when the
+  manifest's `verification_report.criteria` holds an `llm-judge` entry
+  and `R-PROVCHECK-002` doesn't trust it; a report with no `criteria`, or
+  an empty one, passes it.
