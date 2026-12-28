@@ -1,6 +1,4 @@
-# hotdocs-criterion: sha256:3d002e7364b1864c16deb39e3d0ae1fb1859c5e1131f7a307ee9cdb97ad72e1f
-"""AC-PROV-015: main(argv) implements the provenance-writer CLI contract (R-PROV-015)."""
-
+# hotdocs-criterion: sha256:d7b9bb8195108e90bff07ef0226a50a88ef3455c0161bca4a790cd995c3ee712
 import io
 import json
 import sys
@@ -10,37 +8,20 @@ import pytest
 import provenance_writer
 
 
-def _verification_report():
-    return {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
-        "interface_drift": False,
-        "interface_drift_findings": [],
-        "mutation_score": 1.0,
-        "mutation_error": None,
-        "mutation_threshold": 0.8,
-        "mutation_mutants": 1,
-        "mutation_killed": 1,
-        "mutation_survivors": [],
-        "assets": [],
-        "drivers": [],
-        "overall": "pass",
-    }
+def _hash(ch):
+    return "sha256:" + ch * 64
 
 
-def _valid_document():
+def _valid_doc():
     return {
         "component_id": "comp-foo",
         "generation_result": {
             "component_id": "comp-foo",
-            "spec_bundle_hash": "sha256:" + "a" * 64,
+            "spec_bundle_hash": _hash("a"),
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
-            "files": {"foo.py": "x = 1\n"},
+            "files": {"foo.py": "def f():\n    return 1\n"},
             "model_call_error": None,
             "refused": None,
             "retry_feedback": None,
@@ -50,7 +31,25 @@ def _valid_document():
             "tool_calls": 0,
             "isolation": None,
         },
-        "verification_report": _verification_report(),
+        "verification_report": {
+            "component_id": "comp-foo",
+            "criteria": [
+                {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+            ],
+            "requirement_results": {"R-FOO-001": "pass"},
+            "interface_drift": False,
+            "interface_drift_findings": [],
+            "mutation_score": 1.0,
+            "mutation_error": None,
+            "mutation_threshold": 0.8,
+            "mutation_mutants": 1,
+            "mutation_killed": 1,
+            "mutation_survivors": [],
+            "assets": [],
+            "drivers": [],
+            "containment": None,
+            "overall": "pass",
+        },
         "license_scan_result": {},
         "secret_scan_result": {},
         "provenance_hit": False,
@@ -65,80 +64,101 @@ def _set_stdin(monkeypatch, text):
     monkeypatch.setattr(sys, "stdin", stream)
 
 
-def _manifest_paths(root):
-    return [
+def _manifests(root):
+    return (
         root / "gen" / "foo" / ".provenance.json",
         root / "verification" / "foo" / ".provenance.json",
-    ]
+    )
 
 
-def test_valid_document_with_repo_root_equals_form(tmp_path, monkeypatch):
+def _files_under(root):
+    return [p for p in root.rglob("*") if p.is_file()]
+
+
+@pytest.fixture
+def workdirs(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
-    rc = provenance_writer.main(["provenance", "write", "comp-foo", "--repo-root=" + str(repo)])
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    return repo, cwd
+
+
+def test_valid_document_equals_form_returns_0_and_writes_both(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
+    rc = provenance_writer.main(
+        ["provenance", "write", "comp-foo", "--repo-root=" + str(repo)]
+    )
     assert rc == 0
-    for path in _manifest_paths(repo):
-        assert path.is_file(), path
+    for path in _manifests(repo):
+        assert path.is_file()
+    assert _files_under(cwd) == []
 
 
-def test_missing_license_scan_result_returns_1_and_writes_nothing(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    monkeypatch.chdir(tmp_path)
-    doc = _valid_document()
+def test_valid_document_space_form_returns_0_and_writes_both(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
+    rc = provenance_writer.main(
+        ["provenance", "write", "comp-foo", "--repo-root", str(repo)]
+    )
+    assert rc == 0
+    for path in _manifests(repo):
+        assert path.is_file()
+    assert _files_under(cwd) == []
+
+
+def test_missing_license_scan_result_returns_1_and_writes_nothing(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    doc = _valid_doc()
     del doc["license_scan_result"]
     _set_stdin(monkeypatch, json.dumps(doc))
-    rc = provenance_writer.main(["provenance", "write", "comp-foo", "--repo-root=" + str(repo)])
+    rc = provenance_writer.main(
+        ["provenance", "write", "comp-foo", "--repo-root=" + str(repo)]
+    )
     assert rc == 1
-    for path in _manifest_paths(repo):
-        assert not path.exists(), path
-    for path in _manifest_paths(tmp_path):
-        assert not path.exists(), path
+    for path in _manifests(repo):
+        assert not path.exists()
+    assert _files_under(repo) == []
+    assert _files_under(cwd) == []
 
 
-def test_missing_component_id_returns_2(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
+def test_missing_component_id_returns_2(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
     rc = provenance_writer.main(["provenance", "write"])
     assert rc == 2
+    assert _files_under(cwd) == []
 
 
-def test_unknown_flag_returns_2(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
+def test_unknown_flag_returns_2(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
     rc = provenance_writer.main(["provenance", "write", "comp-foo", "--bogus-flag"])
     assert rc == 2
+    assert _files_under(cwd) == []
 
 
-def test_malformed_json_returns_2(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, "{ this is not json")
+def test_malformed_json_returns_2(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, "{not valid json")
     rc = provenance_writer.main(["provenance", "write", "comp-foo"])
     assert rc == 2
+    assert _files_under(cwd) == []
 
 
-def test_valid_document_with_repo_root_space_form(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
-    rc = provenance_writer.main(["provenance", "write", "comp-foo", "--repo-root", str(repo)])
-    assert rc == 0
-    for path in _manifest_paths(repo):
-        assert path.is_file(), path
-
-
-def test_repo_root_without_value_returns_2(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
+def test_repo_root_without_value_returns_2(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
     rc = provenance_writer.main(["provenance", "write", "comp-foo", "--repo-root"])
     assert rc == 2
+    assert _files_under(cwd) == []
 
 
-def test_second_positional_returns_2(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    _set_stdin(monkeypatch, json.dumps(_valid_document()))
+def test_second_positional_returns_2(workdirs, monkeypatch):
+    repo, cwd = workdirs
+    _set_stdin(monkeypatch, json.dumps(_valid_doc()))
     rc = provenance_writer.main(["provenance", "write", "comp-foo", "comp-bar"])
     assert rc == 2
+    assert _files_under(cwd) == []

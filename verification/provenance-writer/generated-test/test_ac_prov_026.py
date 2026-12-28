@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9b8e334bd870dab05985a1a0e11f9a16bdd44e5660e13d2186fb3ba6eaffb628
+# hotdocs-criterion: sha256:79a06814084842cb3a04ceb9508915e416ef8765576b0ab25f29059a6b1876eb
 import json
 
 import provenance_writer
@@ -32,11 +32,11 @@ D = {
 
 
 def _read_manifest(path):
-    assert path.is_file(), "manifest not written at " + str(path)
+    assert path.is_file(), "expected manifest at " + str(path)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
+def test_minimal_call_manifest_validates(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",
@@ -55,7 +55,7 @@ def test_minimal_call_manifest_validates_against_schema(asset_runner, tmp_path):
     assert run("validate", [manifest]) == []
 
 
-def test_full_call_both_manifests_validate_against_schema(asset_runner, tmp_path):
+def test_full_call_both_manifests_validate(asset_runner, tmp_path):
     run = asset_runner("schemas/manifest.schema.json")
     inputs = {
         "component_id": "comp-foo",

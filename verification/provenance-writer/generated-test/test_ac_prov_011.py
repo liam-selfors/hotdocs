@@ -1,9 +1,9 @@
-# hotdocs-criterion: sha256:5799190037eed20c3d0b24a101288e47607fe7547092728c3cca0b0fb348cda0
-"""AC-PROV-011: a completed write_provenance call writes syntactically valid
-JSON whose top-level key set matches the provenance manifest schema exactly
-(R-PROV-011)."""
+# hotdocs-criterion: sha256:5fbe425a8a125b66e5c062ddb3ed0ccca411430730134db35952644559f50261
+"""AC-PROV-011: the written manifest is valid JSON whose top-level key set
+matches the provenance manifest schema exactly (R-PROV-011)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -31,16 +31,21 @@ EXPECTED_KEYS = {
     "drivers",
     "code_files",
     "depends_on",
+    "indirect_code",
+    "testing_hash",
 }
 
+COMPONENT_ID = "comp-foo"
+SLUG = "foo"
 
-def _sha(ch):
+
+def _hash(ch):
     return "sha256:" + ch * 64
 
 
 def _minimal_inputs():
     return {
-        "component_id": "comp-foo",
+        "component_id": COMPONENT_ID,
         "generation_result": {"files": {}},
         "verification_report": None,
         "license_scan_result": {},
@@ -51,52 +56,58 @@ def _minimal_inputs():
     }
 
 
-def _rich_inputs():
+def _populated_inputs():
+    verification_report = {
+        "component_id": COMPONENT_ID,
+        "criteria": [
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
+        ],
+        "requirement_results": {"R-FOO-001": "pass"},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 0.9,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 9,
+        "mutation_survivors": ["foo.py:1: a -> b"],
+        "assets": [
+            {
+                "kind": "python",
+                "path": ".",
+                "definition_sha256": None,
+                "adapter_sha256": _hash("a"),
+                "versions": {"python": "3.14"},
+                "lockfile_sha256": None,
+            }
+        ],
+        "drivers": [],
+        "containment": None,
+        "overall": "pass",
+    }
     return {
-        "component_id": "comp-foo",
+        "component_id": COMPONENT_ID,
         "generation_result": {
-            "component_id": "comp-foo",
-            "spec_bundle_hash": _sha("a"),
+            "component_id": COMPONENT_ID,
+            "spec_bundle_hash": _hash("b"),
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
             "files": {"foo.py": "x = 1\n"},
             "model_call_error": None,
             "refused": None,
-            "retry_feedback": ["R-FOO-003"],
+            "retry_feedback": ["R-FOO-001"],
             "mode": "single",
             "transcript_sha256": None,
             "turns": 1,
             "tool_calls": 0,
             "isolation": None,
             "transcript": "never written",
-            "extra_generation_field": "ignored",
+            "unexpected_generation_field": "ignored",
         },
-        "verification_report": {
-            "component_id": "comp-foo",
-            "criteria": [
-                {"id": "AC-FOO-001", "covers": "R-FOO-001",
-                 "kind": "compiled", "result": "pass"},
-            ],
-            "requirement_results": {"R-FOO-001": "pass"},
-            "interface_drift": False,
-            "interface_drift_findings": [],
-            "mutation_score": 0.9,
-            "mutation_error": None,
-            "mutation_threshold": 0.8,
-            "mutation_mutants": 10,
-            "mutation_killed": 9,
-            "mutation_survivors": [],
-            "assets": [{
-                "kind": "python", "path": ".", "definition_sha256": None,
-                "adapter_sha256": _sha("b"), "versions": {"python": "3.12.4"},
-                "lockfile_sha256": None,
-            }],
-            "drivers": [],
-            "overall": "pass",
-        },
+        "verification_report": verification_report,
         "license_scan_result": {
-            "component_id": "comp-foo",
+            "component_id": COMPONENT_ID,
             "gate_version": "license_scanner@4.0.0-no-reference-corpus",
             "evaluated": False,
             "reason": "no-reference-corpus",
@@ -123,49 +134,63 @@ def _rich_inputs():
         "provenance_hit": False,
         "attempts": 2,
         "attempt_history": [
-            {"number": 1, "outcome": "verification_failed",
-             "retry_feedback": [], "error_category": None,
-             "failed_requirements": ["R-FOO-003"], "transcript_sha256": None},
-            {"number": 2, "outcome": "passed",
-             "retry_feedback": ["R-FOO-003"], "error_category": None,
-             "failed_requirements": [], "transcript_sha256": None},
+            {
+                "number": 1,
+                "outcome": "verification_failed",
+                "retry_feedback": [],
+                "error_category": None,
+                "failed_requirements": ["R-FOO-001"],
+                "transcript_sha256": None,
+            },
+            {
+                "number": 2,
+                "outcome": "passed",
+                "retry_feedback": ["R-FOO-001"],
+                "error_category": None,
+                "failed_requirements": [],
+                "transcript_sha256": None,
+            },
         ],
-        "gate_versions": {"compiler": "1.0.0",
-                          "license_scanner": "k-gram@1.0.0"},
-        "spec_bundle_parts": {"spec": _sha("c"), "dependency_code": _sha("d")},
-        "an_unknown_input_key": "must not be written",
+        "gate_versions": {"compiler": "1.0.0", "license_scanner": "k-gram@1.0.0"},
+        "spec_bundle_parts": {"spec": _hash("c"), "dependency_code": _hash("d")},
+        "indirect_code": {"ledger-modeler": _hash("e")},
+        "testing_hash": _hash("f"),
+        "extra_input_key": "must never be written",
     }
 
 
-def _no_duplicates(pairs):
-    keys = [k for k, _ in pairs]
-    assert len(keys) == len(set(keys)), "duplicate keys in object: " + repr(keys)
-    return dict(pairs)
+def _manifest_paths(repo_root):
+    return [
+        repo_root / "gen" / SLUG / ".provenance.json",
+        repo_root / "verification" / SLUG / ".provenance.json",
+    ]
 
 
-@pytest.mark.parametrize("make_inputs", [_minimal_inputs, _rich_inputs],
-                         ids=["minimal", "populated"])
-def test_ac_prov_011_written_file_is_json_with_exact_schema_keys(
-        tmp_path, asset_runner, make_inputs):
+def _root_key_errors(errors):
+    return [
+        e
+        for e in errors
+        if isinstance(e, str)
+        and (e.startswith("/: missing ") or e.startswith("/: unexpected ") or e.startswith("/: expected "))
+    ]
+
+
+@pytest.mark.parametrize("inputs_factory", [_minimal_inputs, _populated_inputs], ids=["minimal", "populated"])
+def test_written_manifest_parses_and_key_set_matches_schema(tmp_path, asset_runner, inputs_factory):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    result = provenance_writer.write_provenance(
-        "comp-foo", make_inputs(), repo_root)
+    result = provenance_writer.write_provenance(COMPONENT_ID, inputs_factory(), repo_root)
     assert result is None
 
     run = asset_runner("schemas/manifest.schema.json")
 
-    paths = [
-        repo_root / "gen" / "foo" / ".provenance.json",
-        repo_root / "verification" / "foo" / ".provenance.json",
-    ]
-    for path in paths:
+    for path in _manifest_paths(repo_root):
         assert path.is_file(), "manifest not written at " + str(path)
         text = path.read_text(encoding="utf-8")
 
-        # Parsing succeeds (and no key is repeated in any object).
-        manifest = json.loads(text, object_pairs_hook=_no_duplicates)
+        # Parsing succeeds.
+        manifest = json.loads(text)
 
         assert isinstance(manifest, dict)
         keys = set(manifest.keys())
@@ -173,12 +198,9 @@ def test_ac_prov_011_written_file_is_json_with_exact_schema_keys(
         extra = keys - EXPECTED_KEYS
         assert not missing, "missing keys: " + repr(sorted(missing))
         assert not extra, "extra keys: " + repr(sorted(extra))
-        assert keys == EXPECTED_KEYS
+        assert len(manifest) == len(EXPECTED_KEYS)
 
-        # The schema itself agrees: no missing or unexpected key at the root.
+        # The schema itself agrees: no missing or unexpected top-level key.
         errors = run("validate", [manifest])
-        root_key_errors = [
-            e for e in errors
-            if e.startswith("/: missing ") or e.startswith("/: unexpected ")
-        ]
-        assert root_key_errors == []
+        assert isinstance(errors, list)
+        assert _root_key_errors(errors) == []

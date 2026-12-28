@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:ee0dc5ec6abe1c405fb4d25ea3e5513cd993ce45bd16e818ba0b39e781933569
+# hotdocs-criterion: sha256:0e4f108abffe74bbf1d4b56b1aad02b62938108d6231afbfb19f86c7dcc6b939
 """AC-PROV-027 (covers R-PROV-024): schemas/manifest.schema.json validates
-exactly the manifest shape, reporting exactly the expected errors."""
+exactly the provenance manifest shape, place by place."""
 
 import copy
 
@@ -9,7 +9,37 @@ import pytest
 import provenance_writer  # noqa: F401  (the component under test)
 
 
+REQUIRED = [
+    "spec_bundle_hash",
+    "spec_bundle_parts",
+    "model_pin",
+    "prompt_version",
+    "retry_feedback",
+    "generation",
+    "attempts",
+    "attempt_history",
+    "pipeline_version",
+    "gate_versions",
+    "provenance_hit",
+    "generated_at",
+    "verification_run_id",
+    "verification_report",
+    "license_scan",
+    "secret_scan",
+    "assets",
+    "drivers",
+    "code_files",
+    "depends_on",
+    "indirect_code",
+    "testing_hash",
+]
+
 P = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+
+
+def _hash(ch):
+    return "sha256:" + ch
+
 
 A = {
     "number": 1,
@@ -23,14 +53,14 @@ S = {
     "kind": "python",
     "path": ".",
     "definition_sha256": None,
-    "adapter_sha256": "sha256:a",
+    "adapter_sha256": _hash("a"),
     "versions": {"python": "3.14"},
     "lockfile_sha256": None,
 }
 D = {
     "name": "browser",
     "definition_sha256": None,
-    "adapter_sha256": "sha256:b",
+    "adapter_sha256": _hash("b"),
     "versions": {},
     "lockfile_sha256": None,
 }
@@ -62,32 +92,30 @@ M = {
     "secret_scan": {},
     "assets": [S],
     "drivers": [D],
-    "code_files": {"gen/foo/foo.py": "sha256:c"},
+    "code_files": {"gen/foo/foo.py": _hash("c")},
     "depends_on": [],
+    "indirect_code": None,
+    "testing_hash": None,
 }
 
 
-def m():
-    return copy.deepcopy(M)
-
-
 def m_with(key, value):
-    instance = m()
+    instance = copy.deepcopy(M)
     instance[key] = value
     return instance
 
 
-def m_all_none():
-    return {k: None for k in M}
+def every_value_none(obj):
+    return {k: None for k in obj}
 
 
 CASES = [
-    ("valid", lambda: m(), []),
+    ("valid", lambda: copy.deepcopy(M), []),
     ("none", lambda: None, ["/: expected object"]),
-    ("empty", lambda: {}, ["/: missing " + k for k in M]),
+    ("empty", lambda: {}, ["/: missing " + k for k in REQUIRED]),
     (
         "every_value_none",
-        m_all_none,
+        lambda: every_value_none(M),
         [
             "/generation: expected object",
             "/attempts: expected integer",
@@ -105,7 +133,7 @@ CASES = [
             "/depends_on: expected array",
         ],
     ),
-    ("extra_key", lambda: m_with("extra", 1), ["/: unexpected extra"]),
+    ("extra", lambda: m_with("extra", 1), ["/: unexpected extra"]),
     (
         "retry_feedback_item",
         lambda: m_with("retry_feedback", [None]),
@@ -115,6 +143,21 @@ CASES = [
         "gate_versions_value",
         lambda: m_with("gate_versions", {"generator": None}),
         ["/gate_versions/generator: expected string"],
+    ),
+    (
+        "code_files_value",
+        lambda: m_with("code_files", {"a.py": None}),
+        ["/code_files/a.py: expected string"],
+    ),
+    (
+        "depends_on_item",
+        lambda: m_with("depends_on", [None]),
+        ["/depends_on/0: expected string"],
+    ),
+    (
+        "indirect_code_value",
+        lambda: m_with("indirect_code", {"ledger": None}),
+        ["/indirect_code/ledger: expected string"],
     ),
     (
         "generated_at_pattern",
@@ -144,18 +187,19 @@ CASES = [
     ),
     (
         "spec_bundle_parts_extra",
-        lambda: m_with(
-            "spec_bundle_parts", {"spec": "s", "dependency_code": "d", "x": 1}
-        ),
+        lambda: m_with("spec_bundle_parts", {"spec": "s", "dependency_code": "d", "x": 1}),
         ["/spec_bundle_parts: unexpected x"],
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    "name,build,expected", CASES, ids=[c[0] for c in CASES]
+    "build, expected",
+    [(c[1], c[2]) for c in CASES],
+    ids=[c[0] for c in CASES],
 )
-def test_manifest_schema_validate(asset_runner, name, build, expected):
+def test_ac_prov_027_manifest_schema(asset_runner, build, expected):
     run = asset_runner("schemas/manifest.schema.json")
-    result = run("validate", [build()])
-    assert result == expected, (name, result)
+    instance = build()
+    result = run("validate", [instance])
+    assert list(result) == expected
