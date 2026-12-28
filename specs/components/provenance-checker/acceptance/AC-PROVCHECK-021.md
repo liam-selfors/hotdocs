@@ -12,6 +12,9 @@ assets [P], drivers [] and code_files provenance-writer's
 code_files("comp-foo", repo_root), written to both gen/foo/ and
 verification/foo/ before any change below.
 
+Only "Given also" goes on from the scenario before it; every other
+scenario starts again from the files and manifests above.
+
 ```gherkin
 When check_provenance("comp-foo", "H", {}, repo_root) is called
 Then hit is true and code_changes == []
@@ -26,8 +29,8 @@ When check_provenance is called
 Then reason is "code differs" and code_changes is ["gen/foo/foo.py",
   "verification/foo/generated-test/test_ac_foo_001.py"]
 
-Given instead verification/foo/.provenance.json replaced with another
-  component's manifest
+Given instead verification/foo/.provenance.json replaced with the same
+  manifest but verification_run_id "bar-attempt-1"
 When check_provenance is called
 Then reason is "records differ" and code_changes == []
 

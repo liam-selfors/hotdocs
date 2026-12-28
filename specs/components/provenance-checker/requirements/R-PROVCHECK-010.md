@@ -9,4 +9,6 @@
   is `hotdocs`' own machinery for running the asset or driver, like a new
   verifier, so its committed code is re-run under it, not regenerated;
   its `kind`, `path` or `name` and `definition_sha256` still match
-  (`D395`). Any other difference keeps its reason.
+  (`D395`). Any other difference keeps its reason:
+  a manifest with no `drivers`, or `null`, compares as `[]`, so a
+  component that declares a driver misses with `drivers differ`.

@@ -32,11 +32,12 @@ Then every component under specs/components/ is checked via
 
 Given a repo_root with an empty specs/components/ and no gen/ directory
 When check_readiness(repo_root) is called
-Then the tool's own provenance-checker is loaded, and the report is
-  ready, with scope whole-corpus and an empty components map
+Then it does not raise for the missing gen/ directory (a dependency it
+  loads comes from the tool's own), and the report is ready, with scope whole-corpus and an empty components map
 
 Given a provenance-checker hit carrying a verification_report whose
-  requirement_results is {"R-FOO-001": "pass", "R-FOO-002": "fail"}
+  overall is "fail" and requirement_results is {"R-FOO-001": "pass",
+  "R-FOO-002": "fail"}
 When check_readiness is called
 Then that component is reported as not ready, and its
   not_ready_reasons entry contains the component id, "verification",

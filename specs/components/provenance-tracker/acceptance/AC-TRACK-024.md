@@ -8,9 +8,9 @@ current_provenance_key, check_provenance and check_sealed_provenance
 (`interface/library.md`); the corpus has the one component comp-foo,
 with no `testing.md`; a component's dependencies are its frontmatter
 `depends_on`, a list of full ids such as `[comp-mid]`. current_provenance_key
-returns an `indirect_code` of `{}` and a `testing_hash` of `null`, and
-the committed manifest `gen/foo/.provenance.json` holds `indirect_code`
-`{}` and no `testing_hash`, which match, so `R-TRACK-023` finds nothing
+returns an `indirect_code` of `{}` and a `testing_hash` of `"sha256:e"`,
+and the committed manifest `gen/foo/.provenance.json` holds the same
+two values, which match, so `R-TRACK-023` finds nothing
 stale and calls no `criterion_headers`. `R-TRACK-022` would run a
 component again exactly when a key of its key's `indirect_code` has a
 value that differs from, or is missing in, the manifest's; its cause
@@ -40,7 +40,7 @@ Given the first result, the corpus also holding comp-mid (depends_on
   check_provenance returning for comp-mid and comp-bar hit true,
   verification_report {"overall": "pass"} and license_scan
   {"blocked": false}, their keys' and manifests' indirect_code {} and
-  testing_hash null, neither with a testing.md, and
+  testing_hash "sha256:e", neither with a testing.md, and
   comp-foo's key's indirect_code {"bar": "sha256:1"} while its
   manifest's is {}
 When check_readiness(repo_root) is called

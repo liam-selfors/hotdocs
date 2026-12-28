@@ -9,7 +9,8 @@ Fixture, P and E: `testing.md`. `repo_root` is also a git repository:
 and each commit is `git add -A` then `git commit -q -m c`. comp-foo's component.md also has
 `depends_on: [comp-bar]`, and gen/bar/bar.py holds "x = 1\n" and
 gen/bar/.provenance.json "{}". The manifest has spec_bundle_hash H, no
-spec_bundle_parts, gate_versions {"verifier": "v@1"} and assets E,
+spec_bundle_parts, depends_on ["comp-bar"], gate_versions
+{"verifier": "v@1"} and assets E,
 written to both gen/foo/ and verification/foo/. Every file planted is
 committed together.
 

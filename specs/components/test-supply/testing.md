@@ -30,3 +30,10 @@ or `None`) as the criterion says.
 
 The component is `comp-foo`, its criterion `AC-FOO-001`; its committed
 test is `<repo_root>/verification/foo/generated-test/test_ac_foo_001.py`.
+
+## Hash values
+
+A test builds every value of 40 or more hex digits in code from one
+repeated character, such as `"sha256:" + "a" * 64`, never from mixed
+digits, repeated or not: the repository's secret scan reads such a
+literal as a secret. The hash of planted bytes is computed from them.

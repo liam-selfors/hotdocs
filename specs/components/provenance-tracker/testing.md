@@ -1,3 +1,5 @@
+Uses: `specs/architecture/stand-in-shapes.md`
+
 # Testing provenance-tracker
 
 **A corpus.** A component is `specs/components/<slug>/component.md` with
@@ -10,16 +12,17 @@ absent for none). A capability needs no file of its own.
 `gen/impact-analyzer/impact_analyzer.py`. They record calls outside
 `repo_root`.
 
-- A provenance-checker stand-in's `current_sealed_key` returns `None` and
-  its `current_provenance_key` an object with `spec_bundle_hash`,
-  `spec_bundle_parts`, `gate_versions`, `indirect_code` `{}` and
-  `testing_hash` `None`, unless a criterion says otherwise. A component
-  has a `gen/<slug>/.provenance.json` only when a criterion plants one;
-  with those defaults a missing one changes nothing (`R-TRACK-022`,
-  `R-TRACK-023`). A **passing hit** is `check_provenance` returning
-  `{"hit": True, "reason": None, "verification_report": {"overall":
-  "pass", "requirement_results": {}}, "license_scan": {"blocked": False},
-  "secret_scan": None, "environment_changes": []}`.
+- A provenance-checker stand-in's `current_sealed_key` returns `None`
+  and its `current_provenance_key` a key, unless a criterion says
+  otherwise. A **passing hit** is `check_provenance` returning a hit,
+  both as `stand-in-shapes.md` gives them; so are a miss, and a
+  verifier-orchestrator, license-scanner or secret-scanner stand-in's
+  result (V, L and S). A component has a `gen/<slug>/.provenance.json`
+  only when a criterion plants one. Without one, and without a
+  `testing.md`, `R-TRACK-022` and `R-TRACK-023` change nothing for a
+  key whose `indirect_code` is `{}`.
+- `impact-analyzer`'s report and its entries are read with dual
+  dict-or-attribute access, so a stand-in may return dicts.
 - An impact-analyzer stand-in's `compute_blast_radius` takes the
   documented parameters and returns `{"impacted": [{"component_id":
   "comp-foo", "reason": "direct", "via": None}],

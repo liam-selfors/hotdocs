@@ -31,7 +31,8 @@ Given verify returns overall "fail", and separately the license scan
   returns {"blocked": true}, and run_attempts returns passed true with a
   generation result with one file
 When run_component_gates is called
-Then the calls after check_provenance are, in order: verify, both scans, assemble,
+Then the calls after check_provenance are, in order:
+  open_contradictions, make_closures, verify, both scans, assemble,
   run_attempts, both scans, write_provenance, called once with the
   loop's generation result; reverified is false
 

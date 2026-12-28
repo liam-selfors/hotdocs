@@ -2,7 +2,7 @@
 
 **R-GATE-020** — On a non-sealed short-circuiting hit that `R-GATE-012`
   lets short-circuit, when the committed manifest's `testing_hash`
-  differs from the `ProvenanceKey`'s, or is absent or `null` while
+  is a string that differs from the `ProvenanceKey`'s, or is absent or `null` while
   `specs/components/<slug>/testing.md` exists, `run_component_gates`
   MUST call `spec-bundle-assembler`'s `criterion_headers(component_id,
   repo_root)` once (`D465`). The criteria checked are that dict's keys;

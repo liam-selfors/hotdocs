@@ -13,7 +13,9 @@ The faked verifier-orchestrator
 records its calls outside repo_root. The secret-scanner stand-in returns
 {"flagged": false, "matches": []}. check_provenance returns hit false, reason
 "environment differs" and environment_changes
-["python: python 3.13.18 -> 3.13.20"].
+["python: python 3.13.18 -> 3.13.20"], which the messages below give as
+it is, being the only entry. "No judge or test author" means that verify
+gets those two arguments and no keyword argument.
 
 ```gherkin
 Given verify returning {"overall": "pass", "requirement_results": {}}

@@ -29,7 +29,9 @@
   Nothing is recorded: this component writes no provenance, no attempt
   record and no other file for a re-run, so the next `check_readiness`
   finds the same miss. With `rerun_on_env_drift` false, or for any
-  other `reason`, a hit or a sealed component, neither call is made.
+  other `reason`, a hit or a sealed component, neither call is made, and
+  a miss keeps `R-TRACK-017`'s entry, for `environment differs`
+  `<id>: environment differs (<changes>) — hotdocs generate <id> re-verifies the committed code`.
   Both modules are loaded lazily, only when a component is first re-run
   (`D98`). `main` MUST accept `--rerun-on-env-drift`, which takes no
   value, as `interface/cli.md` says.
