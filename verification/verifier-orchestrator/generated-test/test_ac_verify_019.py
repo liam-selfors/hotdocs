@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:45440eb4a16eaa1bc22b1a77a4b81eae65417af715dc0a5e9c57cc132d3a79c6
+# hotdocs-criterion: sha256:65cef7b92d7751458c7d52b4dc04a18d617be376e0362459f8e10aa088ab9e24
+import json
 import shutil
 from pathlib import Path
 
@@ -9,61 +10,10 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(repo_root, rel, text):
-    path = Path(repo_root) / rel
+def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    return path
-
-
-def requirement_source(n):
-    rid = "R-FOO-00" + str(n)
-    return (
-        "# " + rid + "\n"
-        "\n"
-        "**" + rid + "** — `do_the_thing(x)` MUST return `x` unchanged.\n"
-    )
-
-
-def acceptance_source(n):
-    aid = "AC-FOO-00" + str(n)
-    rid = "R-FOO-00" + str(n)
-    return (
-        "# " + aid + "\n"
-        "\n"
-        "Covers: " + rid + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given a value 1\n"
-        "When do_the_thing is called with it\n"
-        "Then it returns 1\n"
-        "```\n"
-    )
-
-
-def characterization_source(second_passes, extra=""):
-    text = (
-        "def test_ac_foo_001_returns_value():\n"
-        "    assert 1 == 1\n"
-        "\n"
-        "\n"
-        "def test_ac_foo_001_other():\n"
-        "    assert 2 == 2\n"
-        "\n"
-        "\n"
-    )
-    if second_passes:
-        text += (
-            "def test_ac_foo_002_fails():\n"
-            "    assert True\n"
-        )
-    else:
-        text += (
-            "def test_ac_foo_002_fails():\n"
-            "    assert False, 'deliberately failing'\n"
-        )
-    return text + extra
 
 
 def assembler_source():
@@ -73,8 +23,8 @@ def assembler_source():
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
         "        'covers': 'R-' + criterion_id[3:],\n"
-        "        'criterion_text': 'Given a value When called Then returned',\n"
-        "        'requirement_text': 'do_the_thing returns x',\n"
+        "        'criterion_text': 'Given x When y Then z',\n"
+        "        'requirement_text': 'requirement',\n"
         "        'interface': 'do_the_thing(x)',\n"
         "        'glossary': '',\n"
         "        'dependency_interfaces': {},\n"
@@ -84,16 +34,63 @@ def assembler_source():
     )
 
 
-def build_fixture(repo_root, second_passes=False, criteria=(1, 2)):
-    repo_root = Path(repo_root)
+def add_criterion(repo_root, number):
+    comp = Path(repo_root) / "specs" / "components" / "foo"
+    rid = "R-FOO-" + number
+    aid = "AC-FOO-" + number
     write(
-        repo_root,
-        "specs/components/foo/component.md",
+        comp / "requirements" / (rid + ".md"),
+        "# " + rid + "\n\n**" + rid + "** — `do_the_thing(x)` MUST return x plus one.\n",
+    )
+    write(
+        comp / "acceptance" / (aid + ".md"),
+        "# " + aid + "\n\n"
+        "Covers: " + rid + "\n"
+        "Kind: generated-test\n\n"
+        "```gherkin\n"
+        "Given x is 1\n"
+        "When do_the_thing is invoked with 1\n"
+        "Then it returns 2\n"
+        "```\n",
+    )
+
+
+def characterization_source(fail_002, with_0031=False):
+    text = (
+        "def test_ac_foo_001_returns_value():\n"
+        "    assert 1 + 1 == 2\n"
+        "\n"
+        "\n"
+        "def test_ac_foo_001_other():\n"
+        "    assert 'a' * 2 == 'aa'\n"
+        "\n"
+        "\n"
+        "def test_ac_foo_002_fails():\n"
+    )
+    if fail_002:
+        text += "    assert 1 == 2\n"
+    else:
+        text += "    assert 2 == 2\n"
+    if with_0031:
+        text += (
+            "\n"
+            "\n"
+            "def test_ac_foo_0031_x():\n"
+            "    assert True\n"
+        )
+    return text
+
+
+def build_fixture(repo_root):
+    repo_root = Path(repo_root)
+    comp = repo_root / "specs" / "components" / "foo"
+    write(
+        comp / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team-foo]\n"
+        "owners: [team-a]\n"
         "depends_on: []\n"
         "sealed: true\n"
         "source_path: pipeline/foo/\n"
@@ -105,56 +102,57 @@ def build_fixture(repo_root, second_passes=False, criteria=(1, 2)):
         "\n"
         "Does the thing.\n",
     )
+    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        repo_root,
-        "specs/components/foo/interface/library.md",
+        comp / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
         "do_the_thing(x)\n"
         "```\n"
         "\n"
-        "`do_the_thing` returns `x` unchanged.\n",
+        "Returns x plus one.\n",
     )
-    write(repo_root, "specs/components/foo/constraints.md", "# Constraints\n\nNone.\n")
-    write(repo_root, "specs/glossary.md", "# Glossary\n\n- **Thing** — a thing.\n")
-    for n in criteria:
-        add_criterion(repo_root, n)
+    add_criterion(repo_root, "001")
+    add_criterion(repo_root, "002")
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Thing** — what foo does.\n")
     write(
-        repo_root,
-        "pipeline/foo/foo.py",
+        repo_root / "pipeline" / "foo" / "foo.py",
         "def do_the_thing(x):\n"
-        "    return x\n",
+        "    return x + 1\n",
     )
-    write(repo_root, "verification/foo/test_foo.py", characterization_source(second_passes))
-    write(repo_root, "gen/spec-bundle-assembler/spec_bundle_assembler.py", assembler_source())
-    assert not (repo_root / "gen" / "foo").exists()
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        assembler_source(),
+    )
+    write(
+        repo_root / "verification" / "foo" / "test_foo.py",
+        characterization_source(fail_002=True),
+    )
     return repo_root
 
 
-def add_criterion(repo_root, n):
-    write(repo_root, "specs/components/foo/requirements/R-FOO-00" + str(n) + ".md", requirement_source(n))
-    write(repo_root, "specs/components/foo/acceptance/AC-FOO-00" + str(n) + ".md", acceptance_source(n))
+def criteria_by_id(report):
+    return {field(c, "id"): c for c in field(report, "criteria")}
 
 
-def criterion(report, cid):
-    matches = [c for c in field(report, "criteria") if field(c, "id") == cid]
-    assert len(matches) == 1, "expected exactly one entry for " + cid
-    return matches[0]
+def detail_message(criterion):
+    if isinstance(criterion, dict):
+        detail = criterion.get("failure_detail")
+    else:
+        detail = getattr(criterion, "failure_detail", None)
+    if detail is None:
+        return None
+    return field(detail, "message")
 
 
-def has_key(value, name):
-    if isinstance(value, dict):
-        return name in value
-    return hasattr(value, name)
-
-
-def snapshot(report):
+def summarize(report):
+    rows = sorted(
+        (field(c, "id"), field(c, "result"), detail_message(c))
+        for c in field(report, "criteria")
+    )
     return {
-        "criteria": sorted(
-            (field(c, "id"), field(c, "kind"), field(c, "result"))
-            for c in field(report, "criteria")
-        ),
+        "criteria": rows,
         "interface_drift": field(report, "interface_drift"),
         "interface_drift_findings": list(field(report, "interface_drift_findings")),
         "mutation_score": field(report, "mutation_score"),
@@ -162,90 +160,67 @@ def snapshot(report):
     }
 
 
-def test_sealed_failing_characterization_test_fails_criterion_and_overall(tmp_path):
+def test_sealed_component_verified_by_characterization_tests(tmp_path):
     repo_root = build_fixture(tmp_path / "repo")
+    assert not (repo_root / "gen" / "foo").exists()
+
+    # Scenario 1: one criterion passes, one fails.
     report = verifier_orchestrator.verify("comp-foo", repo_root)
-
-    c1 = criterion(report, "AC-FOO-001")
-    assert field(c1, "result") == "pass"
-
-    c2 = criterion(report, "AC-FOO-002")
-    assert field(c2, "result") == "fail"
-    assert has_key(c2, "failure_detail")
-    assert field(c2, "failure_detail")
-
+    crits = criteria_by_id(report)
+    assert set(crits) == {"AC-FOO-001", "AC-FOO-002"}
+    assert field(crits["AC-FOO-001"], "result") == "pass"
+    assert field(crits["AC-FOO-002"], "result") == "fail"
+    c2 = crits["AC-FOO-002"]
+    detail = c2.get("failure_detail") if isinstance(c2, dict) else getattr(c2, "failure_detail", None)
+    assert detail is not None
     assert field(report, "interface_drift") is False
     assert field(report, "mutation_score") is None
     assert field(report, "overall") == "fail"
 
-
-def test_sealed_fixed_characterization_test_makes_overall_pass(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo", second_passes=False)
-    first = verifier_orchestrator.verify("comp-foo", repo_root)
-    assert field(first, "overall") == "fail"
-
-    write(repo_root, "verification/foo/test_foo.py", characterization_source(True))
+    # Scenario 2: AC-FOO-002's test fixed.
+    write(
+        repo_root / "verification" / "foo" / "test_foo.py",
+        characterization_source(fail_002=False),
+    )
     report = verifier_orchestrator.verify("comp-foo", repo_root)
-
-    assert field(criterion(report, "AC-FOO-001"), "result") == "pass"
-    assert field(criterion(report, "AC-FOO-002"), "result") == "pass"
-    assert field(report, "interface_drift") is False
-    assert field(report, "mutation_score") is None
+    crits = criteria_by_id(report)
+    assert field(crits["AC-FOO-001"], "result") == "pass"
+    assert field(crits["AC-FOO-002"], "result") == "pass"
     assert field(report, "overall") == "pass"
 
-
-def test_sealed_criterion_without_matching_test_fails(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo", second_passes=True, criteria=(1, 2, 3))
-
-    report = verifier_orchestrator.verify("comp-foo", repo_root)
-    c3 = criterion(report, "AC-FOO-003")
-    assert field(c3, "result") == "fail"
-    assert field(field(c3, "failure_detail"), "message") == "no characterization test"
-    assert field(criterion(report, "AC-FOO-001"), "result") == "pass"
-    assert field(criterion(report, "AC-FOO-002"), "result") == "pass"
-    assert field(report, "overall") == "fail"
-
-    extra = (
-        "\n"
-        "\n"
-        "def test_ac_foo_0031_x():\n"
-        "    assert True\n"
-    )
-    write(repo_root, "verification/foo/test_foo.py", characterization_source(True, extra))
-
-    report = verifier_orchestrator.verify("comp-foo", repo_root)
-    c3 = criterion(report, "AC-FOO-003")
-    assert field(c3, "result") == "fail"
-    assert field(field(c3, "failure_detail"), "message") == "no characterization test"
-    assert field(report, "overall") == "fail"
-
-
-def test_sealed_provenance_and_pycache_are_ignored(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo", second_passes=True)
-    before = verifier_orchestrator.verify("comp-foo", repo_root)
-    assert field(before, "overall") == "pass"
-
+    # Scenario 3: AC-FOO-003 with no matching test; test_ac_foo_0031_x does not count.
+    add_criterion(repo_root, "003")
     write(
-        repo_root,
-        "pipeline/foo/.sealed-provenance.json",
-        '{"owners": ["team-foo"], "source_sha256": "sha256:' + "0" * 64 + '", "verdict": "pass"}\n',
+        repo_root / "verification" / "foo" / "test_foo.py",
+        characterization_source(fail_002=False, with_0031=True),
     )
-    pycache = repo_root / "pipeline" / "foo" / "__pycache__"
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
+    crits = criteria_by_id(report)
+    assert field(crits["AC-FOO-003"], "result") == "fail"
+    assert detail_message(crits["AC-FOO-003"]) == "no characterization test"
+    assert field(crits["AC-FOO-001"], "result") == "pass"
+    assert field(crits["AC-FOO-002"], "result") == "pass"
+    assert field(report, "overall") == "fail"
+    before = summarize(report)
+
+    # Scenario 4: provenance manifest and __pycache__ are ignored.
+    src = repo_root / "pipeline" / "foo"
+    write(
+        src / ".sealed-provenance.json",
+        json.dumps({"owners": ["team-a"], "source_sha256": "sha256:" + "0" * 64, "verdict": "pass"}),
+    )
+    pycache = src / "__pycache__"
     pycache.mkdir(parents=True, exist_ok=True)
     (pycache / "foo.cpython-312.pyc").write_bytes(b"\x00\x01not really bytecode\xff")
+    write(
+        pycache / "stray.py",
+        "def do_the_thing(a, b):\n"
+        "    return a\n",
+    )
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
+    assert summarize(report) == before
 
-    after = verifier_orchestrator.verify("comp-foo", repo_root)
-    assert snapshot(after) == snapshot(before)
-    assert field(after, "overall") == "pass"
-
-
-def test_sealed_missing_source_directory_fails_overall(tmp_path):
-    repo_root = build_fixture(tmp_path / "repo", second_passes=True)
-    before = verifier_orchestrator.verify("comp-foo", repo_root)
-    assert field(before, "overall") == "pass"
-
-    shutil.rmtree(repo_root / "pipeline" / "foo")
-    assert not (repo_root / "pipeline" / "foo").exists()
-
+    # Scenario 5: source directory removed -> overall fail, no exception.
+    shutil.rmtree(src)
     report = verifier_orchestrator.verify("comp-foo", repo_root)
     assert field(report, "overall") == "fail"

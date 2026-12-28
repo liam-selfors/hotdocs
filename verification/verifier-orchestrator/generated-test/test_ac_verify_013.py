@@ -1,8 +1,16 @@
-# hotdocs-criterion: sha256:d9d4a1e598721c0c45cd32848eef27d3105834d267d2a803c8ec0b7f75ebff0a
+# hotdocs-criterion: sha256:4b7de77f95f0c68818c6bf760c6c2fc2332151cd65c6e0c0a76b275eaed53491
+"""AC-VERIFY-013: a failed compiled criterion carries failure_detail with
+expected/actual as their original Python values (R-VERIFY-012)."""
+
 import shutil
 from pathlib import Path
 
 import verifier_orchestrator
+
+
+COMPONENT_ID = "comp-widget"
+SLUG = "widget"
+CRITERION_ID = "AC-WIDGET-001"
 
 
 def field(value, name):
@@ -22,103 +30,95 @@ def live_root():
 
 
 def build_fixture(repo_root):
-    # Capability the unsealed fixture component realizes.
+    comp = repo_root / "specs" / "components" / SLUG
+
     write(
-        repo_root / "specs" / "product" / "qux.md",
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Widget** - a thing with a foo.\n",
+    )
+
+    write(
+        repo_root / "specs" / "product" / "widget.md",
         "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
         "status: draft\n"
         "owners: [team]\n"
         "---\n"
         "\n"
-        "# Qux capability\n"
+        "# Widget capability\n"
         "\n"
-        "Makes values.\n",
+        "Provides a widget thing.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nNo terms.\n")
 
-    comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
         "status: draft\n"
         "owners: [team]\n"
         "depends_on: []\n"
-        "realizes: [P-QUX]\n"
+        "realizes: [P-WIDGET]\n"
         "---\n"
         "\n"
-        "# Qux\n"
+        "# Widget\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Makes a value.\n",
+        "Returns a thing whose foo is a number.\n",
     )
+
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+
     write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n"
+        comp / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n"
         "\n"
-        "**R-QUX-001** \u2014 `make_value(x)` MUST return an object whose\n"
-        "`foo` is 5.\n",
+        "**R-WIDGET-001** - `get_thing(x)` MUST return a thing whose `foo` is 5.\n",
     )
+
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
-        "make_value(x)\n"
+        "get_thing(x)\n"
         "```\n"
         "\n"
-        "`make_value` returns an object with attribute `foo`.\n",
+        "Returns an object with attribute `foo`.\n",
     )
+
     write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
+        comp / "acceptance" / (CRITERION_ID + ".md"),
+        "# " + CRITERION_ID + "\n"
         "\n"
-        "Covers: R-QUX-001\n"
+        "Covers: R-WIDGET-001\n"
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
         "Given a seed is 1\n"
-        "When make_value is invoked with {\"x\": seed}\n"
+        "When get_thing is invoked with 1\n"
         "Then foo equals 5\n"
         "```\n",
     )
 
-    # Generated code under test: returns foo == 3.
+    # The generated code under test: result.foo is 3, not 5.
     write(
-        repo_root / "gen" / "qux" / "qux.py",
-        "class Value:\n"
+        repo_root / "gen" / SLUG / "widget.py",
+        "class Thing:\n"
         "    def __init__(self, foo):\n"
         "        self.foo = foo\n"
         "\n"
+        "    def __repr__(self):\n"
+        "        return 'Thing(foo=' + repr(self.foo) + ')'\n"
         "\n"
-        "def make_value(x):\n"
-        "    return Value(3)\n",
+        "\n"
+        "def get_thing(x):\n"
+        "    return Thing(3)\n",
     )
 
-    # Stand-in spec-bundle-assembler.
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-QUX-001',\n"
-        "        'criterion_text': 'Given a seed is 1',\n"
-        "        'requirement_text': 'R-QUX-001',\n"
-        "        'interface': 'make_value(x)',\n"
-        "        'glossary': '',\n"
-        "        'dependency_interfaces': {},\n"
-        "        'testing': '',\n"
-        "        'fixtures': {},\n"
-        "    }\n",
-    )
-
-    # Stand-in test-probe: always ok.
+    # A test-probe stand-in that passes every test.
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
         "class _Report:\n"
@@ -127,35 +127,33 @@ def build_fixture(repo_root):
         "        self.findings = []\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': True, 'findings': []}\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    return _Report()\n",
     )
 
-    # The real criterion-compiler, copied into repo_root.
+    # The real criterion-compiler, copied into repo_root (D339).
     src = live_root() / "pipeline" / "criterion-compiler"
-    shutil.copytree(
-        src,
-        repo_root / "pipeline" / "criterion-compiler",
-        ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc"),
-    )
+    dst = repo_root / "pipeline" / "criterion-compiler"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
 
 
-def test_compiled_failure_carries_expected_and_actual(tmp_path):
+def test_failed_compiled_criterion_carries_expected_and_actual(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
 
-    report = verifier_orchestrator.verify("comp-qux", repo_root)
+    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root, mutate=False)
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
+    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
     assert len(matching) == 1, criteria
     criterion = matching[0]
 
-    assert field(criterion, "kind") == "compiled"
+    assert field(criterion, "kind") == "compiled", criterion
     assert field(criterion, "result") == "fail", criterion
 
     detail = field(criterion, "failure_detail")
@@ -163,10 +161,11 @@ def test_compiled_failure_carries_expected_and_actual(tmp_path):
 
     expected = field(detail, "expected")
     actual = field(detail, "actual")
+
     assert expected == 5, detail
-    assert type(expected) is int, detail
+    assert isinstance(expected, int) and not isinstance(expected, bool), detail
     assert actual == 3, detail
-    assert type(actual) is int, detail
+    assert isinstance(actual, int) and not isinstance(actual, bool), detail
 
     message = field(detail, "message")
-    assert isinstance(message, str) and message.strip(), detail
+    assert isinstance(message, str) and message, detail
