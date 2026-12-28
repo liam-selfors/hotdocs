@@ -1,35 +1,41 @@
-# hotdocs-criterion: sha256:5eaae158c44ae077d5553a8352767a13408f42ae3f8c3ac7775495585e28eb14
+# hotdocs-criterion: sha256:00a859152800e7d22eb04691532e486b8feb5f23841fdbc4781ad7b1840c740c
 import os
 import sys
 
 import test_probe
 
 
-SOURCE = "import wraponly_pkg\nimport slugify\n\n\ndef test_w():\n    assert slugify.slugify('x') == 'x'\n"
+SOURCE = (
+    "import wraponly_pkg\n"
+    "import slugify\n"
+    "\n"
+    "\n"
+    "def test_w():\n"
+    "    assert slugify.slugify('x') == 'x'\n"
+)
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_wrapper(w):
+def make_wrapper(tmp_path):
+    w = tmp_path
     site = w / "site"
     site.mkdir()
     (site / "wraponly_pkg.py").write_text("")
-    wrapper = w / "pywrap"
-    text = (
+    pywrap = w / "pywrap"
+    content = (
         "#!/bin/sh\n"
         + 'PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}'
-        + str(site)
-        + '" exec '
-        + "'"
+        + str(w)
+        + '/site" exec \''
         + sys.executable
-        + "'"
-        + ' "$@"\n'
+        + '\' "$@"\n'
     )
-    wrapper.write_text(text)
-    os.chmod(wrapper, 0o755)
-    return str(wrapper)
+    pywrap.write_text(content)
+    os.chmod(str(pywrap), 0o755)
+    return str(pywrap)
 
 
 def test_wrapper_interpreter_resolves_its_own_imports(tmp_path):
@@ -50,7 +56,7 @@ def test_default_interpreter_cannot_import_wrapper_only_package(tmp_path):
     assert isinstance(findings, list)
     assert len(findings) == 1, findings
     finding = findings[0]
-    assert field(finding, "kind") == "unknown_import"
-    assert field(finding, "severity") == "error"
-    assert field(finding, "line") == 1
-    assert field(finding, "message") == "cannot import 'wraponly_pkg'"
+    assert finding["kind"] == "unknown_import"
+    assert finding["line"] == 1
+    assert finding["message"] == "cannot import 'wraponly_pkg'"
+    assert finding["severity"] == "error"
