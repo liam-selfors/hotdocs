@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:ebb1f8d0b1be3111bd688f27637328ed07642844c240ede4180edde0723c877a",
+  "spec_bundle_hash": "sha256:38d9f2d6970b0d6ed34ea1fbb75a9271690bd1ab2b3fd170f7dc4702363269f9",
   "spec_bundle_parts": {
     "spec": "sha256:defd86ef512f4ca1ea6582cc328707cdd9a73ab43e8b63c1fce47d8f41204c17",
-    "dependency_code": "sha256:90e7d4e53b8c44dbe9fe9be862e6c5d602771ef9ba77dee1d0cb764f54536bd5"
+    "dependency_code": "sha256:17a81f58cbb6097726c79b43e87096d0bdea0beae87db59f1b6da7d4dc808614"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -61,7 +61,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:39:43Z",
+  "generated_at": "2026-12-28T01:48:26Z",
   "verification_run_id": "provenance-checker-attempt-3",
   "verification_report": {
     "component_id": "comp-provenance-checker",
@@ -302,15 +302,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-        "line": 115
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
