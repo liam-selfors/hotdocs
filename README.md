@@ -132,6 +132,12 @@ from before 0.1.0a10 carry neither hash, so verify checks them the slow
 way and says so; `hotdocs generate --reverify-only` refreshes them
 without a model.
 
+When a component's environment can't be read on this machine, for
+example a container engine that isn't running, and everything else
+about its record matches, `hotdocs verify` counts it as ready and says
+`ready, environment not rechecked here`. An environment that was read
+and differs is still not ready (D468).
+
 ## Before pushing
 
 Every commit pushed from this repository first passes

@@ -7,6 +7,22 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a10 (unreleased)
 
+### Fixed
+- Closing the terminal or ending hotdocs with SIGTERM could leave a test
+  run going, since each run has its own session. SIGTERM and SIGHUP now
+  end runs through the same cleanup as Ctrl+C, and hotdocs exits with
+  143 or 129. Ctrl+C during mutation scoring now also ends the mutant
+  runs at once (D467, #141).
+- The mutation scorer no longer passes a run that has already ended to
+  `kill_tree` (D466, #140).
+- A shared fixture's import check now runs in the same box as every
+  other test run, and no process id of 1 or less is ever signalled
+  (D469, #130).
+- The surface check no longer reads a local variable named like a
+  dependency's module (`page_views = tables["page_views"]`) as that
+  dependency, which blocked generation with `<dep> has no <name>` (D460,
+  #124).
+
 ### Changed
 - Ready now covers a component's indirect dependencies: when code two or
   more steps down its chain changes, `hotdocs verify` runs its committed
@@ -21,6 +37,10 @@ checkout never reports the same version as a published release (#78).
   tests are stale. Run `hotdocs generate <component-id>` for each one
   listed. Records made before 0.1.0a10 are checked the slow way;
   `hotdocs generate --reverify-only` refreshes them without a model.
+- `hotdocs verify` counts a component as ready when its record is up to
+  date and only its environment can't be read here, for example with no
+  container engine running, and says so in a note. An environment that
+  was read and differs is still not ready (D468, #138).
 
 ## 0.1.0a9 (2026-12-27)
 
@@ -39,12 +59,6 @@ checkout never reports the same version as a published release (#78).
   never saw, so scores could come out too high. Score again with
   0.1.0a9 if your tests have setup that takes a second or more
   (D464, #136).
-
-### Fixed
-- The surface check no longer reads a local variable named like a
-  dependency's module (`page_views = tables["page_views"]`) as that
-  dependency, which blocked generation with `<dep> has no <name>` (D460,
-  #124).
 
 ## 0.1.0a8 (2026-12-26)
 
