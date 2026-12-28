@@ -89,6 +89,8 @@ used to generate their own replacements, then swapped out once those passed.
 `criterion-compiler` is generated too but stays sealed (`D206`): it lives in
 `pipeline/` and is checked against hand-maintained characterization tests,
 since trusting a compiled criterion means trusting its compiler.
+A sealed component's ready covers its own code and its direct
+dependencies, not code further down its dependency chain (#137).
 
 `QUICKSTART.md` §7 lists the known limits of this release.
 `notes/bootstrap-history.md` tells how each component first landed;
@@ -120,6 +122,15 @@ you have looked. The second records the capability scenarios. Then
 interface changed is refused too, since that changes its spec: run
 plain `hotdocs generate <component-id>` for it, which re-verifies the
 committed code first and generates only when that fails.
+
+Ready also covers code further down a component's dependency chain:
+when it changes, `hotdocs verify` runs that component's committed tests
+again without a model. And when its `testing.md`, or a file on its
+`Uses:` line, changes, the tests written from it are stale, for
+`hotdocs generate` and `hotdocs verify` alike (D462, D465). Records
+from before 0.1.0a10 carry neither hash, so verify checks them the slow
+way and says so; `hotdocs generate --reverify-only` refreshes them
+without a model.
 
 ## Before pushing
 

@@ -19,7 +19,9 @@ run_component_gates(
 unchanged, and `repo_root` goes to every dependency exactly as
 received, never resolved or converted. `run_component_gates` validates
 nothing itself, reads no file but the committed manifest
-(`R-GATE-011`) and, for `R-GATE-015`, the component's criteria and the
+(`R-GATE-011`, `R-GATE-019`), the frontmatter `depends_on` of each
+`component.md` that `R-GATE-019` reaches, `testing.md`'s existence and the first
+line of each committed test (`R-GATE-020`) and, for `R-GATE-015`, the component's criteria and the
 file names in its `generated-test/` directory, and changes files only as
 `R-GATE-012`, `R-GATE-015` and `R-GATE-016` (test files) and `R-GATE-013` (keeping the
 last verified files) say: every other fact
@@ -46,7 +48,7 @@ are, in this order:
    short-circuiting hit (`interface/data/ComponentPipelineResult.md`),
    nothing below is called, unless `reauthor` is a non-empty list: the
    run then goes on as a miss whose `reason` `R-GATE-011` lists
-   (`R-GATE-012`); on a miss, `R-GATE-012`'s deletions come next,
+   (`R-GATE-012`), or step 1b applies; on a miss, `R-GATE-012`'s deletions come next,
    then `spec-reviewer`'s `open_contradictions(component_id, repo_root)`
    (`R-GATE-014`), which may end the run
 1a. only on a miss whose `reason` is one `R-GATE-011` lists and none of
@@ -61,6 +63,24 @@ are, in this order:
    manifest's `model_pin` as `model`, its `prompt_version` and
    `retry_feedback`, and each field of its `generation` but
    `generator_version`; nothing below is called. Otherwise go on to 2
+1b. only on a short-circuiting hit that `R-GATE-012` lets short-circuit
+   (`R-GATE-019`, `R-GATE-020`, `D462`, `D465`): read
+   `<repo_root>/gen/<slug>/.provenance.json` as JSON, a missing
+   `indirect_code` or `testing_hash` key, or `null`, counting as absent,
+   and whether `specs/components/<slug>/testing.md` exists. When
+   `R-GATE-020` applies, `spec-bundle-assembler`'s
+   `criterion_headers(component_id, repo_root)`, then the first line of
+   each committed test it names. With stale tests, `R-GATE-020`'s path:
+   `make_closures` and `verify` as in 1a, with no test file deleted
+   first. Otherwise, when `R-GATE-019` applies,
+   `verifier-orchestrator`'s `verify(component_id, repo_root,
+   mutate=False)`, exactly those arguments. A refresh (either rule)
+   calls `write_provenance` as in 1a, with `verification_report`,
+   `license_scan_result` and `secret_scan_result` the manifest's
+   `verification_report`, `license_scan` and `secret_scan`, unchanged
+   (an absent one, or any absent field 1a copies, read as `null`), and
+   no scan is run. A path that proceeds as a miss goes on to 2 and
+   skips 1a
 2. `spec-bundle-assembler`'s `assemble(component_id,
    repo_root=repo_root, mode="cold")`
 3. `generation-loop`'s `run_attempts(component_id, bundle, repo_root,
@@ -81,7 +101,8 @@ are, in this order:
    generation_result, verification_report, license_scan_result,
    secret_scan_result, provenance_hit: false, attempts,
    attempt_history, gate_versions: key.gate_versions, spec_bundle_parts:
-   key.spec_bundle_parts}`: the loop's last
+   key.spec_bundle_parts, indirect_code: key.indirect_code,
+   testing_hash: key.testing_hash}` (1a's and 1b's too): the loop's last
    results, the two scans', `attempts` the length of the loop's
    `attempts` list, and `attempt_history` that list (`R-GATE-008`)
 6. only when the result is `blocked`: `R-GATE-013`'s move and restore,

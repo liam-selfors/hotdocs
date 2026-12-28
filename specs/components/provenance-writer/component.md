@@ -68,4 +68,5 @@ Initial draft, then `D29`, `D67`, `D128`, `D130`, `D131`, `D132` and
 kind, definition, adapter and environment (`R-PROV-022`). `D449`: the
 manifest records the code and tests it was written with
 (`R-PROV-025`). `D454`: the manifest records the
-`depends_on` it was made from (`R-PROV-026`).
+`depends_on` it was made from (`R-PROV-026`). `D462`, `D465`: the manifest records
+`indirect_code` and `testing_hash` (`R-PROV-027`).
