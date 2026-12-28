@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:c5f1b65add81fee176b0de81a2b7b501986556b53f0774d7d7dfa03801132e75
+# hotdocs-criterion: sha256:f4718dd150ca6d99f40a3157aebd250e6db406e2b90f6f5ce3ddd27eb579071e
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import run_environment
@@ -11,42 +10,55 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-)
+def write_component(repo_root):
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True, exist_ok=True)
+    text = (
+        "---\n"
+        + "id: comp-foo\n"
+        + "title: Foo\n"
+        + "status: draft\n"
+        + "owners: [pipeline-team]\n"
+        + "sealed: true\n"
+        + "source_path: legacy/foo/\n"
+        + "---\n"
+        + "\n"
+        + "# Foo\n"
+    )
+    (comp_dir / "component.md").write_text(text)
+    (repo_root / "gen" / "foo").mkdir(parents=True, exist_ok=True)
+    return comp_dir
 
 
-def make_repo(root, fixtures=None):
-    root.mkdir(parents=True, exist_ok=True)
-    comp = root / "specs" / "components" / "foo"
-    comp.mkdir(parents=True)
-    (comp / "component.md").write_text(COMPONENT_MD)
-    if fixtures is not None:
-        fdir = comp / "acceptance" / "fixtures"
-        fdir.mkdir(parents=True)
-        for name, text in fixtures.items():
-            (fdir / name).write_text(text)
-    return root
+def fixtures_dir(repo_root):
+    d = repo_root / "specs" / "components" / "foo" / "acceptance" / "fixtures"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
 
 
-def test_fixture_package_written_and_importable(tmp_path):
-    repo_root = make_repo(tmp_path / "repo", {"helper.py": "VALUE = 2\n"})
-    test_file = repo_root / "test_uses_helper.py"
+def close_env(env):
+    try:
+        env.close()
+    except Exception:
+        pass
+
+
+def test_shared_fixture_is_copied_and_importable(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+    fx = fixtures_dir(repo_root)
+    (fx / "helper.py").write_text("VALUE = 2\n")
+
+    test_dir = repo_root / "verification" / "foo" / "generated-test"
+    test_dir.mkdir(parents=True)
+    test_file = test_dir / "test_uses_helper.py"
     test_file.write_text(
         "from hotdocs_fixtures import helper\n"
-        "\n"
-        "\n"
-        "def test_value():\n"
-        "    assert helper.VALUE == " + repr(2) + "\n"
+        + "\n"
+        + "\n"
+        + "def test_value():\n"
+        + "    assert helper.VALUE == 2\n"
     )
 
     env = run_environment.prepare("comp-foo", repo_root)
@@ -55,23 +67,16 @@ def test_fixture_package_written_and_importable(tmp_path):
         plugin_dir = field(env, "plugin_dir")
         names = sorted(p.name for p in (Path(plugin_dir) / "hotdocs_fixtures").iterdir())
         assert names == ["__init__.py", "helper.py"]
-        assert (Path(plugin_dir) / "hotdocs_fixtures" / "__init__.py").read_bytes() == b""
-        assert (Path(plugin_dir) / "hotdocs_fixtures" / "helper.py").read_bytes() == b"VALUE = 2\n"
 
+        interpreter = field(env, "interpreter")
         run_env = dict(os.environ)
+        run_env["PYTHONPATH"] = str(plugin_dir)
         run_env.update(env.env_for(repo_root / "gen" / "foo"))
-        run_env["PYTHONPATH"] = plugin_dir
-        run_env["PYTHONDONTWRITEBYTECODE"] = "1"
-        cmd = [
-            field(env, "interpreter"),
-            "-m",
-            "pytest",
-            *env.pytest_args(),
-            "-q",
-            "-p",
-            "no:cacheprovider",
-            str(test_file),
-        ]
+        cmd = (
+            [interpreter, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+            + list(env.pytest_args())
+            + [str(test_file)]
+        )
         proc = subprocess.run(
             cmd,
             cwd=str(repo_root),
@@ -80,55 +85,58 @@ def test_fixture_package_written_and_importable(tmp_path):
             text=True,
             timeout=300,
         )
-        assert proc.returncode == 0, proc.stdout + "\n" + proc.stderr
+        assert proc.returncode == 0, proc.stdout + proc.stderr
     finally:
-        env.close()
+        close_env(env)
 
 
-def test_fixture_that_raises_on_import(tmp_path):
-    repo_root = make_repo(
-        tmp_path / "repo",
-        {
-            "helper.py": "VALUE = 2\n",
-            "broken.py": "raise RuntimeError('boom')\n",
-        },
-    )
+def test_fixture_that_raises_on_import_fails_prepare(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+    fx = fixtures_dir(repo_root)
+    (fx / "helper.py").write_text("VALUE = 2\n")
+    (fx / "broken.py").write_text("raise RuntimeError('boom')\n")
+
     env = run_environment.prepare("comp-foo", repo_root)
     try:
         assert field(env, "ok") is False
         assert field(env, "failure_message") == (
-            "fixture specs/components/foo/acceptance/fixtures/broken.py "
-            "failed to import: RuntimeError: boom"
+            "fixture specs/components/foo/acceptance/fixtures/broken.py"
+            " failed to import: RuntimeError: boom"
         )
     finally:
-        env.close()
+        close_env(env)
 
 
-def test_fixture_name_not_identifier(tmp_path):
-    repo_root = make_repo(
-        tmp_path / "repo",
-        {
-            "helper.py": "VALUE = 2\n",
-            "2nd.py": "X = 1\n",
-        },
-    )
+def test_fixture_name_not_identifier_fails_prepare(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+    fx = fixtures_dir(repo_root)
+    (fx / "helper.py").write_text("VALUE = 2\n")
+    (fx / "2nd.py").write_text("X = 1\n")
+
     env = run_environment.prepare("comp-foo", repo_root)
     try:
         assert field(env, "ok") is False
         assert field(env, "failure_message") == (
-            "fixture specs/components/foo/acceptance/fixtures/2nd.py: "
-            "name is not an identifier"
+            "fixture specs/components/foo/acceptance/fixtures/2nd.py:"
+            " name is not an identifier"
         )
     finally:
-        env.close()
+        close_env(env)
 
 
-def test_no_fixtures_directory(tmp_path):
-    repo_root = make_repo(tmp_path / "repo", None)
+def test_no_fixtures_directory_writes_only_plugin(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+
     env = run_environment.prepare("comp-foo", repo_root)
     try:
         assert field(env, "ok") is True, field(env, "failure_message")
-        plugin_dir = field(env, "plugin_dir")
-        assert sorted(os.listdir(plugin_dir)) == ["hotdocs_run_plugins.py"]
+        plugin_dir = Path(field(env, "plugin_dir"))
+        assert sorted(p.name for p in plugin_dir.iterdir()) == ["hotdocs_run_plugins.py"]
     finally:
-        env.close()
+        close_env(env)

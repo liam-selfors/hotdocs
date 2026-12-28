@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:287ee3c71b17a844ebe55658ed80bbb05b5ca5d8e57d37aa1a4bd7a024e9cdca",
+  "spec_bundle_hash": "sha256:b9013891063ce4cc72fc939e15396990422254980232175c0ea0f7c50549f793",
   "spec_bundle_parts": {
-    "spec": "sha256:287ee3c71b17a844ebe55658ed80bbb05b5ca5d8e57d37aa1a4bd7a024e9cdca",
+    "spec": "sha256:b9013891063ce4cc72fc939e15396990422254980232175c0ea0f7c50549f793",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:10:48Z",
+  "generated_at": "2026-12-28T10:37:12Z",
   "verification_run_id": "run-environment-attempt-1",
   "verification_report": {
     "component_id": "comp-run-environment",
@@ -45,144 +45,84 @@
         "id": "AC-RUNENV-001",
         "covers": "R-RUNENV-001",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-002",
         "covers": "R-RUNENV-002",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-003",
         "covers": "R-RUNENV-003",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-004",
         "covers": "R-RUNENV-004",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-005",
         "covers": "R-RUNENV-005",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-006",
         "covers": "R-RUNENV-006",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-007",
         "covers": "R-RUNENV-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-008",
         "covers": "R-RUNENV-008",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-009",
         "covers": "R-RUNENV-009",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-010",
         "covers": "R-RUNENV-010",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-011",
         "covers": "R-RUNENV-011",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-RUNENV-012",
         "covers": "R-RUNENV-012",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
+        "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-013",
+        "covers": "R-RUNENV-012",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-RUNENV-014",
+        "covers": "R-RUNENV-008",
+        "kind": "generated-test",
         "result": "pass"
       }
     ],
@@ -202,40 +142,40 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8108108108108109,
+    "mutation_score": 0.8,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 148,
-    "mutation_killed": 120,
+    "mutation_mutants": 140,
+    "mutation_killed": 112,
     "mutation_survivors": [
-      "run_environment.py:156: True -> False",
-      "run_environment.py:459: isinstance(func, ast.Name) and func.id in names -> isinstance(func, ast.Name) or func.id in names",
-      "run_environment.py:498: isinstance(func, ast.Name) and func.id in subprocess_names -> isinstance(func, ast.Name) or func.id in subprocess_names",
-      "run_environment.py:505: is_subprocess(call.func) and call.args -> is_subprocess(call.func) or call.args",
-      "run_environment.py:510: False -> True",
-      "run_environment.py:550: pids is None -> pids is not None",
-      "run_environment.py:604: pids is None -> pids is not None",
-      "run_environment.py:211: False -> True",
-      "run_environment.py:211: False -> True",
-      "run_environment.py:212: False -> True",
-      "run_environment.py:212: False -> True",
-      "run_environment.py:213: False -> True",
-      "run_environment.py:213: False -> True",
-      "run_environment.py:214: False -> True",
-      "run_environment.py:214: False -> True",
-      "run_environment.py:260: True -> False",
-      "run_environment.py:290: failure is not None -> failure is None",
-      "run_environment.py:384: False -> True",
-      "run_environment.py:384: False -> True",
-      "run_environment.py:498: func.id in subprocess_names -> func.id not in subprocess_names",
-      "run_environment.py:507: isinstance(first, (ast.List, ast.Tuple)) and bool(first.elts) and isinstance(first.elts[0], ast.Constant) and (first.elts[0].value in ('kill', 'pkill')) -> isinstance(first, (ast.List, ast.Tuple)) or bool(first.elts) or isinstance(first.elts[0], ast.Constant) or (first.elts[0].value in ('kill', 'pkill'))",
-      "run_environment.py:609: os.stat(f'/proc/{pid}').st_uid != uid -> os.stat(f'/proc/{pid}').st_uid == uid",
-      "run_environment.py:338: True -> False",
-      "run_environment.py:423: exc.stdout or b'' -> exc.stdout and b''",
-      "run_environment.py:423: exc.stderr or b'' -> exc.stderr and b''",
-      "run_environment.py:450: module_names[node.module] is None -> module_names[node.module] is not None",
-      "run_environment.py:539: True -> False",
-      "run_environment.py:519: isinstance(c.func, ast.Name) and c.func.id in signalling_names -> isinstance(c.func, ast.Name) or c.func.id in signalling_names"
+      "run_environment.py:169: True -> False",
+      "run_environment.py:306: True -> False",
+      "run_environment.py:516: isinstance(func, ast.Name) and func.id in names -> isinstance(func, ast.Name) or func.id in names",
+      "run_environment.py:565: False -> True",
+      "run_environment.py:513: isinstance(func.value, ast.Name) and func.attr in _SIGNAL_FUNCS.get(func.value.id, ()) -> isinstance(func.value, ast.Name) or func.attr in _SIGNAL_FUNCS.get(func.value.id, ())",
+      "run_environment.py:561: isinstance(func, ast.Name) and func.id in subprocess_names -> isinstance(func, ast.Name) or func.id in subprocess_names",
+      "run_environment.py:564: isinstance(first, ast.Constant) and first.value in ('kill', 'pkill') -> isinstance(first, ast.Constant) or first.value in ('kill', 'pkill')",
+      "run_environment.py:638: entries is None -> entries is not None",
+      "run_environment.py:688: _proc_entries() or [] -> _proc_entries() and []",
+      "run_environment.py:234: True -> False",
+      "run_environment.py:236: True -> False",
+      "run_environment.py:254: False -> True",
+      "run_environment.py:254: False -> True",
+      "run_environment.py:255: False -> True",
+      "run_environment.py:255: False -> True",
+      "run_environment.py:256: False -> True",
+      "run_environment.py:256: False -> True",
+      "run_environment.py:257: False -> True",
+      "run_environment.py:257: False -> True",
+      "run_environment.py:416: False -> True",
+      "run_environment.py:416: False -> True",
+      "run_environment.py:561: func.id in subprocess_names -> func.id not in subprocess_names",
+      "run_environment.py:443: True -> False",
+      "run_environment.py:690: os.stat(f'/proc/{entry}').st_uid != uid -> os.stat(f'/proc/{entry}').st_uid == uid",
+      "run_environment.py:241: True -> False",
+      "run_environment.py:613: True -> False",
+      "run_environment.py:593: isinstance(call.func, ast.Name) and call.func.id in senders -> isinstance(call.func, ast.Name) or call.func.id in senders",
+      "run_environment.py:646: stat.rfind(')') + 1 -> stat.rfind(')') - 1"
     ],
     "assets": [
       {
@@ -622,7 +562,7 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/run-environment/run_environment.py": "sha256:7ae49be9e6e72b5ed65d02e45af14f1f528d5d4fa87ffc8bf8d340a1ec75a7bc",
+    "gen/run-environment/run_environment.py": "sha256:c89bf55de9ed5e99156b5449bf3d4054d3470019aaa8e980bd1464f532f29dc9",
     "verification/run-environment/generated-test/test_ac_runenv_001.py": "sha256:f180845ac87d36fc332ae6d7985663c747e7bf78959ca37d245ea7aa8e1b63fd",
     "verification/run-environment/generated-test/test_ac_runenv_002.py": "sha256:5b084c24ec67a721cdf971d8a13c7637bdc138f7f769732a72a5fc15cbe97a26",
     "verification/run-environment/generated-test/test_ac_runenv_003.py": "sha256:f2ad752ddfb239b8400cf0c560ef627b6cf124c7ed5b96d8ce7e641152146bf0",
@@ -630,11 +570,13 @@
     "verification/run-environment/generated-test/test_ac_runenv_005.py": "sha256:d59b9b1c8be304acad81f0f280901b81912110640d9b2ce4547608e8f4b1c842",
     "verification/run-environment/generated-test/test_ac_runenv_006.py": "sha256:2ae444e6fb9079ca3b612cbc73b9923ab65d3a72997d64ea841bb867ccfe9bfa",
     "verification/run-environment/generated-test/test_ac_runenv_007.py": "sha256:35c79392c2e66bf26e2a786a9e8f5fa0a44f6cda81f09c54d31840719bf9d6d1",
-    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:dfb4fd8cbe63e121b1823dac04048ceca9c8a9030b956ac2a382d4a2321a254f",
+    "verification/run-environment/generated-test/test_ac_runenv_008.py": "sha256:2b298a49691fab1b2929a152e8261f695fd60a1a8737c5bd0c987d98662d728d",
     "verification/run-environment/generated-test/test_ac_runenv_009.py": "sha256:2c74eeb067559a1738bb1d7aaee52619d6fdea97048f2c229e2519bd0e686ab3",
     "verification/run-environment/generated-test/test_ac_runenv_010.py": "sha256:4cd2b886ca4833eccee2d5f3d3f286ed896bc95f3aa33583c9ab4da779d1309f",
     "verification/run-environment/generated-test/test_ac_runenv_011.py": "sha256:a709d890e1bcec651d2e1f2ff2141bdbd23e932fa1fe73c0f0e44be4163c049f",
-    "verification/run-environment/generated-test/test_ac_runenv_012.py": "sha256:58d74d196b6d6101a072ac64eeaeddf7adf7b660b27bfb1f8cf7f03cbdcc9dd8"
+    "verification/run-environment/generated-test/test_ac_runenv_012.py": "sha256:077eed7cc760ce96d43716376b3c4a7ad00b948461b51d8edd9c64e65eea4e32",
+    "verification/run-environment/generated-test/test_ac_runenv_013.py": "sha256:a06e24fff8876433d1c2523f8680aae7b5a093f854f314ac61b1d460fd8fb195",
+    "verification/run-environment/generated-test/test_ac_runenv_014.py": "sha256:9f8ac660fd0726e74cb509386f8d7b59172e96773169a5d2db86ac6340f9f5db"
   },
   "depends_on": []
 }
