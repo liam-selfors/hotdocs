@@ -124,12 +124,17 @@ written_at "2026-11-02T00:00:00Z"; a valid, current one passes.
 
 `AC-PROVCHECK-009`'s `repo_root` has: spec-bundle-assembler, whose
 `assemble` records its arguments and returns an object with
-spec_bundle_hash "sha256:abc"; criterion-compiler (under
+spec_bundle_hash "sha256:abc", spec_bundle_parts None, indirect_code {}
+and testing_hash None, unless a criterion gives others;
+criterion-compiler (under
 pipeline/criterion-compiler/), test-author and verifier-orchestrator,
 defining GATE_VERSION "cc@1", "ta@1" and "vo@1"; license-scanner and
 secret-scanner, each defining gate_version(repo_root) returning "ls@1"
 and "ss@1" and a scan function that records any call; and generator,
-defining GATE_VERSION "gen@3" and PROMPT_VERSION "v11".
+defining GATE_VERSION "gen@3" and PROMPT_VERSION "v11". It also has the
+fake `python` adapter and `specs/components/foo/component.md` with
+`id: comp-foo` and `depends_on: []`, no `assets`, `drivers` or
+`sealed` line.
 
 ## A fake test driver
 

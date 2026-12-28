@@ -66,7 +66,8 @@ are, in this order:
 1b. only on a short-circuiting hit that `R-GATE-012` lets short-circuit
    (`R-GATE-019`, `R-GATE-020`, `D462`, `D465`): read
    `<repo_root>/gen/<slug>/.provenance.json` as JSON, a missing
-   `indirect_code` or `testing_hash` key, or `null`, counting as absent,
+   `indirect_code` or `testing_hash` key, or `null`, or a missing file,
+   counting as absent,
    and whether `specs/components/<slug>/testing.md` exists. When
    `R-GATE-020` applies, `spec-bundle-assembler`'s
    `criterion_headers(component_id, repo_root)`, then the first line of
