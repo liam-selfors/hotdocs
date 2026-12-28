@@ -40,6 +40,12 @@ checkout never reports the same version as a published release (#78).
   0.1.0a9 if your tests have setup that takes a second or more
   (D464, #136).
 
+### Fixed
+- The surface check no longer reads a local variable named like a
+  dependency's module (`page_views = tables["page_views"]`) as that
+  dependency, which blocked generation with `<dep> has no <name>` (D460,
+  #124).
+
 ## 0.1.0a8 (2026-12-26)
 
 ### Security
