@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c12e441da7be1af5f3203995c668c6a7bfb6f342ec4aa217587607f1830c7355
+# hotdocs-criterion: sha256:fce177776ef99ccac480df369fcb1a80865a0f752231db08ff12ab30047b708b
 import os
 import subprocess
 from pathlib import Path
@@ -32,8 +32,8 @@ DRIVER_SOURCE = (
     "        self._work_dir = Path(work_dir)\n"
     "\n"
     "    def close(self):\n"
-    "        with open(self._repo_root / " + repr("closed.log") + ", " + repr("a") + ") as f:\n"
-    "            f.write(" + repr("closed\n") + ")\n"
+    "        with open(self._repo_root / " + repr("closed.log") + ", " + repr("a") + ") as fh:\n"
+    "            fh.write(" + repr("closed\n") + ")\n"
     "        shots = self._work_dir / " + repr("screenshots") + "\n"
     "        shots.mkdir(parents=True, exist_ok=True)\n"
     "        (shots / " + repr("final-1.png") + ").write_bytes(" + repr(b"png1") + ")\n"
@@ -43,14 +43,26 @@ DRIVER_SOURCE = (
     "    return _Session(repo_root, work_dir)\n"
 )
 
-
 TEST_SHOT_SOURCE = (
     "def test_shot(fake_session):\n"
     "    assert fake_session.value == " + repr("open") + "\n"
 )
 
 
-def build_corpus(repo_root):
+def snapshot(root):
+    result = {}
+    if not root.exists():
+        return result
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_file():
+            result[rel] = p.read_bytes()
+        else:
+            result[rel + "/"] = None
+    return result
+
+
+def build_repo(repo_root):
     comp = repo_root / "specs" / "components" / "foo"
     comp.mkdir(parents=True)
     (comp / "component.md").write_text(
@@ -58,7 +70,7 @@ def build_corpus(repo_root):
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [test-team]\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
         "drivers: [fake]\n"
@@ -78,31 +90,26 @@ def build_corpus(repo_root):
     (shots / "test_shot" / "stale.png").write_bytes(b"stale")
 
 
-def snapshot(root):
-    result = {}
-    if not root.exists():
-        return result
-    for p in sorted(root.rglob("*")):
-        rel = p.relative_to(root).as_posix()
-        if p.is_dir():
-            result[rel + "/"] = None
-        else:
-            result[rel] = p.read_bytes()
-    return result
-
-
-def run_pytest(env, test_file, repo_root, run_env_vars):
-    child_env = dict(os.environ)
-    child_env.pop("HOTDOCS_SCREENSHOTS", None)
-    child_env.update(run_env_vars)
-    child_env["PYTHONPATH"] = str(field(env, "plugin_dir"))
-    cmd = [str(field(env, "interpreter")), "-m", "pytest"]
-    cmd += list(env.pytest_args())
-    cmd += ["-p", "no:cacheprovider", "-q", str(test_file)]
+def run_pytest(env, repo_root, test_file, variables):
+    run_env = dict(os.environ)
+    for key in ("HOTDOCS_SCREENSHOTS", "HOTDOCS_ASSETS", "HOTDOCS_DRIVERS",
+                "PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        run_env.pop(key, None)
+    run_env.update(variables)
+    run_env["PYTHONPATH"] = str(field(env, "plugin_dir"))
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    cmd = [
+        str(field(env, "interpreter")),
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+    ] + list(env.pytest_args()) + [str(test_file)]
     return subprocess.run(
         cmd,
         cwd=str(repo_root),
-        env=child_env,
+        env=run_env,
         capture_output=True,
         text=True,
         timeout=300,
@@ -112,15 +119,14 @@ def run_pytest(env, test_file, repo_root, run_env_vars):
 def test_ac_runenv_007(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_corpus(repo_root)
+    build_repo(repo_root)
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
 
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     test_file = tests_dir / "test_shot.py"
     test_file.write_text(TEST_SHOT_SOURCE)
-
-    other = tmp_path / "other"
-    other.mkdir()
 
     shots_root = repo_root / ".hotdocs" / "screenshots"
     before = snapshot(shots_root)
@@ -130,32 +136,34 @@ def test_ac_runenv_007(tmp_path):
         assert field(env, "ok") is True, field(env, "failure_message")
         assert snapshot(shots_root) == before
 
-        env1 = env.env_for(repo_root / "gen" / "foo")
+        env_gen = env.env_for(repo_root / "gen" / "foo")
         assert snapshot(shots_root) == before
-        env2 = env.env_for(other)
+        env_other = env.env_for(other_dir)
         assert snapshot(shots_root) == before
 
         expected = str(repo_root.resolve() / ".hotdocs" / "screenshots" / "foo")
-        assert env1.get("HOTDOCS_SCREENSHOTS") == expected
-        assert "HOTDOCS_SCREENSHOTS" not in env2
+        assert env_gen.get("HOTDOCS_SCREENSHOTS") == expected
+        assert "HOTDOCS_SCREENSHOTS" not in env_other
 
-        r1 = run_pytest(env, test_file, repo_root, env1)
-        assert r1.returncode == 0, r1.stdout + r1.stderr
-        assert (repo_root / "closed.log").read_text().splitlines() == ["closed"]
+        first = run_pytest(env, repo_root, test_file, env_gen)
+        assert first.returncode == 0, first.stdout + first.stderr
 
-        shot_dir = shots_root / "foo" / "test_shot"
-        assert shot_dir.is_dir()
-        assert sorted(p.name for p in shot_dir.iterdir()) == ["final-1.png"]
-        assert (shot_dir / "final-1.png").read_bytes() == b"png1"
-        assert not (shot_dir / "stale.png").exists()
+        stem_dir = shots_root / "foo" / "test_shot"
+        assert stem_dir.is_dir()
+        assert sorted(p.name for p in stem_dir.iterdir()) == ["final-1.png"]
+        assert (stem_dir / "final-1.png").read_bytes() == b"png1"
+        assert not (stem_dir / "stale.png").exists()
+        assert (shots_root / "foo" / "old" / "x.png").is_file()
         assert (shots_root / "foo" / "old" / "x.png").read_bytes() == b"oldx"
 
         after_first = snapshot(shots_root)
 
-        r2 = run_pytest(env, test_file, repo_root, env2)
-        assert r2.returncode == 0, r2.stdout + r2.stderr
-        assert (repo_root / "closed.log").read_text().splitlines() == ["closed", "closed"]
+        second = run_pytest(env, repo_root, test_file, env_other)
+        assert second.returncode == 0, second.stdout + second.stderr
 
         assert snapshot(shots_root) == after_first
+
+        closed = (repo_root / "closed.log").read_text().splitlines()
+        assert closed == ["closed", "closed"]
     finally:
         env.close()

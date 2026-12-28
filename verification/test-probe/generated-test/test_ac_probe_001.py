@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e633877cab2364193744523d0eed611173f5f0daccccaafedfa27133a6a01b17
+# hotdocs-criterion: sha256:41ecc89edecfc50f8a607e52ef18407054b194981e99d3ebf36ab53dfa86fa64
 import test_probe
 
 
@@ -24,3 +24,12 @@ def test_ac_probe_001_syntax_error_gives_one_finding_and_no_run():
 
     assert field(report, "tests_run") == 0
     assert field(report, "tests_reached") == 0
+
+    as_dict = report.to_dict()
+    assert as_dict["ok"] is False
+    assert len(as_dict["findings"]) == 1
+    assert as_dict["findings"][0]["kind"] == "syntax_error"
+    assert as_dict["findings"][0]["severity"] == "error"
+    assert as_dict["findings"][0]["line"] == 1
+    assert as_dict["tests_run"] == 0
+    assert as_dict["tests_reached"] == 0

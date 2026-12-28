@@ -1,34 +1,36 @@
-# hotdocs-criterion: sha256:83e847cc462fe3ab35c361ff5173611c6e9dfa8b95b6a87df9b6ae2f73742711
+# hotdocs-criterion: sha256:19df9baa333e2a59c95e2e0f0cc6c6107e3f6e96e23e0ac055afbcd1a495ff3e
+"""AC-PROBE-004: probe compares each fake's parameter count with the
+interface it stands in for (R-PROBE-004)."""
+
 import test_probe
-
-
-BUNDLE = {
-    "dependency_interfaces": {
-        "comp-bar": "bar_get(key: str, default: dict[str, str]) -> str\n"
-        "bar_put(*, key: str) -> None"
-    }
-}
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def mismatches(report):
+BUNDLE = {
+    "dependency_interfaces": {
+        "comp-bar": (
+            "bar_get(key: str, default: dict[str, str]) -> str\n"
+            "bar_put(*, key: str) -> None"
+        )
+    }
+}
+
+
+def _findings(report):
+    return list(field(report, "findings"))
+
+
+def _mismatches(report):
     return [
-        f for f in field(report, "findings")
+        f for f in _findings(report)
         if field(f, "kind") == "fake_signature_mismatch"
     ]
 
 
-def line_of(source, text):
-    for number, line in enumerate(source.split("\n"), start=1):
-        if line == text:
-            return number
-    raise AssertionError("line not found: " + repr(text))
-
-
-def header(bar_get_def):
+def _defs(bar_get_def):
     return [
         "import slugify as target",
         "",
@@ -51,112 +53,109 @@ def header(bar_get_def):
     ]
 
 
-def monkeypatch_install(bar_get_def):
-    return "\n".join(header(bar_get_def) + [
+def _source(lines):
+    return "\n".join(lines) + "\n"
+
+
+def test_monkeypatch_installed_alias_mismatch_is_one_finding():
+    lines = _defs("def bar_get(key):") + [
         "def test_install(monkeypatch):",
         "    monkeypatch.setattr(target, 'bar_get', alias)",
         "    monkeypatch.setattr(target, 'bar_put', bar_put)",
-        "    assert target.slugify('a b') == 'a-b'",
-        "",
-    ])
-
-
-def other_install(bar_get_def):
-    return "\n".join(header(bar_get_def) + [
-        "def test_install(monkeypatch):",
-        "    setattr(target, 'bar_get', alias)",
-        "    target.bar_put = bar_put",
-        "    monkeypatch.setattr(target, 'other', other)",
-        "    assert target.slugify('a b') == 'a-b'",
-        "",
-    ])
-
-
-def test_monkeypatch_installed_alias_mismatch():
-    source = monkeypatch_install("def bar_get(key):")
-    report = test_probe.probe(source, BUNDLE, "slugify")
-    found = mismatches(report)
-    assert len(found) == 1
-    assert field(found[0], "line") == line_of(source, "def bar_get(key):")
-    assert field(found[0], "message") == (
+    ]
+    expected_line = lines.index("def bar_get(key):") + 1
+    report = test_probe.probe(_source(lines), BUNDLE, "slugify")
+    mismatches = _mismatches(report)
+    assert len(mismatches) == 1, _findings(report)
+    finding = mismatches[0]
+    assert field(finding, "line") == expected_line
+    assert field(finding, "message") == (
         "bar_get takes 1 parameters; the interface of comp-bar gives 2"
     )
 
 
-def test_setattr_and_assignment_install_same_finding():
-    first = monkeypatch_install("def bar_get(key):")
-    second = other_install("def bar_get(key):")
-    assert line_of(first, "def bar_get(key):") == line_of(second, "def bar_get(key):")
-    found_first = mismatches(test_probe.probe(first, BUNDLE, "slugify"))
-    found_second = mismatches(test_probe.probe(second, BUNDLE, "slugify"))
-    assert len(found_second) == 1
-    assert len(found_first) == 1
-    for name in ("kind", "severity", "line", "message"):
-        assert field(found_second[0], name) == field(found_first[0], name)
-    assert field(found_second[0], "line") == line_of(second, "def bar_get(key):")
-    assert field(found_second[0], "message") == (
+def test_setattr_and_attribute_assignment_give_same_one_finding():
+    lines = _defs("def bar_get(key):") + [
+        "def test_install(monkeypatch):",
+        "    setattr(target, 'bar_get', alias)",
+        "    target.bar_put = bar_put",
+        "    monkeypatch.setattr(target, 'other', other)",
+    ]
+    expected_line = lines.index("def bar_get(key):") + 1
+    report = test_probe.probe(_source(lines), BUNDLE, "slugify")
+    mismatches = _mismatches(report)
+    assert len(mismatches) == 1, _findings(report)
+    finding = mismatches[0]
+    assert field(finding, "line") == expected_line
+    assert field(finding, "message") == (
         "bar_get takes 1 parameters; the interface of comp-bar gives 2"
     )
 
 
 def test_star_args_fake_satisfies_any_count():
-    source = monkeypatch_install("def bar_get(*args):")
-    report = test_probe.probe(source, BUNDLE, "slugify")
-    assert mismatches(report) == []
+    lines = _defs("def bar_get(*args):") + [
+        "def test_install(monkeypatch):",
+        "    monkeypatch.setattr(target, 'bar_get', alias)",
+        "    monkeypatch.setattr(target, 'bar_put', bar_put)",
+    ]
+    report = test_probe.probe(_source(lines), BUNDLE, "slugify")
+    assert _mismatches(report) == [], _findings(report)
 
 
 def test_helper_installed_nowhere_is_not_a_fake():
-    source = "\n".join([
-        "import slugify as target",
-        "",
-        "",
-        "def bar_get():",
-        "    return 'a b'",
-        "",
-        "",
-        "def test_helper():",
-        "    assert target.slugify(bar_get()) == 'a-b'",
-        "",
-    ])
-    report = test_probe.probe(source, BUNDLE, "slugify")
-    assert mismatches(report) == []
-
-
-def test_fake_module_in_string_literal_checked():
-    bundle = {
-        "dependency_interfaces": {
-            "comp-bar": "bar_get(a: int, /, b: dict[str, tuple[int, int]], *, c: str) -> str"
-        }
-    }
     lines = [
         "import slugify as target",
         "",
         "",
-        "def bar_get(a, b, *, c):",
+        "def bar_get():",
         "    return 'v'",
         "",
         "",
-        "x = y = bar_get",
-        "",
-        'FAKE = """',
-        "import json",
-        "def bar_get(a, b):",
-        "    return json.dumps([a, b])",
-        '"""',
-        "",
-        "",
-        "def test_install(monkeypatch):",
-        "    monkeypatch.setattr(target, 'bar_get', bar_get)",
-        "    assert target.slugify(FAKE) == y",
-        "",
+        "def test_helper():",
+        "    assert bar_get() == 'v'",
+        "    assert target is not None",
     ]
-    source = "\n".join(lines)
+    report = test_probe.probe(_source(lines), BUNDLE, "slugify")
+    assert _mismatches(report) == [], _findings(report)
+
+
+def test_fake_in_string_literal_is_checked_at_its_line():
+    bundle = {
+        "dependency_interfaces": {
+            "comp-bar": (
+                "bar_get(a: int, /, b: dict[str, tuple[int, int]], *, c: str)"
+                " -> str"
+            )
+        }
+    }
+    lines = [
+        "import slugify as target",           # 1
+        "",                                   # 2
+        "",                                   # 3
+        "def bar_get(a, b, *, c):",           # 4
+        "    return 'v'",                     # 5
+        "",                                   # 6
+        "",                                   # 7
+        "x = y = bar_get",                    # 8
+        "",                                   # 9
+        'FAKE = """',                         # 10
+        "import json",                        # 11
+        "def bar_get(a, b):",                 # 12
+        "    return 'v'",                     # 13
+        '"""',                                # 14
+        "",                                   # 15
+        "",                                   # 16
+        "def test_install(monkeypatch):",     # 17
+        "    monkeypatch.setattr(target, 'bar_get', bar_get)",  # 18
+        "    assert FAKE and x is y",         # 19
+    ]
     assert lines[9].startswith('FAKE = """')
     assert lines[11] == "def bar_get(a, b):"
-    report = test_probe.probe(source, bundle, "slugify")
-    found = mismatches(report)
-    assert len(found) == 1
-    assert field(found[0], "line") == 12
-    assert field(found[0], "message") == (
+    report = test_probe.probe(_source(lines), bundle, "slugify")
+    mismatches = _mismatches(report)
+    assert len(mismatches) == 1, _findings(report)
+    finding = mismatches[0]
+    assert field(finding, "line") == 12
+    assert field(finding, "message") == (
         "bar_get takes 2 parameters; the interface of comp-bar gives 3"
     )
