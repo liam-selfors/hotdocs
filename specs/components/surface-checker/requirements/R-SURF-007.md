@@ -3,7 +3,8 @@
 **R-SURF-007** — For each
   dependency, each name `R-SURF-002` collects that the module has but its documented interface never mentions MUST give
   one `dependency_undocumented` finding,
-  `<dep-slug> does not document <name>, which the candidate uses`: the
+  `<dep-slug> does not document <name>, which the candidate uses at <file>:<line>`
+  (`<file>:<line>` as in `R-SURF-002`): the
   documented interface is the text of every `.md` file under
   `<repo_root>/specs/components/<dep-slug>/interface/` (then the tool
   root's, when the repo has none), never the documents their

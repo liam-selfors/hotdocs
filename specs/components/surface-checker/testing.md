@@ -73,4 +73,12 @@ list, a missing key meaning none; for a sealed one `sealed: true` and
 `interface/library.md` that may hold just `# Library`, and module files
 under `gen/<slug>/` or the sealed `source_path`. A candidate's uses of a
 dependency sit inside function bodies, so importing the candidate never
-runs them. No lint is run.
+runs them. No lint is run. The tool root has no component with a slug
+a criterion plants (`bar`, `baz`, `zed`, `alpha`, `page-views`), so its
+interface files never stand in for a planted one's.
+
+## Line numbers
+
+A criterion's `<file>:<n>` is worked out by the test from the source it
+planted: the 1-based number of the one line of that source holding the
+use (the lowest, when a criterion plants several), such as `zed.gone_a`, never a number written by hand.

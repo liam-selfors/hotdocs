@@ -20,7 +20,10 @@ checkout never reports the same version as a published release (#78).
   (D469, #130).
 - The surface check no longer reads a local variable named like a
   dependency's module (`page_views = tables["page_views"]`) as that
-  dependency, which blocked generation with `<dep> has no <name>` (D460,
+  dependency, which blocked generation with `<dep> has no <name>`. A
+  scope that imports the module keeps the name as the dependency, also
+  with a fallback such as `zed = None` after `except ImportError` or
+  `import zed as z`, and the message now names the file and line (D460,
   #124).
 
 ### Changed

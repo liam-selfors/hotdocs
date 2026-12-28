@@ -1,7 +1,10 @@
 # AC-SURF-009
 
-Covers: R-SURF-002
+Covers: R-SURF-008
 Kind: generated-test
+
+In every message, `<n>` is the 1-based line of that use in the file as
+the test wrote it (`testing.md`, "Line numbers").
 
 ```gherkin
 Given a repo_root whose comp-daily-job depends_on [comp-page-views],
@@ -24,5 +27,5 @@ Given that daily_job.py with a second function report(page_views) whose
   whose body is "return page_views.missing_b"
 When check_surface("comp-daily-job", repo_root) is called
 Then findings is exactly one dependency_name finding with message
-  "page-views has no missing_b, which the candidate uses"
+  "page-views has no missing_b, which the candidate uses at daily_job.py:<n>"
 ```

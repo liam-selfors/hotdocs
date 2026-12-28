@@ -36,8 +36,33 @@ environment otherwise kept; an adapter's own subprocesses are
    Names are checked against the dependency's real module, in one
    subprocess: `<module>.py` or `<module>/__init__.py` inside
    `<repo_root>/gen/<dep-slug>/`, or inside `<repo_root>/<source_path>`
-   for a sealed dependency, with `PYTHONPATH` that directory.
-3. **Command line**: `R-SURF-003`.
+   for a sealed dependency, with `PYTHONPATH` that directory. A
+   dependency with no `component.md` is not sealed.
+   - A **use** is an attribute access `<alias>.<name>`. Per scope (the
+     innermost function, or the file outside every function),
+     `R-SURF-008` says when a name is the dependency: when the scope
+     holds `import <module>` or `import <module> as <name>`, also inside
+     `try`, or assigns the name from a loading call such as
+     `mod = _load_dep(repo_root, 'bar')` or
+     `bar = importlib.util.module_from_spec(spec)` (for the module's own
+     name no quoted slug is needed), and then whatever else it is
+     bound to there (`zed = None` after `except ImportError`); not when
+     the scope only binds it to something else. A function that binds it
+     nowhere follows the file, and in a file that binds it nowhere the
+     dependency's own module name is the dependency.
+   - A name the module lacks gives one `dependency_name` finding,
+     `<dep-slug> has no <name>, which the candidate uses at <file>:<line>`;
+     one it has but its documented interface never mentions gives one
+     `dependency_undocumented` finding (`R-SURF-007`), never for a
+     dependency with no `.md` file under its `interface/`.
+   - `<file>:<line>` is the name's first use: `<file>` relative to
+     `code_dir`, with `/`, files compared as such strings, then the
+     lowest line. Findings are ordered by dependency in `depends_on`
+     order, then by name (`R-SURF-004`).
+3. **Command line** (`R-SURF-003`): only for a component whose
+   `interface/library.md` has an `Implements:` line naming
+   `specs/architecture/cli-conventions.md`; a `main` that prints nothing
+   and returns 0 gives one `cli_usage` finding, `exit 0, no usage error line`.
 
 4. **Assets** (`R-SURF-005`): for each asset the component declares,
    in declaration order. The declarations are the `component.md`
