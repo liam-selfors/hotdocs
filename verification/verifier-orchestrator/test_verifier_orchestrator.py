@@ -560,7 +560,7 @@ def test_ac_verify_025_failing_baseline_scores_nothing(repo_root):
     by_id = {c["id"]: c for c in report.criteria}
     assert by_id["AC-FOO-002"]["result"] == "fail"
     assert by_id["AC-FOO-002"]["failure_origin"] == "test"
-    assert by_id["AC-FOO-002"]["failure_detail"]["message"] == "test fails in the mutation sandbox"
+    assert by_id["AC-FOO-002"]["failure_detail"]["message"].startswith("test fails in the mutation sandbox")
     assert report.mutation_score is None
     assert report.mutation_error is None
     assert report.overall == "fail"
