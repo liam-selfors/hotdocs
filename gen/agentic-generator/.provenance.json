@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:71b2a6d175ebc5840ce7b5914ee1920e537c84f6b9c108b8c9582c0fca6143d1",
+  "spec_bundle_hash": "sha256:e25d3aa0d5cdc4077a84717d76648b838636917d4e5fc23ab76b2c19e491e29b",
   "spec_bundle_parts": {
-    "spec": "sha256:1992f497e4589c0bb44407757dd8e52d2277c83e63f642ded5f6e027703034ba",
+    "spec": "sha256:7ebb21a2b12b3013c0cbce1d36b5dba48d924fc08dfec7a329fc5511aaec736d",
     "dependency_code": "sha256:cc2c2c67eb45fa3f06fdaadf67e98274322b6c1e591a2ad9fc1a0f5bc31b7dfb"
   },
   "model_pin": "claude-opus-5-5",
@@ -62,7 +62,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:11:54Z",
+  "generated_at": "2026-12-28T00:40:19Z",
   "verification_run_id": "agentic-generator-attempt-3",
   "verification_report": {
     "component_id": "comp-agentic-generator",
@@ -137,13 +137,13 @@
         "id": "AC-AGENT-012",
         "covers": "R-AGENT-004",
         "kind": "generated-test",
-        "result": "pass",
         "test_authoring": {
           "model": "claude-opus-5-5",
           "seed": 0,
           "prompt_version": "v12",
           "cache_hit": false
-        }
+        },
+        "result": "pass"
       },
       {
         "id": "AC-AGENT-013",
@@ -162,6 +162,12 @@
         "covers": "R-AGENT-012",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-AGENT-016",
+        "covers": "R-AGENT-013",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -176,37 +182,41 @@
       "R-AGENT-009": "pass",
       "R-AGENT-010": "pass",
       "R-AGENT-011": "pass",
-      "R-AGENT-012": "pass"
+      "R-AGENT-012": "pass",
+      "R-AGENT-013": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.86,
+    "mutation_score": 0.8095238095238095,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 150,
-    "mutation_killed": 129,
+    "mutation_mutants": 126,
+    "mutation_killed": 102,
     "mutation_survivors": [
-      "agentic_generator.py:125: code != 0 or not words or match is None -> code != 0 and (not words) and (match is None)",
-      "agentic_generator.py:183: line and (not line.startswith('#')) -> line or not line.startswith('#')",
-      "agentic_generator.py:327: not path or os.path.isabs(path) -> not path and os.path.isabs(path)",
-      "agentic_generator.py:339: real != self.root -> real == self.root",
-      "agentic_generator.py:412: '--user=%d:%d' % (os.getuid(), os.getgid()) -> '--user=%d:%d' // (os.getuid(), os.getgid())",
-      "agentic_generator.py:101: True -> False",
-      "agentic_generator.py:175: True -> False",
-      "agentic_generator.py:297: True -> False",
-      "agentic_generator.py:348: 'not found: %s' % arguments['path'] -> 'not found: %s' // arguments['path']",
-      "agentic_generator.py:348: True -> False",
-      "agentic_generator.py:383: 'not found: %s' % arguments['path'] -> 'not found: %s' // arguments['path']",
-      "agentic_generator.py:383: True -> False",
-      "agentic_generator.py:458: prefix or [] -> prefix and []",
-      "agentic_generator.py:208: line.index('[') + 1 -> line.index('[') - 1",
-      "agentic_generator.py:323: '%s failed: %s' % (name, exc) -> '%s failed: %s' // (name, exc)",
-      "agentic_generator.py:323: True -> False",
-      "agentic_generator.py:441: 'timeout\\n' + out.decode('utf-8', errors='replace') -> 'timeout\\n' - out.decode('utf-8', errors='replace')",
-      "agentic_generator.py:441: False -> True",
-      "agentic_generator.py:476: 'timeout\\n' + out.decode('utf-8', errors='replace') -> 'timeout\\n' - out.decode('utf-8', errors='replace')",
-      "agentic_generator.py:476: False -> True",
-      "agentic_generator.py:495: 'work/%s is not valid UTF-8' % relative -> 'work/%s is not valid UTF-8' // relative"
+      "agentic_generator.py:97: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "agentic_generator.py:510: True -> False",
+      "agentic_generator.py:114: stripped and (not stripped.startswith('#')) -> stripped or not stripped.startswith('#')",
+      "agentic_generator.py:134: kind not in _ENGINE_MINIMUMS or match is None -> kind not in _ENGINE_MINIMUMS and match is None",
+      "agentic_generator.py:237: path == '' or path.startswith('/') -> path == '' and path.startswith('/')",
+      "agentic_generator.py:177: False -> True",
+      "agentic_generator.py:211: 'timeout\\n' + (exc.output or b'').decode('utf-8', 'replace') -> 'timeout\\n' - (exc.output or b'').decode('utf-8', 'replace')",
+      "agentic_generator.py:246: len(clean) + 1 -> len(clean) - 1",
+      "agentic_generator.py:250: real == self.root -> real != self.root",
+      "agentic_generator.py:379: proc.poll() is None -> proc.poll() is not None",
+      "agentic_generator.py:481: os.path.isfile(full) and (not os.path.islink(full)) -> os.path.isfile(full) or not os.path.islink(full)",
+      "agentic_generator.py:173: True -> False",
+      "agentic_generator.py:187: True -> False",
+      "agentic_generator.py:189: True -> False",
+      "agentic_generator.py:245: p not in ('', '.') -> p in ('', '.')",
+      "agentic_generator.py:248: False -> True",
+      "agentic_generator.py:288: True -> False",
+      "agentic_generator.py:321: True -> False",
+      "agentic_generator.py:373: True -> False",
+      "agentic_generator.py:103: line.index('[') + 1 -> line.index('[') - 1",
+      "agentic_generator.py:140: True -> False",
+      "agentic_generator.py:282: True -> False",
+      "agentic_generator.py:527: box_prefix or [] -> box_prefix and []",
+      "agentic_generator.py:211: exc.output or b'' -> exc.output and b''"
     ],
     "assets": [
       {
@@ -620,23 +630,24 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/agentic-generator/agentic_generator.py": "sha256:27aed83c8303f9b58d63d1e829c2a86173210c17013ed60758da9be63635ed3b",
+    "gen/agentic-generator/agentic_generator.py": "sha256:868b2c5eccd0b978fa840d759f7b4d83314cb096d9330685918176f429d29d1d",
     "gen/agentic-generator/sandbox/policy.txt": "sha256:2f07dd5022ebeccdcc17bc8358e198bd77e6d34d4e86d8a83eb1bb702c9749a5",
-    "verification/agentic-generator/generated-test/test_ac_agent_001.py": "sha256:06f98afcb8c652bef4b6dfc904ce5cb9df783c728aa308e2fde6e027d2fcb82e",
-    "verification/agentic-generator/generated-test/test_ac_agent_002.py": "sha256:d55972cb742fc2f900b546bb28bc9ab2f076941b2f514b3e953173a6477d991f",
-    "verification/agentic-generator/generated-test/test_ac_agent_003.py": "sha256:c8db65d9117008094c2ac021964cc4b22c45c18caa35d966e09ca0320574c192",
-    "verification/agentic-generator/generated-test/test_ac_agent_004.py": "sha256:450c2a646bd65182cc6f0c7e352a0249d374201c0a938bbb2f3a425c98a66732",
-    "verification/agentic-generator/generated-test/test_ac_agent_005.py": "sha256:5fdcfb949e80d94c7ba0c1d83cc6c263cefdd8f3969e2e3c47b1de3c7fd15dca",
-    "verification/agentic-generator/generated-test/test_ac_agent_006.py": "sha256:80cd09489d8af58d23726c138e2025cf86f67b2306e2d06a33d01548f7011421",
-    "verification/agentic-generator/generated-test/test_ac_agent_007.py": "sha256:429091fefb941c52f6ecef64e10eef648138e45d35718ca488e3df7bc554b8f4",
-    "verification/agentic-generator/generated-test/test_ac_agent_008.py": "sha256:9dae09708d25cff45502a1c60c900760d688e2f06383b7382c1cc4c0a070a59b",
-    "verification/agentic-generator/generated-test/test_ac_agent_009.py": "sha256:8f670ef2927e35f7e4d1794421e93919655f8664f37dee570aa9e6cfc7db76e4",
-    "verification/agentic-generator/generated-test/test_ac_agent_010.py": "sha256:ea7cf7af87eb3c594bea92b0810c62f275d96c5b92343ae9977a3953d28bc650",
-    "verification/agentic-generator/generated-test/test_ac_agent_011.py": "sha256:e57946209fcd49095a15787f438c9c61d61f6d966869e84584d6ff7518244cf4",
-    "verification/agentic-generator/generated-test/test_ac_agent_012.py": "sha256:1e30f7f1508880b937e0cf13dac23d22e0d4119c1471e59ecf3c9fb274553d8d",
-    "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:9fdf9c32706ecc0b0b1a0dfbd798923cfb40a8eba8cff2bd063078edf577e969",
-    "verification/agentic-generator/generated-test/test_ac_agent_014.py": "sha256:e07b153eff547b4df79dc70bf63733703eea63d5a469b11460965d830afa6e15",
-    "verification/agentic-generator/generated-test/test_ac_agent_015.py": "sha256:fe6dae9bcff9cc96c50f5ed19c785db38def0fd18b698c5564214bf00cd150a1"
+    "verification/agentic-generator/generated-test/test_ac_agent_001.py": "sha256:581005d12fec2faf44ea44052a4404b5e9716741c3ce9ad600933ac35244e42d",
+    "verification/agentic-generator/generated-test/test_ac_agent_002.py": "sha256:ede921feed2f89aaea2a438c28a086b20c66683864e699dd3a1f808557b82a10",
+    "verification/agentic-generator/generated-test/test_ac_agent_003.py": "sha256:ebcc8315393bd8e3ab2d043860c074ddbee0b2d4b72e44028c40baff4cafa5e7",
+    "verification/agentic-generator/generated-test/test_ac_agent_004.py": "sha256:0c5be4726bf41dcae4d4d60926fd65a1295a2cc3e8e898801fa8f55489be85b6",
+    "verification/agentic-generator/generated-test/test_ac_agent_005.py": "sha256:5965d50b10b635ba33e11c9e0ff478f1f8dfdca739ac7fa8e974f20013df005a",
+    "verification/agentic-generator/generated-test/test_ac_agent_006.py": "sha256:1637f4dbc8bc78f4e159075acdcb4deca853ee0b545bb5595f781ba32f7779be",
+    "verification/agentic-generator/generated-test/test_ac_agent_007.py": "sha256:7e12e52627a46082fe2cfff1677ce8d4be53fafade22c8622253db24a7fc1e57",
+    "verification/agentic-generator/generated-test/test_ac_agent_008.py": "sha256:da39a0d5020cd66f9742365c39fc4c3fbd1a14c41c3a810a054ac549ac927779",
+    "verification/agentic-generator/generated-test/test_ac_agent_009.py": "sha256:86eae694887459efb2cbb2e18058a0fa86fd72bf84561ea818b0ec906b8b02b4",
+    "verification/agentic-generator/generated-test/test_ac_agent_010.py": "sha256:a866a189df0066d378c572d8657cc0f7e01dab28d4a7b88e8d2cc9462ed6a024",
+    "verification/agentic-generator/generated-test/test_ac_agent_011.py": "sha256:414d5a687de0f98d8ae98fff9e972f3d378f354813c668ee7baa2e1f57fb5625",
+    "verification/agentic-generator/generated-test/test_ac_agent_012.py": "sha256:e154d9e24787b42c5316ad1c93c6921c8bffe1f1f757102c4a23498b2ff2b794",
+    "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:cde8b5a0e5d1b578fc669a9a2f18a0a9181c748dd3ad2181b91bb4ed48966479",
+    "verification/agentic-generator/generated-test/test_ac_agent_014.py": "sha256:c82cd4eba0d19a8d25b124b871312d90a04a289c209a6acf0fd0acd9f4d05f14",
+    "verification/agentic-generator/generated-test/test_ac_agent_015.py": "sha256:2dba717f932737a6d0d6d3ccb2b84e4ce67bdd01c55858d96cc1add0b2ab34bf",
+    "verification/agentic-generator/generated-test/test_ac_agent_016.py": "sha256:42c52b5ea103795e30a83d566bafd884c9b6cd7fd3afaefc42c51b5646137398"
   },
   "depends_on": [
     "comp-generator",
