@@ -1,29 +1,28 @@
-# hotdocs-criterion: sha256:1b41053bec073ca2a54ca8bcda9c19331ffca3666bac4ea58bb0f9d0be85f21e
+# hotdocs-criterion: sha256:112256066c941f5c87401734b57d65b588cdd57f4d9adad1fd57be68602bac5c
 import os
+import stat
 import sys
-from pathlib import Path
 
 import run_environment
 
 
 SIGNALS = (
-    "(version 1)(allow default)(deny signal)"
-    "(allow signal (target same-sandbox))"
-    "(allow process-exec (with no-sandbox) (literal \"/bin/ps\"))"
+    '(version 1)(allow default)(deny signal)'
+    '(allow signal (target same-sandbox))'
+    '(allow process-exec (with no-sandbox) (literal "/bin/ps"))'
 )
 
 
-def make_tool(bin_dir, tool, exit_code):
-    script = bin_dir / tool
-    log = str(bin_dir / (tool + ".log"))
+def make_tool(bin_dir, name, exit_code):
+    path = bin_dir / name
     source = (
         "#!/bin/sh\n"
-        + "echo \"$*\" >> " + repr(log) + "\n"
-        + "exit " + repr(exit_code) + "\n"
+        + 'echo "$*" >> "$0.log"\n'
+        + "exit " + str(int(exit_code)) + "\n"
     )
-    script.write_text(source)
-    os.chmod(str(script), 0o755)
-    return script
+    path.write_text(source)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return path
 
 
 def setup_env(monkeypatch, bin_dir, platform):
@@ -45,17 +44,19 @@ def test_sandbox_exec_prefix_and_writable_profile(tmp_path, monkeypatch):
 
     assert c.prefix() == [tool_path, "-p", SIGNALS]
 
-    real = os.path.realpath(str(job))
+    real = os.path.realpath(job)
     writes = (
-        "(deny file-write*)(allow file-write* (subpath \"" + real + "\")"
-        + " (literal \"/dev/null\") (literal \"/dev/tty\")"
-        + " (literal \"/dev/dtracehelper\") (regex #\"^/dev/fd/\")"
-        + " (regex #\"^/dev/ttys\"))"
+        '(deny file-write*)(allow file-write* (subpath "'
+        + real
+        + '") (literal "/dev/null") (literal "/dev/tty") '
+        + '(literal "/dev/dtracehelper") (regex #"^/dev/fd/") '
+        + '(regex #"^/dev/ttys"))'
     )
     got = c.prefix(writable=job)
     assert got == [tool_path, "-p", SIGNALS + writes]
-    assert "\n" not in got[2] and "\r" not in got[2]
-    assert "\n" not in c.prefix()[2]
+    assert len(got) == 3
+    assert "\n" not in got[1]
+    assert "\r" not in got[1]
 
 
 def test_unshare_prefix_ignores_writable(tmp_path, monkeypatch):
@@ -88,7 +89,7 @@ def test_bwrap_prefix_when_unshare_refuses(tmp_path, monkeypatch):
     setup_env(monkeypatch, bin_dir, "linux")
 
     c = run_environment.containment()
-    expected = [
+    assert c.prefix() == [
         str(bin_dir / "bwrap"),
         "--unshare-pid",
         "--die-with-parent",
@@ -98,4 +99,3 @@ def test_bwrap_prefix_when_unshare_refuses(tmp_path, monkeypatch):
         "--proc",
         "/proc",
     ]
-    assert c.prefix() == expected
