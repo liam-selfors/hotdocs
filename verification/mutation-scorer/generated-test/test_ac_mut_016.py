@@ -1,6 +1,7 @@
-# hotdocs-criterion: sha256:9b1ba2c1583b84f9810a95fc8b1771ac81fbd7739788bb6dd92f774dbc9d494e
+# hotdocs-criterion: sha256:a5d16c6a4e6aa621b9517b9b59962547bdf2c604520474721cd1a5ba48cd21d4
 import importlib.util
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_run_environment():
+def _run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -42,71 +43,75 @@ COMPONENT_MD = (
 )
 
 
-SANDBOX_EXEC = (
-    "#!/bin/sh\n"
-    "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> \"$(dirname \"$0\")/sandbox-exec.log\"\n"
-    "for last; do :; done\n"
-    "if [ \"$last\" = /usr/bin/true ]; then exit 0; fi\n"
-    "shift 2\n"
-    "exec \"$@\"\n"
-)
-
-
-def make_repo(tmp_path, code):
-    repo = tmp_path / "repo"
-    comp = repo / "specs" / "components" / "qux"
+def _make_repo(tmp_path, code):
+    repo_root = tmp_path / "repo"
+    comp = repo_root / "specs" / "components" / "qux"
     comp.mkdir(parents=True)
     (comp / "component.md").write_text(COMPONENT_MD)
-    gen = repo / "gen" / "qux"
+    gen = repo_root / "gen" / "qux"
     gen.mkdir(parents=True)
     (gen / "qux.py").write_text(code)
-    return repo
+    return repo_root
 
 
-def write_test(tmp_path, source):
-    d = tmp_path / "tests"
-    d.mkdir(parents=True, exist_ok=True)
-    p = d / "test_qux_016.py"
-    p.write_text(source)
-    return str(p)
+def _write_test(tmp_path, body):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    test_path = tests_dir / "test_qux_case.py"
+    test_path.write_text(body)
+    return test_path
 
 
-def make_logging_test_source(log_path, asserts):
-    lines = [
-        "import os\n",
-        "import qux\n",
-        "\n",
-        "LOG = " + repr(str(log_path)) + "\n",
-        "\n",
-        "\n",
-        "def test_qux():\n",
-        "    with open(LOG, 'a') as f:\n",
-        "        f.write(os.getcwd() + '\\n')\n",
-    ]
-    for a in asserts:
-        lines.append("    assert " + a + "\n")
-    return "".join(lines)
+def _cwd_test_source(log_path, asserts):
+    src = (
+        "import os\n"
+        "import qux\n"
+        "\n"
+        "\n"
+        "def test_qux():\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        "        f.write(os.getcwd() + '\\n')\n"
+    )
+    for line in asserts:
+        src += "    " + line + "\n"
+    return src
 
 
-def install_no_tool(monkeypatch, tmp_path, interpreter):
-    empty = tmp_path / "empty"
+def _no_tool(monkeypatch, tmp_path, environment):
+    empty = tmp_path / "empty-bin"
     empty.mkdir(exist_ok=True)
+    interp = field(environment, "interpreter") or sys.executable
     monkeypatch.setenv(
-        "PATH", str(empty) + os.pathsep + os.path.dirname(str(interpreter))
+        "PATH", str(empty) + os.pathsep + os.path.dirname(str(interp))
     )
     monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
 
 
-def read_cwd_lines(log_path):
-    assert log_path.is_file(), "no run wrote its working directory"
-    return [ln.strip() for ln in log_path.read_text().splitlines() if ln.strip()]
+def _cwd_lines(log_path):
+    assert log_path.exists(), "no run appended its working directory"
+    lines = [l for l in log_path.read_text().splitlines() if l != ""]
+    assert lines, "no run appended its working directory"
+    return lines
 
 
-def test_contained_by_sandbox_exec_with_write_rule(tmp_path, monkeypatch):
+STAND_IN = (
+    "#!/bin/sh\n"
+    "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> \"$(dirname \"$0\")/sandbox-exec.log\"\n"
+    "last=''\n"
+    "for last; do :; done\n"
+    "if [ \"$last\" = \"/usr/bin/true\" ]; then\n"
+    "    exit 0\n"
+    "fi\n"
+    "shift 2\n"
+    "exec \"$@\"\n"
+)
+
+
+def test_contained_by_sandbox_exec_writes_limited_to_job_tmp(tmp_path, monkeypatch):
     code = "def a(x):\n    return x + 1\n"
-    repo = make_repo(tmp_path, code)
-    test_file = write_test(
+    repo_root = _make_repo(tmp_path, code)
+    test_path = _write_test(
         tmp_path,
         "import os\n"
         "import qux\n"
@@ -116,44 +121,42 @@ def test_contained_by_sandbox_exec_with_write_rule(tmp_path, monkeypatch):
         "    assert qux.a(1) == 2\n"
         "    assert os.environ['HOTDOCS_CONTAINED'] == '1'\n",
     )
-    run_environment = load_run_environment()
-    env = run_environment.prepare("comp-qux", repo)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "sandbox-exec"
+    script.write_text(STAND_IN)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    log = bin_dir / "sandbox-exec.log"
+
+    run_environment = _run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
     try:
-        assert field(env, "ok") is True
-        bin_dir = tmp_path / "bin"
-        bin_dir.mkdir()
-        script = bin_dir / "sandbox-exec"
-        script.write_text(SANDBOX_EXEC)
-        script.chmod(0o755)
         monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
         monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
         monkeypatch.setattr(sys, "platform", "darwin")
-
-        result = mutation_scorer.score("comp-qux", repo, [test_file], env)
+        result = mutation_scorer.score("comp-qux", repo_root, [str(test_path)], environment)
     finally:
-        env.close()
+        environment.close()
 
     assert field(result, "mutation_score") == 1.0
     assert field(result, "containment") == "contained by sandbox-exec"
 
-    log = bin_dir / "sandbox-exec.log"
-    assert log.is_file()
-    real_repo = Path(os.path.realpath(str(repo)))
-    write_lines = [ln for ln in log.read_text().splitlines() if "(deny file-write*)" in ln]
-    assert write_lines, "no run had the write rule"
+    assert log.exists()
+    repo_real = repo_root.resolve()
+    write_lines = [l for l in log.read_text().splitlines() if "(deny file-write*)" in l]
+    assert write_lines, "no run used the write-limiting profile"
     for line in write_lines:
-        head = line.split("\t", 1)[0]
-        assert head.startswith("cwd=")
-        cwd = head[len("cwd="):]
+        assert line.startswith("cwd=")
+        cwd = line.split("\t", 1)[0][len("cwd="):]
         assert cwd.endswith("/gen/qux"), line
         sandbox = cwd[: -len("/gen/qux")]
-        assert '(subpath "' + sandbox in line, line
-        sp = Path(sandbox)
-        assert sp != real_repo and real_repo not in sp.parents, line
-        assert sp != repo and repo not in sp.parents, line
+        assert "(subpath \"" + sandbox in line, line
+        sandbox_path = Path(sandbox).resolve()
+        assert sandbox_path != repo_real
+        assert repo_real not in sandbox_path.parents, line
 
 
-def test_not_contained_one_job_signal_function_without_sites(tmp_path, monkeypatch):
+def test_no_tool_signal_free_runs_one_job(tmp_path, monkeypatch):
     code = (
         "import os\n"
         "\n"
@@ -169,70 +172,71 @@ def test_not_contained_one_job_signal_function_without_sites(tmp_path, monkeypat
         "def b(x):\n"
         "    return x * 3\n"
     )
-    repo = make_repo(tmp_path, code)
-    log_path = tmp_path / "cwd.log"
-    test_file = write_test(
+    repo_root = _make_repo(tmp_path, code)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    log = log_dir / "cwd.log"
+    test_path = _write_test(
         tmp_path,
-        make_logging_test_source(log_path, ["qux.a(1) == 2", "qux.b(2) == 6"]),
+        _cwd_test_source(log, ["assert qux.a(1) == 2", "assert qux.b(2) == 6"]),
     )
-    run_environment = load_run_environment()
-    env = run_environment.prepare("comp-qux", repo)
-    try:
-        assert field(env, "ok") is True
-        install_no_tool(monkeypatch, tmp_path, field(env, "interpreter"))
-        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "2")
 
-        result = mutation_scorer.score("comp-qux", repo, [test_file], env)
+    run_environment = _run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
+    try:
+        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "2")
+        _no_tool(monkeypatch, tmp_path, environment)
+        result = mutation_scorer.score("comp-qux", repo_root, [str(test_path)], environment)
     finally:
-        env.close()
+        environment.close()
 
     assert field(result, "mutants") == 2
     assert field(result, "killed") == 2
     assert field(result, "signal_sites_skipped") == 0
-    assert str(field(result, "containment")).startswith("not contained:")
-    lines = read_cwd_lines(log_path)
-    assert lines
-    assert len(set(lines)) == 1, sorted(set(lines))
+    assert field(result, "containment").startswith("not contained:")
+    lines = _cwd_lines(log)
+    assert len(set(lines)) == 1, lines
     assert lines[0].endswith("/gen/qux")
 
 
-def test_not_contained_skips_site_in_signalling_function(tmp_path, monkeypatch):
-    code = (
-        "import os\n"
-        "\n"
-        "\n"
-        "def tidy(ps):\n"
-        "    for p in ps:\n"
-        "        if p > 0:\n"
-        "            stop(p)\n"
-        "\n"
-        "\n"
-        "def stop(p):\n"
-        "    os.kill(p, 9)\n"
-        "\n"
-        "\n"
-        "def a(x):\n"
-        "    return x + 1\n"
-    )
-    cmp_line = code.splitlines().index("        if p > 0:") + 1
-    repo = make_repo(tmp_path, code)
-    log_path = tmp_path / "cwd.log"
-    test_file = write_test(tmp_path, make_logging_test_source(log_path, ["qux.a(1) == 2"]))
-    run_environment = load_run_environment()
-    env = run_environment.prepare("comp-qux", repo)
-    try:
-        assert field(env, "ok") is True
-        install_no_tool(monkeypatch, tmp_path, field(env, "interpreter"))
+def test_no_tool_skips_sites_in_signalling_function(tmp_path, monkeypatch):
+    lines = [
+        "import os",
+        "",
+        "",
+        "def tidy(ps):",
+        "    for p in ps:",
+        "        if p > 0:",
+        "            stop(p)",
+        "",
+        "",
+        "def stop(p):",
+        "    os.kill(p, 9)",
+        "",
+        "",
+        "def a(x):",
+        "    return x + 1",
+    ]
+    code = "\n".join(lines) + "\n"
+    cmp_line = lines.index("        if p > 0:") + 1
+    repo_root = _make_repo(tmp_path, code)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    log = log_dir / "cwd.log"
+    test_path = _write_test(tmp_path, _cwd_test_source(log, ["assert qux.a(1) == 2"]))
 
-        result = mutation_scorer.score("comp-qux", repo, [test_file], env)
+    run_environment = _run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
+    try:
+        _no_tool(monkeypatch, tmp_path, environment)
+        result = mutation_scorer.score("comp-qux", repo_root, [str(test_path)], environment)
     finally:
-        env.close()
+        environment.close()
 
     assert field(result, "signal_sites_skipped") == 1
     assert field(result, "mutants") == 1
-    prefix = "qux.py:" + str(cmp_line) + ":"
     for survivor in field(result, "survivors"):
-        assert not survivor.startswith(prefix), survivor
+        assert not survivor.startswith("qux.py:" + str(cmp_line) + ":"), survivor
 
 
 def test_contained_by_caller_runs_one_job(tmp_path, monkeypatch):
@@ -248,29 +252,31 @@ def test_contained_by_caller_runs_one_job(tmp_path, monkeypatch):
         "def c(x):\n"
         "    return x - 2\n"
     )
-    repo = make_repo(tmp_path, code)
-    log_path = tmp_path / "cwd.log"
-    test_file = write_test(
+    repo_root = _make_repo(tmp_path, code)
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    log = log_dir / "cwd.log"
+    test_path = _write_test(
         tmp_path,
-        make_logging_test_source(
-            log_path, ["qux.a(1) == 2", "qux.b(2) == 6", "qux.c(5) == 3"]
+        _cwd_test_source(
+            log,
+            ["assert qux.a(1) == 2", "assert qux.b(2) == 6", "assert qux.c(5) == 3"],
         ),
     )
-    run_environment = load_run_environment()
-    env = run_environment.prepare("comp-qux", repo)
-    try:
-        assert field(env, "ok") is True
-        monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
-        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "2")
 
-        result = mutation_scorer.score("comp-qux", repo, [test_file], env)
+    run_environment = _run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
+    try:
+        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "2")
+        _no_tool(monkeypatch, tmp_path, environment)
+        monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
+        result = mutation_scorer.score("comp-qux", repo_root, [str(test_path)], environment)
     finally:
-        env.close()
+        environment.close()
 
     assert field(result, "mutants") == 3
     assert field(result, "killed") == 3
     assert field(result, "containment") == "contained by the caller"
-    lines = read_cwd_lines(log_path)
-    assert lines
-    assert len(set(lines)) == 1, sorted(set(lines))
-    assert lines[0].endswith("/gen/qux")
+    cwd_lines = _cwd_lines(log)
+    assert len(set(cwd_lines)) == 1, cwd_lines
+    assert cwd_lines[0].endswith("/gen/qux")
