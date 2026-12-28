@@ -1,10 +1,15 @@
-# hotdocs-criterion: sha256:12a6d277d57c5aacba2f958f77f0445112f978066a28deccbe75a86915345591
-import json
+# hotdocs-criterion: sha256:f0bef5feb579b21620c35c996bdf8a3d0e49ce1cdf3af3dad8e74d683cb4af10
 import os
 import socket
 from pathlib import Path
 
 import verifier_orchestrator
+
+
+SLUG = "judgeonly"
+COMPONENT_ID = "comp-" + SLUG
+CRITERION_ID = "AC-JUDGEONLY-001"
+REQUIREMENT_ID = "R-JUDGEONLY-001"
 
 
 def field(value, name):
@@ -16,16 +21,79 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def assembler_source(log_path):
-    return (
-        "from pathlib import Path\n"
+def build_fixture(repo_root, logs):
+    comp = repo_root / "specs" / "components" / SLUG
+    write(
+        comp / "component.md",
+        "---\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Judge Only\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "realizes: [P-JUDGEONLY]\n"
+        "---\n"
         "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
+        "# Judge Only\n"
         "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture component with one llm-judge criterion.\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "judgeonly.md",
+        "---\n"
+        "id: P-JUDGEONLY\n"
+        "title: Judge Only Capability\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# Judge Only Capability\n"
+        "\n"
+        "A fixture capability.\n",
+    )
+    write(
+        comp / "requirements" / (REQUIREMENT_ID + ".md"),
+        "# " + REQUIREMENT_ID + "\n"
+        "\n"
+        "**" + REQUIREMENT_ID + "** — The interface text MUST be clear.\n",
+    )
+    write(
+        comp / "acceptance" / (CRITERION_ID + ".md"),
+        "# " + CRITERION_ID + "\n"
+        "\n"
+        "Covers: " + REQUIREMENT_ID + "\n"
+        "Kind: llm-judge\n"
+        "\n"
+        "```gherkin\n"
+        "Given the component's interface text\n"
+        "When a reviewer reads it\n"
+        "Then it is clear and free of contradiction\n"
+        "```\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n"
+        "\n"
+        "```\n"
+        "bar(x) -> int\n"
+        "```\n",
+    )
+    write(comp / "constraints.md", "No constraints.\n")
+    write(
+        repo_root / "gen" / SLUG / (SLUG + ".py"),
+        "def bar(x):\n"
+        "    return x\n",
+    )
+
+    # Fake spec-bundle-assembler.
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        "LOG = " + repr(str(logs["assembler"])) + "\n"
         "\n"
         "class PreconditionFailure(Exception):\n"
         "    pass\n"
-        "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
@@ -33,139 +101,70 @@ def assembler_source(log_path):
         "    return {\n"
         "        'component_id': component_id,\n"
         "        'criterion_id': criterion_id,\n"
-        "        'covers': 'R-WIDGET-001',\n"
-        "        'criterion_text': 'Given the widget spec When a reviewer reads it Then it is clear',\n"
-        "        'requirement_text': 'The widget spec MUST be clear.',\n"
-        "        'interface': 'make_widget(x)',\n"
-        "        'glossary': 'Glossary.',\n"
+        "        'covers': " + repr(REQUIREMENT_ID) + ",\n"
+        "        'criterion_text': 'Given x When y Then z',\n"
+        "        'requirement_text': 'The interface text MUST be clear.',\n"
+        "        'interface': 'bar(x) -> int',\n"
+        "        'glossary': '',\n"
         "        'dependency_interfaces': {},\n"
         "        'testing': '',\n"
         "        'fixtures': {},\n"
         "    }\n"
+        "\n"
+        "def assemble(component_id, repo_root, mode='cold'):\n"
+        "    raise PreconditionFailure('not used')\n",
     )
 
-
-def llm_endpoint_source(log_path):
-    return (
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def complete(*args, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('complete called\\n')\n"
-        "    raise RuntimeError('verify must not call a model itself')\n"
-    )
-
-
-def probe_source():
-    return (
+    # Fake test-probe, accepting everything.
+    write(
+        repo_root / "gen" / "test-probe" / "test_probe.py",
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
-        "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
+        "        return {'ok': True, 'findings': []}\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
+        "    return _Report()\n",
     )
 
-
-def build_fixture(repo_root, logs):
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n\n- **Widget** — a thing under test.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "widget.md",
-        "---\n"
-        "id: P-WIDGET\n"
-        "title: Widget capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# P-WIDGET\n"
-        "\n"
-        "Widgets exist.\n",
-    )
-    comp = repo_root / "specs" / "components" / "widget"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-widget\n"
-        "title: Widget\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "depends_on: []\n"
-        "realizes: [P-WIDGET]\n"
-        "---\n"
-        "\n"
-        "# Widget\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Makes widgets.\n",
-    )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n\n```\nmake_widget(x)\n```\n",
-    )
-    write(
-        comp / "requirements" / "R-WIDGET-001.md",
-        "# R-WIDGET-001\n\n**R-WIDGET-001** — The widget spec MUST be clear.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-WIDGET-001.md",
-        "# AC-WIDGET-001\n"
-        "\n"
-        "Covers: R-WIDGET-001\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "```gherkin\n"
-        "Given the widget spec\n"
-        "When a reviewer reads it\n"
-        "Then it is clear\n"
-        "```\n",
-    )
-    write(
-        repo_root / "gen" / "widget" / "widget.py",
-        "def make_widget(x):\n    return x\n",
-    )
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(logs / "assembler.log"),
-    )
+    # Fake model endpoint: records any call, so a model call by verify is visible.
     write(
         repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py",
-        llm_endpoint_source(logs / "llm.log"),
+        "LOG = " + repr(str(logs["model"])) + "\n"
+        "\n"
+        "def complete(*args, **kwargs):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('complete\\n')\n"
+        "    raise RuntimeError('verify must not call a model itself')\n",
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
 
-
-def make_claude_tripwire(bin_dir, log_path):
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    script = bin_dir / "claude"
-    script.write_text(
-        "#!/bin/sh\n" + "echo called >> " + repr(str(log_path)) + "\n" + "exit 1\n",
-        encoding="utf-8",
+    # Fake test-author: records any call.
+    write(
+        repo_root / "gen" / "test-author" / "test_author.py",
+        "LOG = " + repr(str(logs["model"])) + "\n"
+        "GATE_VERSION = 'generated_test@3.0.0'\n"
+        "\n"
+        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('author_test\\n')\n"
+        "    raise RuntimeError('verify must not call a model itself')\n",
     )
-    script.chmod(0o755)
 
 
 def test_llm_judge_criterion_skipped_without_judge(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    logs = tmp_path / "logs"
-    logs.mkdir()
+    logdir = tmp_path / "logs"
+    logdir.mkdir()
+    logs = {
+        "assembler": logdir / "assembler.log",
+        "model": logdir / "model.log",
+    }
     build_fixture(repo_root, logs)
 
-    bin_dir = tmp_path / "bin"
-    make_claude_tripwire(bin_dir, logs / "claude.log")
-    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
+    # No credentials for any model provider are available.
     for name in (
         "ANTHROPIC_API_KEY",
         "OPENAI_API_KEY",
@@ -174,39 +173,47 @@ def test_llm_judge_criterion_skipped_without_judge(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(name, raising=False)
 
-    connections = []
+    # Record any in-process network connection attempt (a model call would need one).
+    attempts = []
     real_connect = socket.socket.connect
 
     def guarded_connect(self, address):
         if self.family in (socket.AF_INET, socket.AF_INET6):
-            connections.append(repr(address))
-            raise OSError("network access is not allowed in this test")
+            attempts.append(address)
+            raise OSError("network disabled by test")
         return real_connect(self, address)
 
     monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.chdir(repo_root)
 
-    report = verifier_orchestrator.verify("comp-widget", repo_root)
+    report = verifier_orchestrator.verify(COMPONENT_ID, repo_root)
 
     criteria = field(report, "criteria")
-    matching = [c for c in criteria if field(c, "id") == "AC-WIDGET-001"]
+    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
     assert len(matching) == 1, criteria
     entry = matching[0]
+
     assert field(entry, "kind") == "llm-judge"
     assert field(entry, "result") == "skipped"
     if isinstance(entry, dict):
         assert "rationale" in entry, entry
-    assert field(entry, "rationale") is None
+        assert entry["rationale"] is None
+    else:
+        assert getattr(entry, "rationale") is None
 
+    # The JSON form agrees.
     as_dict = report.to_dict()
-    json_entries = [c for c in as_dict["criteria"] if c["id"] == "AC-WIDGET-001"]
+    json_entries = [c for c in as_dict["criteria"] if c["id"] == CRITERION_ID]
     assert len(json_entries) == 1
     assert json_entries[0]["result"] == "skipped"
     assert "rationale" in json_entries[0]
     assert json_entries[0]["rationale"] is None
-    assert json.loads(json.dumps(as_dict))["criteria"][0]["rationale"] is None
 
-    llm_log = logs / "llm.log"
-    assert not llm_log.exists() or llm_log.read_text(encoding="utf-8") == ""
-    claude_log = logs / "claude.log"
-    assert not claude_log.exists() or claude_log.read_text(encoding="utf-8") == ""
-    assert connections == []
+    # verify did not call a model itself to produce that result.
+    model_calls = (
+        logs["model"].read_text(encoding="utf-8").splitlines()
+        if logs["model"].exists()
+        else []
+    )
+    assert model_calls == []
+    assert attempts == []

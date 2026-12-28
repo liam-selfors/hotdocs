@@ -1,73 +1,101 @@
-# hotdocs-criterion: sha256:dd0cbd818e6ea08a2339df5ba3fd23ac64c82cd452a2417b3da0f741b285b22b
+# hotdocs-criterion: sha256:6d75a1a81558e15ea3b1516d4796cd16ac041625856be173a78b1321bc3db7cc
 import hashlib
 import json
 import os
+import shlex
 import sys
 from pathlib import Path
 
 import verifier_orchestrator
 
 
+COMPONENT_ID = "comp-qux"
 CRITERION_ID = "AC-QUX-001"
+TEST_FILE_NAME = "test_ac_qux_001.py"
 
-CRITERION_TEXT = (
-    "Given comp-qux whose qux() returns 2 * 2\n"
-    "When qux is called\n"
-    "Then it returns 4"
-)
-REQUIREMENT_TEXT = "**R-QUX-001** \u2014 `qux()` MUST return 4."
-INTERFACE_TEXT = "# Library\n\n```\nqux() -> int\n```"
-GLOSSARY_TEXT = "# Glossary"
-TESTING_TEXT = ""
-
-PROFILE_PREFIX = (
+PROFILE_START = (
     "-p (version 1)(allow default)(deny signal)(allow signal (target same-sandbox))"
 )
+
+BUNDLE = {
+    "component_id": COMPONENT_ID,
+    "criterion_id": CRITERION_ID,
+    "covers": "R-QUX-001",
+    "criterion_text": "Given comp-qux\nWhen qux is invoked\nThen it returns 4",
+    "requirement_text": "R-QUX-001: qux() MUST return 4.",
+    "interface": "# Library\n\nqux() -> int",
+    "glossary": "Glossary text.",
+    "dependency_interfaces": {},
+    "testing": "",
+    "fixtures": {},
+}
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text, mode=None):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    if mode is not None:
-        os.chmod(path, mode)
-
-
-def bundle_hash():
-    bundle = {
-        "criterion_text": CRITERION_TEXT,
-        "requirement_text": REQUIREMENT_TEXT,
-        "interface": INTERFACE_TEXT,
-        "glossary": GLOSSARY_TEXT,
-        "testing": TESTING_TEXT,
-    }
-    data = json.dumps(
-        {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+def header_line():
+    payload = json.dumps(
+        {k: BUNDLE[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def cached_test_source():
+def cached_test_body():
     return (
-        "# hotdocs-criterion: sha256:" + bundle_hash() + "\n"
         "import os\n"
         "\n"
         "import qux\n"
         "\n"
         "\n"
-        "def test_qux():\n"
+        "def test_qux_returns_four_contained():\n"
         "    assert qux.qux() == 4\n"
         "    assert os.environ[\"HOTDOCS_CONTAINED\"] == \"1\"\n"
     )
 
 
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def qux_source(with_stop):
+    src = (
+        "import os\n"
+        "\n"
+        "\n"
+        "def qux():\n"
+        "    return 2 * 2\n"
+    )
+    if with_stop:
+        src += (
+            "\n"
+            "\n"
+            "def stop():\n"
+            "    os.kill(-1, 9)\n"
+        )
+    return src
+
+
 def build_fixture(repo_root, with_stop):
+    write(
+        repo_root / "specs" / "product" / "qux.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [team]\n"
+        "---\n"
+        "\n"
+        "# Qux capability\n"
+        "\n"
+        "Qux computes four.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nGlossary text.\n")
     comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
@@ -75,7 +103,7 @@ def build_fixture(repo_root, with_stop):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [qux-team]\n"
+        "owners: [team]\n"
         "depends_on: []\n"
         "realizes: [P-QUX]\n"
         "---\n"
@@ -84,10 +112,16 @@ def build_fixture(repo_root, with_stop):
         "\n"
         "## Purpose\n"
         "\n"
-        "Returns four.\n",
+        "Computes four.\n",
     )
-    write(comp / "requirements" / "R-QUX-001.md", "# R-QUX-001\n\n" + REQUIREMENT_TEXT + "\n")
-    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
+    write(
+        comp / "requirements" / "R-QUX-001.md",
+        "# R-QUX-001\n\n**R-QUX-001** — `qux()` MUST return 4.\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\n```\nqux() -> int\n```\n",
+    )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
         "# AC-QUX-001\n"
@@ -95,49 +129,25 @@ def build_fixture(repo_root, with_stop):
         "Covers: R-QUX-001\n"
         "Kind: generated-test\n"
         "\n"
-        "```gherkin\n" + CRITERION_TEXT + "\n```\n",
+        "```gherkin\n"
+        "Given comp-qux\n"
+        "When qux is invoked\n"
+        "Then it returns 4\n"
+        "```\n",
     )
-    write(
-        repo_root / "specs" / "product" / "P-QUX.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [qux-team]\n"
-        "---\n"
-        "\n"
-        "# Qux capability\n"
-        "\n"
-        "Qux returns four.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
+    write(repo_root / "gen" / "qux" / "qux.py", qux_source(with_stop))
 
-    qux_source = "import os\n\n\ndef qux():\n    return 2 * 2\n"
-    if with_stop:
-        qux_source += "\n\ndef stop():\n    os.kill(-1, 9)\n"
-    write(repo_root / "gen" / "qux" / "qux.py", qux_source)
-
-    bundle_literal = {
-        "component_id": "comp-qux",
-        "criterion_id": CRITERION_ID,
-        "covers": "R-QUX-001",
-        "criterion_text": CRITERION_TEXT,
-        "requirement_text": REQUIREMENT_TEXT,
-        "interface": INTERFACE_TEXT,
-        "glossary": GLOSSARY_TEXT,
-        "dependency_interfaces": {},
-        "testing": TESTING_TEXT,
-        "fixtures": {},
-    }
+    # spec-bundle-assembler stand-in
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
+        "BUNDLE = " + repr(BUNDLE) + "\n"
         "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return dict(" + repr(bundle_literal) + ")\n",
+        "    return dict(BUNDLE)\n",
     )
+
+    # test-probe stand-in: always ok
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
         "class ProbeReport:\n"
@@ -146,35 +156,35 @@ def build_fixture(repo_root, with_stop):
         "        self.findings = []\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\"ok\": self.ok, \"findings\": list(self.findings)}\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    return ProbeReport()\n",
     )
-    write(
-        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py",
-        cached_test_source(),
-    )
-    return repo_root / "gen" / "qux" / "qux.py"
+
+    # current cached test with a correct header
+    test_path = repo_root / "verification" / "qux" / "generated-test" / TEST_FILE_NAME
+    write(test_path, header_line() + "\n" + cached_test_body())
+    return test_path
 
 
 def make_test_author(log_path):
-    content = cached_test_source()
+    content = header_line() + "\n" + cached_test_body()
 
-    def test_author_stub(bundle):
+    def test_author(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("called\n")
         return {
-            "model": "stub",
+            "model": "stand-in",
             "seed": 0,
             "prompt_version": "v1",
             "cache_hit": False,
             "model_call_error": None,
-            "file": {"path": "verification/qux/generated-test/test_ac_qux_001.py", "content": content},
+            "file": {"path": TEST_FILE_NAME, "content": content},
         }
 
-    return test_author_stub
+    return test_author
 
 
 def make_stand_in_sandbox_exec(bin_dir):
@@ -182,31 +192,32 @@ def make_stand_in_sandbox_exec(bin_dir):
     log = bin_dir / "sandbox-exec.log"
     script = (
         "#!/bin/sh\n"
-        "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> " + repr(str(log)) + "\n"
-        "last=\n"
-        "for a; do last=\"$a\"; done\n"
+        "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> " + shlex.quote(str(log)) + "\n"
+        "for last in \"$@\"; do :; done\n"
         "if [ \"$last\" = \"/usr/bin/true\" ]; then\n"
-        "    exit 0\n"
+        "  exit 0\n"
         "fi\n"
         "shift 2\n"
         "exec \"$@\"\n"
     )
-    write(bin_dir / "sandbox-exec", script, mode=0o755)
+    tool = bin_dir / "sandbox-exec"
+    tool.write_text(script, encoding="utf-8")
+    tool.chmod(0o755)
     return log
 
 
 def only_criterion(report):
     criteria = field(report, "criteria")
-    matches = [c for c in criteria if field(c, "id") == CRITERION_ID]
-    assert len(matches) == 1, criteria
-    return matches[0]
+    matching = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(matching) == 1, criteria
+    return matching[0]
 
 
-def test_contained_by_stand_in_sandbox_exec(tmp_path, monkeypatch):
-    repo_root = (tmp_path / "repo").resolve()
+def test_contained_run_passes_with_sandbox_exec(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root, with_stop=False)
-    bin_dir = (tmp_path / "bin").resolve()
+    bin_dir = tmp_path / "bin"
     log = make_stand_in_sandbox_exec(bin_dir)
 
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
@@ -215,60 +226,59 @@ def test_contained_by_stand_in_sandbox_exec(tmp_path, monkeypatch):
 
     author_log = tmp_path / "author.log"
     report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(author_log)
+        COMPONENT_ID, repo_root, test_author=make_test_author(author_log)
     )
 
     criterion = only_criterion(report)
+    assert field(criterion, "kind") == "generated-test"
     assert field(criterion, "result") == "pass", criterion
     assert field(report, "containment") == "contained by sandbox-exec"
 
-    assert log.is_file()
+    assert log.is_file(), "stand-in sandbox-exec was never called"
     lines = log.read_text(encoding="utf-8").splitlines()
-    matching = []
+    found = False
     for line in lines:
-        parts = line.split("\t", 1)
-        if len(parts) != 2:
+        if "\t" not in line:
             continue
-        args = parts[1]
-        if args.startswith(PROFILE_PREFIX) and "test_ac_qux_001.py" in args:
-            matching.append(line)
-    assert matching, lines
+        args = line.split("\t", 1)[1]
+        if args.startswith(PROFILE_START) and TEST_FILE_NAME in args:
+            found = True
+            break
+    assert found, lines
 
 
-def test_not_contained_refuses_literal_signal(tmp_path, monkeypatch):
-    repo_root = (tmp_path / "repo").resolve()
+def test_uncontained_signal_in_code_refuses_run(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    qux_path = build_fixture(repo_root, with_stop=True)
-    empty = (tmp_path / "empty").resolve()
-    empty.mkdir()
+    build_fixture(repo_root, with_stop=True)
 
-    monkeypatch.setenv(
-        "PATH", str(empty) + os.pathsep + str(Path(sys.executable).parent)
-    )
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty) + os.pathsep + os.path.dirname(sys.executable))
     monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
 
-    source_lines = qux_path.read_text(encoding="utf-8").splitlines()
-    kill_line = next(i for i, text in enumerate(source_lines, start=1) if "os.kill(-1, 9)" in text)
-
     author_log = tmp_path / "author.log"
     report = verifier_orchestrator.verify(
-        "comp-qux", repo_root, test_author=make_test_author(author_log)
+        COMPONENT_ID, repo_root, test_author=make_test_author(author_log)
     )
 
+    qux_path = (repo_root / "gen" / "qux" / "qux.py").resolve()
+    src_lines = qux_path.read_text(encoding="utf-8").splitlines()
+    line_no = next(i + 1 for i, l in enumerate(src_lines) if "os.kill(-1, 9)" in l)
+
     criterion = only_criterion(report)
+    assert field(criterion, "kind") == "generated-test"
     assert field(criterion, "result") == "fail", criterion
     assert field(criterion, "failure_origin") == "environment", criterion
+
     detail = field(criterion, "failure_detail")
     message = field(detail, "message")
-    expected_start = (
+    expected_prefix = (
         "not run while test runs are not contained: "
-        + str(qux_path.resolve())
-        + ":"
-        + str(kill_line)
-        + ": signals PID -1; "
+        + str(qux_path) + ":" + str(line_no) + ": signals PID -1; "
     )
-    assert message.startswith(expected_start), message
+    assert message.startswith(expected_prefix), message
     assert "needs a box" in message, message
     assert field(detail, "expected") is None
     assert field(detail, "actual") is None

@@ -1,7 +1,8 @@
-# hotdocs-criterion: sha256:5e061896017d4693471b3488d3068b88a01103855b8002f0d9749e157985a84a
+# hotdocs-criterion: sha256:686f1c961365cca316310dfa115c3b5cdb21da4282733e843a6e1a89aca09b06
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sys
 from pathlib import Path
@@ -13,23 +14,18 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-BUNDLE_TEXTS = {
-    "criterion_text": "Given a qux fixture\nWhen the test runs\nThen it passes",
-    "requirement_text": "**R-QUX-001** - The qux test MUST pass.",
-    "interface": "# Library\n\nbar(x)",
-    "glossary": "# Glossary",
+BUNDLE_TEXT = {
+    "criterion_text": "Given a qux module\nWhen its cached test runs\nThen it passes",
+    "requirement_text": "**R-QUX-001** - qux_value MUST return its argument as value.",
+    "interface": "# Library\n\nqux_value(x)",
+    "glossary": "Glossary text.",
     "testing": "",
 }
 
-
-def header_line():
-    payload = json.dumps(
-        {k: BUNDLE_TEXTS[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
-        sort_keys=True,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+GENERATED_BODY = (
+    "def test_cached_passes():\n"
+    "    assert 1 + 1 == 2\n"
+)
 
 
 def write(path, text):
@@ -37,24 +33,35 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def live_root():
-    return (
-        Path(verifier_orchestrator.__file__).resolve().parents[1] / "spec-bundle-assembler"
-    ).resolve().parents[1]
+def bundle_header():
+    payload = json.dumps(
+        {k: BUNDLE_TEXT[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def assembler_source():
     return (
-        "BUNDLE_TEXTS = " + repr(BUNDLE_TEXTS) + "\n"
-        "\n"
+        "BUNDLE_TEXT = " + repr(BUNDLE_TEXT) + "\n"
+        "COVERS = " + repr({"AC-QUX-001": "R-QUX-001", "AC-QUX-002": "R-QUX-002"}) + "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    n = criterion_id.split('-')[-1]\n"
-        "    d = {'component_id': component_id, 'criterion_id': criterion_id, 'covers': 'R-QUX-' + n}\n"
-        "    d.update(BUNDLE_TEXTS)\n"
-        "    d['dependency_interfaces'] = {}\n"
-        "    d['fixtures'] = {}\n"
-        "    return d\n"
+        "    bundle = {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': COVERS.get(criterion_id, ''),\n"
+        "        'criterion_text': BUNDLE_TEXT['criterion_text'],\n"
+        "        'requirement_text': BUNDLE_TEXT['requirement_text'],\n"
+        "        'interface': BUNDLE_TEXT['interface'],\n"
+        "        'glossary': BUNDLE_TEXT['glossary'],\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': BUNDLE_TEXT['testing'],\n"
+        "        'fixtures': {},\n"
+        "    }\n"
+        "    return bundle\n"
     )
 
 
@@ -68,59 +75,40 @@ def probe_source():
         "    def to_dict(self):\n"
         "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
-        "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
         "    return ProbeReport()\n"
     )
 
 
-def python_adapter_source(mode, repo_root):
-    if mode == "failing":
-        report = {
-            "ok": False,
-            "reason": "python environment: broken",
-            "versions": {},
-            "lockfile_sha256": None,
-            "interpreter": None,
-        }
-    else:
-        report = {
-            "ok": True,
-            "reason": "",
-            "versions": {"python": "0.0"},
-            "lockfile_sha256": None,
-            "interpreter": str(repo_root / "wrapper.sh"),
-        }
+def python_adapter_source(provision_result):
     return (
         "KIND = 'python'\n"
-        "\n"
         "\n"
         "def layout_errors(*args, **kwargs):\n"
         "    return []\n"
         "\n"
-        "\n"
         "def surface(*args, **kwargs):\n"
         "    return {'names': []}\n"
         "\n"
-        "\n"
-        "def guidance(*args, **kwargs):\n"
+        "def guidance():\n"
         "    return {'generator': '', 'test_author': ''}\n"
-        "\n"
         "\n"
         "def strength_sites(*args, **kwargs):\n"
         "    return []\n"
         "\n"
-        "\n"
         "def apply_site(*args, **kwargs):\n"
         "    return None\n"
         "\n"
-        "\n"
         "def provision(repo_root):\n"
-        "    return dict(" + repr(report) + ")\n"
+        "    return " + repr(provision_result) + "\n"
     )
 
 
-def build_fixture(repo_root, mode):
+def live_root():
+    return (Path(verifier_orchestrator.__file__).resolve().parents[1] / "spec-bundle-assembler").resolve().parents[1]
+
+
+def build_fixture(repo_root):
     comp = repo_root / "specs" / "components" / "qux"
     write(
         comp / "component.md",
@@ -128,43 +116,42 @@ def build_fixture(repo_root, mode):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team-qux]\n"
+        "owners: [qux-team]\n"
         "realizes: [P-QUX]\n"
-        "depends_on: []\n"
         "---\n"
         "\n"
         "# Qux\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component.\n",
+        "Qux returns a value.\n",
     )
     write(
-        repo_root / "specs" / "product" / "qux.md",
+        repo_root / "specs" / "product" / "P-QUX.md",
         "---\n"
         "id: P-QUX\n"
         "title: Qux capability\n"
         "status: draft\n"
-        "owners: [team-qux]\n"
+        "owners: [qux-team]\n"
         "---\n"
         "\n"
         "# P-QUX\n"
         "\n"
-        "A fixture capability.\n",
+        "Qux gives back a value.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nGlossary text.\n")
     write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        comp / "interface" / "library.md",
-        "# Library\n\n```\nbar(x)\n```\n\n`bar` returns an object whose `value` is `x`.\n",
-    )
-    write(
         comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n\n**R-QUX-001** - The qux test MUST pass.\n",
+        "# R-QUX-001\n\n**R-QUX-001** - qux_value MUST return its argument as value.\n",
     )
     write(
         comp / "requirements" / "R-QUX-002.md",
-        "# R-QUX-002\n\n**R-QUX-002** - `bar(x)` MUST return an object whose `value` is `x`.\n",
+        "# R-QUX-002\n\n**R-QUX-002** - qux_value MUST return an object whose value is x.\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n\n```\nqux_value(x)\n```\n",
     )
     write(
         comp / "acceptance" / "AC-QUX-001.md",
@@ -174,8 +161,8 @@ def build_fixture(repo_root, mode):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a qux fixture\n"
-        "When the test runs\n"
+        "Given a qux module\n"
+        "When its cached test runs\n"
         "Then it passes\n"
         "```\n",
     )
@@ -187,28 +174,18 @@ def build_fixture(repo_root, mode):
         "Kind: compiled\n"
         "\n"
         "```gherkin\n"
-        "Given a x is 5\n"
-        "When bar is invoked with 5\n"
-        "Then value equals 5\n"
+        "Given a n is 3\n"
+        "When qux_value is invoked with {\"x\": 3}\n"
+        "Then value equals 3\n"
         "```\n",
     )
     write(
         repo_root / "gen" / "qux" / "qux.py",
-        "class Box(dict):\n"
-        "    def __getattr__(self, name):\n"
-        "        return self[name]\n"
+        "from types import SimpleNamespace\n"
         "\n"
         "\n"
-        "def bar(x):\n"
-        "    return Box(value=x)\n",
-    )
-    write(
-        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py",
-        header_line() + "\n"
-        "\n"
-        "\n"
-        "def test_passes():\n"
-        "    assert 1 + 1 == 2\n",
+        "def qux_value(x):\n"
+        "    return SimpleNamespace(value=x)\n",
     )
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
@@ -216,27 +193,19 @@ def build_fixture(repo_root, mode):
     )
     write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
     write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        python_adapter_source(mode, repo_root),
+        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py",
+        bundle_header() + "\n" + GENERATED_BODY,
     )
     src = live_root() / "pipeline" / "criterion-compiler"
     dst = repo_root / "pipeline" / "criterion-compiler"
+    dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
-    if mode == "wrapped":
-        wrapper = repo_root / "wrapper.sh"
-        wrapper.write_text(
-            "#!/bin/sh\n"
-            "echo called >> " + str(repo_root / "wrapper.log") + "\n"
-            "exec " + sys.executable + ' "$@"\n',
-            encoding="utf-8",
-        )
-        os.chmod(wrapper, 0o755)
 
 
 def make_test_author(log_path):
     def test_author(bundle):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("author\n")
+            fh.write("test_author\n")
         return {
             "model": "stand-in",
             "seed": 0,
@@ -244,8 +213,8 @@ def make_test_author(log_path):
             "cache_hit": False,
             "model_call_error": None,
             "file": {
-                "path": "test_ac_qux_001.py",
-                "content": "def test_passes():\n    assert 1 + 1 == 2\n",
+                "path": "verification/qux/generated-test/test_ac_qux_001.py",
+                "content": GENERATED_BODY,
             },
         }
 
@@ -256,34 +225,72 @@ def criteria_by_id(report):
     return {field(c, "id"): c for c in field(report, "criteria")}
 
 
-def test_failing_python_adapter_fails_both_criteria_as_environment(tmp_path):
+def test_failing_python_adapter_fails_every_run_criterion(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root, "failing")
+    build_fixture(repo_root)
+    write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        python_adapter_source(
+            {
+                "ok": False,
+                "reason": "python environment: broken",
+                "versions": {},
+                "lockfile_sha256": None,
+                "interpreter": None,
+            }
+        ),
+    )
+
     report = verifier_orchestrator.verify(
         "comp-qux", repo_root, test_author=make_test_author(tmp_path / "author.log")
     )
-    by_id = criteria_by_id(report)
-    assert set(by_id) >= {"AC-QUX-001", "AC-QUX-002"}
+
+    criteria = criteria_by_id(report)
+    assert set(criteria) == {"AC-QUX-001", "AC-QUX-002"}
     for cid in ("AC-QUX-001", "AC-QUX-002"):
-        c = by_id[cid]
+        c = criteria[cid]
         assert field(c, "result") == "fail", (cid, c)
         assert field(c, "failure_origin") == "environment", (cid, c)
-        assert field(field(c, "failure_detail"), "message") == "python environment: broken", (cid, c)
+        detail = field(c, "failure_detail")
+        assert field(detail, "message") == "python environment: broken", (cid, c)
 
 
 def test_wrapped_python_adapter_runs_every_criterion_under_its_interpreter(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root, "wrapped")
+    build_fixture(repo_root)
+    wrapper = repo_root / "wrapper.sh"
+    log = repo_root / "wrapper.log"
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        + "echo called >> " + shlex.quote(str(log)) + "\n"
+        + "exec " + shlex.quote(sys.executable) + ' "$@"\n',
+        encoding="utf-8",
+    )
+    os.chmod(wrapper, 0o755)
+    write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
+        python_adapter_source(
+            {
+                "ok": True,
+                "reason": "",
+                "versions": {"python": "0.0"},
+                "lockfile_sha256": None,
+                "interpreter": str(wrapper),
+            }
+        ),
+    )
+
     report = verifier_orchestrator.verify(
         "comp-qux", repo_root, test_author=make_test_author(tmp_path / "author.log")
     )
-    by_id = criteria_by_id(report)
-    assert set(by_id) >= {"AC-QUX-001", "AC-QUX-002"}
+
+    criteria = criteria_by_id(report)
+    assert set(criteria) == {"AC-QUX-001", "AC-QUX-002"}
     for cid in ("AC-QUX-001", "AC-QUX-002"):
-        assert field(by_id[cid], "result") == "pass", (cid, by_id[cid])
-    log = repo_root / "wrapper.log"
+        assert field(criteria[cid], "result") == "pass", (cid, criteria[cid])
+
     assert log.is_file()
     lines = [line for line in log.read_text(encoding="utf-8").splitlines() if line == "called"]
-    assert len(lines) >= 2, lines
+    assert len(lines) >= 2

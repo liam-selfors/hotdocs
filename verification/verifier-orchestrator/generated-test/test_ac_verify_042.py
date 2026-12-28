@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bfcc70ca68ef0be957ee8785e7aa75568de53cd565504aee7bc56a69a9fb2485
+# hotdocs-criterion: sha256:9b7db67bd2db7732818c06c03f6f57710764ce04a055bdef3112ba10fedb60da
 import hashlib
 import json
 import os
@@ -12,15 +12,16 @@ import verifier_orchestrator
 
 
 CRITERION_ID = "AC-QUX-001"
+CACHED_NAME = "test_ac_qux_001.py"
 
 BUNDLE = {
     "component_id": "comp-qux",
     "criterion_id": CRITERION_ID,
     "covers": "R-QUX-001",
-    "criterion_text": "Given qux\nWhen it runs\nThen it passes",
-    "requirement_text": "**R-QUX-001** — Qux MUST behave.",
-    "interface": "# Library\n\nQux documents no callables.",
-    "glossary": "# Glossary",
+    "criterion_text": "Given qux exists\nWhen the test runs\nThen it passes",
+    "requirement_text": "R-QUX-001: Qux MUST behave.",
+    "interface": "Qux has no callables.",
+    "glossary": "Qux glossary.",
     "dependency_interfaces": {},
     "testing": "",
     "fixtures": {},
@@ -34,49 +35,64 @@ RUNNER_SOURCE = (
     "import sys\n"
     "from pathlib import Path\n"
     "\n"
-    "\n"
-    "def put(path, text):\n"
-    "    part = str(path) + '.part'\n"
-    "    with open(part, 'w') as handle:\n"
-    "        handle.write(text)\n"
-    "    os.replace(part, str(path))\n"
-    "\n"
-    "\n"
     "tmp = Path(sys.argv[1])\n"
     "repo_root = Path(sys.argv[2])\n"
     "timeout = sys.argv[3]\n"
-    "sys.platform = 'darwin'\n"
+    "\n"
+    "bystander = subprocess.Popen(['sleep', '60'])\n"
+    "pid_tmp = tmp / 'bystander.pid.tmp'\n"
+    "pid_tmp.write_text(str(bystander.pid))\n"
+    "os.replace(str(pid_tmp), str(tmp / 'bystander.pid'))\n"
+    "\n"
+    "empty = tmp / 'emptybin'\n"
+    "empty.mkdir(exist_ok=True)\n"
+    "os.environ['PATH'] = str(empty) + os.pathsep + os.path.dirname(sys.executable)\n"
     "os.environ.pop('HOTDOCS_CONTAINED', None)\n"
-    "bystander = subprocess.Popen(['/bin/sleep', '60'])\n"
-    "put(tmp / 'bystander.pid', str(bystander.pid))\n"
-    "put(tmp / 'runner_ids.json', json.dumps({'pid': os.getpid(), 'sid': os.getsid(0), 'pgrp': os.getpgrp()}))\n"
+    "sys.platform = 'darwin'\n"
+    "\n"
     "import verifier_orchestrator\n"
-    "if timeout != '-':\n"
+    "if timeout:\n"
     "    verifier_orchestrator.DEFAULT_TEST_TIMEOUT = float(timeout)\n"
-    "report = verifier_orchestrator.verify('comp-qux', repo_root)\n"
+    "\n"
+    "def test_author(bundle):\n"
+    "    with open(str(tmp / 'author.log'), 'a') as f:\n"
+    "        f.write('called\\n')\n"
+    "    return {'model': 'stand-in', 'seed': 0, 'prompt_version': 'v0',\n"
+    "            'cache_hit': False,\n"
+    "            'model_call_error': {'category': 'test', 'message': 'stand-in'},\n"
+    "            'file': None}\n"
+    "\n"
+    "report = verifier_orchestrator.verify('comp-qux', repo_root, test_author=test_author)\n"
     "data = report.to_dict() if hasattr(report, 'to_dict') else report\n"
-    "put(tmp / 'result.json', json.dumps(data, default=str))\n"
+    "result = {'sid': os.getsid(0), 'pgrp': os.getpgrp(), 'report': data}\n"
+    "out_tmp = tmp / 'result.json.tmp'\n"
+    "out_tmp.write_text(json.dumps(result, default=str))\n"
+    "os.replace(str(out_tmp), str(tmp / 'result.json'))\n"
 )
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def header_line():
     keys = ("criterion_text", "requirement_text", "interface", "glossary", "testing")
-    text = json.dumps(
+    payload = json.dumps(
         {k: BUNDLE[k] for k in keys},
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    return "# hotdocs-criterion: sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text)
 
 
-def build_fixture(repo_root, test_body):
+def build_fixture(tmp, cached_body):
+    repo_root = tmp / "repo"
     write(
         repo_root / "specs" / "components" / "qux" / "component.md",
         "---\n"
@@ -92,20 +108,7 @@ def build_fixture(repo_root, test_body):
         "\n"
         "## Purpose\n"
         "\n"
-        "Qux exists for a verifier test.\n",
-    )
-    write(
-        repo_root / "specs" / "product" / "qux.md",
-        "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
-        "status: draft\n"
-        "owners: [team-qux]\n"
-        "---\n"
-        "\n"
-        "# P-QUX\n"
-        "\n"
-        "The qux capability.\n",
+        "A fixture component.\n",
     )
     write(
         repo_root / "specs" / "components" / "qux" / "requirements" / "R-QUX-001.md",
@@ -119,50 +122,101 @@ def build_fixture(repo_root, test_body):
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given qux\n"
-        "When it runs\n"
+        "Given qux exists\n"
+        "When the test runs\n"
         "Then it passes\n"
         "```\n",
     )
     write(
         repo_root / "specs" / "components" / "qux" / "interface" / "library.md",
-        "# Library\n\nQux documents no callables.\n",
+        "# Library\n\nQux has no callables.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(
+        repo_root / "specs" / "product" / "qux.md",
+        "---\n"
+        "id: P-QUX\n"
+        "title: Qux capability\n"
+        "status: draft\n"
+        "owners: [team-qux]\n"
+        "---\n"
+        "\n"
+        "# P-QUX\n"
+        "\n"
+        "Qux capability.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nQux glossary.\n")
     write(repo_root / "gen" / "qux" / "qux.py", "")
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
         "BUNDLE = " + repr(BUNDLE) + "\n"
-        "\n"
         "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
         "    return dict(BUNDLE)\n",
     )
     write(
         repo_root / "gen" / "test-probe" / "test_probe.py",
-        "class ProbeReport:\n"
+        "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
+        "        return {'ok': True, 'findings': []}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n",
+        "    return _Report()\n",
     )
     write(
-        repo_root / "verification" / "qux" / "generated-test" / "test_ac_qux_001.py",
-        header_line() + "\n" + test_body,
+        repo_root / "verification" / "qux" / "generated-test" / CACHED_NAME,
+        header_line() + "\n" + cached_body,
     )
+    return repo_root
 
 
-def alive(pid):
+def import_dir():
+    mod_file = Path(verifier_orchestrator.__file__).resolve()
+    if mod_file.name == "__init__.py":
+        return mod_file.parents[1]
+    return mod_file.parent
+
+
+def start_runner(tmp, repo_root, timeout=""):
+    runner_path = tmp / "runner.py"
+    runner_path.write_text(RUNNER_SOURCE)
+    env = dict(os.environ)
+    entries = [str(import_dir())] + [p for p in sys.path if p]
+    env["PYTHONPATH"] = os.pathsep.join(entries)
+    env.pop("HOTDOCS_CONTAINED", None)
+    out = open(str(tmp / "runner.out"), "w")
+    err = open(str(tmp / "runner.err"), "w")
+    proc = subprocess.Popen(
+        [sys.executable, str(runner_path), str(tmp), str(repo_root), timeout],
+        cwd=str(tmp),
+        env=env,
+        stdout=out,
+        stderr=err,
+        start_new_session=True,
+    )
+    out.close()
+    err.close()
+    return proc
+
+
+def wait_for(path, seconds, proc):
+    """Wait until path exists; give up early once proc has exited."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if path.exists():
+            return True
+        if proc.poll() is not None:
+            time.sleep(0.2)
+            return path.exists()
+        time.sleep(0.1)
+    return path.exists()
+
+
+def process_running(pid):
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -177,128 +231,86 @@ def alive(pid):
     return bool(out) and not out.startswith("Z")
 
 
-def import_dir():
-    mod = Path(os.path.abspath(verifier_orchestrator.__file__))
-    return mod.parent.parent if mod.name == "__init__.py" else mod.parent
-
-
-def start_runner(tmp, repo_root, timeout="-"):
-    empty = tmp / "empty-bin"
-    empty.mkdir(exist_ok=True)
-    runner_path = tmp / "runner.py"
-    runner_path.write_text(RUNNER_SOURCE, encoding="utf-8")
-    env = dict(os.environ)
-    env.pop("HOTDOCS_CONTAINED", None)
-    env["PATH"] = str(empty) + os.pathsep + os.path.dirname(sys.executable)
-    existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = str(import_dir()) + (os.pathsep + existing if existing else "")
-    out = open(tmp / "runner.out", "w")
-    err = open(tmp / "runner.err", "w")
+def kill_quietly(pid):
     try:
-        proc = subprocess.Popen(
-            [sys.executable, str(runner_path), str(tmp), str(repo_root), timeout],
-            cwd=str(tmp),
-            env=env,
-            stdout=out,
-            stderr=err,
-            start_new_session=True,
-        )
-    finally:
-        out.close()
-        err.close()
-    return proc
+        os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
 
 
-def runner_log(tmp):
+def cleanup(tmp, runner):
+    if runner.poll() is None:
+        try:
+            os.killpg(runner.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+        try:
+            runner.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+    for name in ("bystander.pid", "child.pid"):
+        p = tmp / name
+        if p.exists():
+            text = p.read_text().strip()
+            if text.isdigit():
+                kill_quietly(int(text))
+
+
+def runner_diagnostics(tmp):
     parts = []
     for name in ("runner.out", "runner.err"):
         p = tmp / name
         if p.exists():
-            parts.append(name + ":\n" + p.read_text(errors="replace")[-4000:])
+            parts.append(name + ":\n" + p.read_text()[-4000:])
     return "\n".join(parts)
 
 
-def read_pid(path):
-    return int(Path(path).read_text().strip())
-
-
-def wait_for(path, proc, seconds):
-    deadline = time.time() + seconds
-    while time.time() < deadline:
-        if Path(path).exists() and Path(path).read_text().strip():
-            return True
-        if proc.poll() is not None and not Path(path).exists():
-            return False
-        time.sleep(0.1)
-    return Path(path).exists()
-
-
-def cleanup(tmp, proc, extra_pid_files=()):
-    for name in ("bystander.pid",) + tuple(extra_pid_files):
-        p = tmp / name
-        try:
-            pid = read_pid(p)
-        except Exception:
-            continue
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except Exception:
-            pass
-    if proc.poll() is None:
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except Exception:
-            pass
-        try:
-            proc.wait(timeout=10)
-        except Exception:
-            pass
+def read_bystander(tmp, runner):
+    assert wait_for(tmp / "bystander.pid", 30, runner), "runner never wrote bystander.pid\n" + runner_diagnostics(tmp)
+    return int((tmp / "bystander.pid").read_text().strip())
 
 
 def criterion_of(result):
-    for c in result["criteria"]:
-        if c["id"] == CRITERION_ID:
-            return c
-    raise AssertionError("no " + CRITERION_ID + " in " + repr(result["criteria"]))
+    report = result["report"]
+    criteria = field(report, "criteria")
+    matches = [c for c in criteria if field(c, "id") == CRITERION_ID]
+    assert len(matches) == 1, criteria
+    return matches[0]
 
 
 def test_run_has_its_own_session_and_group(tmp_path):
     tmp = tmp_path
-    repo_root = tmp / "repo"
     ids_path = tmp / "ids.txt"
     body = (
         "import os\n"
         "\n"
         "\n"
         "def test_ids():\n"
-        "    with open(" + repr(str(ids_path)) + ", 'w') as handle:\n"
-        "        handle.write(str(os.getsid(0)) + ' ' + str(os.getpgrp()) + '\\n')\n"
+        "    with open(" + repr(str(ids_path)) + ", 'w') as f:\n"
+        "        f.write(str(os.getsid(0)) + '\\n' + str(os.getpgrp()) + '\\n')\n"
     )
-    build_fixture(repo_root, body)
-    proc = start_runner(tmp, repo_root)
+    repo_root = build_fixture(tmp, body)
+    runner = start_runner(tmp, repo_root)
     try:
-        try:
-            proc.wait(timeout=600)
-        except subprocess.TimeoutExpired:
-            raise AssertionError("runner did not finish\n" + runner_log(tmp))
-        assert (tmp / "result.json").exists(), runner_log(tmp)
+        bystander = read_bystander(tmp, runner)
+        runner.wait(timeout=900)
+        assert (tmp / "result.json").exists(), "runner wrote no result.json\n" + runner_diagnostics(tmp)
         result = json.loads((tmp / "result.json").read_text())
-        c = criterion_of(result)
-        assert c["result"] == "pass", repr(c) + "\n" + runner_log(tmp)
-        runner_ids = json.loads((tmp / "runner_ids.json").read_text())
-        caller = (runner_ids["sid"], runner_ids["pgrp"])
-        numbers = [int(n) for n in ids_path.read_text().split()]
+        criterion = criterion_of(result)
+        assert field(criterion, "result") == "pass", criterion
+        assert ids_path.exists(), "cached test wrote no ids.txt"
+        numbers = [int(x) for x in ids_path.read_text().split()]
         assert len(numbers) == 2, numbers
+        calling = {int(result["sid"]), int(result["pgrp"])}
         for n in numbers:
-            assert n not in caller, (numbers, caller)
-        assert alive(read_pid(tmp / "bystander.pid"))
+            assert n not in calling, (numbers, calling)
+        assert process_running(bystander), "bystander is not running"
     finally:
-        cleanup(tmp, proc)
+        cleanup(tmp, runner)
 
 
-def test_run_killing_its_own_group_fails_without_harming_caller(tmp_path):
+def test_signalling_own_group_ends_only_the_run(tmp_path):
     tmp = tmp_path
-    repo_root = tmp / "repo"
     body = (
         "import os\n"
         "import signal\n"
@@ -308,63 +320,58 @@ def test_run_killing_its_own_group_fails_without_harming_caller(tmp_path):
         "    os.kill(int(\"0\"), signal.SIGKILL)\n"
         "    os.killpg(os.getpgrp(), signal.SIGKILL)\n"
     )
-    build_fixture(repo_root, body)
-    proc = start_runner(tmp, repo_root)
+    repo_root = build_fixture(tmp, body)
+    runner = start_runner(tmp, repo_root)
     try:
-        try:
-            proc.wait(timeout=600)
-        except subprocess.TimeoutExpired:
-            raise AssertionError("runner did not finish\n" + runner_log(tmp))
-        assert (tmp / "result.json").exists(), (
-            "runner exited " + repr(proc.returncode) + " without result.json\n" + runner_log(tmp)
-        )
+        bystander = read_bystander(tmp, runner)
+        runner.wait(timeout=900)
+        assert (tmp / "result.json").exists(), "runner wrote no result.json\n" + runner_diagnostics(tmp)
         result = json.loads((tmp / "result.json").read_text())
-        c = criterion_of(result)
-        assert c["result"] == "fail", repr(c)
-        assert alive(read_pid(tmp / "bystander.pid"))
+        criterion = criterion_of(result)
+        assert field(criterion, "result") == "fail", criterion
+        assert process_running(bystander), "bystander is not running"
     finally:
-        cleanup(tmp, proc)
+        cleanup(tmp, runner)
 
 
-def test_interrupt_ends_the_run_and_its_descendants(tmp_path):
+def test_keyboard_interrupt_ends_the_run_and_its_descendants(tmp_path):
     tmp = tmp_path
-    repo_root = tmp / "repo"
     child_pid_path = tmp / "child.pid"
-    run_pid_path = tmp / "run.pid"
+    child_code = (
+        "import os, time\n"
+        "p = " + repr(str(child_pid_path)) + "\n"
+        "open(p + '.tmp', 'w').write(str(os.getpid()))\n"
+        "os.replace(p + '.tmp', p)\n"
+        "time.sleep(600)\n"
+    )
     body = (
-        "import os\n"
         "import subprocess\n"
+        "import sys\n"
         "import time\n"
         "\n"
         "\n"
-        "def put(path, text):\n"
-        "    part = path + '.part'\n"
-        "    with open(part, 'w') as handle:\n"
-        "        handle.write(text)\n"
-        "    os.replace(part, path)\n"
-        "\n"
-        "\n"
         "def test_sleep():\n"
-        "    put(" + repr(str(run_pid_path)) + ", str(os.getpid()))\n"
-        "    child = subprocess.Popen(['/bin/sleep', '600'], start_new_session=True)\n"
-        "    put(" + repr(str(child_pid_path)) + ", str(child.pid))\n"
+        "    subprocess.Popen([sys.executable, '-c', " + repr(child_code) + "], start_new_session=True)\n"
         "    time.sleep(600)\n"
     )
-    build_fixture(repo_root, body)
-    proc = start_runner(tmp, repo_root, timeout="300")
+    repo_root = build_fixture(tmp, body)
+    runner = start_runner(tmp, repo_root, "300")
     try:
-        assert wait_for(child_pid_path, proc, 300), (
-            "child.pid never appeared\n" + runner_log(tmp)
+        bystander = read_bystander(tmp, runner)
+        assert wait_for(child_pid_path, 300, runner), (
+            "child.pid never appeared (runner exit code " + repr(runner.poll()) + ")\n"
+            + runner_diagnostics(tmp)
         )
-        child_pid = read_pid(child_pid_path)
-        os.kill(proc.pid, signal.SIGINT)
+        child_pid = int(child_pid_path.read_text().strip())
+        assert runner.poll() is None, "runner exited before SIGINT\n" + runner_diagnostics(tmp)
+        os.kill(runner.pid, signal.SIGINT)
         try:
-            code = proc.wait(timeout=30)
+            code = runner.wait(timeout=30)
         except subprocess.TimeoutExpired:
             raise AssertionError("runner did not exit within 30 seconds of SIGINT")
-        assert code != 0, runner_log(tmp)
+        assert code != 0, code
         time.sleep(2)
-        assert not alive(child_pid), "child " + str(child_pid) + " still running"
-        assert alive(read_pid(tmp / "bystander.pid"))
+        assert not process_running(child_pid), "child " + str(child_pid) + " is still running"
+        assert process_running(bystander), "bystander is not running"
     finally:
-        cleanup(tmp, proc, ("child.pid", "run.pid"))
+        cleanup(tmp, runner)

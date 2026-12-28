@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3f2ec0fe9bf612990edcbdca55642ce09051a102617193fcbd5eb21f5536714b
+# hotdocs-criterion: sha256:d1790b3cc50f795b3c40b54f1793f4b5b9845378fad40e1b2ff5edbde971befa
 import hashlib
 import json
 from pathlib import Path
@@ -6,72 +6,39 @@ from pathlib import Path
 import verifier_orchestrator
 
 
+CRITERION_TEXT = (
+    "Given the fixture component\n"
+    "When run is invoked\n"
+    "Then it returns 1\n"
+)
+REQUIREMENT_TEXT = "R-FOO-001: run() MUST return 1."
+INTERFACE_TEXT = "# Library\n\n```\nrun()\n```\n\n`run()` returns 1."
+GLOSSARY_TEXT = "# Glossary"
+TESTING_TEXT = ""
+
+DRIVER_MISUSE_MESSAGE = (
+    "browser driver: Element has no drag; see specs/architecture/test-driver-browser.md"
+)
+PLAIN_ATTRIBUTE_MESSAGE = "'Element' object has no attribute 'drag'"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-DRIVER_MISUSE_BODY = (
-    "class DriverMisuse(AttributeError):\n"
-    "    pass\n"
-    "\n"
-    "\n"
-    "def test_drag():\n"
-    "    raise DriverMisuse("
-    + repr("browser driver: Element has no drag; see specs/architecture/test-driver-browser.md")
-    + ")\n"
-)
-
-PLAIN_ATTRIBUTE_ERROR_BODY = (
-    "def test_drag():\n"
-    "    raise AttributeError("
-    + repr("'Element' object has no attribute 'drag'")
-    + ")\n"
-)
-
-CRITERION_TEXT = (
-    "# AC-FOO-001\n"
-    "\n"
-    "Covers: R-FOO-001\n"
-    "Kind: generated-test\n"
-    "\n"
-    "```gherkin\n"
-    "Given the foo module\n"
-    "When run() is called\n"
-    "Then it returns 1\n"
-    "```\n"
-)
-
-REQUIREMENT_TEXT = (
-    "# R-FOO-001\n"
-    "\n"
-    "**R-FOO-001** - `run()` MUST return 1.\n"
-)
-
-INTERFACE_TEXT = (
-    "# Library\n"
-    "\n"
-    "```\n"
-    "run() -> int\n"
-    "```\n"
-)
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
-def bundle_dict():
-    return {
-        "component_id": "comp-foo",
-        "criterion_id": "AC-FOO-001",
-        "covers": "R-FOO-001",
+def header_line():
+    bundle = {
         "criterion_text": CRITERION_TEXT,
         "requirement_text": REQUIREMENT_TEXT,
         "interface": INTERFACE_TEXT,
-        "glossary": "",
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {},
+        "glossary": GLOSSARY_TEXT,
+        "testing": TESTING_TEXT,
     }
-
-
-def header_line(bundle):
     payload = json.dumps(
         {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
         sort_keys=True,
@@ -81,67 +48,26 @@ def header_line(bundle):
     return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def build_fixture(repo_root, test_body):
-    repo_root = Path(repo_root)
-    comp = repo_root / "specs" / "components" / "foo"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "depends_on: []\n"
-        "realizes: [P-FOO]\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Foo returns one.\n",
-    )
-    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT_TEXT)
-    write(comp / "acceptance" / "AC-FOO-001.md", CRITERION_TEXT)
-    write(comp / "interface" / "library.md", INTERFACE_TEXT)
-    write(
-        repo_root / "specs" / "product" / "foo.md",
-        "---\n"
-        "id: P-FOO\n"
-        "title: Foo capability\n"
-        "status: draft\n"
-        "owners: [team]\n"
-        "---\n"
-        "\n"
-        "# Foo capability\n"
-        "\n"
-        "Foo returns one.\n",
-    )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
-
-    write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
-
-    bundle = bundle_dict()
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
-        "BUNDLE = " + repr(bundle) + "\n"
-        "\n"
-        "\n"
+def assembler_source():
+    return (
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return dict(BUNDLE)\n",
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': 'R-FOO-001',\n"
+        "        'criterion_text': " + repr(CRITERION_TEXT) + ",\n"
+        "        'requirement_text': " + repr(REQUIREMENT_TEXT) + ",\n"
+        "        'interface': " + repr(INTERFACE_TEXT) + ",\n"
+        "        'glossary': " + repr(GLOSSARY_TEXT) + ",\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': " + repr(TESTING_TEXT) + ",\n"
+        "        'fixtures': {},\n"
+        "    }\n"
     )
 
-    write(
-        repo_root / "gen" / "test-probe" / "test_probe.py",
+
+def probe_source():
+    return (
         "class ProbeReport:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
@@ -152,86 +78,118 @@ def build_fixture(repo_root, test_body):
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return ProbeReport()\n",
+        "    return ProbeReport()\n"
     )
 
+
+def committed_test_source(raise_expr):
+    return (
+        header_line() + "\n"
+        "\n"
+        "\n"
+        "class DriverMisuse(AttributeError):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def test_drag_element():\n"
+        "    raise " + raise_expr + "\n"
+    )
+
+
+def build_fixture(repo_root, raise_expr):
+    comp = repo_root / "specs" / "components" / "foo"
     write(
-        repo_root / "gen" / "mutation-scorer" / "mutation_scorer.py",
-        "class MutationResult:\n"
-        "    def __init__(self):\n"
-        "        self.mutation_score = 1.0\n"
-        "        self.mutation_error = None\n"
-        "        self.faulty_tests = []\n"
-        "        self.faulty_output = {}\n"
-        "        self.mutants = 0\n"
-        "        self.killed = 0\n"
-        "        self.survivors = []\n"
-        "        self.shared_sites_skipped = 0\n"
-        "        self.signal_sites_skipped = 0\n"
-        "        self.containment = None\n"
+        comp / "component.md",
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "depends_on: []\n"
+        "realizes: [P-FOO]\n"
+        "---\n"
         "\n"
-        "    def to_dict(self):\n"
-        "        return {\n"
-        "            'mutation_score': self.mutation_score,\n"
-        "            'mutation_error': self.mutation_error,\n"
-        "            'faulty_tests': list(self.faulty_tests),\n"
-        "            'faulty_output': dict(self.faulty_output),\n"
-        "            'mutants': self.mutants,\n"
-        "            'killed': self.killed,\n"
-        "            'survivors': list(self.survivors),\n"
-        "            'shared_sites_skipped': self.shared_sites_skipped,\n"
-        "            'signal_sites_skipped': self.signal_sites_skipped,\n"
-        "            'containment': self.containment,\n"
-        "        }\n"
+        "# Foo\n"
         "\n"
-        "    def __getitem__(self, key):\n"
-        "        return self.to_dict()[key]\n"
+        "## Purpose\n"
         "\n"
-        "    def get(self, key, default=None):\n"
-        "        return self.to_dict().get(key, default)\n"
-        "\n"
-        "\n"
-        "def score(component_id, repo_root, tests, environment):\n"
-        "    return MutationResult()\n",
+        "Returns one.\n",
     )
-
+    write(
+        comp / "requirements" / "R-FOO-001.md",
+        "# R-FOO-001\n\n**R-FOO-001** — `run()` MUST return 1.\n",
+    )
+    write(comp / "interface" / "library.md", INTERFACE_TEXT + "\n")
+    write(
+        comp / "acceptance" / "AC-FOO-001.md",
+        "# AC-FOO-001\n"
+        "\n"
+        "Covers: R-FOO-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        + CRITERION_TEXT
+        + "```\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "foo.md",
+        "---\n"
+        "id: P-FOO\n"
+        "title: Foo capability\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "---\n"
+        "\n"
+        "# P-FOO\n"
+        "\n"
+        "Foo returns one.\n",
+    )
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_TEXT + "\n")
+    write(repo_root / "gen" / "foo" / "foo.py", "def run():\n    return 1\n")
+    write(
+        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+        assembler_source(),
+    )
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
     committed = repo_root / "verification" / "foo" / "generated-test" / "test_ac_foo_001.py"
-    write(committed, header_line(bundle) + "\n" + test_body)
+    write(committed, committed_test_source(raise_expr))
     return committed
 
 
-def criterion(report, criterion_id):
+def criterion_entry(report, criterion_id):
     entries = [c for c in field(report, "criteria") if field(c, "id") == criterion_id]
     assert len(entries) == 1, field(report, "criteria")
     return entries[0]
 
 
-def origin_of(entry):
-    return entry["failure_origin"] if isinstance(entry, dict) else getattr(entry, "failure_origin")
-
-
 def test_driver_misuse_is_a_test_failure_and_discards_committed_test(tmp_path):
     repo_root = tmp_path / "repo"
-    committed = build_fixture(repo_root, DRIVER_MISUSE_BODY)
+    repo_root.mkdir()
+    committed = build_fixture(
+        repo_root, "DriverMisuse(" + repr(DRIVER_MISUSE_MESSAGE) + ")"
+    )
     assert committed.is_file()
 
-    report = verifier_orchestrator.verify("comp-foo", repo_root, test_author=None)
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
 
-    entry = criterion(report, "AC-FOO-001")
+    entry = criterion_entry(report, "AC-FOO-001")
     assert field(entry, "result") == "fail", entry
-    assert origin_of(entry) == "test", entry
+    assert field(entry, "failure_origin") == "test", entry
     assert not committed.exists()
     assert field(report, "overall") == "fail"
 
 
 def test_plain_attribute_error_is_an_implementation_failure_and_keeps_test(tmp_path):
     repo_root = tmp_path / "repo"
-    committed = build_fixture(repo_root, PLAIN_ATTRIBUTE_ERROR_BODY)
+    repo_root.mkdir()
+    committed = build_fixture(
+        repo_root, "AttributeError(" + repr(PLAIN_ATTRIBUTE_MESSAGE) + ")"
+    )
     assert committed.is_file()
 
-    report = verifier_orchestrator.verify("comp-foo", repo_root, test_author=None)
+    report = verifier_orchestrator.verify("comp-foo", repo_root)
 
-    entry = criterion(report, "AC-FOO-001")
+    entry = criterion_entry(report, "AC-FOO-001")
     assert field(entry, "result") == "fail", entry
-    assert origin_of(entry) == "implementation", entry
+    assert field(entry, "failure_origin") == "implementation", entry
     assert committed.is_file()

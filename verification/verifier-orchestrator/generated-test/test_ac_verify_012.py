@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:71a1b13abd44c78a8eaed85522bbd6da7625585832a7cf15be5b719b02e51d9e
-import importlib.util
-import sys
+# hotdocs-criterion: sha256:10b1b49489aca1c9a473978687270dba63a6e7a706f10125273d6636b5ae446c
+"""AC-VERIFY-012: verify calls the injected judge exactly once for one llm-judge criterion."""
+
 from pathlib import Path
 
 import verifier_orchestrator
@@ -15,137 +15,118 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def assembler_source():
-    bundle = {
-        "component_id": "comp-qux",
-        "criterion_id": "AC-QUX-001",
-        "covers": "R-QUX-001",
-        "criterion_text": "Given a qux output\nWhen it is read\nThen it is clear",
-        "requirement_text": "**R-QUX-001** - The qux output MUST be clear.",
-        "interface": "# Library\n\n```\nbar(x)\n```",
-        "glossary": "# Glossary",
-        "dependency_interfaces": {},
-        "testing": "",
-        "fixtures": {},
-    }
+def assembler_source(log_path):
     return (
+        "from pathlib import Path\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    bundle = dict(" + repr(bundle) + ")\n"
-        "    bundle['component_id'] = component_id\n"
-        "    bundle['criterion_id'] = criterion_id\n"
-        "    return bundle\n"
-        "\n"
-        "def assemble(component_id, repo_root, mode='cold'):\n"
-        "    raise RuntimeError('assemble is not used by verify')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(str(criterion_id) + '\\n')\n"
+        "    return {\n"
+        "        'component_id': component_id,\n"
+        "        'criterion_id': criterion_id,\n"
+        "        'covers': 'R-WIDGET-001',\n"
+        "        'criterion_text': 'Given a widget When it is judged Then it is clear',\n"
+        "        'requirement_text': 'The widget spec MUST be clear.',\n"
+        "        'interface': 'Widget interface text.',\n"
+        "        'glossary': 'Glossary text.',\n"
+        "        'dependency_interfaces': {},\n"
+        "        'testing': '',\n"
+        "        'fixtures': {},\n"
+        "    }\n"
     )
 
 
-def probe_source():
-    return (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
-    )
-
-
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / "qux"
+def build_fixture(repo_root, assembler_log):
+    comp = repo_root / "specs" / "components" / "widget"
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
+        "id: comp-widget\n"
+        "title: Widget\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "depends_on: []\n"
-        "realizes: [P-QUX]\n"
+        "realizes: [P-WIDGET]\n"
         "---\n"
         "\n"
-        "# Qux\n"
+        "# Widget\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "A fixture component with one llm-judge criterion.\n",
+        "A fixture component.\n",
     )
     write(
-        comp / "requirements" / "R-QUX-001.md",
-        "# R-QUX-001\n"
+        comp / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n"
         "\n"
-        "**R-QUX-001** - The qux output MUST be clear.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-QUX-001.md",
-        "# AC-QUX-001\n"
-        "\n"
-        "Covers: R-QUX-001\n"
-        "Kind: llm-judge\n"
-        "\n"
-        "```gherkin\n"
-        "Given a qux output\n"
-        "When it is read\n"
-        "Then it is clear\n"
-        "```\n",
+        "**R-WIDGET-001** — The widget spec MUST be clear.\n",
     )
     write(
         comp / "interface" / "library.md",
         "# Library\n"
         "\n"
-        "```\n"
-        "bar(x)\n"
+        "This component documents no callable.\n",
+    )
+    write(
+        comp / "acceptance" / "AC-WIDGET-001.md",
+        "# AC-WIDGET-001\n"
+        "\n"
+        "Covers: R-WIDGET-001\n"
+        "Kind: llm-judge\n"
+        "\n"
+        "```gherkin\n"
+        "Given the widget spec\n"
+        "When it is judged\n"
+        "Then it is clear\n"
         "```\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
     write(
-        repo_root / "specs" / "product" / "P-QUX.md",
+        repo_root / "specs" / "product" / "widget.md",
         "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
+        "id: P-WIDGET\n"
+        "title: Widget capability\n"
         "status: draft\n"
-        "owners: [pipeline-team]\n"
+        "owners: [team]\n"
         "---\n"
         "\n"
-        "# P-QUX\n"
+        "# Widget capability\n"
         "\n"
-        "A capability the qux fixture realizes.\n",
+        "A fixture capability.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
-    write(
-        repo_root / "gen" / "qux" / "qux.py",
-        "def bar(x):\n"
-        "    return x\n",
-    )
+    write(repo_root / "gen" / "widget" / "widget.py", "")
     write(
         repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
+        assembler_source(assembler_log),
     )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
 
 
 def test_llm_judge_called_exactly_once(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_fixture(repo_root)
-
-    log = tmp_path / "judge_calls.log"
-    log.write_text("", encoding="utf-8")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    judge_log = logs / "judge.log"
+    assembler_log = logs / "assembler.log"
+    build_fixture(repo_root, assembler_log)
 
     def judge(bundle):
-        with open(log, "a", encoding="utf-8") as fh:
+        with open(judge_log, "a", encoding="utf-8") as fh:
             fh.write("called\n")
-        return {"result": "pass", "rationale": "The output is clear."}
+        return {"result": "pass", "rationale": "clear"}
 
-    report = verifier_orchestrator.verify("comp-qux", repo_root, judge=judge)
+    report = verifier_orchestrator.verify("comp-widget", repo_root, judge=judge)
 
-    calls = [line for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(calls) == 1, "judge was called " + repr(len(calls)) + " times, expected exactly 1"
+    calls = judge_log.read_text(encoding="utf-8").splitlines() if judge_log.exists() else []
+    assert len(calls) == 1, "judge was called " + str(len(calls)) + " times"
 
     criteria = field(report, "criteria")
-    judged = [c for c in criteria if field(c, "id") == "AC-QUX-001"]
-    assert len(judged) == 1
-    assert field(judged[0], "kind") == "llm-judge"
+    ids = [field(c, "id") for c in criteria]
+    assert "AC-WIDGET-001" in ids
