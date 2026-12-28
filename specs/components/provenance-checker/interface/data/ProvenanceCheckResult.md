@@ -15,7 +15,8 @@
 ```
 
 `verification_report`/`license_scan`/`secret_scan` are populated only
-when `hit` is `true` — `null` on a miss, never a partial or
+when `hit` is `true`, or on a miss whose `reason` is `environment
+unavailable` (`D468`) — `null` on any other miss, never a partial or
 best-guess value (`R-PROVCHECK-003`). On a hit, all three are the
 matching `.provenance.json`'s own fields, copied verbatim — this
 component never recomputes or summarizes them.
@@ -25,11 +26,12 @@ order: `no manifest`, `R-PROVCHECK-011`'s `dependency code differs`,
 `R-PROVCHECK-016`'s `depends_on changed`, `R-PROVCHECK-012`'s
 `hash formula differs` or else `spec_bundle_hash differs`, `R-PROVCHECK-013`'s `gates differ` or else `gate_versions
 differ`,
-then `R-PROVCHECK-009`'s `environment unavailable`, or
-`R-PROVCHECK-010`'s `environment differs` or else `assets differ` or
+then `R-PROVCHECK-010`'s `environment differs` or else `assets differ` or
 `drivers differ`, then `R-PROVCHECK-015`'s `hash formula differs`,
 `code differs`, `tests differ` and `records differ`, then
-`llm-judge results not trusted`.
+`llm-judge results not trusted`, then `R-PROVCHECK-009`'s
+`environment unavailable`: an environment that can't be read is
+reported only when every later check passes (`D468`).
 
 `environment_changes` is a list of strings, `[]` except on a miss
 whose `reason` is `environment differs`, where it names each difference
@@ -40,8 +42,8 @@ whose `reason` is `environment differs`, where it names each difference
 `environment unavailable`, where it is `run-environment`'s
 `failure_message`, such as
 `browser environment: launching chromium failed: exit code 1`: the
-current environment could not be set up, so the record was not
-compared at all (`D448`).
+current environment could not be set up, so it was not compared, and
+everything else about the record matched (`D448`, `D468`).
 
 `code_changes` is a sorted list of repo-relative paths, never `null`:
 each file under `gen/<slug>/` or `verification/<slug>/generated-test/`

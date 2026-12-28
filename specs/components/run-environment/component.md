@@ -61,3 +61,4 @@ None.
 
 - `D459`: `containment()`, `unsafe_signals` and `signalling_lines`, `R-RUNENV-009` to `R-RUNENV-011`, `AC-RUNENV-009` to `AC-RUNENV-011`.
 - `D459`: `kill_tree` and `end_marked`, `R-RUNENV-012`, `AC-RUNENV-012`.
+- `D469`: `R-RUNENV-008`, `R-RUNENV-012`, `AC-RUNENV-013`, `AC-RUNENV-014`: the fixture import check runs in the box; no process id of 1 or less is signalled.

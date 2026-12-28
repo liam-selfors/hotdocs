@@ -32,6 +32,7 @@ component or capability `R-TRACK-018`, `R-TRACK-019` or `R-TRACK-022`
 ran again and found ready, no component is stale under `R-TRACK-023`, and the
 secret scan, when one was due, ran and is not flagged. `not_ready_reasons`
 names every failing or missing entry, human-readable.
-`notes` (`D462`, `D465`) never changes `ready`: it holds
-`R-TRACK-022`'s and `R-TRACK-023`'s notes, in that order, `[]` when
-none.
+`notes` (`D462`, `D465`, `D468`) never changes `ready`: it holds
+`R-TRACK-022`'s, `R-TRACK-023`'s and `R-TRACK-024`'s notes, in that
+order, `[]` when none. A component `R-TRACK-024` finds ready counts as
+a hit with a passing result for `ready`.
