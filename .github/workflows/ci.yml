@@ -1,6 +1,7 @@
 # Hand-authored CI (hotdocs `tools/`-style repo config, not generated).
 # Runs on every pull request and push to main:
 # - `hotdocs lint` over the tool's own corpus (fails on a hard failure);
+# - verifier-orchestrator's hand suite (#131);
 # - tools/release_check.py --no-model: builds the sdist and wheel, installs
 #   the wheel read-only in a fresh environment, and runs `init --example`,
 #   `lint` and `spec check` in a new project, with no model call.
@@ -41,6 +42,8 @@ jobs:
           python -m pip install --no-deps -e .
       - name: Lint the corpus
         run: hotdocs lint
+      - name: verifier-orchestrator hand suite
+        run: python -m pytest -q verification/verifier-orchestrator/test_cli.py verification/verifier-orchestrator/test_verifier_orchestrator.py
 
   package:
     name: Build and check the wheel (Python ${{ matrix.python }})
