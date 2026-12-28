@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:62e638f8e68598730ce89dc98e439631763b4ac800103565d9f435d7eef2fcd3
+# hotdocs-criterion: sha256:a501c59bab4a7213165760c5a7979bb7a79484625c276d5d4f64941e32c17406
 import importlib.util
 import sys
 from pathlib import Path
@@ -61,7 +61,7 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def load_spec_linter():
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -69,18 +69,22 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def normal_resolve_body(up):
+def _resolve_returning_up(up):
     return (
-        "    return {'up': {'distribution': 'upfoo', 'version': '1.2', 'root': Path("
-        + repr(str(up))
-        + ")}}\n"
+        "    return {"
+        + repr("up")
+        + ": {"
+        + repr("distribution") + ": " + repr("upfoo") + ", "
+        + repr("version") + ": " + repr("1.2") + ", "
+        + repr("root") + ": Path(" + repr(str(up)) + ")"
+        + "}}\n"
     )
 
 
-def write_stand_in(repo_root, resolve_body):
+def _write_stand_in(repo_root, resolve_body):
     source = (
         "from pathlib import Path\n"
         "\n"
@@ -101,8 +105,8 @@ def write_stand_in(repo_root, resolve_body):
     path.write_text(source, encoding="utf-8")
 
 
-def build_upstream_fixture(base, depends_on='["up:comp-foo"]'):
-    up = base / "up"
+def _build(tmp_path, depends_on='["up:comp-foo"]'):
+    up = tmp_path / "up"
     write_fixture(up, component_files("foo"))
     comp_md = up / "specs" / "components" / "foo" / "component.md"
     comp_md.write_text(
@@ -113,23 +117,17 @@ def build_upstream_fixture(base, depends_on='["up:comp-foo"]'):
     foo_py.parent.mkdir(parents=True, exist_ok=True)
     foo_py.write_text('def foo(x):\n    """Double x."""\n    return 2 * x\n', encoding="utf-8")
 
-    repo_root = base / "proj"
+    repo_root = tmp_path / "proj"
     write_fixture(repo_root, component_files("app", depends_on=depends_on))
-    write_stand_in(repo_root, normal_resolve_body(up))
+    _write_stand_in(repo_root, _resolve_returning_up(up))
     return up, repo_root
 
 
-def assert_lint_clean(repo_root):
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
-
-
-def test_resolve_raises_gives_its_message(tmp_path):
-    base = tmp_path / "s1"
-    up, repo_root = build_upstream_fixture(base)
+def test_resolve_raising_gives_its_message(tmp_path):
+    up, repo_root = _build(tmp_path)
     message = "upstream up: upfoo is not installed in the python environment"
-    write_stand_in(repo_root, "    raise UpstreamError(" + repr(message) + ")\n")
-    assert_lint_clean(repo_root)
+    _write_stand_in(repo_root, "    raise UpstreamError(" + repr(message) + ")\n")
+    _lint_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-app", repo_root)
@@ -137,10 +135,9 @@ def test_resolve_raises_gives_its_message(tmp_path):
 
 
 def test_resolve_without_name_gives_no_upstream_message(tmp_path):
-    base = tmp_path / "s2"
-    up, repo_root = build_upstream_fixture(base)
-    write_stand_in(repo_root, "    return {}\n")
-    assert_lint_clean(repo_root)
+    up, repo_root = _build(tmp_path)
+    _write_stand_in(repo_root, "    return {}\n")
+    _lint_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-app", repo_root)
@@ -148,9 +145,8 @@ def test_resolve_without_name_gives_no_upstream_message(tmp_path):
 
 
 def test_missing_upstream_component_gives_no_component_message(tmp_path):
-    base = tmp_path / "s3"
-    up, repo_root = build_upstream_fixture(base, depends_on='["up:comp-gone"]')
-    assert_lint_clean(repo_root)
+    up, repo_root = _build(tmp_path, depends_on='["up:comp-gone"]')
+    _lint_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-app", repo_root)

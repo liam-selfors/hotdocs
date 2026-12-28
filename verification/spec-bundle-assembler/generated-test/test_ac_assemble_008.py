@@ -1,13 +1,4 @@
-# hotdocs-criterion: sha256:def0ca2dbe43efc30fee241ddf09c895c134d357c9006aa18b5f77a3a7d65b02
-"""AC-ASSEMBLE-008: hint mode adds gen/<component>/ content as hint_code.
-
-Given a component with existing gen/<component>/ content, when assemble
-runs in hint mode, hint_code holds that content keyed by relative path,
-every other field except spec_bundle_hash and spec_bundle_parts matches
-cold mode's, and spec_bundle_hash and spec_bundle_parts' spec differ
-from cold mode's (R-ASSEMBLE-007 hashes the mode and gen/<component>/).
-"""
-
+# hotdocs-criterion: sha256:a0030e33556e3c9d97a597508b1a960c9b5fb0f7e23832cd5d8238019f375e30
 import importlib.util
 import sys
 from pathlib import Path
@@ -72,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _lint_clean(repo_root):
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -83,7 +74,7 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-SAME_FIELDS = [
+OTHER_FIELDS = [
     "component_id",
     "spec",
     "interface",
@@ -93,45 +84,44 @@ SAME_FIELDS = [
     "dependency_usage",
     "vars",
     "glossary",
+    "indirect_code",
+    "testing_hash",
 ]
 
 
-def test_ac_assemble_008_hint_mode_adds_hint_code(tmp_path):
+def test_hint_mode_adds_gen_content_as_hint_code(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     write_fixture(repo_root, component_files("foo"))
 
-    gen_files = {
-        "foo.py": 'def foo(x):\n    """Double x."""\n    return 2 * x\n',
-        "sub/helper.py": "HELPER = 1\n",
-    }
-    for rel, text in gen_files.items():
-        path = repo_root / "gen" / "foo" / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+    gen_dir = repo_root / "gen" / "foo"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    code_text = 'def foo(x):\n    """Double x."""\n    return 2 * x\n'
+    helper_text = "HELPER = 'hint-marker-7f3a'\n"
+    (gen_dir / "foo.py").write_text(code_text, encoding="utf-8")
+    (gen_dir / "helper.py").write_text(helper_text, encoding="utf-8")
 
-    _lint_clean(repo_root)
+    lint_clean(repo_root)
 
-    cold = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    cold = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
     hint = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="hint")
 
-    # Cold mode carries no hint code.
+    # hint_code holds gen/foo/ content keyed by relative path
     assert field(cold, "hint_code") is None
-
-    # Hint mode carries gen/foo/ content keyed by relative path.
     hint_code = field(hint, "hint_code")
-    assert hint_code is not None
-    assert dict(hint_code) == gen_files
+    assert isinstance(hint_code, dict)
+    assert hint_code.get("foo.py") == code_text
+    assert hint_code.get("helper.py") == helper_text
 
-    # Every other field except the hash fields matches cold mode.
-    for name in SAME_FIELDS:
+    # Every other field except the hash and parts matches cold mode
+    for name in OTHER_FIELDS:
         assert field(hint, name) == field(cold, name), name
 
-    # The hint code is never merged into the cold bundle's own fields.
+    # The hint content is never merged into the cold fields
     for name in ("spec", "interface", "constraints", "glossary"):
-        assert "return 2 * x" not in field(hint, name), name
+        assert "hint-marker-7f3a" not in field(hint, name), name
 
-    # The hash and its spec part differ, since hint mode hashes mode and gen/foo/.
+    # spec_bundle_hash and spec_bundle_parts' spec differ from cold mode's
     assert field(hint, "spec_bundle_hash") != field(cold, "spec_bundle_hash")
     hint_parts = field(hint, "spec_bundle_parts")
     cold_parts = field(cold, "spec_bundle_parts")

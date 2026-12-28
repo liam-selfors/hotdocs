@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c72ababdb5f8512ed202f072aefeb4e51714cf0258f2ea16539e66ac2eeb5d47
+# hotdocs-criterion: sha256:af03fd868ef7c0375523ea87f3f15c817617efee113308ec3bd20c1179827e33
 import importlib.util
 import sys
 from pathlib import Path
@@ -74,80 +74,75 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def bar_library(type_name):
-    return "# Library\n\n```\nfoo(x: int) -> " + type_name + "\n```\n"
-
-
-def build(repo_root, type_name, owners):
-    """owners: dict slug -> data file text for interface/data/<type_name>.md"""
+def build(repo_root, bar_library, data_files):
     files = {}
-    files.update(component_files("bar"))
-    files["specs/components/bar/interface/library.md"] = bar_library(type_name)
-    for slug, text in owners.items():
-        files.update(component_files(slug))
-        files["specs/components/" + slug + "/interface/data/" + type_name + ".md"] = text
     files.update(component_files("app", depends_on="[comp-bar]"))
+    files.update(component_files("bar"))
+    files["specs/components/bar/interface/library.md"] = bar_library
+    files.update(component_files("baz"))
+    files.update(component_files("qux"))
+    files.update(data_files)
     write_fixture(repo_root, files)
     lint_clean(repo_root)
+
+
+def bar_entry(repo_root):
     bundle = spec_bundle_assembler.assemble_criterion("comp-app", "AC-APP-001", repo_root)
     deps = field(bundle, "dependency_interfaces")
     assert "comp-bar" in deps
     return deps["comp-bar"]
 
 
-def test_resolved_type_appended_with_owner_label(tmp_path):
+def test_named_type_owned_elsewhere_is_appended_with_owner_label(tmp_path):
     repo_root = tmp_path
-    widget_body = "Widget body: a widget carries a name and a size."
-    widget_text = "# `Widget`\n\n" + widget_body + "\n"
-    entry = build(repo_root, "Widget", {"baz": widget_text})
+    bar_library = "# Library\n\n```\nbar_get(key: str) -> Widget\n```\n"
+    widget_body = "A widget record holding colour_hex_marker."
+    build(repo_root, bar_library, {
+        "specs/components/baz/interface/data/Widget.md": "# `Widget`\n\n" + widget_body + "\n",
+    })
 
-    own = bar_library("Widget").strip()
-    assert own in entry
+    entry = bar_entry(repo_root)
+
+    bar_text = bar_library.strip()
+    assert bar_text in entry
+    bar_end = entry.index(bar_text) + len(bar_text)
     assert widget_body in entry
-    own_at = entry.index(own)
-    body_at = entry.index(widget_body)
-    assert own_at < body_at
+    widget_at = entry.index(widget_body)
+    assert widget_at > bar_end, "Widget's content must follow comp-bar's own content"
 
-    # A clearly labeled heading naming the type and its real owner, comp-baz,
-    # between bar's own content and Widget's content.
-    between = entry[own_at + len(own):body_at]
+    between = entry[bar_end:widget_at]
     label_lines = [
         line for line in between.splitlines()
-        if "Widget" in line and "comp-baz" in line
+        if line.lstrip().startswith("#") and "Widget" in line and "comp-baz" in line
     ]
-    assert label_lines, "no label naming Widget and comp-baz: " + repr(between)
+    assert label_lines, "Widget's content must sit under a heading naming Widget and comp-baz: " + repr(between)
+    for line in label_lines:
+        assert "comp-bar" not in line
 
 
-def test_unresolved_type_not_fabricated(tmp_path):
+def test_unresolved_name_adds_nothing(tmp_path):
     repo_root = tmp_path
-    entry = build(repo_root, "Gadget", {})
+    bar_library = "# Library\n\n```\nbar_get(key: str) -> Gadget\n```\n"
+    build(repo_root, bar_library, {})
 
-    own = bar_library("Gadget").strip()
-    assert own in entry
-    # Gadget appears only where bar's own text names it.
-    assert entry.count("Gadget") == own.count("Gadget")
-    assert "owned by" not in entry
-    remainder = entry.replace(own, "", 1)
-    assert "comp-" not in remainder
+    entry = bar_entry(repo_root)
+
+    assert entry.strip() == bar_library.strip()
+    assert entry.count("Gadget") == 1
 
 
-def test_ambiguous_type_skipped(tmp_path):
+def test_ambiguous_name_adds_nothing(tmp_path):
     repo_root = tmp_path
-    baz_body = "Gizmo as baz documents it."
-    qux_body = "Gizmo as qux documents it."
-    entry = build(
-        repo_root,
-        "Gizmo",
-        {
-            "baz": "# `Gizmo`\n\n" + baz_body + "\n",
-            "qux": "# `Gizmo`\n\n" + qux_body + "\n",
-        },
-    )
+    bar_library = "# Library\n\n```\nbar_get(key: str) -> Gizmo\n```\n"
+    build(repo_root, bar_library, {
+        "specs/components/baz/interface/data/Gizmo.md": "# `Gizmo`\n\nBaz gizmo body_baz_marker.\n",
+        "specs/components/qux/interface/data/Gizmo.md": "# `Gizmo`\n\nQux gizmo body_qux_marker.\n",
+    })
 
-    own = bar_library("Gizmo").strip()
-    assert own in entry
-    assert baz_body not in entry
-    assert qux_body not in entry
-    assert entry.count("Gizmo") == own.count("Gizmo")
+    entry = bar_entry(repo_root)
+
+    assert entry.strip() == bar_library.strip()
+    assert "body_baz_marker" not in entry
+    assert "body_qux_marker" not in entry
     assert "comp-baz" not in entry
     assert "comp-qux" not in entry

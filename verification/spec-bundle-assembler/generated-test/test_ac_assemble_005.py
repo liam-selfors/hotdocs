@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5b38823a8ab67c361aa0a90fa78ffa7e1ff0d878e93a575e43a052b5ee762756
+# hotdocs-criterion: sha256:b034ec23781770e4fdc15bca943311ddeef83af9433097a8a96adc0a20e3dcf4
 import importlib.util
 import sys
 from pathlib import Path
@@ -79,33 +79,37 @@ def load_spec_linter():
 COMPONENT_MD = "specs/components/foo/component.md"
 
 
-def build_broken_corpus(repo_root):
+def _norm(file):
+    if file is None:
+        return ""
+    return str(file).replace("\\", "/")
+
+
+def _build_broken_corpus(repo_root):
     spec_linter = load_spec_linter()
 
-    # A clean corpus first: the fixture itself is lint-clean.
+    # A clean corpus first: it passes lint.
     write_fixture(repo_root, component_files("foo"))
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
-    # Now break foo's own component.md: depends_on names a component that
-    # does not exist, a hard-fail finding whose file is that component.md.
-    broken = component_files("foo", depends_on="[comp-nonexistent]")
-    (repo_root / COMPONENT_MD).write_text(broken[COMPONENT_MD], encoding="utf-8")
-
+    # Break the target's own component.md: depends_on names a component
+    # that does not exist, a hard-fail finding in that file.
+    write_fixture(repo_root, component_files("foo", depends_on="[comp-missing]"))
     report = spec_linter.lint(None, repo_root)
-    assert report.hard_failures >= 1
+    assert field(report, "hard_failures") >= 1
+    findings = field(report, "findings")
     in_component_md = [
-        f for f in field(report, "findings")
-        if field(f, "severity") == "fail"
-        and str(field(f, "file") or "").replace("\\", "/").endswith(COMPONENT_MD)
+        f for f in findings
+        if field(f, "severity") == "fail" and _norm(field(f, "file")).endswith(COMPONENT_MD)
     ]
-    assert in_component_md, "fixture must yield a hard-fail finding in foo's component.md"
-    return report
+    assert in_component_md, "fixture must produce a hard-fail finding in foo's component.md"
+    return in_component_md
 
 
 def test_assemble_refuses_corpus_with_hard_fail_in_target_component_md(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_broken_corpus(repo_root)
+    _build_broken_corpus(repo_root)
 
     result = None
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
@@ -117,7 +121,7 @@ def test_assemble_refuses_corpus_with_hard_fail_in_target_component_md(tmp_path)
 def test_assemble_criterion_refuses_corpus_with_hard_fail_in_target_component_md(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_broken_corpus(repo_root)
+    _build_broken_corpus(repo_root)
 
     result = None
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:

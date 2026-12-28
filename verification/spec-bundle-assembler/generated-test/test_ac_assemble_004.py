@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b2c96c9d5f068d602eb35ee46ac7c2dd9574bce7f56f295d66c797b8c001d719
+# hotdocs-criterion: sha256:e19f164f9f56930e5aabc2265f5adbd3fd7742121dc4f973c0b75238e0fa85b1
 import importlib.util
 import sys
 from pathlib import Path
@@ -79,42 +79,59 @@ def _assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_004_glossary_is_current_glossary_content(tmp_path):
+def _assert_glossary_matches(bundle, repo_root):
+    text = (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8")
+    glossary = field(bundle, "glossary")
+    assert isinstance(glossary, str)
+    # The full current content of specs/glossary.md, exactly (allowing only
+    # the documented stripping of a document body's surrounding whitespace).
+    assert glossary in (text, text.strip()), (glossary, text)
+    assert glossary.strip() == text.strip()
+
+
+def test_glossary_equals_current_glossary_for_any_component(tmp_path):
     repo_root = tmp_path / "repo"
-    files = component_files("foo")
+    files = dict(component_files("foo"))
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
-
-    glossary_path = repo_root / "specs" / "glossary.md"
-
-    # Content with no leading or trailing whitespace, so it is the same
-    # whether or not the assembler strips the document's body.
-    first = (
-        "# Glossary\n"
-        "\n"
-        "- **Foo** — a test term.\n"
-        "- **Widget** — a second term, first version."
-    )
-    glossary_path.write_text(first, encoding="utf-8")
     _assert_lint_clean(repo_root)
 
     for component_id in ("comp-foo", "comp-baz"):
         bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
-        assert field(bundle, "glossary") == first
+        _assert_glossary_matches(bundle, repo_root)
+        assert "**Foo** — a test term." in field(bundle, "glossary")
 
-    # The bundle reflects the glossary's *current* content, not a cached one.
-    second = (
+
+def test_glossary_reflects_changed_glossary_content(tmp_path):
+    repo_root = tmp_path / "repo"
+    write_fixture(repo_root, component_files("foo"))
+    _assert_lint_clean(repo_root)
+
+    first = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    _assert_glossary_matches(first, repo_root)
+
+    new_text = (
         "# Glossary\n"
         "\n"
         "- **Foo** — a test term.\n"
-        "- **Widget** — a second term, revised.\n"
-        "- **Gadget** — a third term."
+        "- **Widget** — a second, newly added term\n"
+        "  that spans two lines.\n"
     )
-    glossary_path.write_text(second, encoding="utf-8")
+    (repo_root / "specs" / "glossary.md").write_text(new_text, encoding="utf-8")
     _assert_lint_clean(repo_root)
 
-    for component_id in ("comp-foo", "comp-baz"):
-        bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
-        assert field(bundle, "glossary") == second
+    second = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    _assert_glossary_matches(second, repo_root)
+    assert "**Widget** — a second, newly added term\n  that spans two lines." in field(second, "glossary")
+    assert field(second, "glossary") != field(first, "glossary")
+
+
+def test_glossary_is_also_readable_as_mapping(tmp_path):
+    repo_root = tmp_path / "repo"
+    write_fixture(repo_root, component_files("foo"))
+    _assert_lint_clean(repo_root)
+
+    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    text = (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8")
+    assert bundle["glossary"] in (text, text.strip())
+    assert bundle.get("glossary") == bundle["glossary"]

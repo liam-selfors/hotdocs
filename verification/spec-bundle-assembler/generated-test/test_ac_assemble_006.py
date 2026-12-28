@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:cc76109465768f6f17bf496ac9f8fee84c2dacba8319e939b14432bc3b41636d
+# hotdocs-criterion: sha256:09fffeba697070e942dfac9be8dffb08b47ddf93fd0089a2862172eb35cdbef0
 import dataclasses
 import importlib.util
 import json
@@ -61,7 +61,18 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-FIELDS = [
+def _lint_clean(repo_root):
+    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
+    base = gen / "spec-linter"
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+
+FIELD_NAMES = [
     "component_id",
     "spec_bundle_hash",
     "spec",
@@ -74,6 +85,8 @@ FIELDS = [
     "glossary",
     "hint_code",
     "spec_bundle_parts",
+    "indirect_code",
+    "testing_hash",
 ]
 
 
@@ -81,64 +94,55 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def bundle_bytes(bundle):
+def _as_ordered_items(bundle):
     if dataclasses.is_dataclass(bundle) and not isinstance(bundle, type):
-        data = {f.name: getattr(bundle, f.name) for f in dataclasses.fields(bundle)}
-    elif isinstance(bundle, dict):
-        data = dict(bundle)
+        names = [f.name for f in dataclasses.fields(bundle)]
     else:
-        data = {name: field(bundle, name) for name in FIELDS}
-    return json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
+        names = list(FIELD_NAMES)
+    return names, [(name, field(bundle, name)) for name in names]
 
 
-def lint_fixture(repo_root):
-    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+def _serialize(bundle):
+    names, items = _as_ordered_items(bundle)
+    payload = [[name, value] for name, value in items]
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-def build_corpus(repo_root):
+def test_assemble_twice_on_unchanged_corpus_gives_byte_identical_bundles(tmp_path):
+    repo_root = tmp_path / "repo"
     files = {}
     files.update(component_files("foo"))
-    files.update(component_files("baz", depends_on="[comp-foo]"))
+    files.update(component_files("baz", depends_on="[comp-foo]", purpose="Baz uses foo."))
     write_fixture(repo_root, files)
-
-
-def test_ac_assemble_006_library_bundles_byte_identical(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_corpus(repo_root)
-    lint_fixture(repo_root)
+    _lint_clean(repo_root)
 
     first = spec_bundle_assembler.assemble("comp-baz", repo_root)
     second = spec_bundle_assembler.assemble("comp-baz", repo_root)
 
-    assert field(first, "component_id") == "comp-baz"
-    for name in FIELDS:
-        assert field(first, name) == field(second, name), name
-    assert bundle_bytes(first) == bundle_bytes(second)
+    names_first, items_first = _as_ordered_items(first)
+    names_second, items_second = _as_ordered_items(second)
+    assert names_first == names_second
+
+    # Every field equal, including the hash and nested dict ordering.
+    for (name_a, value_a), (name_b, value_b) in zip(items_first, items_second):
+        assert name_a == name_b
+        assert value_a == value_b, "field " + repr(name_a) + " differs between runs"
+        if isinstance(value_a, dict):
+            assert list(value_a.keys()) == list(value_b.keys()), (
+                "key order of " + repr(name_a) + " differs between runs"
+            )
+
+    assert field(first, "spec_bundle_hash") == field(second, "spec_bundle_hash")
+    assert _serialize(first) == _serialize(second)
 
 
-def test_ac_assemble_006_cli_json_byte_identical(tmp_path, capsys):
+def test_assemble_twice_on_unchanged_corpus_for_component_without_dependencies(tmp_path):
     repo_root = tmp_path / "repo"
-    build_corpus(repo_root)
-    lint_fixture(repo_root)
+    write_fixture(repo_root, component_files("foo"))
+    _lint_clean(repo_root)
 
-    argv = ["comp-baz", "--format=json", "--repo-root=" + str(repo_root)]
+    first = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    second = spec_bundle_assembler.assemble("comp-foo", repo_root)
 
-    capsys.readouterr()
-    code1 = spec_bundle_assembler.main(list(argv))
-    out1 = capsys.readouterr().out
-    code2 = spec_bundle_assembler.main(list(argv))
-    out2 = capsys.readouterr().out
-
-    assert code1 == 0
-    assert code2 == 0
-    assert out1.strip() != ""
-    doc = json.loads(out1)
-    assert doc["component_id"] == "comp-baz"
-    assert out1.encode("utf-8") == out2.encode("utf-8")
+    assert _serialize(first) == _serialize(second)
+    assert field(first, "spec_bundle_hash") == field(second, "spec_bundle_hash")

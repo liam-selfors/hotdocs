@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5f954a29b2bcbb4c694b5fe911ea5e661ee774a353769c8936ae53e0505aad5f
+# hotdocs-criterion: sha256:20ca651b1063bfdf0530ee24ee93458538c6f7b7efa41fd95d769c3bd50675e0
 import importlib.util
 import sys
 from pathlib import Path
@@ -91,40 +91,49 @@ RULES_TEXT = (
 )
 
 
-def build_corpus(repo_root, implements_path):
+def build_repo(repo_root, implements_path, with_rules=True):
     files = component_files("foo")
-    lib_key = "specs/components/foo/interface/library.md"
-    files[lib_key] = files[lib_key] + "\nImplements: `" + implements_path + "`\n"
-    files["specs/architecture/rules.md"] = RULES_TEXT
+    lib = "specs/components/foo/interface/library.md"
+    files[lib] = files[lib] + "\nImplements: `" + implements_path + "`\n"
+    if with_rules:
+        files["specs/architecture/rules.md"] = RULES_TEXT
     write_fixture(repo_root, files)
 
 
-def assert_implements_appended(interface):
+def assert_implements_tail(interface):
     marker = "\n## Implements: specs/architecture/rules.md\n\n"
     idx = interface.find(marker)
-    assert idx != -1, "missing Implements section in interface: " + repr(interface)
+    assert idx >= 0, "marker not found in interface: " + repr(interface)
     after = interface[idx + len(marker):]
-    assert after.startswith(RULES_TEXT.rstrip()), repr(after)
-    assert after.rstrip() == RULES_TEXT.rstrip(), repr(after)
+    expected = RULES_TEXT.rstrip()
+    assert after.startswith(expected), (
+        "marker not immediately followed by the file's full text: " + repr(after)
+    )
+    assert after[len(expected):].strip() == "", (
+        "something other than whitespace follows the document: " + repr(after[len(expected):])
+    )
 
 
 def test_implements_document_appended_to_both_bundles(tmp_path):
     repo_root = tmp_path / "repo"
-    build_corpus(repo_root, "specs/architecture/rules.md")
+    repo_root.mkdir()
+    build_repo(repo_root, "specs/architecture/rules.md")
 
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    assert_implements_appended(field(bundle, "interface"))
+    assert_implements_tail(field(bundle, "interface"))
 
     cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert_implements_appended(field(cbundle, "interface"))
+    assert_implements_tail(field(cbundle, "interface"))
 
 
 def test_missing_implements_document_raises(tmp_path):
     repo_root = tmp_path / "repo"
-    build_corpus(repo_root, "specs/architecture/missing.md")
+    repo_root.mkdir()
+    build_repo(repo_root, "specs/architecture/missing.md")
+    assert not (repo_root / "specs" / "architecture" / "missing.md").exists()
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure):
         spec_bundle_assembler.assemble("comp-foo", repo_root)

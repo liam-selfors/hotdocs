@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a91729cff95074e325f23c58e1dc5389e9446750d170e9974d6f0f1063f83434
+# hotdocs-criterion: sha256:85735a362c889050ee89486f65ad54107faf1207b5826e0a5c133f9667721080
 import hashlib
 import importlib.util
 import sys
@@ -64,7 +64,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -75,122 +75,69 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-FOO_CODE = "def foo(x): return 2 * x\n"
+FOO_CODE = b"def foo(x): return 2 * x\n"
 
 
-def build_corpus(repo_root):
+def _build(repo_root):
     files = {}
     files.update(component_files("foo"))
     files.update(component_files("bar", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
     code = repo_root / "legacy" / "foo" / "foo.py"
     code.parent.mkdir(parents=True, exist_ok=True)
-    code.write_text(FOO_CODE, encoding="utf-8")
+    code.write_bytes(FOO_CODE)
 
 
-def _cut_sections(data, keep):
-    """Cut every '## ' section whose heading name fails keep(name)."""
-    out = []
-    cutting = False
-    for line in data.splitlines(keepends=True):
-        if line.startswith(b"## "):
-            name = line[3:].rstrip(b"\r\n").strip().decode("utf-8")
-            cutting = not keep(name)
-        if not cutting:
-            out.append(line)
-    return b"".join(out)
-
-
-def _md_under(repo_root, rel_dir):
-    d = repo_root / rel_dir
-    if not d.is_dir():
-        return []
-    return [p.relative_to(repo_root).as_posix() for p in d.rglob("*.md") if p.is_file()]
-
-
-def _code_files(repo_root, rel_dir):
-    d = repo_root / rel_dir
-    if not d.is_dir():
-        return []
-    result = []
-    for p in d.rglob("*"):
-        if not p.is_file():
-            continue
-        rel_parts = p.relative_to(d).parts
-        if p.name.startswith("."):
-            continue
-        if "__pycache__" in rel_parts:
-            continue
-        result.append(p.relative_to(repo_root).as_posix())
-    return result
-
-
-def expected_hash(repo_root, mode="cold"):
-    target = "specs/components/bar/"
-    dep = "specs/components/foo/"
-    entries = {}
-
-    target_cut = {"Rationale", "Open questions", "Change log"}
-    entries[target + "component.md"] = lambda b: _cut_sections(b, lambda n: n not in target_cut)
-    for rel in [target + "constraints.md"]:
-        entries[rel] = None
-    for rel in _md_under(repo_root, target + "requirements"):
-        entries[rel] = None
-    for rel in _md_under(repo_root, target + "interface"):
-        entries[rel] = None
-    for rel in _md_under(repo_root, target + "acceptance"):
-        entries[rel] = None
-
-    entries[dep + "component.md"] = lambda b: _cut_sections(b, lambda n: n == "Purpose")
-    for rel in _md_under(repo_root, dep + "interface"):
-        entries[rel] = None
-    for rel in _code_files(repo_root, "legacy/foo"):
-        entries[rel] = None
-
-    entries["specs/glossary.md"] = None
-
+def _expected_hash(repo_root, mode="cold"):
+    # Paths the bundle reads for comp-bar in cold mode (R-ASSEMBLE-007).
+    # None of the component.md files here has a section that is cut:
+    # bar's has only Purpose, and foo's keeps Purpose.
+    paths = [
+        "specs/components/bar/component.md",
+        "specs/components/bar/constraints.md",
+        "specs/components/bar/requirements/R-BAR-001.md",
+        "specs/components/bar/interface/library.md",
+        "specs/components/bar/acceptance/AC-BAR-001.md",
+        "specs/components/foo/component.md",
+        "specs/components/foo/interface/library.md",
+        "legacy/foo/foo.py",
+        "specs/glossary.md",
+    ]
     stream = mode.encode("utf-8") + b"\0"
-    for rel in sorted(entries):
-        path = repo_root / rel
-        if not path.is_file():
-            continue
-        data = path.read_bytes()
-        transform = entries[rel]
-        if transform is not None:
-            data = transform(data)
-        stream += rel.encode("utf-8") + b"\0" + data + b"\0"
+    for rel in sorted(set(paths)):
+        stream += rel.encode("utf-8") + b"\0" + (repo_root / rel).read_bytes() + b"\0"
     return "sha256:" + hashlib.sha256(stream).hexdigest()
 
 
 def test_spec_bundle_hash_matches_defined_stream(tmp_path):
     repo_root = tmp_path
-    build_corpus(repo_root)
-    lint_clean(repo_root)
+    _build(repo_root)
+    _lint_clean(repo_root)
 
-    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold")
-    assert field(bundle, "spec_bundle_hash") == expected_hash(repo_root, "cold")
+    bundle = spec_bundle_assembler.assemble("comp-bar", repo_root, "cold")
+    assert field(bundle, "spec_bundle_hash") == _expected_hash(repo_root)
 
 
-def test_provenance_manifest_in_code_dir_leaves_hash_unchanged(tmp_path):
+def test_manifest_in_code_directory_does_not_change_hash(tmp_path):
     repo_root = tmp_path
-    build_corpus(repo_root)
-    lint_clean(repo_root)
+    _build(repo_root)
+    _lint_clean(repo_root)
 
-    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
+    first = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
     (repo_root / "legacy" / "foo" / ".provenance.json").write_text(
         '{"anything": "at all"}\n', encoding="utf-8"
     )
-    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
-    assert after == before
+    second = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
+    assert second == first
 
 
 def test_dependency_code_change_changes_hash(tmp_path):
     repo_root = tmp_path
-    build_corpus(repo_root)
-    lint_clean(repo_root)
+    _build(repo_root)
+    _lint_clean(repo_root)
 
-    before = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
+    first = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
     code = repo_root / "legacy" / "foo" / "foo.py"
-    code.write_text(FOO_CODE + "# an extra line\n", encoding="utf-8")
-    after = field(spec_bundle_assembler.assemble("comp-bar", repo_root, mode="cold"), "spec_bundle_hash")
-    assert after != before
+    code.write_bytes(FOO_CODE + b"# an added line\n")
+    second = field(spec_bundle_assembler.assemble("comp-bar", repo_root, "cold"), "spec_bundle_hash")
+    assert second != first

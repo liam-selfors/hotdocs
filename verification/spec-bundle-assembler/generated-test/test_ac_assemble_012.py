@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bf2193d0cac950ada142820e1eb6ef9d0ed703a38aa7af5873f468a264a20728
+# hotdocs-criterion: sha256:4e24498888b76e0a097c26278f0480b49960b0a6b2b96cad17b4c692e6a7b765
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,38 +71,38 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-PURPOSE_TEXT = "Foo doubles a number."
-SCOPE_TEXT = "Scopemarker zebra quokka only doubling."
-RATIONALE_TEXT = "Rationalemarker platypus wombat reasons."
-OPEN_QUESTIONS_TEXT = "Openquestionmarker narwhal axolotl pending."
-CHANGE_LOG_TEXT = "Changelogmarker pangolin okapi history."
+PURPOSE_TEXT = "Foo doubles a number zephyrpurposemark."
+SCOPE_TEXT = "Only the fixture quillscopemark."
+RATIONALE_TEXT = "Doubling was chosen for marmotrationalemark."
+OPEN_QUESTIONS_TEXT = "Whether tripling helps ocelotquestionmark."
+CHANGE_LOG_TEXT = "First version written heronchangelogmark."
 
 
-def test_ac_assemble_012(tmp_path):
+def test_ac_assemble_012_component_md_excludes_rationale_open_questions_change_log(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    write_fixture(repo_root, component_files("foo", purpose=PURPOSE_TEXT))
-
-    component_md = repo_root / "specs" / "components" / "foo" / "component.md"
-    extra = (
-        "\n## Scope\n\n" + SCOPE_TEXT + "\n"
+    files = component_files("foo", purpose=PURPOSE_TEXT)
+    key = "specs/components/foo/component.md"
+    files[key] = (
+        files[key]
         + "\n## Rationale\n\n" + RATIONALE_TEXT + "\n"
+        + "\n## Scope\n\n" + SCOPE_TEXT + "\n"
         + "\n## Open questions\n\n" + OPEN_QUESTIONS_TEXT + "\n"
         + "\n## Change log\n\n" + CHANGE_LOG_TEXT + "\n"
     )
-    component_md.write_text(component_md.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    write_fixture(repo_root, files)
 
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
-    spec = field(bundle, "spec")
+    spec_text = field(bundle, "spec")
 
-    assert PURPOSE_TEXT in spec
-    assert SCOPE_TEXT in spec
-    assert RATIONALE_TEXT not in spec
-    assert OPEN_QUESTIONS_TEXT not in spec
-    assert CHANGE_LOG_TEXT not in spec
+    assert isinstance(spec_text, str)
+    assert "zephyrpurposemark" in spec_text
+    assert "quillscopemark" in spec_text
+    assert "marmotrationalemark" not in spec_text
+    assert "ocelotquestionmark" not in spec_text
+    assert "heronchangelogmark" not in spec_text

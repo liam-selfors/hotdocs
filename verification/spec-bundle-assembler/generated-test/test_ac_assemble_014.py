@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:b06b4f2f7ecbbfddc48854624dc7615208fde256a89821d8b2d3ca66ed95c46e
-"""AC-ASSEMBLE-014: the assembler reads corpus structure only through
-spec-linter's load_corpus, and imports no YAML or Markdown parser."""
-
+# hotdocs-criterion: sha256:7b5d3635cf4a651c070015bb4c580e40c4022db3f27802b8792a7da042d7aaf6
 import ast
 from pathlib import Path
 
@@ -20,44 +17,55 @@ def _module_files():
         )
     else:
         files = [module_file]
+    assert files, "no .py files found for the module under test"
     return files
 
 
-def _parsed():
-    result = []
-    for path in _module_files():
-        source = path.read_text(encoding="utf-8")
-        result.append((path, ast.parse(source, filename=str(path))))
-    return result
+def _parse(path):
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
-def _top(name):
-    return (name or "").split(".")[0]
+def _forbidden_imports(tree):
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                top = alias.name.split(".")[0]
+                if top in FORBIDDEN:
+                    found.append(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                top = node.module.split(".")[0]
+                if top in FORBIDDEN:
+                    found.append(node.module)
+    return found
+
+
+def _has_load_corpus_attribute_call(tree):
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "load_corpus"
+        ):
+            return True
+    return False
 
 
 def test_ac_assemble_014_no_parser_imports_and_uses_load_corpus():
-    parsed = _parsed()
-    assert parsed, "no .py files found for the module under test"
+    files = _module_files()
+    trees = {path: _parse(path) for path in files}
 
-    offending = []
-    load_corpus_calls = 0
-    for path, tree in parsed:
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    if _top(alias.name) in FORBIDDEN:
-                        offending.append((str(path), node.lineno, alias.name))
-            elif isinstance(node, ast.ImportFrom):
-                if node.level == 0 and _top(node.module) in FORBIDDEN:
-                    offending.append((str(path), node.lineno, node.module))
-            elif isinstance(node, ast.Call):
-                func = node.func
-                if isinstance(func, ast.Attribute) and func.attr == "load_corpus":
-                    load_corpus_calls += 1
-
-    assert offending == [], (
-        "the module imports a forbidden parser library: " + repr(offending)
+    offenders = {}
+    for path, tree in trees.items():
+        bad = _forbidden_imports(tree)
+        if bad:
+            offenders[str(path)] = bad
+    assert not offenders, (
+        "module under test imports a forbidden parser library: " + repr(offenders)
     )
-    assert load_corpus_calls >= 1, (
-        "no call whose function is an attribute named load_corpus was found"
+
+    assert any(_has_load_corpus_attribute_call(tree) for tree in trees.values()), (
+        "no .py file of the module under test contains a call whose function "
+        "is an attribute named load_corpus"
     )
