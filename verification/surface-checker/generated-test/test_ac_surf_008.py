@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:339bf18befb3837dd9d487ab4eee8cf33b17c64e6e5a2a0d18b729d8101be0cf
+# hotdocs-criterion: sha256:026ef62377e71e9cd8bc8e34941eeebf0c7507508b1c4c11dc67562026ccc729
 import sys
 from pathlib import Path
 
@@ -9,133 +9,137 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path = Path(path)
+PYTHON_ADAPTER = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
+    "            \"interpreter\": sys.executable}\n"
+)
+
+BAR_SOURCE = (
+    "def fetch_one(x):\n"
+    "    return 1\n"
+    "\n"
+    "\n"
+    "def helper():\n"
+    "    return 2\n"
+)
+
+BAZ_SOURCE = (
+    "def baz_only():\n"
+    "    return 3\n"
+)
+
+WIDGET_SOURCE = (
+    "import importlib.util\n"
+    "from pathlib import Path\n"
+    "\n"
+    "\n"
+    "def _load_dep(repo_root, slug):\n"
+    "    path = Path(repo_root) / \"gen\" / slug / (slug + \".py\")\n"
+    "    loader_spec = importlib.util.spec_from_file_location(slug, path)\n"
+    "    loaded = importlib.util.module_from_spec(loader_spec)\n"
+    "    loader_spec.loader.exec_module(loaded)\n"
+    "    return loaded\n"
+    "\n"
+    "\n"
+    "def one(repo_root):\n"
+    "    mod = _load_dep(repo_root, 'bar')\n"
+    "    first = mod.fetch_one(1)\n"
+    "    second = mod.helper()\n"
+    "    return first, second\n"
+    "\n"
+    "\n"
+    "def two(repo_root):\n"
+    "    mod = _load_dep(repo_root, 'baz')\n"
+    "    return mod.baz_only()\n"
+)
+
+
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def component_md(cid, depends_on):
+def _component_md(comp_id, title, depends_on):
     return (
         "---\n"
-        + "id: " + cid + "\n"
-        + "title: " + cid + "\n"
+        + "id: " + comp_id + "\n"
+        + "title: " + title + "\n"
         + "status: draft\n"
-        + "owners: [test-team]\n"
+        + "owners: [pipeline-team]\n"
         + "depends_on: [" + ", ".join(depends_on) + "]\n"
         + "---\n"
         + "\n"
-        + "# " + cid + "\n"
+        + "# " + title + "\n"
     )
 
 
-def build_repo(repo_root):
-    repo_root = Path(repo_root)
+def _build_repo(repo_root):
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", PYTHON_ADAPTER)
 
-    # Planted python adapter so no criterion depends on the tool's own.
-    write(
-        repo_root / "gen" / "kind-python" / "kind_python.py",
-        "import sys\n"
-        "from pathlib import Path\n"
-        "\n"
-        "\n"
-        "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n",
-    )
-
-    # comp-widget: the candidate
-    write(
+    # comp-widget, the candidate
+    _write(
         repo_root / "specs" / "components" / "widget" / "component.md",
-        component_md("comp-widget", ["comp-bar", "comp-baz"]),
+        _component_md("comp-widget", "Widget", ["comp-bar", "comp-baz"]),
     )
-    write(
+    _write(
         repo_root / "specs" / "components" / "widget" / "interface" / "library.md",
         "# Library\n",
     )
-    write(
-        repo_root / "gen" / "widget" / "widget.py",
-        "import importlib.util\n"
-        "from pathlib import Path\n"
-        "\n"
-        "\n"
-        "def _load_dep(repo_root, slug):\n"
-        "    path = Path(repo_root) / \"gen\" / slug / (slug + \".py\")\n"
-        "    spec = importlib.util.spec_from_file_location(slug, path)\n"
-        "    module = importlib.util.module_from_spec(spec)\n"
-        "    spec.loader.exec_module(module)\n"
-        "    return module\n"
-        "\n"
-        "\n"
-        "def one(repo_root):\n"
-        "    mod = _load_dep(repo_root, 'bar')\n"
-        "    value = mod.fetch_one(1)\n"
-        "    mod.helper()\n"
-        "    return value\n"
-        "\n"
-        "\n"
-        "def two(repo_root):\n"
-        "    mod = _load_dep(repo_root, 'baz')\n"
-        "    return mod.baz_only()\n",
-    )
+    _write(repo_root / "gen" / "widget" / "widget.py", WIDGET_SOURCE)
 
-    # comp-bar: documents fetch_one only
-    write(
+    # comp-bar, documented interface mentions only fetch_one
+    _write(
         repo_root / "specs" / "components" / "bar" / "component.md",
-        component_md("comp-bar", []),
+        _component_md("comp-bar", "Bar", []),
     )
-    write(
+    _write(
         repo_root / "specs" / "components" / "bar" / "interface" / "library.md",
         "fetch_one(x) -> int\n",
     )
-    write(
-        repo_root / "gen" / "bar" / "bar.py",
-        "def fetch_one(x):\n"
-        "    return 1\n"
-        "\n"
-        "\n"
-        "def helper():\n"
-        "    return None\n",
-    )
+    _write(repo_root / "gen" / "bar" / "bar.py", BAR_SOURCE)
 
-    # comp-baz: no interface files at all
-    write(
+    # comp-baz, no interface files at all
+    _write(
         repo_root / "specs" / "components" / "baz" / "component.md",
-        component_md("comp-baz", []),
+        _component_md("comp-baz", "Baz", []),
     )
-    write(
-        repo_root / "gen" / "baz" / "baz.py",
-        "def baz_only():\n"
-        "    return 2\n",
-    )
-    return repo_root
+    _write(repo_root / "gen" / "baz" / "baz.py", BAZ_SOURCE)
 
 
-def test_ac_surf_008_undocumented_names_attributed_per_dependency(tmp_path):
-    repo_root = build_repo(tmp_path / "repo")
-    assert not (repo_root / "specs" / "components" / "baz" / "interface").exists()
+def _line_of(source, needle):
+    hits = [i + 1 for i, line in enumerate(source.splitlines()) if needle in line]
+    assert hits, needle
+    return min(hits)
+
+
+def test_ac_surf_008_undocumented_dependency_name_via_loader(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _build_repo(repo_root)
 
     report = surface_checker.check_surface("comp-widget", repo_root)
+
     findings = list(field(report, "findings"))
-
-    kinds_messages = [(field(f, "kind"), field(f, "message")) for f in findings]
-
-    assert kinds_messages == [
-        (
-            "dependency_undocumented",
-            "bar does not document helper, which the candidate uses",
-        )
-    ], kinds_messages
-
-    messages = [m for _, m in kinds_messages]
-    # No cross-attribution of names between dependencies.
-    for m in messages:
-        assert not (m.startswith("bar ") and "baz_only" in m), m
-        assert not (m.startswith("baz ") and ("fetch_one" in m or "helper" in m)), m
-    # baz has no interface files, so no dependency_undocumented for it.
-    assert not any(
-        k == "dependency_undocumented" and m.startswith("baz ")
-        for k, m in kinds_messages
+    helper_line = _line_of(WIDGET_SOURCE, "mod.helper()")
+    expected_message = (
+        "bar does not document helper, which the candidate uses at widget.py:"
+        + str(helper_line)
     )
+
+    summary = [(field(f, "kind"), field(f, "message")) for f in findings]
+    assert len(findings) == 1, summary
+    assert field(findings[0], "kind") == "dependency_undocumented", summary
+    assert field(findings[0], "message") == expected_message, summary
+
+    for kind, message in summary:
+        assert not ("baz_only" in message and message.startswith("bar ")), summary
+        assert not (message.startswith("baz ") and ("fetch_one" in message or "helper" in message)), summary
+        if kind == "dependency_undocumented":
+            assert not message.startswith("baz "), summary
 
     assert field(report, "ok") is False

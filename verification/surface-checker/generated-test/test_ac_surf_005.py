@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:939637d98db43bad9ec5bd593532f3e0bb10cc66fd97a0d0ee4709582ea08fd0
+# hotdocs-criterion: sha256:1ee6a51543df2273f4a94c72d0fe9493cdecdb059412e2dea1b6a526ec470612
 import sys
 from pathlib import Path
 
@@ -9,55 +9,48 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-FENCE = "`" * 3
-
-
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
 
 
-def build_repo(repo_root, names, interface_lines):
-    repo_root.mkdir(parents=True, exist_ok=True)
+def _build_repo(repo_root, surface_names, interface_lines):
+    repo_root = Path(repo_root)
 
-    # Planted python adapter, so no criterion depends on the tool's own.
-    python_adapter = (
+    # The python adapter, planted so no criterion depends on the tool's own.
+    _write(
+        repo_root / "gen" / "kind-python" / "kind_python.py",
         "import sys\n"
         "from pathlib import Path\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
         "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": sys.executable}\n"
-    )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", python_adapter)
-    write(
-        repo_root / "specs" / "architecture" / "asset-kind-python.md",
-        "# Asset kind: python\n",
+        "            \"interpreter\": sys.executable}\n",
     )
 
-    # Planted fake kind.
-    write(
+    # The planted kind fake.
+    _write(
         repo_root / "specs" / "architecture" / "asset-kind-fake.md",
-        "# Asset kind: fake\n",
+        "# Asset kind: fake\n\nAny text.\n",
     )
-    fake_adapter = (
+    _write(
+        repo_root / "gen" / "kind-fake" / "kind_fake.py",
         "KIND = \"fake\"\n"
         "\n"
         "\n"
         "def surface(asset_file):\n"
-        "    return {\"names\": " + repr(list(names)) + "}\n"
+        "    return {\"names\": " + repr(list(surface_names)) + "}\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None,\n"
-        "            \"interpreter\": None}\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": {}, \"lockfile_sha256\": None}\n",
     )
-    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", fake_adapter)
 
-    # The component.
+    # The component comp-widget.
     comp_dir = repo_root / "specs" / "components" / "widget"
-    component_md = (
+    _write(
+        comp_dir / "component.md",
         "---\n"
         "id: comp-widget\n"
         "title: Widget\n"
@@ -67,32 +60,37 @@ def build_repo(repo_root, names, interface_lines):
         "assets: [fake:static/app.js]\n"
         "---\n"
         "\n"
-        "# Widget\n"
+        "# Widget\n",
     )
-    write(comp_dir / "component.md", component_md)
-    write(comp_dir / "interface" / "library.md", "# Library\n")
-    interface_text = (
+    _write(comp_dir / "interface" / "library.md", "# Library\n")
+    _write(
+        comp_dir / "interface" / "assets" / "app.js.md",
         "# app.js\n"
         "\n"
-        + FENCE + "\n"
+        "```\n"
         + "".join(line + "\n" for line in interface_lines)
-        + FENCE + "\n"
+        + "```\n",
     )
-    write(comp_dir / "interface" / "assets" / "app.js.md", interface_text)
 
     # The candidate code and its asset.
-    write(repo_root / "gen" / "widget" / "widget.py", "X = 1\n")
-    write(repo_root / "gen" / "widget" / "static" / "app.js", "// any text\n")
+    _write(repo_root / "gen" / "widget" / "widget.py", "X = 1\n")
+    _write(
+        repo_root / "gen" / "widget" / "static" / "app.js",
+        "export function a(x) { return x; }\nexport const b = 1;\n",
+    )
     return repo_root
 
 
-def normalize(findings):
-    return [{"kind": field(f, "kind"), "message": field(f, "message")} for f in findings]
+def _findings(report):
+    return [
+        {"kind": field(f, "kind"), "message": field(f, "message")}
+        for f in field(report, "findings")
+    ]
 
 
-def test_missing_stated_names_reported_sorted_and_distinct(tmp_path):
-    repo_root = build_repo(
-        tmp_path / "repo1",
+def test_missing_stated_names_are_findings_sorted_and_distinct(tmp_path):
+    repo_root = _build_repo(
+        tmp_path / "repo",
         ["a", "b"],
         [
             "export function zeta(y, z)",
@@ -104,28 +102,32 @@ def test_missing_stated_names_reported_sorted_and_distinct(tmp_path):
     )
     report = surface_checker.check_surface("comp-widget", repo_root)
     assert field(report, "ok") is False
-    assert normalize(field(report, "findings")) == [
-        {"kind": "asset_name_missing",
-         "message": "static/app.js has no c, which its interface states"},
-        {"kind": "asset_name_missing",
-         "message": "static/app.js has no zeta, which its interface states"},
+    assert _findings(report) == [
+        {
+            "kind": "asset_name_missing",
+            "message": "static/app.js has no c, which its interface states",
+        },
+        {
+            "kind": "asset_name_missing",
+            "message": "static/app.js has no zeta, which its interface states",
+        },
     ]
 
 
-def test_all_stated_names_provided_is_ok(tmp_path):
-    repo_root = build_repo(
-        tmp_path / "repo2",
+def test_provided_name_not_stated_gives_nothing(tmp_path):
+    repo_root = _build_repo(
+        tmp_path / "repo",
         ["a", "b"],
         ["export function a(x)"],
     )
     report = surface_checker.check_surface("comp-widget", repo_root)
     assert field(report, "ok") is True
-    assert list(field(report, "findings")) == []
+    assert _findings(report) == []
 
 
-def test_names_without_parenthesis_are_whole_last_token(tmp_path):
-    repo_root = build_repo(
-        tmp_path / "repo3",
+def test_names_without_parentheses_are_whole_runs(tmp_path):
+    repo_root = _build_repo(
+        tmp_path / "repo",
         ["--color-text", ".tone-ok", "$defs/asset", "--ulimit=nofile"],
         [
             "--color-text",
@@ -137,7 +139,9 @@ def test_names_without_parenthesis_are_whole_last_token(tmp_path):
     )
     report = surface_checker.check_surface("comp-widget", repo_root)
     assert field(report, "ok") is False
-    assert normalize(field(report, "findings")) == [
-        {"kind": "asset_name_missing",
-         "message": "static/app.js has no nodes, which its interface states"},
+    assert _findings(report) == [
+        {
+            "kind": "asset_name_missing",
+            "message": "static/app.js has no nodes, which its interface states",
+        },
     ]
