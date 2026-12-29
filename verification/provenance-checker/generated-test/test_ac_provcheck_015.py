@@ -1,87 +1,82 @@
-# hotdocs-criterion: sha256:1bf7d3cc7650478f938079dc3a1497f59b44894781fb1285972c0429cb0e3f0a
+# hotdocs-criterion: sha256:15db1cf1e75940bf0a59691b66c25f49a05d1fc85a139b22fa45944daf005858
 import copy
 import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 import provenance_checker
-
-
-PK = "sha256:" + "a" * 64
-X = "sha256:" + "b" * 64
-H = "sha256:" + "c" * 64
-
-PY_CHANGED_VERSIONS = {"python": "3.12.5", "packages": PK}
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def sha_file(path):
+PK = "sha256:" + "a" * 64
+X = "sha256:" + "b" * 64
+H = "sha256:" + "c" * 64
+
+
+def sha(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def python_adapter_source(state_path):
+def python_adapter_source(cfg_path):
     return (
         "import json\n"
         "import os\n"
         "\n"
-        "KIND = 'python'\n"
-        "_STATE = " + repr(str(state_path)) + "\n"
-        "_PK = " + repr(PK) + "\n"
+        "KIND = \"python\"\n"
+        "_CFG = " + repr(str(cfg_path)) + "\n"
         "\n"
         "\n"
         "def guidance():\n"
-        "    return {'generator': '', 'test_author': ''}\n"
-        "\n"
-        "\n"
-        "def _state():\n"
-        "    if os.path.exists(_STATE):\n"
-        "        with open(_STATE, encoding='utf-8') as f:\n"
-        "            return json.load(f)\n"
-        "    return {}\n"
+        "    return {\"generator\": \"\", \"test_author\": \"\"}\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    state = _state()\n"
-        "    versions = state.get('versions', {'python': '3.12.4', 'packages': _PK})\n"
-        "    lockfile = state.get('lockfile_sha256', None)\n"
-        "    return {'ok': True, 'reason': '', 'versions': versions,\n"
-        "            'lockfile_sha256': lockfile, 'interpreter': '/fake/python'}\n"
+        "    versions = {\"python\": \"3.12.4\", \"packages\": \"sha256:\" + \"a\" * 64}\n"
+        "    lock = None\n"
+        "    if os.path.isfile(_CFG):\n"
+        "        with open(_CFG) as f:\n"
+        "            data = json.load(f)\n"
+        "        if \"versions\" in data:\n"
+        "            versions = data[\"versions\"]\n"
+        "        if \"lockfile_sha256\" in data:\n"
+        "            lock = data[\"lockfile_sha256\"]\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": versions,\n"
+        "            \"lockfile_sha256\": lock, \"interpreter\": \"/fake/python\"}\n"
     )
 
 
-def fake_adapter_source(state_path):
+def fake_adapter_source(cfg_path):
     return (
         "import json\n"
         "import os\n"
         "\n"
-        "KIND = 'fake'\n"
-        "_STATE = " + repr(str(state_path)) + "\n"
+        "KIND = \"fake\"\n"
+        "_CFG = " + repr(str(cfg_path)) + "\n"
         "\n"
         "\n"
         "def guidance():\n"
-        "    return {'generator': 'G.', 'test_author': 'T.'}\n"
-        "\n"
-        "\n"
-        "def _state():\n"
-        "    if os.path.exists(_STATE):\n"
-        "        with open(_STATE, encoding='utf-8') as f:\n"
-        "            return json.load(f)\n"
-        "    return {}\n"
+        "    return {\"generator\": \"G.\", \"test_author\": \"T.\"}\n"
         "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    state = _state()\n"
-        "    versions = state.get('versions', {'fakec': '2.0.0'})\n"
-        "    lockfile = state.get('lockfile_sha256', None)\n"
-        "    return {'ok': True, 'reason': '', 'versions': versions,\n"
-        "            'lockfile_sha256': lockfile}\n"
+        "    versions = {\"fakec\": \"2.0.0\"}\n"
+        "    lock = None\n"
+        "    if os.path.isfile(_CFG):\n"
+        "        with open(_CFG) as f:\n"
+        "            data = json.load(f)\n"
+        "        if \"versions\" in data:\n"
+        "            versions = data[\"versions\"]\n"
+        "        if \"lockfile_sha256\" in data:\n"
+        "            lock = data[\"lockfile_sha256\"]\n"
+        "    return {\"ok\": True, \"reason\": \"\", \"versions\": versions,\n"
+        "            \"lockfile_sha256\": lock}\n"
     )
 
-
-DEFINITION_TEXT = "# Asset kind fake\n\nA fixed definition for the fake kind.\n"
 
 COMPONENT_MD = (
     "---\n"
@@ -95,65 +90,109 @@ COMPONENT_MD = (
     "\n"
     "# Foo\n"
     "\n"
-    "## Purpose\n"
-    "\n"
     "A fixture component.\n"
 )
 
+DEFINITION_TEXT = "# Asset kind fake\n\nA fixed definition.\n"
 
-class Fixture:
+
+def verification_report():
+    return {
+        "component_id": "comp-foo",
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
+
+
+def license_scan():
+    return {
+        "component_id": "comp-foo",
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+class Env:
     def __init__(self, tmp_path):
-        self.root = tmp_path / "repo"
-        state_dir = tmp_path / "state"
-        state_dir.mkdir(parents=True)
-        self.py_state = state_dir / "python.json"
-        self.fake_state = state_dir / "fake.json"
-        self.py_state.write_text("{}", encoding="utf-8")
-        self.fake_state.write_text("{}", encoding="utf-8")
+        self.repo_root = tmp_path / "repo"
+        self.repo_root.mkdir()
+        self.py_cfg = tmp_path / "python_cfg.json"
+        self.fake_cfg = tmp_path / "fake_cfg.json"
+        self.py_cfg.write_text("{}")
+        self.fake_cfg.write_text("{}")
 
-        py_adapter = self.root / "gen" / "kind-python" / "kind_python.py"
+        py_adapter = self.repo_root / "gen" / "kind-python" / "kind_python.py"
         py_adapter.parent.mkdir(parents=True)
-        py_adapter.write_text(python_adapter_source(self.py_state), encoding="utf-8")
+        py_adapter.write_text(python_adapter_source(self.py_cfg))
 
-        fake_adapter = self.root / "gen" / "kind-fake" / "kind_fake.py"
+        fake_adapter = self.repo_root / "gen" / "kind-fake" / "kind_fake.py"
         fake_adapter.parent.mkdir(parents=True)
-        fake_adapter.write_text(fake_adapter_source(self.fake_state), encoding="utf-8")
+        fake_adapter.write_text(fake_adapter_source(self.fake_cfg))
 
-        self.definition = self.root / "specs" / "architecture" / "asset-kind-fake.md"
+        self.definition = self.repo_root / "specs" / "architecture" / "asset-kind-fake.md"
         self.definition.parent.mkdir(parents=True)
-        self.definition.write_text(DEFINITION_TEXT, encoding="utf-8")
+        self.definition.write_text(DEFINITION_TEXT)
 
-        component = self.root / "specs" / "components" / "foo" / "component.md"
-        component.parent.mkdir(parents=True)
-        component.write_text(COMPONENT_MD, encoding="utf-8")
+        comp = self.repo_root / "specs" / "components" / "foo" / "component.md"
+        comp.parent.mkdir(parents=True)
+        comp.write_text(COMPONENT_MD)
 
-        (self.root / "gen" / "foo").mkdir(parents=True)
-        (self.root / "verification" / "foo").mkdir(parents=True)
-
-        PA = sha_file(py_adapter)
-        A = sha_file(fake_adapter)
-        D = sha_file(self.definition)
+        self.PA = sha(py_adapter)
+        self.A = sha(fake_adapter)
+        self.D = sha(self.definition)
         self.P = {
             "kind": "python",
             "path": ".",
             "definition_sha256": None,
-            "adapter_sha256": PA,
+            "adapter_sha256": self.PA,
             "versions": {"python": "3.12.4", "packages": PK},
             "lockfile_sha256": None,
         }
         self.F = {
             "kind": "fake",
             "path": "static/a.fake",
-            "definition_sha256": D,
-            "adapter_sha256": A,
+            "definition_sha256": self.D,
+            "adapter_sha256": self.A,
             "versions": {"fakec": "2.0.0"},
             "lockfile_sha256": None,
         }
         self.E = [self.P, self.F]
         self.write_manifest(self.E)
-
-    def E_copy(self):
-        return copy.deepcopy(self.E)
 
     def write_manifest(self, assets, gate_versions=None):
         manifest = {
@@ -173,130 +212,133 @@ class Fixture:
             "attempts": 1,
             "attempt_history": [],
             "pipeline_version": "v1",
-            "gate_versions": {} if gate_versions is None else gate_versions,
+            "gate_versions": dict(gate_versions or {}),
             "provenance_hit": False,
             "generated_at": "2026-01-01T00:00:00Z",
             "verification_run_id": "foo-attempt-1",
-            "verification_report": {"criteria": []},
-            "license_scan": {},
-            "secret_scan": {},
-            "assets": assets,
+            "verification_report": verification_report(),
+            "license_scan": license_scan(),
+            "secret_scan": secret_scan(),
+            "assets": copy.deepcopy(assets),
             "drivers": [],
             "code_files": {},
             "depends_on": [],
+            "indirect_code": None,
+            "testing_hash": None,
         }
-        data = json.dumps(manifest, indent=2)
-        (self.root / "gen" / "foo" / ".provenance.json").write_text(data, encoding="utf-8")
-        (self.root / "verification" / "foo" / ".provenance.json").write_text(data, encoding="utf-8")
+        data = json.dumps(manifest, indent=2).encode("utf-8")
+        for sub in ("gen", "verification"):
+            path = self.repo_root / sub / "foo" / ".provenance.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
 
-    def set_python(self, state):
-        self.py_state.write_text(json.dumps(state), encoding="utf-8")
+    def set_python(self, cfg):
+        self.py_cfg.write_text(json.dumps(cfg))
 
-    def set_fake(self, state):
-        self.fake_state.write_text(json.dumps(state), encoding="utf-8")
+    def set_fake(self, cfg):
+        self.fake_cfg.write_text(json.dumps(cfg))
 
-    def reset_versions(self):
+    def reset(self):
         self.set_python({})
         self.set_fake({})
+        self.definition.write_text(DEFINITION_TEXT)
+        self.write_manifest(self.E)
 
     def check(self):
-        return provenance_checker.check_provenance("comp-foo", H, {}, self.root)
+        result = provenance_checker.check_provenance("comp-foo", H, {}, self.repo_root)
+        return field(result, "hit"), field(result, "reason")
 
 
-def assert_miss(result, reason):
-    assert field(result, "hit") is False, result
-    assert field(result, "reason") == reason, result
+@pytest.fixture
+def env(tmp_path):
+    return Env(tmp_path)
 
 
-def test_baseline_hits(tmp_path):
-    fx = Fixture(tmp_path)
-    result = fx.check()
-    assert field(result, "hit") is True, result
-    assert field(result, "reason") is None
+NEW_PY = {"versions": {"python": "3.12.5", "packages": PK}}
 
 
-def test_versions_or_lockfile_alone_is_environment_differs(tmp_path):
-    fx = Fixture(tmp_path)
+def test_versions_or_lockfile_alone_is_environment_differs(env):
+    cases = [
+        ("python version", lambda: env.set_python(NEW_PY)),
+        ("python packages", lambda: env.set_python({"versions": {"python": "3.12.4", "packages": X}})),
+        ("fake version", lambda: env.set_fake({"versions": {"fakec": "2.1.0"}})),
+        ("fake lockfile", lambda: env.set_fake({"lockfile_sha256": X})),
+        ("both", lambda: (env.set_python(NEW_PY), env.set_fake({"versions": {"fakec": "2.1.0"}}))),
+    ]
+    for name, apply in cases:
+        env.reset()
+        apply()
+        hit, reason = env.check()
+        assert hit is False, name
+        assert reason == "environment differs", name
+
+
+def test_other_asset_differences_keep_assets_differ(env):
+    def change_definition():
+        env.definition.write_text(DEFINITION_TEXT + "Changed.\n")
+
+    def only_python():
+        env.write_manifest([env.P])
+
+    def reversed_e():
+        env.write_manifest(list(reversed(env.E)))
+
+    def appended():
+        env.write_manifest(env.E + [env.E[1]])
+
+    def lacks_definition():
+        fake = dict(env.F)
+        del fake["definition_sha256"]
+        env.write_manifest([env.P, fake])
 
     cases = [
-        ({"versions": {"python": "3.12.5", "packages": PK}}, None),
-        ({"versions": {"python": "3.12.4", "packages": X}}, None),
-        (None, {"versions": {"fakec": "2.1.0"}}),
-        (None, {"lockfile_sha256": X}),
-        ({"versions": {"python": "3.12.5", "packages": PK}}, {"versions": {"fakec": "2.1.0"}}),
+        ("definition changed", change_definition),
+        ("assets [P]", only_python),
+        ("E reversed", reversed_e),
+        ("E second appended", appended),
+        ("fake lacks definition_sha256", lacks_definition),
     ]
-    for py, fake in cases:
-        fx.reset_versions()
-        fx.write_manifest(fx.E_copy())
-        if py is not None:
-            fx.set_python(py)
-        if fake is not None:
-            fx.set_fake(fake)
-        assert_miss(fx.check(), "environment differs")
+    for name, apply in cases:
+        env.reset()
+        env.set_python(NEW_PY)
+        apply()
+        hit, reason = env.check()
+        assert hit is False, name
+        assert reason == "assets differ", name
 
 
-def test_other_asset_differences_keep_assets_differ(tmp_path):
-    fx = Fixture(tmp_path)
-
-    # The definition file changes.
-    fx.reset_versions()
-    fx.set_python({"versions": PY_CHANGED_VERSIONS})
-    fx.write_manifest(fx.E_copy())
-    fx.definition.write_text(DEFINITION_TEXT + "\nChanged.\n", encoding="utf-8")
-    assert_miss(fx.check(), "assets differ")
-    fx.definition.write_text(DEFINITION_TEXT, encoding="utf-8")
-
-    # The manifest's assets is [P].
-    fx.write_manifest([copy.deepcopy(fx.P)])
-    assert_miss(fx.check(), "assets differ")
-
-    # The manifest's assets is E reversed.
-    fx.write_manifest(list(reversed(fx.E_copy())))
-    assert_miss(fx.check(), "assets differ")
-
-    # The manifest's assets is E with its second entry appended.
-    extended = fx.E_copy()
-    extended.append(copy.deepcopy(fx.E[1]))
-    fx.write_manifest(extended)
-    assert_miss(fx.check(), "assets differ")
-
-    # The manifest's fake entry lacks definition_sha256.
-    lacking = fx.E_copy()
-    del lacking[1]["definition_sha256"]
-    fx.write_manifest(lacking)
-    assert_miss(fx.check(), "assets differ")
+def test_changed_adapter_is_environment_differs(env):
+    env.reset()
+    env.set_python(NEW_PY)
+    fake = dict(env.F)
+    fake["adapter_sha256"] = X
+    env.write_manifest([env.P, fake])
+    hit, reason = env.check()
+    assert hit is False
+    assert reason == "environment differs"
 
 
-def test_changed_adapter_is_environment_differs(tmp_path):
-    fx = Fixture(tmp_path)
-    fx.set_python({"versions": PY_CHANGED_VERSIONS})
-    assets = fx.E_copy()
-    assets[1]["adapter_sha256"] = X
-    assert assets[1]["kind"] == fx.F["kind"]
-    assert assets[1]["path"] == fx.F["path"]
-    assert assets[1]["definition_sha256"] == fx.F["definition_sha256"]
-    fx.write_manifest(assets)
-    assert_miss(fx.check(), "environment differs")
+def test_gate_differences_come_first(env):
+    env.reset()
+    env.set_python(NEW_PY)
+    env.write_manifest(env.E, gate_versions={"verifier": "v@0"})
+    hit, reason = env.check()
+    assert hit is False
+    assert reason == "gates differ"
+
+    env.write_manifest(env.E, gate_versions={"generator": "g@0"})
+    hit, reason = env.check()
+    assert hit is False
+    assert reason == "gate_versions differ"
 
 
-def test_gate_differences_come_first(tmp_path):
-    fx = Fixture(tmp_path)
-    fx.set_python({"versions": PY_CHANGED_VERSIONS})
+def test_versions_set_back_hit(env):
+    env.set_python(NEW_PY)
+    env.set_fake({"versions": {"fakec": "2.1.0"}, "lockfile_sha256": X})
+    hit, reason = env.check()
+    assert hit is False
 
-    fx.write_manifest(fx.E_copy(), gate_versions={"verifier": "v@0"})
-    assert_miss(fx.check(), "gates differ")
-
-    fx.write_manifest(fx.E_copy(), gate_versions={"generator": "g@0"})
-    assert_miss(fx.check(), "gate_versions differ")
-
-
-def test_versions_set_back_hits(tmp_path):
-    fx = Fixture(tmp_path)
-    fx.set_python({"versions": PY_CHANGED_VERSIONS})
-    fx.set_fake({"versions": {"fakec": "2.1.0"}, "lockfile_sha256": X})
-    assert_miss(fx.check(), "environment differs")
-
-    fx.reset_versions()
-    result = fx.check()
-    assert field(result, "hit") is True, result
-    assert field(result, "reason") is None
+    env.reset()
+    hit, reason = env.check()
+    assert hit is True
+    assert reason is None

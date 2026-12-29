@@ -1,16 +1,7 @@
-# hotdocs-criterion: sha256:dd3dd7eaaac9475b6fc7ff3c596325fca5f593243dee59acd7655b44566e600b
-"""AC-PROVCHECK-006 (R-PROVCHECK-004): check_provenance is read-only.
-
-Given gen/foo/.provenance.json exists
-When check_provenance is called for comp-foo, on either a hit or a miss
-Then the file's content and mtime are unchanged and no other file is
-  written
-"""
-
+# hotdocs-criterion: sha256:a4a12548facfe347e50411aed5db9f68449ff3b74493310a9805e1ade284a661
 import hashlib
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -18,31 +9,21 @@ import pytest
 import provenance_checker
 
 
+FIXED_MTIME_NS = 1_600_000_000 * 1_000_000_000
 PK = "sha256:" + "a" * 64
-MANIFEST_HASH = "sha256:abc"
-FIXED_MTIME = 1_600_000_000
+HASH_HIT = "sha256:" + "c" * 64
+HASH_MISS = "sha256:" + "d" * 64
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write_text(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def sha256_of(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def _write_bytes(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
-
-
-def _sha256_file(path):
-    return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def build_repo(repo_root):
-    # The fake `python` adapter every criterion plants (testing spec).
+def python_adapter_source():
     provision_result = {
         "ok": True,
         "reason": "",
@@ -50,7 +31,7 @@ def build_repo(repo_root):
         "lockfile_sha256": None,
         "interpreter": "/fake/python",
     }
-    adapter_src = (
+    return (
         "KIND = " + repr("python") + "\n"
         "\n"
         "\n"
@@ -61,12 +42,68 @@ def build_repo(repo_root):
         "def provision(repo_root):\n"
         "    return " + repr(provision_result) + "\n"
     )
-    adapter_path = repo_root / "gen" / "kind-python" / "kind_python.py"
-    _write_text(adapter_path, adapter_src)
-    pa = _sha256_file(adapter_path)
 
-    # comp-foo's component.md: no assets line, not sealed.
-    component_md = (
+
+def verification_report():
+    return {
+        "component_id": "comp-foo",
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
+
+
+def license_scan():
+    return {
+        "component_id": "comp-foo",
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def build_repo(repo_root):
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text(python_adapter_source())
+    pa = sha256_of(adapter.read_bytes())
+
+    component_md = repo_root / "specs" / "components" / "foo" / "component.md"
+    component_md.parent.mkdir(parents=True)
+    component_md.write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -76,12 +113,7 @@ def build_repo(repo_root):
         "---\n"
         "\n"
         "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A fixture component.\n"
     )
-    _write_text(repo_root / "specs" / "components" / "foo" / "component.md", component_md)
 
     p_entry = {
         "kind": "python",
@@ -91,19 +123,18 @@ def build_repo(repo_root):
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-
     manifest = {
-        "spec_bundle_hash": MANIFEST_HASH,
+        "spec_bundle_hash": HASH_HIT,
         "spec_bundle_parts": None,
-        "model_pin": "claude-sonnet-5",
-        "prompt_version": "v1",
+        "model_pin": None,
+        "prompt_version": None,
         "retry_feedback": None,
         "generation": {
             "mode": "single",
-            "generator_version": "generator@3.0.0+v11",
+            "generator_version": None,
             "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
+            "turns": None,
+            "tool_calls": None,
             "isolation": None,
         },
         "attempts": 1,
@@ -113,73 +144,68 @@ def build_repo(repo_root):
         "provenance_hit": False,
         "generated_at": "2026-01-01T00:00:00Z",
         "verification_run_id": "foo-attempt-1",
-        "verification_report": {"criteria": []},
-        "license_scan": {},
-        "secret_scan": {},
+        "verification_report": verification_report(),
+        "license_scan": license_scan(),
+        "secret_scan": secret_scan(),
         "assets": [p_entry],
         "drivers": [],
         "code_files": {},
         "depends_on": [],
+        "indirect_code": None,
+        "testing_hash": None,
     }
-    data = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
-    _write_bytes(repo_root / "gen" / "foo" / ".provenance.json", data)
-    _write_bytes(repo_root / "verification" / "foo" / ".provenance.json", data)
+    data = json.dumps(manifest, indent=2).encode("utf-8")
+    for rel in ("gen/foo/.provenance.json", "verification/foo/.provenance.json"):
+        path = repo_root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
 
-    # Pin every file's mtime to a fixed past time so any rewrite is visible.
-    for p in repo_root.rglob("*"):
-        if p.is_file():
-            os.utime(p, (FIXED_MTIME, FIXED_MTIME))
-
-
-def snapshot(root):
-    out = {}
-    for p in root.rglob("*"):
-        rel = p.relative_to(root)
-        if "__pycache__" in rel.parts:
-            continue
-        if p.is_file():
-            st = p.stat()
-            out[rel.as_posix()] = (p.read_bytes(), st.st_mtime_ns)
-    return out
+    # Pin every file's mtime to a fixed past value so any rewrite shows.
+    for dirpath, _dirnames, filenames in os.walk(repo_root):
+        for name in filenames:
+            os.utime(os.path.join(dirpath, name), ns=(FIXED_MTIME_NS, FIXED_MTIME_NS))
 
 
-@pytest.mark.parametrize("outcome", ["hit", "miss"])
-def test_check_provenance_writes_nothing(tmp_path, monkeypatch, outcome):
-    # Python's own bytecode cache is not the component's write; keep it out.
-    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+def snapshot(repo_root):
+    files = {}
+    dirs = set()
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        rel_dir = os.path.relpath(dirpath, repo_root)
+        dirs.add(rel_dir)
+        for name in filenames:
+            full = os.path.join(dirpath, name)
+            st = os.stat(full)
+            with open(full, "rb") as fh:
+                content = fh.read()
+            files[os.path.relpath(full, repo_root)] = (content, st.st_mtime_ns)
+    return files, dirs
 
+
+@pytest.mark.parametrize("case", ["hit", "miss"])
+def test_check_provenance_writes_nothing(tmp_path, case):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_repo(repo_root)
 
     manifest_path = repo_root / "gen" / "foo" / ".provenance.json"
-    assert manifest_path.is_file()
-    manifest_bytes_before = manifest_path.read_bytes()
-    manifest_mtime_before = manifest_path.stat().st_mtime_ns
+    before_content = manifest_path.read_bytes()
+    before_mtime = manifest_path.stat().st_mtime_ns
+    before_files, before_dirs = snapshot(repo_root)
 
-    before = snapshot(repo_root)
+    spec_hash = HASH_HIT if case == "hit" else HASH_MISS
+    result = provenance_checker.check_provenance("comp-foo", spec_hash, {}, repo_root)
 
-    spec_hash = MANIFEST_HASH if outcome == "hit" else "sha256:def"
-    result = provenance_checker.check_provenance(
-        "comp-foo", spec_hash, {}, repo_root
-    )
-
-    if outcome == "miss":
+    if case == "hit":
+        assert field(result, "hit") is True, field(result, "reason")
+    else:
         assert field(result, "hit") is False
 
-    # The manifest itself: content and mtime unchanged.
-    assert manifest_path.is_file()
-    assert manifest_path.read_bytes() == manifest_bytes_before
-    assert manifest_path.stat().st_mtime_ns == manifest_mtime_before
+    assert manifest_path.read_bytes() == before_content
+    assert manifest_path.stat().st_mtime_ns == before_mtime
 
-    after = snapshot(repo_root)
-
-    added = sorted(set(after) - set(before))
-    removed = sorted(set(before) - set(after))
-    assert added == [], "files written: " + repr(added)
-    assert removed == [], "files deleted: " + repr(removed)
-
-    changed = sorted(
-        rel for rel in before if before[rel] != after[rel]
-    )
-    assert changed == [], "files modified: " + repr(changed)
+    after_files, after_dirs = snapshot(repo_root)
+    assert sorted(after_files) == sorted(before_files)
+    assert after_dirs == before_dirs
+    for rel, (content, mtime) in before_files.items():
+        assert after_files[rel][0] == content, rel
+        assert after_files[rel][1] == mtime, rel
