@@ -43,7 +43,9 @@
   sorted order and `reached through <path>` reads `no longer reached`.
 
   Nothing is recorded (`D437`). A sealed component is never run again
-  under this rule. When at least one component was found ready with a
-  manifest whose `indirect_code` is absent or `null`, `notes` ends with
+  under this rule. When at least one component this rule ran again was
+  found ready and its manifest's `indirect_code` is absent or `null`,
+  `notes` ends with
   `<m> records predate indirect dependency hashes; hotdocs generate --reverify-only refreshes them without a model`,
-  `<m>` that count. `verifier-orchestrator` is loaded lazily (`D98`).
+  `<m>` that count; a component not run again is never in it.
+  `verifier-orchestrator` is loaded lazily (`D98`).
