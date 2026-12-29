@@ -44,6 +44,10 @@ jobs:
         run: hotdocs lint
       - name: verifier-orchestrator hand suite
         run: python -m pytest -q verification/verifier-orchestrator/test_cli.py verification/verifier-orchestrator/test_verifier_orchestrator.py
+      - name: provenance-checker hand suite
+        run: python -m pytest -q verification/provenance-checker/test_provenance_checker.py
+      - name: hotdocs-cli hand suite
+        run: python -m pytest -q verification/hotdocs-cli/test_verb_routing.py
 
   package:
     name: Build and check the wheel (Python ${{ matrix.python }})
