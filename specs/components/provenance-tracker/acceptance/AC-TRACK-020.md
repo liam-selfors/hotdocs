@@ -16,6 +16,6 @@ When main(["verify", "--repo-root=<repo_root>"]) runs
 Then check_readiness received no rerun_on_env_drift, or False
 
 When main(["verify", "--rerun-on-env-drift=yes"]) runs
-Then it returns 2, prints one line to stderr, and check_readiness was
-  not called
+Then it returns 2, its first stderr line starts with "usage error: ",
+  and check_readiness was not called
 ```

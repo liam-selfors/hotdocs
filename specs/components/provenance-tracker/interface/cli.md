@@ -12,7 +12,8 @@ next argument, and `--changed` and `--rerun` may repeat. A next argument
 that starts with `--` is never a flag's value: that flag has none, a
 usage error (`D442`). `main` calls `check_readiness`
 and `last_requirement_failures` through this module's own global names,
-so a test may replace them.
+so a test may replace them, with a `check_readiness` that returns a dict
+or an object.
 
 `hotdocs verify` (`R-TRACK-009`/`010`, `D88`/`D93`) answers "will a merge
 pass": without `--changed` it checks the whole corpus, with it that blast
@@ -43,7 +44,7 @@ There is no `hotdocs track write`: `component-gate-runner` calls
 | --- | --- |
 | `0` | Ready — every item in scope has current, passing provenance. |
 | `1` | Not ready — see `not_ready_reasons`. |
-| `2` | Usage error: an unknown argument, a non-integer `--seed`, an invalid `--format`, a flag given no value, a blank `--model` or one starting with `-`, or a `--rerun` `R-TRACK-020` rejects. |
+| `2` | Usage error: an unknown argument, a non-integer `--seed`, an invalid `--format`, a flag given no value, a value given to `--rerun-on-env-drift`, a blank `--model` or one starting with `-`, or a `--rerun` `R-TRACK-020` rejects. |
 
 **Exit codes (`hotdocs track feedback`):**
 
@@ -52,5 +53,5 @@ There is no `hotdocs track write`: `component-gate-runner` calls
 | `0` | Ran (output may be empty if no failed attempt exists). |
 | `2` | Usage error: no `<component-id>`, an unknown argument, or a first word other than `verify` or `track feedback`. |
 
-Every usage error, for either command, prints one line naming its cause
-to stderr before exiting `2`, never a traceback.
+Every usage error prints `usage error: <cause>`, then the usage line, to
+stderr before exiting `2`, never a traceback.

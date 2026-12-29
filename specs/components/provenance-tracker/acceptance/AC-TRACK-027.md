@@ -28,8 +28,9 @@ Then not_ready_reasons holds exactly "comp-build: 1 tests fail in
   this environment (node not found) — fix the environment and run
   hotdocs verify again"
 
-Given verify returns overall "fail", every criterion "pass" and
-  interface_drift true
+Given verify returns overall "fail", every criterion "pass",
+  interface_drift true and interface_drift_findings ["run(a) is
+  documented, but gen/build/build.py defines run()"]
 When check_readiness(repo_root) is called
 Then not_ready_reasons holds exactly "comp-build: interface drift
   found; ledger, reached through conv, ledger-pipe, changed its code
