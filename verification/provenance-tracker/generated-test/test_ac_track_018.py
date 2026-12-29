@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:ce2f4d166a88fd8870bcac36a849c39807804c9077d8b67007e6ead216272793
-import importlib.util
-import sys
+# hotdocs-criterion: sha256:6252c916671a10387a150e818761f3207ae6251f6e8cd1dfc89395c6ad31bf4d
+import copy
 from pathlib import Path
 
 import provenance_tracker
@@ -11,68 +10,103 @@ BAR_MESSAGE = (
     "R-LINT-024: cites D1"
 )
 
-PASSING_HIT = {
-    "hit": True,
-    "reason": None,
-    "verification_report": {"overall": "pass", "requirement_results": {}},
-    "license_scan": {"blocked": False},
-    "secret_scan": None,
-    "environment_changes": [],
-    "environment_error": None,
-    "code_changes": [],
-}
-
-GATE_VERSIONS = {
-    "compiler": "criterion-compiler@1.0.0",
-    "generated_test": "generated_test@1.0.0",
-    "verifier": "verifier-orchestrator@2.0.0",
-    "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-    "secret_scanner": "secret_scanner@0.0.0",
-    "generator": "generator@3.0.0+v11",
-}
-
-SPEC_BUNDLE_HASH = "sha256:" + "a" * 64
-SPEC_BUNDLE_PARTS = {"spec": "sha256:" + "b" * 64, "dependency_code": "sha256:" + "c" * 64}
-
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def _v(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
 
 
-def write_component(repo_root, slug):
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _write_component(repo_root, slug):
+    d = repo_root / "specs" / "components" / slug
+    d.mkdir(parents=True, exist_ok=True)
     text = (
         "---\n"
-        + "id: comp-" + slug + "\n"
-        + "title: " + slug.capitalize() + " component\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "depends_on: []\n"
-        + "sealed: true\n"
-        + "source_path: legacy/" + slug + "/\n"
-        + "---\n"
-        + "\n"
-        + "# " + slug.capitalize() + "\n"
-        + "\n"
-        + "A fixture component.\n"
+        "id: comp-" + slug + "\n"
+        "title: " + slug.capitalize() + " component\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "sealed: true\n"
+        "source_path: legacy/" + slug + "/\n"
+        "---\n"
+        "\n"
+        "# " + slug + "\n"
     )
-    write(repo_root / "specs" / "components" / slug / "component.md", text)
+    (d / "component.md").write_text(text, encoding="utf-8")
 
 
-def write_provenance_checker(repo_root, log_path):
+def _write_provenance_checker(repo_root, log_path):
+    d = repo_root / "gen" / "provenance-checker"
+    d.mkdir(parents=True, exist_ok=True)
     lines = [
         "import copy",
         "",
         "LOG = " + repr(str(log_path)),
         "BAR_MESSAGE = " + repr(BAR_MESSAGE),
-        "HIT = " + repr(PASSING_HIT),
-        "GATE_VERSIONS = " + repr(GATE_VERSIONS),
-        "SPEC_BUNDLE_HASH = " + repr(SPEC_BUNDLE_HASH),
-        "SPEC_BUNDLE_PARTS = " + repr(SPEC_BUNDLE_PARTS),
+        "HIT = " + repr(_hit("comp-foo")),
         "",
         "",
         "def _log(name, component_id):",
@@ -82,13 +116,13 @@ def write_provenance_checker(repo_root, log_path):
         "",
         "class _Key:",
         "    def __init__(self):",
-        "        self.spec_bundle_hash = SPEC_BUNDLE_HASH",
-        "        self.spec_bundle_parts = dict(SPEC_BUNDLE_PARTS)",
-        "        self.gate_versions = dict(GATE_VERSIONS)",
-        "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,",
-        "                        'adapter_sha256': 'sha256:' + 'd' * 64,",
-        "                        'versions': {'python': '3.14.6'}, 'lockfile_sha256': None}]",
+        "        self.spec_bundle_hash = 'sha256:h'",
+        "        self.spec_bundle_parts = {'spec': 'sha256:s', 'dependency_code': 'sha256:d'}",
+        "        self.gate_versions = {'verifier': 'v@1'}",
+        "        self.assets = []",
         "        self.drivers = []",
+        "        self.indirect_code = {}",
+        "        self.testing_hash = 'sha256:e'",
         "",
         "",
         "def current_sealed_key(component_id, repo_root):",
@@ -110,18 +144,25 @@ def write_provenance_checker(repo_root, log_path):
         "",
         "def check_sealed_provenance(component_id, repo_root):",
         "    _log('check_sealed_provenance', component_id)",
-        "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed',",
-        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,",
-        "            'owners': None, 'source_hash': None, 'written_at': None}",
+        "    return {",
+        "        'hit': False,",
+        "        'sealed': False,",
+        "        'reason': 'not_sealed',",
+        "        'verification_report': None,",
+        "        'license_scan': None,",
+        "        'secret_scan': None,",
+        "        'owners': None,",
+        "        'source_hash': None,",
+        "        'written_at': None,",
+        "    }",
         "",
     ]
-    write(
-        repo_root / "gen" / "provenance-checker" / "provenance_checker.py",
-        "\n".join(lines),
-    )
+    (d / "provenance_checker.py").write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_secret_scanner(repo_root, log_path):
+def _write_secret_scanner(repo_root, log_path):
+    d = repo_root / "gen" / "secret-scanner"
+    d.mkdir(parents=True, exist_ok=True)
     lines = [
         "LOG = " + repr(str(log_path)),
         "",
@@ -133,39 +174,59 @@ def write_secret_scanner(repo_root, log_path):
         "",
         "",
         "def gate_version(repo_root):",
-        "    return 'secret_scanner@0.0.0'",
+        "    return 'ss@1'",
         "",
     ]
-    write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", "\n".join(lines))
+    (d / "secret_scanner.py").write_text("\n".join(lines), encoding="utf-8")
 
 
-def test_ac_track_018_unbuildable_bundle_is_not_ready_without_raising(tmp_path):
+def test_ac_track_018_spec_bundle_unavailable_for_one_component(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    checker_log = tmp_path / "checker.log"
-    scan_log = tmp_path / "scan.log"
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    checker_log = logs / "provenance_checker.log"
+    scan_log = logs / "secret_scan.log"
 
-    write_component(repo_root, "foo")
-    write_component(repo_root, "bar")
-    write_provenance_checker(repo_root, checker_log)
-    write_secret_scanner(repo_root, scan_log)
+    _write_component(repo_root, "foo")
+    _write_component(repo_root, "bar")
+    _write_provenance_checker(repo_root, checker_log)
+    _write_secret_scanner(repo_root, scan_log)
 
+    # Must return without raising.
     report = provenance_tracker.check_readiness(repo_root)
 
     components = field(report, "components")
-    assert components["comp-foo"] == PASSING_HIT
-    assert components["comp-bar"] == {
+
+    # comp-foo is the hit, verbatim.
+    expected_foo = _hit("comp-foo")
+    foo_entry = components["comp-foo"]
+    if isinstance(foo_entry, dict):
+        assert foo_entry == expected_foo
+    else:
+        for name, value in expected_foo.items():
+            assert field(foo_entry, name) == value
+
+    # comp-bar's entry is the spec-bundle-unavailable miss.
+    expected_bar = {
         "hit": False,
         "reason": "spec bundle unavailable: " + BAR_MESSAGE,
     }
+    bar_entry = components["comp-bar"]
+    if isinstance(bar_entry, dict):
+        assert bar_entry == expected_bar
+    else:
+        assert field(bar_entry, "hit") is False
+        assert field(bar_entry, "reason") == expected_bar["reason"]
 
     assert field(report, "ready") is False
 
     reasons = list(field(report, "not_ready_reasons"))
     assert "comp-bar: spec bundle unavailable: " + BAR_MESSAGE in reasons
-    assert not any("comp-foo" in r for r in reasons), reasons
+    for entry in reasons:
+        assert "comp-foo" not in entry, entry
 
-    # The faked provenance-checker was really the one used.
-    log_lines = checker_log.read_text(encoding="utf-8").splitlines()
-    assert "current_provenance_key comp-bar" in log_lines
-    assert "check_provenance comp-foo" in log_lines
+    # The faked checker was the one consulted, and comp-foo was checked.
+    calls = checker_log.read_text(encoding="utf-8").splitlines()
+    assert "check_provenance comp-foo" in calls
+    assert "current_provenance_key comp-bar" in calls

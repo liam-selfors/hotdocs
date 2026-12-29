@@ -1,27 +1,29 @@
-# hotdocs-criterion: sha256:b99acea88edb6dd93778d2908c186f4c2f2455f987d66089833341838dd5c3a3
+# hotdocs-criterion: sha256:0849ba7c83134ee5e28bcd4dbd7b7c6e71fe13e05903174dd28a561ae0d6b22d
+import json
+from pathlib import Path
+
 import pytest
 
 import provenance_tracker
 
 
 def _install_fakes(monkeypatch, log_path):
-    def fake_check_readiness(repo_root, changed_ids=None, model=None, seed=0,
-                             llm_backend=None, *, rerun_on_env_drift=False,
-                             rerun=None):
+    def fake_check_readiness(*args, **kwargs):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("check_readiness\n")
+            fh.write("check_readiness " + repr((args, sorted(kwargs))) + "\n")
         return {
-            "scope": "blast-radius" if changed_ids else "whole-corpus",
+            "scope": "whole-corpus",
             "ready": True,
             "components": {},
             "capabilities": {},
             "secret_scan": None,
             "not_ready_reasons": [],
+            "notes": [],
         }
 
-    def fake_last_requirement_failures(component_id, repo_root):
+    def fake_last_requirement_failures(*args, **kwargs):
         with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write("last_requirement_failures\n")
+            fh.write("last_requirement_failures " + repr((args, sorted(kwargs))) + "\n")
         return []
 
     monkeypatch.setattr(provenance_tracker, "check_readiness", fake_check_readiness)
@@ -30,28 +32,29 @@ def _install_fakes(monkeypatch, log_path):
     )
 
 
+def _first_stderr_line(err):
+    lines = err.splitlines()
+    assert lines, "expected something on stderr"
+    return lines[0]
+
+
 def _calls(log_path):
     if not log_path.exists():
         return []
-    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
+    return [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def _run(argv, capsys):
-    capsys.readouterr()
-    code = provenance_tracker.main(argv)
-    captured = capsys.readouterr()
-    lines = captured.err.splitlines()
-    first = lines[0] if lines else ""
-    return code, first
-
-
-def test_ac_track_023_flag_followed_by_option_has_no_value(tmp_path, monkeypatch, capsys):
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_path = tmp_path / "calls.log"
     _install_fakes(monkeypatch, log_path)
-    monkeypatch.chdir(repo_root)
+    return repo_root, log_path
 
+
+def test_flag_followed_by_option_has_no_value(setup, capsys):
+    repo_root, log_path = setup
     cases = [
         (["verify", "--model", "--repo-root=" + str(repo_root)], "--model"),
         (["verify", "--changed", "--model=m"], "--changed"),
@@ -59,34 +62,38 @@ def test_ac_track_023_flag_followed_by_option_has_no_value(tmp_path, monkeypatch
         (["verify", "--repo-root", "--rerun-on-env-drift"], "--repo-root"),
     ]
     for argv, flag in cases:
-        code, first = _run(argv, capsys)
-        assert code == 2, (argv, code, first)
+        capsys.readouterr()
+        code = provenance_tracker.main(list(argv))
+        captured = capsys.readouterr()
+        assert code == 2, (argv, code, captured.err)
+        first = _first_stderr_line(captured.err)
         assert first.startswith("usage error: "), (argv, first)
-        assert flag in first, (argv, flag, first)
+        assert flag in first, (argv, first)
+        assert "Traceback" not in captured.err
         assert _calls(log_path) == [], (argv, _calls(log_path))
 
-    assert _calls(log_path) == []
 
-
-def test_ac_track_023_model_value_blank_or_dash_is_usage_error(tmp_path, monkeypatch, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    _install_fakes(monkeypatch, log_path)
-    monkeypatch.chdir(repo_root)
-
+def test_model_value_blank_or_starting_with_dash(setup, capsys):
+    repo_root, log_path = setup
     cases = [
-        (["verify", "--model=--repo-root=x"],
-         "usage error: --model needs a model id, not '--repo-root=x'"),
-        (["verify", "--model="],
-         "usage error: --model needs a model id, not ''"),
-        (["verify", "--model", "-x"],
-         "usage error: --model needs a model id, not '-x'"),
+        (
+            ["verify", "--model=--repo-root=x"],
+            "usage error: --model needs a model id, not '--repo-root=x'",
+        ),
+        (
+            ["verify", "--model="],
+            "usage error: --model needs a model id, not ''",
+        ),
+        (
+            ["verify", "--model", "-x"],
+            "usage error: --model needs a model id, not '-x'",
+        ),
     ]
     for argv, expected in cases:
-        code, first = _run(argv, capsys)
-        assert code == 2, (argv, code, first)
-        assert first == expected, (argv, first)
+        capsys.readouterr()
+        code = provenance_tracker.main(list(argv))
+        captured = capsys.readouterr()
+        assert code == 2, (argv, code, captured.err)
+        assert _first_stderr_line(captured.err) == expected, (argv, captured.err)
+        assert "Traceback" not in captured.err
         assert _calls(log_path) == [], (argv, _calls(log_path))
-
-    assert _calls(log_path) == []

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8cefe4ee9c2ed74fe8b70095bd6447eedf25d780552e5d25cffc5ca6497b6de5
+# hotdocs-criterion: sha256:fce697d1d7e5f998a71e015ff57990e044542e2397a58171da15ecc662548f20
 import json
 from pathlib import Path
 
@@ -6,22 +6,84 @@ import provenance_tracker
 
 
 DASH = "\u2014"
+CHANGES = "python: python 3.14.6 -> 3.13.9"
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def as_plain(value, keys):
+    if isinstance(value, dict):
+        return dict(value)
+    return {k: getattr(value, k) for k in keys}
+
+
+V = {
+    "component_id": "comp-foo",
+    "criteria": [],
+    "requirement_results": {},
+    "interface_drift": False,
+    "interface_drift_findings": [],
+    "mutation_score": 1.0,
+    "mutation_error": None,
+    "mutation_threshold": 0.8,
+    "mutation_mutants": 10,
+    "mutation_killed": 10,
+    "mutation_survivors": [],
+    "assets": [],
+    "drivers": [],
+    "containment": "contained by the caller",
+    "overall": "pass",
+}
+
+L = {
+    "component_id": "comp-foo",
+    "gate_version": "ls@1",
+    "evaluated": False,
+    "reason": "no-reference-corpus",
+    "similarity_score": None,
+    "block_threshold": None,
+    "blocked": False,
+    "matches": [],
+    "notified": False,
+    "notification_delivery_error": None,
+    "cache_hit": False,
+}
+
+S = {
+    "scope": "full",
+    "gate_version": "ss@1",
+    "flagged": False,
+    "matches": [],
+    "allowed": [],
+    "digests": [],
+    "unused_allowlist_entries": [],
+    "notified": False,
+    "notification_delivery_error": None,
+    "cache_hit": False,
+}
+
+HIT = {
+    "hit": True,
+    "reason": None,
+    "verification_report": V,
+    "license_scan": L,
+    "secret_scan": S,
+    "environment_changes": [],
+    "environment_error": None,
+    "code_changes": [],
+    "notes": [],
+}
 
 ENV_CHECK = {
     "hit": False,
     "reason": "environment differs",
     "capability_scenario_report": None,
-    "environment_changes": ["python: python 3.14.6 -> 3.13.9"],
+    "environment_changes": [CHANGES],
 }
 
-CONTENT_CHECK = {
-    "hit": False,
-    "reason": "content differs",
-    "capability_scenario_report": None,
-    "environment_changes": [],
-}
-
-PASS_REPORT = {
+PASS_R = {
     "P-FOO": {
         "overall": "pass",
         "scenarios": [
@@ -30,7 +92,7 @@ PASS_REPORT = {
     }
 }
 
-FAIL_REPORT = {
+FAIL_R = {
     "P-FOO": {
         "overall": "fail",
         "scenarios": [
@@ -42,271 +104,219 @@ FAIL_REPORT = {
 }
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "depends_on: []\n"
+    "realizes: [P-FOO]\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "The foo component.\n"
+)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def _component_md():
-    return "\n".join([
-        "---",
-        "id: comp-foo",
-        "title: Foo",
-        "status: draft",
-        "owners: [pipeline-team]",
-        "realizes: [P-FOO]",
-        "---",
-        "",
-        "# Foo",
-        "",
-        "The foo component.",
-        "",
-    ])
-
-
-def _provenance_checker_src():
-    passing_hit = {
-        "hit": True,
-        "reason": None,
-        "verification_report": {"overall": "pass", "requirement_results": {}},
-        "license_scan": {"blocked": False},
-        "secret_scan": None,
-        "environment_changes": [],
-    }
-    gate_versions = {
-        "compiler": "criterion-compiler@1.0.0",
-        "generated_test": "generated_test@1.0.0",
-        "verifier": "verifier-orchestrator@2.0.0",
-        "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-        "secret_scanner": "secret_scanner@0.0.0",
-        "generator": "generator@3.0.0+v11",
-    }
-    parts = {"spec": "sha256:" + "1" * 64, "dependency_code": "sha256:" + "2" * 64}
-    assets = [{
-        "kind": "python", "path": ".",
-        "definition_sha256": None, "adapter_sha256": "sha256:" + "3" * 64,
-        "versions": {"python": "3.14.6"}, "lockfile_sha256": None,
-    }]
-    lines = [
-        "import copy",
-        "",
-        "_HIT = " + repr(passing_hit),
-        "_GATES = " + repr(gate_versions),
-        "_PARTS = " + repr(parts),
-        "_ASSETS = " + repr(assets),
-        "",
-        "",
-        "class _Key:",
-        "    def __init__(self):",
-        "        self.spec_bundle_hash = " + repr("sha256:" + "0" * 64),
-        "        self.spec_bundle_parts = dict(_PARTS)",
-        "        self.gate_versions = dict(_GATES)",
-        "        self.assets = copy.deepcopy(_ASSETS)",
-        "        self.drivers = []",
-        "",
-        "",
-        "def current_provenance_key(component_id, repo_root):",
-        "    return _Key()",
-        "",
-        "",
-        "def current_sealed_key(component_id, repo_root):",
-        "    return None",
-        "",
-        "",
-        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):",
-        "    return copy.deepcopy(_HIT)",
-        "",
-        "",
-        "def check_sealed_provenance(component_id, repo_root):",
-        "    return {",
-        "        'hit': False, 'sealed': False, 'reason': 'not_sealed',",
-        "        'verification_report': None, 'license_scan': None, 'secret_scan': None,",
-        "        'owners': None, 'source_hash': None, 'written_at': None,",
-        "    }",
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def _capability_verifier_src(log_path, cfg_path):
-    lines = [
-        "import json",
-        "",
-        "LOG = " + repr(str(log_path)),
-        "CFG = " + repr(str(cfg_path)),
-        "GATE_VERSION = 'capability_scenario_verifier@5.0.0'",
-        "",
-        "",
-        "class UnknownCapabilityError(ValueError):",
-        "    pass",
-        "",
-        "",
-        "class ModelRequiredError(ValueError):",
-        "    pass",
-        "",
-        "",
-        "def _cfg():",
-        "    with open(CFG, encoding='utf-8') as f:",
-        "        return json.load(f)",
-        "",
-        "",
-        "def _log(name, args, kwargs):",
-        "    entry = {'fn': name, 'args': [str(a) for a in args],",
-        "             'kwargs': dict((k, str(v)) for k, v in kwargs.items())}",
-        "    with open(LOG, 'a', encoding='utf-8') as f:",
-        "        f.write(json.dumps(entry) + '\\n')",
-        "",
-        "",
-        "def check_capability_provenance(capability_id, repo_root):",
-        "    _log('check_capability_provenance', [capability_id, repo_root], {})",
-        "    return _cfg()['check']",
-        "",
-        "",
-        "def rerun_capability_scenarios(*args, **kwargs):",
-        "    _log('rerun_capability_scenarios', list(args), kwargs)",
-        "    return _cfg()['rerun_report']",
-        "",
-        "",
-        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None, *, rerun=False):",
-        "    _log('run_capability_gates', [capability_id, repo_root], {'model': model, 'seed': seed, 'rerun': rerun})",
-        "    return {",
-        "        'hit': False, 'reason': 'content differs',",
-        "        'capability_scenario_report': {capability_id: {'overall': 'fail', 'scenarios': []}},",
-        "        'environment_changes': [],",
-        "    }",
-        "",
-        "",
-        "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):",
-        "    _log('run_capability_scenarios', [blast_radius, repo_root], {})",
-        "    return {}",
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def _secret_scanner_src(log_path):
-    lines = [
-        "LOG = " + repr(str(log_path)),
-        "",
-        "",
-        "def scan(repo_root):",
-        "    with open(LOG, 'a', encoding='utf-8') as f:",
-        "        f.write(str(repo_root) + '\\n')",
-        "    return {'flagged': False, 'matches': []}",
-        "",
-        "",
-        "def scan_files(paths, repo_root=None):",
-        "    return {'scope': 'precommit', 'flagged': False, 'matches': []}",
-        "",
-        "",
-        "def gate_version(repo_root):",
-        "    return 'secret_scanner@0.0.0'",
-        "",
-        "",
-        "def propose(repo_root):",
-        "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}",
-        "",
-    ]
-    return "\n".join(lines)
-
-
-def _setup(tmp_path, check, rerun_report):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "capability_calls.log"
-    cfg_path = tmp_path / "capability_cfg.json"
-    scan_log = tmp_path / "secret_scan.log"
-    cfg_path.write_text(json.dumps({"check": check, "rerun_report": rerun_report}), encoding="utf-8")
-
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", _component_md())
-    _write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", _provenance_checker_src())
-    _write(
-        repo_root / "gen" / "capability-scenario-verifier" / "capability_scenario_verifier.py",
-        _capability_verifier_src(log_path, cfg_path),
+def _provenance_checker_source(hit):
+    return (
+        "import copy\n"
+        "\n"
+        "\n"
+        "class _Key:\n"
+        "    def __init__(self):\n"
+        "        self.spec_bundle_hash = 'sha256:h'\n"
+        "        self.spec_bundle_parts = {'spec': 'sha256:s', 'dependency_code': 'sha256:d'}\n"
+        "        self.gate_versions = {'verifier': 'v@1'}\n"
+        "        self.assets = []\n"
+        "        self.drivers = []\n"
+        "        self.indirect_code = {}\n"
+        "        self.testing_hash = 'sha256:e'\n"
+        "\n"
+        "\n"
+        "_HIT = " + repr(hit) + "\n"
+        "\n"
+        "\n"
+        "def current_sealed_key(component_id, repo_root):\n"
+        "    return None\n"
+        "\n"
+        "\n"
+        "def current_provenance_key(component_id, repo_root):\n"
+        "    return _Key()\n"
+        "\n"
+        "\n"
+        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
+        "    return copy.deepcopy(_HIT)\n"
+        "\n"
+        "\n"
+        "def check_sealed_provenance(component_id, repo_root):\n"
+        "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed',\n"
+        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
+        "            'owners': None, 'source_hash': None, 'written_at': None}\n"
     )
-    _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", _secret_scanner_src(scan_log))
-    return repo_root, log_path
 
 
-def _calls(log_path, name):
-    if not log_path.exists():
+def _capability_verifier_source(log_path, cfg_path):
+    return (
+        "import json\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "CFG = " + repr(str(cfg_path)) + "\n"
+        "GATE_VERSION = 'capability_scenario_verifier@5.0.0'\n"
+        "\n"
+        "\n"
+        "class UnknownCapabilityError(ValueError):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "class ModelRequiredError(ValueError):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def _log(name, args):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(json.dumps({'name': name, 'args': [str(a) for a in args]}) + '\\n')\n"
+        "\n"
+        "\n"
+        "def _cfg():\n"
+        "    with open(CFG, encoding='utf-8') as f:\n"
+        "        return json.load(f)\n"
+        "\n"
+        "\n"
+        "def run_capability_scenarios(blast_radius, repo_root, judge=None, test_author=None):\n"
+        "    _log('run_capability_scenarios', [blast_radius, repo_root])\n"
+        "    return {cid: {'overall': 'fail', 'scenarios': []} for cid in []}\n"
+        "\n"
+        "\n"
+        "def check_capability_provenance(capability_id, repo_root):\n"
+        "    _log('check_capability_provenance', [capability_id, repo_root])\n"
+        "    return _cfg()['check']\n"
+        "\n"
+        "\n"
+        "def run_capability_gates(capability_id, repo_root, model=None, seed=0, llm_backend=None, *, rerun=False):\n"
+        "    _log('run_capability_gates', [capability_id, repo_root, model, seed, llm_backend, rerun])\n"
+        "    return {'hit': False, 'reason': 'content differs',\n"
+        "            'capability_scenario_report': {capability_id: {'overall': 'fail', 'scenarios': []}},\n"
+        "            'environment_changes': []}\n"
+        "\n"
+        "\n"
+        "def rerun_capability_scenarios(capability_id, repo_root):\n"
+        "    _log('rerun_capability_scenarios', [capability_id, repo_root])\n"
+        "    return _cfg()['rerun']\n"
+    )
+
+
+def _secret_scanner_source(log_path):
+    return (
+        "LOG = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def scan(repo_root):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+        "        f.write(str(repo_root) + '\\n')\n"
+        "    return {'flagged': False, 'matches': []}\n"
+    )
+
+
+def make_repo(tmp_path, check_result, rerun_report):
+    repo = tmp_path / "repo"
+    comp = repo / "specs" / "components" / "foo"
+    comp.mkdir(parents=True)
+    (comp / "component.md").write_text(COMPONENT_MD, encoding="utf-8")
+
+    log = tmp_path / "capability_calls.log"
+    scan_log = tmp_path / "secret_scan.log"
+    cfg = tmp_path / "capability_cfg.json"
+    cfg.write_text(json.dumps({"check": check_result, "rerun": rerun_report}), encoding="utf-8")
+
+    pc = repo / "gen" / "provenance-checker"
+    pc.mkdir(parents=True)
+    (pc / "provenance_checker.py").write_text(_provenance_checker_source(HIT), encoding="utf-8")
+
+    csv = repo / "gen" / "capability-scenario-verifier"
+    csv.mkdir(parents=True)
+    (csv / "capability_scenario_verifier.py").write_text(
+        _capability_verifier_source(log, cfg), encoding="utf-8"
+    )
+
+    ss = repo / "gen" / "secret-scanner"
+    ss.mkdir(parents=True)
+    (ss / "secret_scanner.py").write_text(_secret_scanner_source(scan_log), encoding="utf-8")
+
+    return repo, log
+
+
+def read_calls(log):
+    if not log.exists():
         return []
-    out = []
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            entry = json.loads(line)
-            if entry["fn"] == name:
-                out.append(entry)
-    return out
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def _reset(log_path):
-    if log_path.exists():
-        log_path.unlink()
+def calls_named(log, name):
+    return [c for c in read_calls(log) if c["name"] == name]
 
 
-def test_env_drift_rerun_passes_is_ready(tmp_path):
-    repo_root, log_path = _setup(tmp_path, ENV_CHECK, PASS_REPORT)
+def test_rerun_on_env_drift_passing_report_is_ready(tmp_path):
+    repo, log = make_repo(tmp_path, ENV_CHECK, PASS_R)
+    expected_entry = dict(ENV_CHECK)
+    expected_entry["rerun"] = {"capability_scenario_report": PASS_R}
 
     for kwargs in ({"rerun_on_env_drift": True}, {"rerun_on_env_drift": True, "model": "m"}):
-        _reset(log_path)
-        report = provenance_tracker.check_readiness(repo_root, **kwargs)
+        if log.exists():
+            log.unlink()
+        report = provenance_tracker.check_readiness(repo, **kwargs)
 
-        assert field(report, "ready") is True
-        assert list(field(report, "not_ready_reasons")) == []
+        assert field(report, "ready") is True, kwargs
+        assert list(field(report, "not_ready_reasons")) == [], kwargs
 
-        reruns = _calls(log_path, "rerun_capability_scenarios")
-        assert len(reruns) == 1
-        assert len(reruns[0]["args"]) == 2
-        assert reruns[0]["kwargs"] == {}
-        assert reruns[0]["args"][0] == "P-FOO"
-        assert Path(reruns[0]["args"][1]).resolve() == repo_root.resolve()
+        reruns = calls_named(log, "rerun_capability_scenarios")
+        assert len(reruns) == 1, (kwargs, read_calls(log))
+        assert reruns[0]["args"] == ["P-FOO", str(repo)], kwargs
 
-        assert _calls(log_path, "run_capability_gates") == []
+        assert calls_named(log, "run_capability_gates") == [], kwargs
 
         caps = field(report, "capabilities")
-        cap = caps["P-FOO"]
-        expected = dict(ENV_CHECK)
-        expected["rerun"] = {"capability_scenario_report": PASS_REPORT}
-        if isinstance(cap, dict):
-            assert set(cap.keys()) == set(expected.keys())
-        for key, value in expected.items():
-            assert field(cap, key) == value
+        entry = caps["P-FOO"]
+        assert as_plain(entry, list(expected_entry.keys())) == expected_entry, kwargs
 
 
-def test_env_drift_rerun_fails_lists_failed_scenarios(tmp_path):
-    repo_root, log_path = _setup(tmp_path, ENV_CHECK, FAIL_REPORT)
-
-    report = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
+def test_rerun_on_env_drift_failing_report_lists_failed_scenarios(tmp_path):
+    repo, log = make_repo(tmp_path, ENV_CHECK, FAIL_R)
+    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
 
     assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == [
-        "P-FOO: environment differs (python: python 3.14.6 -> 3.13.9) " + DASH
+        "P-FOO: environment differs (" + CHANGES + ") " + DASH
         + " scenarios failed when run again here: CS-FOO-001, CS-FOO-003"
     ]
+    assert len(calls_named(log, "rerun_capability_scenarios")) == 1
+    assert calls_named(log, "run_capability_gates") == []
 
 
 def test_env_drift_without_rerun_flag_or_model(tmp_path):
-    repo_root, log_path = _setup(tmp_path, ENV_CHECK, PASS_REPORT)
+    repo, log = make_repo(tmp_path, ENV_CHECK, PASS_R)
+    report = provenance_tracker.check_readiness(repo)
 
-    report = provenance_tracker.check_readiness(repo_root)
-
-    assert _calls(log_path, "rerun_capability_scenarios") == []
+    assert calls_named(log, "rerun_capability_scenarios") == []
     assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == [
-        "P-FOO: environment differs (python: python 3.14.6 -> 3.13.9) " + DASH
+        "P-FOO: environment differs (" + CHANGES + ") " + DASH
         + " pass --model for a fresh run, or --rerun-on-env-drift to run its committed tests here"
     ]
 
 
 def test_other_reason_never_reruns(tmp_path):
-    repo_root, log_path = _setup(tmp_path, CONTENT_CHECK, PASS_REPORT)
+    check = {
+        "hit": False,
+        "reason": "content differs",
+        "capability_scenario_report": None,
+        "environment_changes": [],
+    }
+    repo, log = make_repo(tmp_path, check, PASS_R)
+    report = provenance_tracker.check_readiness(repo, rerun_on_env_drift=True)
 
-    report = provenance_tracker.check_readiness(repo_root, rerun_on_env_drift=True)
-
-    assert _calls(log_path, "rerun_capability_scenarios") == []
+    assert calls_named(log, "rerun_capability_scenarios") == []
+    assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == ["P-FOO: needs a fresh run; pass --model"]

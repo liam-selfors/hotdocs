@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:b2bcb369bff2cdd7fd028f29bf8d1cd39ea170beeca59cad160cca8e1c821899
-"""AC-TRACK-017: a non-sealed component's check_provenance miss gives exactly
-one not_ready_reasons entry naming the miss's reason (R-TRACK-017)."""
+# hotdocs-criterion: sha256:2d3b743f94d80fcdd1b3d9298ac3a1f922599ce8cbdca68abada83b5c64f0983
+"""AC-TRACK-017: a non-sealed component whose check_provenance is a miss adds
+exactly one not_ready_reasons entry giving the miss's reason (R-TRACK-017)."""
 
 from pathlib import Path
 
@@ -19,15 +19,30 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+def _miss(reason, environment_changes=None, include_changes=True):
+    result = {
+        "hit": False,
+        "reason": reason,
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+    if include_changes:
+        result["environment_changes"] = list(environment_changes or [])
+    return result
+
+
 def _build_repo(tmp_path, check_result):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     log_dir = tmp_path / "logs"
-    log_dir.mkdir()
+    log_dir.mkdir(parents=True, exist_ok=True)
     checker_log = log_dir / "checker.log"
     scan_log = log_dir / "scan.log"
 
-    # The corpus: the one component comp-foo, not sealed, realizing nothing.
+    # The corpus: the one component comp-foo.
     _write(
         repo_root / "specs" / "components" / "foo" / "component.md",
         "---\n"
@@ -36,40 +51,34 @@ def _build_repo(tmp_path, check_result):
         "status: draft\n"
         "owners: [pipeline-team]\n"
         "depends_on: []\n"
+        "sealed: true\n"
+        "source_path: legacy/foo/\n"
         "---\n"
         "\n"
-        "# Foo\n"
-        "\n"
-        "A fixture component.\n",
+        "# Foo\n",
     )
 
-    # provenance-checker stand-in.
     checker_src = (
-        "from pathlib import Path\n"
+        "import copy\n"
         "\n"
-        "_LOG = " + repr(str(checker_log)) + "\n"
-        "_RESULT = " + repr(check_result) + "\n"
+        "LOG = " + repr(str(checker_log)) + "\n"
+        "RESULT = " + repr(check_result) + "\n"
         "\n"
         "\n"
         "def _log(line):\n"
-        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(line + '\\n')\n"
         "\n"
         "\n"
         "class _Key:\n"
         "    def __init__(self):\n"
-        "        self.spec_bundle_hash = " + repr("sha256:" + "a" * 64) + "\n"
-        "        self.spec_bundle_parts = " + repr({"spec": "sha256:" + "b" * 64, "dependency_code": "sha256:" + "c" * 64}) + "\n"
-        "        self.gate_versions = " + repr({
-            "compiler": "criterion-compiler@1.0.0",
-            "generated_test": "generated_test@1.0.0",
-            "verifier": "verifier-orchestrator@2.0.0",
-            "license_scanner": "license_scanner@4.0.3+9f2c41ab07de",
-            "secret_scanner": "secret_scanner@0.0.0",
-            "generator": "generator@3.0.0+v11",
-        }) + "\n"
+        "        self.spec_bundle_hash = 'sha256:h'\n"
+        "        self.spec_bundle_parts = " + repr({"spec": "sha256:s", "dependency_code": "sha256:d"}) + "\n"
+        "        self.gate_versions = " + repr({"verifier": "v@1"}) + "\n"
         "        self.assets = []\n"
         "        self.drivers = []\n"
+        "        self.indirect_code = " + repr({}) + "\n"
+        "        self.testing_hash = 'sha256:e'\n"
         "\n"
         "\n"
         "def current_sealed_key(component_id, repo_root):\n"
@@ -84,7 +93,7 @@ def _build_repo(tmp_path, check_result):
         "\n"
         "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
         "    _log('check_provenance ' + str(component_id))\n"
-        "    return dict(_RESULT)\n"
+        "    return copy.deepcopy(RESULT)\n"
         "\n"
         "\n"
         "def check_sealed_provenance(component_id, repo_root):\n"
@@ -103,57 +112,40 @@ def _build_repo(tmp_path, check_result):
     )
     _write(repo_root / "gen" / "provenance-checker" / "provenance_checker.py", checker_src)
 
-    # secret-scanner stand-in: a clean scan.
     scanner_src = (
-        "_LOG = " + repr(str(scan_log)) + "\n"
+        "LOG = " + repr(str(scan_log)) + "\n"
         "\n"
         "\n"
         "def scan(repo_root):\n"
-        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(str(repo_root) + '\\n')\n"
-        "    return {'flagged': False, 'matches': []}\n"
+        "    return " + repr({"flagged": False, "matches": []}) + "\n"
         "\n"
         "\n"
         "def gate_version(repo_root):\n"
-        "    return 'secret_scanner@0.0.0'\n"
+        "    return 'ss@1'\n"
     )
     _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", scanner_src)
 
     return repo_root, checker_log
 
 
-def _miss(reason, **extra):
-    result = {
-        "hit": False,
-        "reason": reason,
-        "verification_report": None,
-        "license_scan": None,
-        "secret_scan": None,
-        "environment_error": None,
-    }
-    result.update(extra)
-    return result
-
-
-def _run(repo_root, checker_log):
+def _run(tmp_path, check_result):
+    repo_root, checker_log = _build_repo(tmp_path, check_result)
     report = provenance_tracker.check_readiness(repo_root)
-    assert checker_log.is_file()
+    assert checker_log.is_file(), "the provenance-checker stand-in was never called"
     assert "check_provenance comp-foo" in checker_log.read_text(encoding="utf-8")
     return report
 
 
 def test_environment_differs_lists_changes(tmp_path):
-    repo_root, log = _build_repo(
+    report = _run(
         tmp_path,
         _miss(
             "environment differs",
-            environment_changes=[
-                "python: pygments 2.19.2 -> 2.20.0",
-                "python: python 3.14.6 -> 3.14",
-            ],
+            ["python: pygments 2.19.2 -> 2.20.0", "python: python 3.14.6 -> 3.14"],
         ),
     )
-    report = _run(repo_root, log)
     assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == [
         "comp-foo: environment differs (python: pygments 2.19.2 -> 2.20.0; "
@@ -164,34 +156,28 @@ def test_environment_differs_lists_changes(tmp_path):
 
 def test_environment_differs_more_than_five_changes(tmp_path):
     changes = ["python: a" + str(i) + " added (1)" for i in range(1, 8)]
-    repo_root, log = _build_repo(
-        tmp_path, _miss("environment differs", environment_changes=changes)
-    )
-    report = _run(repo_root, log)
-    assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == [
+    report = _run(tmp_path, _miss("environment differs", changes))
+    expected = (
         "comp-foo: environment differs (python: a1 added (1); python: a2 added (1); "
         "python: a3 added (1); python: a4 added (1); python: a5 added (1); and 2 more) "
         + DASH + " hotdocs generate comp-foo re-verifies the committed code"
-    ]
+    )
+    assert field(report, "ready") is False
+    assert list(field(report, "not_ready_reasons")) == [expected]
 
 
 def test_environment_differs_without_changes_field(tmp_path):
-    # Deliberately no environment_changes field at all.
-    repo_root, log = _build_repo(tmp_path, _miss("environment differs"))
-    report = _run(repo_root, log)
-    assert field(report, "ready") is False
-    assert list(field(report, "not_ready_reasons")) == [
+    report = _run(tmp_path, _miss("environment differs", include_changes=False))
+    expected = (
         "comp-foo: environment differs (no details) " + DASH
         + " hotdocs generate comp-foo re-verifies the committed code"
-    ]
-
-
-def test_other_reason_names_spec_state(tmp_path):
-    repo_root, log = _build_repo(
-        tmp_path, _miss("spec_bundle_hash differs", environment_changes=[])
     )
-    report = _run(repo_root, log)
+    assert field(report, "ready") is False
+    assert list(field(report, "not_ready_reasons")) == [expected]
+
+
+def test_other_reason_says_no_provenance(tmp_path):
+    report = _run(tmp_path, _miss("spec_bundle_hash differs", []))
     assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == [
         "comp-foo: no provenance for current spec state (spec_bundle_hash differs) "
