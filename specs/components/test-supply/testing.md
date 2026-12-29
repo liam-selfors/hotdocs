@@ -26,7 +26,11 @@ otherwise; a failing finding has `"severity": "error"`.
 one line to `<repo_root>/author.log` per call, and returning a dict
 with `model` `"m"`, `seed` `0`, `prompt_version` `"v1"`, `cache_hit`
 `False`, `model_call_error` and `file` (`{"path": "x", "content": <text>}`
-or `None`) as the criterion says.
+or `None`) as the criterion says. `model_call_error` is `None`, or a dict
+with `category` and `message`; then `file` is `None`.
+
+A dependency of `supply` may be a module file or a package directory of
+the same name in its `gen/<slug>/`; both are loaded from `repo_root`.
 
 The component is `comp-foo`, its criterion `AC-FOO-001`; its committed
 test is `<repo_root>/verification/foo/generated-test/test_ac_foo_001.py`.
