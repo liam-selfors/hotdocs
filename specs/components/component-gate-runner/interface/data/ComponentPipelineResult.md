@@ -20,8 +20,7 @@
 }
 ```
 
-Every nested value is the dependency's own value, passed through
-unchanged: never copied or converted.
+Every nested value is the dependency's own, never copied or converted.
 
 A short-circuiting hit (`R-GATE-001`) is a `check_provenance` result
 whose `hit` is true, whose `verification_report.overall` is `"pass"`
@@ -38,8 +37,10 @@ loop's last `surface_report` (`null` when none was made: `D359`) and
 `attempts` the loop's `attempts` list. When the loop's `passed` is true, `blocked` is
 `false` and `block_reason` and `model_call_error` are `null`, whatever
 its `generation_result` holds. Otherwise `blocked` is `true` and
-`block_reason` comes from the last attempt's `outcome` (`R-GATE-004`);
-`stop_reason` is never consulted.
+`block_reason` follows the last attempt's `outcome` (`R-GATE-004`):
+`"model_call_error"` for `generation_failed`, `"surface_check_failed"`
+for `surface_failed`, `"test_authoring_failed"` when only tests are at
+fault, else the outcome; `stop_reason` is never consulted.
 `model_call_error` is the loop's last `generation_result.model_call_error`
 (a `{category, message}` value) when `block_reason` is
 `"model_call_error"`, else `null`.
@@ -62,9 +63,8 @@ report and `attempts` is `[]`; `blocked` is `true`, with `block_reason`
 `model_call_error` and `surface_report` are `null`.
 
 `blocked` concerns generation and verification only.
-`license_scan.blocked` and `secret_scan.flagged` are reported as-is;
-whether they stop a merge is decided by `hotdocs verify` (`D371`), not
-here.
+Whether `license_scan.blocked` and `secret_scan.flagged` stop a merge is
+`hotdocs verify`'s decision (`D371`).
 
 `contradictions` is `open_contradictions`' list on a non-sealed miss
 (`R-GATE-014`), and `[]` on a short-circuiting hit, for a sealed
@@ -80,7 +80,7 @@ sorted as strings, `[]` when none, on every path.
 
 `notes` is `check_provenance`'s `notes` on a non-sealed miss (`[]`
 when absent), followed by the line `R-GATE-019` or `R-GATE-020` writes
-before regenerating, exactly as written to `sys.stderr`, and `[]`
+before regenerating, as on `sys.stderr`, and `[]`
 otherwise (`D454`, `D462`, `D465`).
 
 `miss_reason` is `check_provenance`'s `reason` on a non-sealed miss,

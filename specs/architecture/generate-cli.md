@@ -95,7 +95,7 @@ next argument.
   every other result (a passing re-verification or sealed run), so each
   component counts once.
 
-When `run_component_gates` raises `PreconditionFailure` (the spec
+When `run_component_gates` raises a class named `PreconditionFailure` (the spec
 bundle cannot be built, for example a hard lint failure in the
 component's own spec, `R-ASSEMBLE-005`), `main` prints one line to
 stderr, `generate: <component-id>: <the exception's message>`, no

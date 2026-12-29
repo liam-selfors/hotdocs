@@ -3,8 +3,8 @@
 Covers: R-GATE-009
 Kind: generated-test
 
-The layout scripts read (`D440`), with the faked dependencies of
-AC-GATE-009.
+The layout scripts read (`D440`), with the stand-ins `testing.md`
+gives.
 
 ```gherkin
 Given a provenance miss, a faked run_attempts returning passed true with

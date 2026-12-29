@@ -17,7 +17,11 @@ Every criterion fakes every dependency: a stand-in at
 arguments, to a file; tests assert on call order, arguments and the
 returned `ComponentPipelineResult`. A stand-in may return plain dicts; a
 `run_attempts` stand-in returns `stand-in-shapes.md`'s loop result
-and calls `on_attempt` only when its test says so. Unless a criterion
+and calls `on_attempt` only when its test says so. When a criterion's
+last attempt has any `outcome` but `"passed"`, that result has `passed`
+`False` and, unless the criterion gives one, `stop_reason`
+`"max_attempts"`. `assemble` returns a dict, and a `PreconditionFailure`
+is a class of that name the stand-in defines. Unless a criterion
 says otherwise, the results of `current_provenance_key`,
 `check_provenance`, `verify` and both scans have every field
 `stand-in-shapes.md` gives them, `current_sealed_key` returns `None` and
@@ -29,7 +33,8 @@ is never re-verified (`R-GATE-011`) and goes on to `assemble`. A CLI test's
 
 ## The committed manifest
 
-A criterion that names it (`AC-GATE-011`, `AC-GATE-021`, `AC-GATE-022`)
+A criterion that names it (`AC-GATE-011`, `AC-GATE-013`,
+`AC-GATE-021`, `AC-GATE-022`)
 writes `<repo_root>/gen/foo/.provenance.json` (`AC-GATE-023`: at
 `gen/bar/`), and nothing else, holding
 model_pin "m0", prompt_version "v9", retry_feedback null, attempts 2,
