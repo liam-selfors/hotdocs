@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:f83ff4e1de6d0bda4d96eae0168c06f599167d5c2142d4898f9cf0bb2d71ec00",
+  "spec_bundle_hash": "sha256:62f979988a8672fe236845773806f3c9131d0af39e3ee5ee47f303167edd4a5e",
   "spec_bundle_parts": {
-    "spec": "sha256:f83ff4e1de6d0bda4d96eae0168c06f599167d5c2142d4898f9cf0bb2d71ec00",
+    "spec": "sha256:62f979988a8672fe236845773806f3c9131d0af39e3ee5ee47f303167edd4a5e",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:50:56Z",
+  "generated_at": "2026-12-30T17:51:28Z",
   "verification_run_id": "llm-endpoint-attempt-1",
   "verification_report": {
     "component_id": "comp-llm-endpoint",
@@ -142,6 +142,18 @@
         "covers": "R-ENDPOINT-007",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-ENDPOINT-018",
+        "covers": "R-ENDPOINT-007",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-ENDPOINT-019",
+        "covers": "R-ENDPOINT-007",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -157,22 +169,34 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9300699300699301,
+    "mutation_score": 0.8728323699421965,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 143,
-    "mutation_killed": 133,
+    "mutation_mutants": 173,
+    "mutation_killed": 151,
     "mutation_survivors": [
-      "llm_endpoint.py:240: not isinstance(text, str) or not text -> not isinstance(text, str) and (not text)",
-      "llm_endpoint.py:709: provider == 'claude-cli' -> provider != 'claude-cli'",
-      "llm_endpoint.py:219: provider == 'gemini' and exc.code == 400 -> provider == 'gemini' or exc.code == 400",
-      "llm_endpoint.py:404: '--' + name.replace('_', '-') -> '--' - name.replace('_', '-')",
-      "llm_endpoint.py:438: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'",
-      "llm_endpoint.py:541: isinstance(base_url, str) and base_url.startswith(('http://', 'https://')) -> isinstance(base_url, str) or base_url.startswith(('http://', 'https://'))",
-      "llm_endpoint.py:547: isinstance(api_key_env, str) and _ENV_NAME.match(api_key_env) -> isinstance(api_key_env, str) or _ENV_NAME.match(api_key_env)",
-      "llm_endpoint.py:410: True -> False",
-      "llm_endpoint.py:522: marker in key.lower() -> marker not in key.lower()",
-      "llm_endpoint.py:645: end < len(lines) -> end >= len(lines)"
+      "llm_endpoint.py:107: parsed.scheme in ('http', 'https') and bool(parsed.netloc) -> parsed.scheme in ('http', 'https') or bool(parsed.netloc)",
+      "llm_endpoint.py:376: prefix is not None -> prefix is None",
+      "llm_endpoint.py:401: False -> True",
+      "llm_endpoint.py:433: 'api key not valid' in lowered or 'api_key_invalid' in lowered -> 'api key not valid' in lowered and 'api_key_invalid' in lowered",
+      "llm_endpoint.py:465: not isinstance(text, str) or not text -> not isinstance(text, str) and (not text)",
+      "llm_endpoint.py:140: not isinstance(base_url, str) or not _valid_url(base_url) -> not isinstance(base_url, str) and (not _valid_url(base_url))",
+      "llm_endpoint.py:147: not isinstance(api_key_env, str) or not _VAR_NAME.match(api_key_env) -> not isinstance(api_key_env, str) and (not _VAR_NAME.match(api_key_env))",
+      "llm_endpoint.py:249: text + separator + '\\n' + block -> text + separator + '\\n' - block",
+      "llm_endpoint.py:433: 'api key not valid' in lowered -> 'api key not valid' not in lowered",
+      "llm_endpoint.py:433: 'api_key_invalid' in lowered -> 'api_key_invalid' not in lowered",
+      "llm_endpoint.py:723: getattr(backend, '__name__', None) or type(backend).__name__ -> getattr(backend, '__name__', None) and type(backend).__name__",
+      "llm_endpoint.py:772: os.path.isfile(candidate) and os.access(candidate, os.X_OK) -> os.path.isfile(candidate) or os.access(candidate, os.X_OK)",
+      "llm_endpoint.py:841: provider == 'claude-cli' -> provider != 'claude-cli'",
+      "llm_endpoint.py:100: word in lowered -> word not in lowered",
+      "llm_endpoint.py:226: False -> True",
+      "llm_endpoint.py:249: text + separator + '\\n' -> text + separator - '\\n'",
+      "llm_endpoint.py:429: False -> True",
+      "llm_endpoint.py:630: '--' + param.replace('_', '-') -> '--' - param.replace('_', '-')",
+      "llm_endpoint.py:729: _get(result, 'backend') or name -> _get(result, 'backend') and name",
+      "llm_endpoint.py:249: text + separator -> text - separator",
+      "llm_endpoint.py:637: True -> False",
+      "llm_endpoint.py:663: isinstance(block, dict) and block.get('type') == 'text' -> isinstance(block, dict) or block.get('type') == 'text'"
     ],
     "assets": [
       {
@@ -203,6 +227,7 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
@@ -216,7 +241,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -558,23 +583,28 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/llm-endpoint/llm_endpoint.py": "sha256:df34c94eac61ecd59e90281bdca2c81b50038339af16ae736180c47e9972177c",
+    "gen/llm-endpoint/llm_endpoint.py": "sha256:33c7bc1104919c14df1603128c1ddff1640d39c80c7b6a6a922036e4fe0064c1",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_001.py": "sha256:a1925dff75cbc61d483c9a0ab115132a2779f05e96494073df5ab19eb208107e",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_002.py": "sha256:a365b959bc40387fe76841b34d4365992a765f6c7f014879da68ca3d1be9c7d1",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_003.py": "sha256:1c0dbbe70bc4859f16bc8c2db0697201a246c052d215803548db9ad0f4ac69c0",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_004.py": "sha256:84af404daabac8d319aa95835f9c49d3e83e2c9957d0db804025909a1373d756",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_005.py": "sha256:518fd5f705b7b8cb4f368dafd1f8d3869394289d751a76164da18b8622dc5fa2",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_006.py": "sha256:30d8539889551d368af8c764f59299b7b76f5bf509a47485658c4d1b06e6463e",
-    "verification/llm-endpoint/generated-test/test_ac_endpoint_007.py": "sha256:005e2c587e97ff73821c65c15fa82a6a58f8d5b068d85a76d528fa0132ccb1be",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_007.py": "sha256:3518c43056f80ea9f4c5a30b5857d10fc5811de7ec4a9b3e1f07314720614ebd",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_008.py": "sha256:cb39589a0636165c7c8104b9a8b22bdc080ab6292e0543f4751b8799db6552ab",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_009.py": "sha256:1fbe5d60fc1658ab21da9f998aa9807ef39356b84b272dc5f0bba98a068ee713",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_010.py": "sha256:2024ed29be98c17948169908667825ef239a08b6446b6e88e82b966a8cb69fcb",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_011.py": "sha256:2fd46b9c53960b8921d5c131f168512eaafc03be11ede8fe89b10bff457c5f71",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_012.py": "sha256:684013bbcf90e102c8ee25ba3b7f0bf25f5d3e9b6f720714d0523e7d5989b3e9",
-    "verification/llm-endpoint/generated-test/test_ac_endpoint_013.py": "sha256:d65d225093576914cd667dde50e43774da2890d6800085a28a853e6cb14dcdbf",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_013.py": "sha256:bc52a555eb52b479a466b95b168fbde8b059c2bc6397d15f9933769467fb525b",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_014.py": "sha256:de23dfd68a27c2867d6dd3745449da0c5c57def65d6f53acef468613b80b6585",
-    "verification/llm-endpoint/generated-test/test_ac_endpoint_015.py": "sha256:02b04a7dc6502eae1e5a89b6c00129de223baa9268ca2ab435c92e27a833f0c6",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_015.py": "sha256:28061bbeabbcf0a9fcdce77d6cadbb010c7c936b7e412f669729b63f838a7fa1",
     "verification/llm-endpoint/generated-test/test_ac_endpoint_016.py": "sha256:bcfecd8941d655d241bcb9de64275c2903893b278de71a547391f116f4bbb55b",
-    "verification/llm-endpoint/generated-test/test_ac_endpoint_017.py": "sha256:4d57f0f123d9ab2b48b35f945d6b8dbbeeeef5746838dade5fc6e7876c2dfafb"
-  }
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_017.py": "sha256:a782b825d203f95ac85578ca4b94d26390305599d572545a5e9720d927148ed2",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_018.py": "sha256:48a2613d2c82108c6d09c7c068d1ca65a0c4cba0131380483c49dbfff5b53609",
+    "verification/llm-endpoint/generated-test/test_ac_endpoint_019.py": "sha256:d694b8f31f6efe75f6e5398482ed88d62fd1f9add02581c74a53e86dbb512fb1"
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
