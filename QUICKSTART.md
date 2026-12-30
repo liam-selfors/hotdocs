@@ -413,6 +413,10 @@ folder. Two things follow:
   namespaces, installing bubblewrap (`bwrap`) may give you the box. If
   you run hotdocs inside a box of your own, set `HOTDOCS_CONTAINED=1`.
 
+Ctrl+C, closing the terminal and SIGTERM (a cancelled job, for example)
+all end the test runs that are going before hotdocs itself stops. After
+SIGTERM it exits with 143, after a closed terminal with 129.
+
 ## 7. Known limits
 
 - The secret scan finds API keys, tokens and other high-entropy or
