@@ -16,3 +16,13 @@
   repo_root)`, every entry equal to it, built from one load of the
   corpus and one lint for the whole call. It raises what
   `assemble_criterion` raises.
+
+  A header MUST come out the same as earlier versions of hotdocs wrote
+  it for the same files, or every committed test would read as stale
+  after an upgrade. So in a `CriterionBundle`, `criterion_text` and
+  `requirement_text` are the whole text of the criterion's and the
+  covered requirement's file, without frontmatter, stripped;
+  `interface` is built as `SpecBundle.interface` is; `glossary` is the
+  text of `specs/glossary.md`, stripped, so the newline that ends the
+  file is not part of it; and `testing` is `""` for a component with no
+  `testing.md`, fixture, asset kind or test driver.
