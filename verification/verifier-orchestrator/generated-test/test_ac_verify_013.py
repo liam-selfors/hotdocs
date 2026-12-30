@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4b7de77f95f0c68818c6bf760c6c2fc2332151cd65c6e0c0a76b275eaed53491
+# hotdocs-criterion: sha256:246db4538f64cf97dadfd020beb979df3bcfe7a50e49b692f434d1d9b69f454c
 """AC-VERIFY-013: a failed compiled criterion carries failure_detail with
 expected/actual as their original Python values (R-VERIFY-012)."""
 

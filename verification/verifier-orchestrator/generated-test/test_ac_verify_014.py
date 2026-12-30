@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:76c7523f637dfbf94c13c267bdff8321984992d739369cb6898db7e5f27febe8
+# hotdocs-criterion: sha256:a48b900e1a85c39257d62f003e73559ae9ec4ecefa97ce4e43413408689dd98c
 """AC-VERIFY-014: two repo_roots holding a component of the same slug but
 different code, verified in turn in one process, each get results that
 reflect their own code (R-VERIFY-013: modules cached by (repo_root, name))."""

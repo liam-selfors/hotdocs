@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:00baa483b4ac5fda2d8ce7b2f2b0391c72d08c544455ea88940f4792213b5cd2
+# hotdocs-criterion: sha256:8092378dc95bea04f247dcf91af8f327e0998507a40c3ba61d880006693cd9b7
 import os
 import socket
 import stat

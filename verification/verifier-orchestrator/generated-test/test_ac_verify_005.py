@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:c2592e85d6da27e5b9cbfa76fdb6f1664b13a10533231331f1ee6d828b8599ad
+# hotdocs-criterion: sha256:cae1ef52a08ae5badcc8c0304a6520dbe0e5321ab93ce4e7f1b041d3f412980c
 """AC-VERIFY-005: a skipped llm-judge criterion alone never causes fail.
 
 Given a component where every compiled and generated-test criterion passes,

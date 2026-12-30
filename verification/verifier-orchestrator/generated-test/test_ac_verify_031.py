@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:270dcac9e98c8e8fa369b8cb0b3fd4c964dafd7620a8bbbf7e5931702ee3c743
+# hotdocs-criterion: sha256:c4d6ea4962945ad751e8ec5fc70eaca49e24f90375ee2d746353a3ef7b0902af
 import hashlib
 import importlib.util
 import json

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:567d545c68f1f34283ee80ab3a00da0da8255a0b4b4b81ce3b09cb37ef783f69
+# hotdocs-criterion: sha256:f9b99ee8220f7d69e7cbb578b9aeb2f92dfa2fe32457241cce328c78102a134c
 import verifier_orchestrator
 
 

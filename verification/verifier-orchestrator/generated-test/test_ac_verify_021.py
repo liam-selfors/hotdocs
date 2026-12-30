@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:61ba42d4925cb6b56f02009c31ca05fe62a934b1070061188029902b7f6fcfc9
+# hotdocs-criterion: sha256:6aa3a0d47c32b7616bf61285dadb0a08ccb6c87ded653479a5be1358f107af43
 import json
 import re
 import shutil

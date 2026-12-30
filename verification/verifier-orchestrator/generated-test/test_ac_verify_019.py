@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:65cef7b92d7751458c7d52b4dc04a18d617be376e0362459f8e10aa088ab9e24
+# hotdocs-criterion: sha256:1a17fdb32c709aaa118fe48435e08d98ec9d0c09cd966192ef9e155be3ffeef9
 import json
 import shutil
 from pathlib import Path

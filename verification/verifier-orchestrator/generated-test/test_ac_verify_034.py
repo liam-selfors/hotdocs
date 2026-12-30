@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7ee705699b8aef9a644898fb7b7af20d94e7524e5503327951d29dec7a7a492f
+# hotdocs-criterion: sha256:e6136940f071639452dc58c48a06e31ffedbe4b4d0dcf61f57f85f99f51baee9
 """AC-VERIFY-034: a bare fenced block documents callables; a language-tagged
 block is an example and never documentation (R-VERIFY-004, D387)."""
 

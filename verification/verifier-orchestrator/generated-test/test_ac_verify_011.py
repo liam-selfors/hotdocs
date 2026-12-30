@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:864ea2b38bdaca35a8b420676fae8007a81efbbd9bda95fa6e7b816f83a50a65
+# hotdocs-criterion: sha256:a08c30708206ba1ec28b609ef546105769d5cf5122d13ea83c0a60aca4e084e6
 """AC-VERIFY-011: requirement_results is the per-R-id pass/fail projection.
 
 Two criteria cover R-FOO-001 (both pass), one covers R-FOO-002 (fails),
