@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f3472f80b3d734c7db4fe270dce4c689aa167ca7af98d6e24d8794bf25573582
+# hotdocs-criterion: sha256:99cf2a80d30c19357b3740dfc0d66f95dfeea98e5ce36a7b6d3d8f8cdb97239b
 # AC-TRACK-027 (covers R-TRACK-022): a hit whose committed manifest's
 # indirect_code differs from its ProvenanceKey's is run again by
 # verifier-orchestrator's verify, and its not_ready_reasons entry names

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:43eb414a48e942a06028bb98e5d87b4b8a22ac34b1387ffeb6f29f83c0a852fe
+# hotdocs-criterion: sha256:c598d78447d95f1109f4771655387461c2c3632717002f2996a51ac84ba0bc09
 """AC-TRACK-007: a failed generation (model_call_error set, no
 VerificationReport) still writes one AttemptRecord whose generation is
 populated and whose verification is null, readable by duckdb's read_json."""

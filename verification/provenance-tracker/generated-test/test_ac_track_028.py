@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f7b486db38a02b9db855fe02c26ae8af1d3551e24e1eeb53a601f98db7ea11ce
+# hotdocs-criterion: sha256:d00b7b17e5dca8134c49a73b42bf7842fe2c2b780d66543ed46608c8e7d7b4fc
 """AC-TRACK-028 (covers R-TRACK-023): check_readiness compares the committed
 manifest's testing_hash with the ProvenanceKey's, and checks committed test
 headers via spec-bundle-assembler's criterion_headers when the manifest

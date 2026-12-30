@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0849ba7c83134ee5e28bcd4dbd7b7c6e71fe13e05903174dd28a561ae0d6b22d
+# hotdocs-criterion: sha256:c66f20286000f93e141bb13ac1babb12b17cc26526b1c5dabe1611dbf4a9385a
 import json
 from pathlib import Path
 

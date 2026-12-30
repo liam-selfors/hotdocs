@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f9651e37871bad70b411f8245879f1d0f0408da6ef2f817d50b5aa4da712bfda
+# hotdocs-criterion: sha256:fd474b323909616ed7bbd175d5a12e6a2197def2cbd7caa12c3ed25e9ec7526e
 """AC-TRACK-026: a hit whose committed manifest's indirect_code differs from
 its ProvenanceKey's is run again by verifier-orchestrator's verify, with
 mutate=False and no model (R-TRACK-022, D462)."""

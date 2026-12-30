@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:a2ad49c301c08add87eda566193f97618d37dfde9f65ce7a8fd3326e3f8ccf8a
+# hotdocs-criterion: sha256:a858d898570ceb7c323b638391606a2317b4b1d0ff11a942802dbeec6f446fa7
 from pathlib import Path
 
 import provenance_tracker

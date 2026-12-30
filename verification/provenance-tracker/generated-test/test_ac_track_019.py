@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0d0d25ababa45de594361acc36005d383cf57f7b2e745bd8702e18e7cf9146a9
+# hotdocs-criterion: sha256:1700b7fadeea8c6d43cd1c19b3c61755e482c238e90c498ced673a068efb3266
 # AC-TRACK-019 (covers R-TRACK-018): a non-sealed component whose only miss
 # is "environment differs" is run again with rerun_on_env_drift=True.
 import copy

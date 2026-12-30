@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:48c1a8b31a6535d1828c01336811e9b8e81740fb9e1d2d5c0240a36bcf57203e
+# hotdocs-criterion: sha256:15e1d7cba4668f25db289d7a44a4e77d5caed17448af686b1f7480b2b6957639
 """AC-TRACK-024: a non-sealed component whose check_provenance misses with
 reason `environment unavailable` is judged as a hit would be (R-TRACK-024)."""
 

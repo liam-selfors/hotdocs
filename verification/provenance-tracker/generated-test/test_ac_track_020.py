@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:19fe16b7cc9d71157e981930b184e5cc41a5a280a0322bf3e81b68be0bbb7eaf
+# hotdocs-criterion: sha256:2a7515f144e913e20385b59f9e22315c6d5ef05ff2355e36f7b2ba6e039d3fb7
 import provenance_tracker
 
 

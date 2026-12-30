@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e8d6897ea885605b109adbc0df55f62b5ce60c066f131a2092c45b630dc72ac4
+# hotdocs-criterion: sha256:190879b20f988b02171d7b2e88c578be42763c4164e6db9c9557dbdbb9fbe06c
 """AC-TRACK-022: check_readiness's `rerun` and main's `--rerun` (R-TRACK-020)."""
 
 import json

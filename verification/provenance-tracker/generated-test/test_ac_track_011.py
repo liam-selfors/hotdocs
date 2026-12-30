@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2387f66a77f18c0a71f3ce4bbbad983f16260762aa6aff689e8e1b32cf86812a
+# hotdocs-criterion: sha256:037e7fdbcfa90b1a8d1d380604c84744176bdca738e9c434efe55996b2c14210
 """AC-TRACK-011: check_readiness resolves impact-analyzer relative to each
 call's own repo_root, never reusing a prior module loaded for another
 repo_root in the same process (R-TRACK-011, D111, D199)."""

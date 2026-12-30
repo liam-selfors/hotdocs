@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:33061a81aba0ac0873fb9f5f31e0e0f0472c5555a3662f2cfc741c4e14bfd8c3
+# hotdocs-criterion: sha256:980ac5cc3c48365c8db0ec56122e5086318690e70e6b8678ad9659237d77da66
 """AC-TRACK-016: check_readiness judges secrets by one fresh repository scan.
 
 Covers R-TRACK-016.

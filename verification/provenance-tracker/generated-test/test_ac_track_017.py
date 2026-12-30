@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:2d3b743f94d80fcdd1b3d9298ac3a1f922599ce8cbdca68abada83b5c64f0983
+# hotdocs-criterion: sha256:e8ca1f744964c1ab8f62fdf721fb268b7679a7feb17c99549e740690bb01569b
 """AC-TRACK-017: a non-sealed component whose check_provenance is a miss adds
 exactly one not_ready_reasons entry giving the miss's reason (R-TRACK-017)."""
 
