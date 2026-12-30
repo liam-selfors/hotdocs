@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:16:23Z",
+  "generated_at": "2026-12-30T20:34:10Z",
   "verification_run_id": "kind-data-schema-attempt-1",
   "verification_report": {
     "component_id": "comp-kind-data-schema",
@@ -548,5 +548,8 @@
     "verification/kind-data-schema/generated-test/test_ac_kds_012.py": "sha256:34c18e01d999bc153c1c30028022f512d265cbec47a9d5643fa8b6caebf5560b",
     "verification/kind-data-schema/generated-test/test_ac_kds_013.py": "sha256:dd716b1b9b8f2e94eac23af872eac23fbdd2191191aa8c537807d9d08417377d",
     "verification/kind-data-schema/generated-test/test_ac_kds_014.py": "sha256:d558e7519bccfaa97dcd830cdf2d53fe8489eef48041bbaf1a468a877530eab6"
-  }
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:1ceda2a6f36fa4b18957a0439761a87c21dc4d92a70304c60934dc5be3d52b38"
 }
