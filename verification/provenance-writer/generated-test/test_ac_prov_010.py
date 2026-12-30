@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4712b2b0cc5e4bdea4c1054051c03278b4d491ab5740da36e61a688f2ed7b5ea
+# hotdocs-criterion: sha256:86b33df32c1fa5d86fa7bf1a2ea92e0153cd7d5cbd0f1aac39ca05dfabc61663
 """AC-PROV-010: both manifest copies written by write_provenance are byte-identical."""
 
 import json

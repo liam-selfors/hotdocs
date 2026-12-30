@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:481061aa11a686a08d09202677f52a9e062539966e1a5d877c24e5d2700998a8
+# hotdocs-criterion: sha256:4dfcb1ac08eda6d7bc7a001698f1a5232c80ebc9e44a0b6c8da7491d165a2ded
 """AC-PROV-029 (covers R-PROV-024): schemas/manifest.schema.json reports
 exactly the expected errors for broken `assets` and `drivers` entries."""
 

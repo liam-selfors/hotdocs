@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4549d8c444112f95d3421f06ef9af66b8c242f604eacbd2228576bebb55aff05
+# hotdocs-criterion: sha256:b6391d67d1a00bea8eee67a11d3f045a6c41cd029777fad968a9a9ab828de249
 """AC-PROV-007: license_scan and secret_scan are always populated (R-PROV-007).
 
 Given a clean LicenseScanResult and a clean SecretScanResult,

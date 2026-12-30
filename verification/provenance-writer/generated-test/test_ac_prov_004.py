@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:61f1320494b55815bcacd0420d02fac1b859d14f213d73f730d5491162be27f7
+# hotdocs-criterion: sha256:33c09cbf9c4ab2626c65ea860eb674a496615ce5f850d759757bab29e94484ee
 """AC-PROV-004: Given ProvenanceInputs with provenance_hit true,
 when write_provenance runs, then the manifest's provenance_hit is true.
 

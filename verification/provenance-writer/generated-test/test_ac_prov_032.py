@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5e3a4cfa51026798891a867d5016f04ab5e0e00a0dd0c762397433eb749d5e47
+# hotdocs-criterion: sha256:abec8ea9b8c081f727289cf149dff050bb1dde05ea0da36bbcb953281de0a22e
 """AC-PROV-032 (covers R-PROV-027): every manifest write_provenance writes
 carries indirect_code and testing_hash copied unchanged from the inputs, or
 null when absent, and validates against schemas/manifest.schema.json."""

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9cfbe0642c3d4ec578258663d1d351a3fb221d9ca45601c6e8b8b2fe2e4fa157
+# hotdocs-criterion: sha256:ea712f89cb7f0dc2f0af72dc00ac80e3b56e32c7ebcd2d0daa0e2ca2114dad50
 """AC-PROV-028: schemas/manifest.schema.json reports exactly the expected
 errors for generation and attempt_history shape violations (R-PROV-024)."""
 

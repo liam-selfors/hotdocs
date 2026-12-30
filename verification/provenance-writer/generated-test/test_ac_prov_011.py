@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5fbe425a8a125b66e5c062ddb3ed0ccca411430730134db35952644559f50261
+# hotdocs-criterion: sha256:05f15dea059a5fb816daee5023076218a99a532c1891842ddf1e01bf15f8584f
 """AC-PROV-011: the written manifest is valid JSON whose top-level key set
 matches the provenance manifest schema exactly (R-PROV-011)."""
 

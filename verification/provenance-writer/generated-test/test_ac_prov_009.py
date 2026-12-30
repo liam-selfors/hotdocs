@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e6e931733fa3bf574bcf8769c0a6362aa39f18198931c4b08b9ff027ae6609fb
+# hotdocs-criterion: sha256:48e81dd81f23d3956b299316ce0dfc4f87a6d2bbbc477a7a30797881c1478fb6
 """AC-PROV-009: with provenance_hit true, write_provenance writes the
 verification_report / license_scan / secret_scan its inputs carry,
 verbatim and unchanged, and looks nothing up itself (R-PROV-009)."""

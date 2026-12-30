@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1abb94fe37dea4d4b27bb9e640c4bf71fef3dde8ed2c78fa6ae11c510511617a
+# hotdocs-criterion: sha256:7a7bca57358aa36296bf130d2523409be7f3948ed1ff677f6db20d66fe2430d0
 """AC-PROV-008: generated_at is this component's own write time, not an
 upstream component's internal timestamp (R-PROV-008)."""
 

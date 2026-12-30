@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9af161c1d0e7b2067f16626fde6c9a556497f028ccdb610865a9220599c1f621
+# hotdocs-criterion: sha256:a6b8b5ab48a3e109bd3a292fe9b3244f6c75ef02d546a852fe2fab9afec1f8d8
 """AC-PROV-024 (covers R-PROV-022): the manifest's assets and drivers are the
 verification_report's, copied verbatim, and [] when the report is null or
 has no such field."""

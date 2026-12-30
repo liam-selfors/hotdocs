@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4d89ed692b381a6a0c6ff7f2447925f095effc7fac19eaeeea11251d17b63fed
+# hotdocs-criterion: sha256:ed7635ddb7add582cb480adaa7de170bafe679a8f14511d9f4af900ceecd14b9
 """AC-PROV-023: every value write_provenance writes is first converted as
 specs/architecture/json-values.md gives, so a set, bytes, a Path or a slotted
 object in a failing criterion's failure_detail never makes the write raise

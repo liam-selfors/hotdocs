@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:4f5bd8c2c8f0fc536cbc1384eecc87c5d6d5ba574522d2f69093c8d03acf5352
+# hotdocs-criterion: sha256:13ff4635d2abafd571e69826219ae2c354628c741d09c3557b4bbbd575575974
 """AC-PROV-005: a failing VerificationReport is copied into the manifest in full.
 
 Covers: R-PROV-005

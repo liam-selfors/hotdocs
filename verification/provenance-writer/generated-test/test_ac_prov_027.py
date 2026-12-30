@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0e4f108abffe74bbf1d4b56b1aad02b62938108d6231afbfb19f86c7dcc6b939
+# hotdocs-criterion: sha256:0c5318e563da8fa671334b2f00d1439d07477ad87902993b22f753dff71e40b0
 """AC-PROV-027 (covers R-PROV-024): schemas/manifest.schema.json validates
 exactly the provenance manifest shape, place by place."""
 

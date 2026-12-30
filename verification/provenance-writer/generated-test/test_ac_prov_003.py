@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0eebb9868a6e7e65d5c1c0c50e68c614c9b8fe663101fb7c4885a2ae1e16a6e0
+# hotdocs-criterion: sha256:05d685383d62a5c2639dafcf65f81145f31608c9f21baecdb809911bfda7123b
 """AC-PROV-003: gate_versions holds exactly the gates' own reported versions.
 
 Given reported versions from cache-manager, criterion-compiler, and

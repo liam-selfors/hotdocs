@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:62ab609b950bf8cfef3e564e44005ce0e2053fae6e1ba756c588228eca68d0eb
+# hotdocs-criterion: sha256:59bfefdaee0604551fcd255a958ec749ad886d8c316ba7ce0d0cd842f8d19235
 import json
 import re
 from datetime import datetime, timezone

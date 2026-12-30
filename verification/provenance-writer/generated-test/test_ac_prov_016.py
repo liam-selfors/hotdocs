@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5decb689b560c3c90040dda4222324f068f8d9ae9275a668814debc428eb264b
+# hotdocs-criterion: sha256:fe049938f06b296137b146a9300c0bfdca66792f75d80965166e3b502ebd56d0
 """AC-PROV-016: nested scan results given as plain-attribute objects
 (types.SimpleNamespace, or any object exposing fields as attributes)
 are converted from their public, non-callable attributes."""

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:79a06814084842cb3a04ceb9508915e416ef8765576b0ab25f29059a6b1876eb
+# hotdocs-criterion: sha256:013430dc9cb9e1f02909d66caf72362435292827f2435725f42bf173f4db42b7
 import json
 
 import provenance_writer
