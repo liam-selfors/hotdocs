@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b61a51f04b091ccd24b407351caaf89873da49b8e51086a860d79b89299ac1ef
+# hotdocs-criterion: sha256:b5a99f8d85af7a539be93e45659f44f58197de8236dae0cc2a19aedfd41c817c
 """AC-SURF-002: dependency names are read from the syntax tree, per scope."""
 
 from pathlib import Path

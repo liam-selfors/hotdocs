@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3967e9981059affe2e36671dd059c93faf198ee045b1d1ec247cfd1966a92e5a
+# hotdocs-criterion: sha256:87f214fca29a431140c45262d0aad0dc03c5f7fddcdfc52d5d07941bdd9c7a67
 """AC-SURF-001: check_surface runs `import <module>` in a subprocess and
 reports a failing import as exactly one `import_error` finding."""
 

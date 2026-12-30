@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fb6e2f3b5e974a84e8c2c83b9c14ecd0d98ec5e56009fb84dc94f52102807bb0
+# hotdocs-criterion: sha256:196d816e127618225ccb126dab6104ddc15392d884b92f35904aaf54c2ced01f
 """AC-SURF-011: a guarded import keeps the name as the dependency, and the
 finding names the first use (files as strings, then the lowest line)."""
 

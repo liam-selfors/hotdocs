@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ae4cc37c4532dcf1bc98668414e260417e10a4248a9a2774a7646ebd0ac94c7d
+# hotdocs-criterion: sha256:17f47192ba9dd8ffa6a1a1bedc0321a71ea758efd93a63bd34936cade59f7979
 import sys
 from pathlib import Path
 

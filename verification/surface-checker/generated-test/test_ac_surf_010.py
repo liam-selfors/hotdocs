@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:590355ed2db529f78a1711cb4dc41ea9e4a1d7bbe6cb330a0e06ce2e3bb93302
+# hotdocs-criterion: sha256:79fbf92489f142c72bb5348a99b75b36593f66b0bf948f545e3c5d1f2a2b2357
 """AC-SURF-010: check_surface decides per scope whether a name is a dependency (R-SURF-008)."""
 
 from pathlib import Path
