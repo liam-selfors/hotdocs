@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:9d34a7f9f2b36781415d3c372468f9ffa35df186d9823248cb508ae66e1acb36
-"""AC-GRAPH-002: one edge per depends_on, realizes and uses_var relationship,
-sorted by from, then to, then kind."""
-
+# hotdocs-criterion: sha256:d3ac8129017b669eae9544b23a9782c696ee30bf953ffa53afb235ef5ddf479c
 from pathlib import Path
 
 import corpus_graph_builder
@@ -16,11 +13,11 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def component_md(comp_id, title, depends_on, realizes, uses_var):
+def component_md(slug, depends_on, realizes, uses_var):
     return (
         "---\n"
-        + "id: " + comp_id + "\n"
-        + "title: " + title + "\n"
+        + "id: comp-" + slug + "\n"
+        + "title: Component " + slug.upper() + "\n"
         + "status: draft\n"
         + "owners: [pipeline-team]\n"
         + "depends_on: [" + ", ".join(depends_on) + "]\n"
@@ -29,7 +26,7 @@ def component_md(comp_id, title, depends_on, realizes, uses_var):
         + "sealed: false\n"
         + "---\n"
         + "\n"
-        + "# " + title + "\n"
+        + "# Component " + slug + "\n"
         + "\n"
         + "## Purpose\n"
         + "\n"
@@ -37,7 +34,7 @@ def component_md(comp_id, title, depends_on, realizes, uses_var):
     )
 
 
-def simple_md(doc_id, title):
+def simple_doc(doc_id, title):
     return (
         "---\n"
         + "id: " + doc_id + "\n"
@@ -56,14 +53,14 @@ def build_fixture(repo_root):
     specs = repo_root / "specs"
     write(
         specs / "components" / "a" / "component.md",
-        component_md("comp-a", "Component A", ["comp-b"], ["P-ONE"], ["VAR-ONE"]),
+        component_md("a", ["comp-b"], ["P-ONE"], ["VAR-ONE"]),
     )
     write(
         specs / "components" / "b" / "component.md",
-        component_md("comp-b", "Component B", [], [], []),
+        component_md("b", [], [], []),
     )
-    write(specs / "product" / "P-ONE.md", simple_md("P-ONE", "Capability One"))
-    write(specs / "vars" / "VAR-ONE.md", simple_md("VAR-ONE", "Var One"))
+    write(specs / "product" / "one.md", simple_doc("P-ONE", "Capability One"))
+    write(specs / "vars" / "one.md", simple_doc("VAR-ONE", "Var One"))
 
 
 def normalize_edges(edges):
@@ -84,20 +81,20 @@ EXPECTED = [
 ]
 
 
-def test_ac_graph_002_edges_exact_and_sorted(tmp_path):
+def test_ac_graph_002_edges_one_per_relationship_sorted(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_fixture(repo_root)
 
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
 
-    edges = normalize_edges(field(graph, "edges"))
+    edges = normalize_edges(list(field(graph, "edges")))
     assert edges == EXPECTED
 
-    # The order is exactly the (from, to, kind) sort.
+    # Sorted by from, then to, then kind (plain Python string order).
     assert edges == sorted(edges, key=lambda e: (e["from"], e["to"], e["kind"]))
 
-    # The serialized form carries the same edges, each with only these keys.
+    # The dict form carries exactly the same edges, with no extra keys.
     as_dict = graph.to_dict()
     dict_edges = as_dict["edges"]
     assert [dict(e) for e in dict_edges] == EXPECTED

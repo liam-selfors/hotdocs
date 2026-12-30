@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:21c3bba962bd6381e7967062b969f198970fc8582c89bb59ad1fef957711175a",
+  "spec_bundle_hash": "sha256:7e0655f1193d5a462b4b3b2c54b676ed39cab36b05b1a70e03d93adff2e5c921",
   "spec_bundle_parts": {
-    "spec": "sha256:da00d8d4880b4be1fe9780c49ba212a3f2a1fbc6409a283bb47f0c4006ee20e9",
-    "dependency_code": "sha256:b7bc70882da7156505db3828f4392b39f65c1d9595cd8010829c29e9b2ba99d7"
+    "spec": "sha256:f416bc4f1ed393a55b176f5ab71e4519deb1e1b3e2ced61599300a3ce7092a78",
+    "dependency_code": "sha256:ca30e59cfa716979dd453b3bf8c0959b9f9e4748aef86103b8957bee789566fa"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:51:14Z",
+  "generated_at": "2026-12-30T15:15:41Z",
   "verification_run_id": "corpus-graph-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-graph-builder",
@@ -36,97 +36,193 @@
         "id": "AC-GRAPH-001",
         "covers": "R-GRAPH-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-002",
         "covers": "R-GRAPH-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-003",
         "covers": "R-GRAPH-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-004",
         "covers": "R-GRAPH-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-005",
         "covers": "R-GRAPH-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-006",
         "covers": "R-GRAPH-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-007",
         "covers": "R-GRAPH-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-008",
         "covers": "R-GRAPH-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-009",
         "covers": "R-GRAPH-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-010",
         "covers": "R-GRAPH-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-011",
         "covers": "R-GRAPH-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-012",
         "covers": "R-GRAPH-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-013",
         "covers": "R-GRAPH-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-014",
         "covers": "R-GRAPH-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-015",
         "covers": "R-GRAPH-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-GRAPH-016",
         "covers": "R-GRAPH-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -557,22 +653,22 @@
     "gen/corpus-graph-builder/corpus_graph_builder/__init__.py": "sha256:869a45c0e4a00dc794a387cf7a9e9458dcb4a4669f5c033c7c1b41de2ad68254",
     "gen/corpus-graph-builder/corpus_graph_builder/cli.py": "sha256:deb3f048d829364ce941f4db38ade80fc690ceeb388371ae62614fe02ff6065b",
     "gen/corpus-graph-builder/schemas/graph.schema.json": "sha256:f4521f4ff037014ba750cca4840df3699cafc729d4f510f6265a39cf94a78824",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_001.py": "sha256:95f1a8c6324337246d83ec1b2ccc96de24d49cb81090699349bed4ede8eed368",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_002.py": "sha256:0c7596b04c8192b4864bf0d57a0f239fe4a4e18a5f0173f7c41a7f3e25e82012",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_003.py": "sha256:0ff6c3f84835660302f6c37d2d0882529cd4b70fa9ebd4d18c8cecc1e6eea4fc",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_004.py": "sha256:879aa0d15691daf3975c1fe83080b59413336b66793683d7363f4927ab4c336e",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_005.py": "sha256:664a310bda8616faaf83581daf84d94d7619bcdce1720e223feb8e7295ec9a2d",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_006.py": "sha256:81a6188bd0f23ebf6ce23db533f89a323789c2d9d6bac7afa02969c5487b7269",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_007.py": "sha256:13b7273358d6321249cd4aec26d529d9e13378ddd69fca52efb694267024c699",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_008.py": "sha256:05573a4606d69b4c7cb5f6326c6749f355834f555b27d759df1de9a4e67f59ad",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_009.py": "sha256:45cfa48f00e3c564d2e0e8f81bc88d37e4fcecddd59bf092c99bb58d29c011db",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_010.py": "sha256:0fb2a5b5b466f456293a770cfbc9eea3d5651f51821dcf4c7bb85cbedf376679",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_011.py": "sha256:21189ae148c4612595a0726a6644c1eb7f3fe4590a6329e5a71764c5dc7d9097",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_012.py": "sha256:e630e56485fcc2c4b9c5ddc4b159460e43eb08063853872c91389eb96c05988f",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_013.py": "sha256:44eb233c8d21aac6fc0b39ceb605506cb65e3c11d61d34424b1413154b19b7d3",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_014.py": "sha256:2e07d11c2e2e21d733e12497aba78d84676d5e3fc160741909e685bb3812139b",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_015.py": "sha256:6ad1337983680b725d7b866fc4a60f7d795579b3d9522c7afd31c433cd1da21f",
-    "verification/corpus-graph-builder/generated-test/test_ac_graph_016.py": "sha256:cbbb1df13eb7be4d68be0644d0c7b4ff84f2acf517a51266ee2031de38708914"
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_001.py": "sha256:d31be67c2f4fe56cd7c6930a1beac44cb0596259493b5b9e13687f121ada4527",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_002.py": "sha256:9c30ed0f7a9b1c196c267dd2fd2f374a73044266b7139b789c275e47015fbe1f",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_003.py": "sha256:10bf9496369ae9f912ab1be0e386c76f227b9c386c4d99835f064690f1d10fcd",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_004.py": "sha256:64d4ef5705c3ea693bb49b3c76161b7aecacc153461225d148a48c13e4f66db0",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_005.py": "sha256:acb6d2c23f8d678500a901f8a36702366a322dd3ca3e418698a3eb020901bb91",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_006.py": "sha256:275ab3f76ca62785f2786c57868e3230038d0473faecdbd5e119659aed809d83",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_007.py": "sha256:8011c705d1f34d4c0e4c8c712922dbb654d97e43be0af033d5817d1bfa457b26",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_008.py": "sha256:507f1a7ae15111adbc672d19a3a7e2354915b6ddd454f89e8fa7e4785a59dd80",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_009.py": "sha256:f7fb65000a014727e9c6f743db2a7bc2a316304c63a93def67e438ada29b126f",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_010.py": "sha256:2053f0fb9a61d07c323dc9b766d4da33faea937eb1836b454d398f7eacffed90",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_011.py": "sha256:0a448935f3ce0bc00d6490713fb6185148eba7b125619c9727dd92ecabb97cde",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_012.py": "sha256:9a5cf1415fbd06e4afbcdf44e01e003bb45cc0ad62e62300b5a71ccebac1ef3d",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_013.py": "sha256:8c2fbd62c490eb885592c75b465c60c3b85ed7dd237a4c2cd1425e9cb2c7d881",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_014.py": "sha256:f98154daba3200f71b635e23c389a12800e1db0ad6c8a4eabc9bab38906eba7e",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_015.py": "sha256:54eed648eb642c41f16106eedd6d77d5305fccff009bac594c78a0d483645323",
+    "verification/corpus-graph-builder/generated-test/test_ac_graph_016.py": "sha256:d57b1ffbc1c4f47fa4a2587ea50be10cbbe5a70c347d87e6701d258664d28d09"
   },
   "depends_on": [
     "comp-graph-query-engine",
@@ -580,5 +676,26 @@
     "comp-provenance-writer",
     "comp-spec-linter",
     "comp-verifier-orchestrator"
-  ]
+  ],
+  "indirect_code": {
+    "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "criterion-compiler": "sha256:ca5a28f46a4b70aeb0197900d0ccf4ef88c4a8e936fee750ac3c1729fd620ccd",
+    "generator": "sha256:2db383de7f3e9e413ac6a90bddf47fa1425f0469ed28457c47d23b45c8db5a12",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "license-scanner": "sha256:cbbdc58fbbab5c9ea1bfc3912d69f4e7745c7bf7aace8a5e2a058c0ec127f34b",
+    "llm-endpoint": "sha256:eaa79f5f99d40fe932147a55a2ecbe12827f44aaaec341d0e393d62b23890a98",
+    "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "secret-scanner": "sha256:0bcac5430445909f8704ba2a0ba186542796f84fe1e2ef8b8bbdf61c559c90e8",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+    "test-author": "sha256:be10b45cc72784db3bb11bd01be8f196911f2cbf3fce17217bef5d488056397c",
+    "test-probe": "sha256:df69fb0eb242397fe8c0e85e67fb1ede7d75e2f54b88d9f4c596f4ba5340e4e4",
+    "test-supply": "sha256:7d732e9f52b223cdd5656474d5f9ab1cd76c964501483ad03787ff9f51d7c12a",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:2feff6bc04428b4a123d93d58c74adae1756d790ea87ae019b469cf9523c207e"
 }

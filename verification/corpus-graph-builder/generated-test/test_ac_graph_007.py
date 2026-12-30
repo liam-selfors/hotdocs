@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6c06fb82121c617da45ecf477b5a30897fb96db168d5a72511265ba4c7fb7b02
+# hotdocs-criterion: sha256:903ad97f9a1ff8c417ea9db9a495f66d1a2853249839c78b5e5ceff9a51eebc4
 import importlib
 import json
 from pathlib import Path
@@ -9,19 +9,14 @@ import corpus_graph_builder
 
 
 def _main():
-    cli = getattr(corpus_graph_builder, "cli", None)
-    if cli is not None and callable(getattr(cli, "main", None)):
-        return cli.main
-    if hasattr(corpus_graph_builder, "__path__"):
-        try:
-            mod = importlib.import_module("corpus_graph_builder.cli")
-            if callable(getattr(mod, "main", None)):
-                return mod.main
-        except ImportError:
-            pass
-    main = getattr(corpus_graph_builder, "main", None)
-    assert callable(main), "corpus_graph_builder exposes no main"
-    return main
+    try:
+        mod = importlib.import_module("corpus_graph_builder.cli")
+        fn = getattr(mod, "main", None)
+        if fn is not None:
+            return fn
+    except ImportError:
+        pass
+    return getattr(corpus_graph_builder, "main")
 
 
 def _write(path, text):
@@ -34,99 +29,85 @@ def _make_corpus(repo_root):
     _write(
         comp_dir / "component.md",
         "---\n"
-        "id: comp-a\n"
-        "title: Component A\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: []\n"
-        "uses_var: []\n"
-        "sealed: true\n"
-        "source_path: legacy/a/\n"
-        "---\n"
-        "\n"
-        "# Component A\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A small fixture component.\n",
+        + "id: comp-a\n"
+        + "title: Component A\n"
+        + "status: draft\n"
+        + "owners: [pipeline-team]\n"
+        + "depends_on: []\n"
+        + "realizes: []\n"
+        + "uses_var: []\n"
+        + "sealed: true\n"
+        + "source_path: legacy/a/\n"
+        + "---\n"
+        + "\n"
+        + "# Component A\n"
+        + "\n"
+        + "## Purpose\n"
+        + "\n"
+        + "A test component.\n",
     )
     _write(
         comp_dir / "requirements" / "R-A-001.md",
-        "# R-A-001\n"
-        "\n"
-        "**R-A-001** - The component MUST do a thing.\n",
+        "# R-A-001\n\n**R-A-001** \u2014 A MUST do a thing.\n",
     )
     _write(
         comp_dir / "acceptance" / "AC-A-001.md",
-        "# AC-A-001\n"
-        "\n"
-        "Covers: R-A-001\n"
-        "Kind: generated-test\n",
+        "# AC-A-001\n\nCovers: R-A-001\nKind: generated-test\n\n"
+        + "```gherkin\nGiven a thing\nWhen it runs\nThen it works\n```\n",
     )
-    return repo_root
 
 
-def _printed_path_matches(out, expected):
-    lines = [line.strip() for line in out.splitlines() if line.strip()]
-    assert lines, "nothing printed to stdout"
-    expected_resolved = expected.resolve()
-    for line in lines:
-        try:
-            if Path(line).resolve() == expected_resolved:
-                return True
-        except (OSError, ValueError):
-            pass
-        if line == str(expected) or line.endswith(str(expected)):
-            return True
-    return False
+def _graph_path(repo_root):
+    return repo_root / "verification" / "corpus-graph.json"
 
 
-def _assert_built(rc, repo_root, capsys):
-    out = capsys.readouterr().out
-    assert isinstance(rc, int)
+def _check_success(rc, capsys, repo_root):
+    captured = capsys.readouterr()
     assert rc == 0
-    graph_file = repo_root / "verification" / "corpus-graph.json"
+    graph_file = _graph_path(repo_root)
     assert graph_file.is_file()
-    json.loads(graph_file.read_text(encoding="utf-8"))
-    assert _printed_path_matches(out, graph_file), out
+    printed = captured.out.strip()
+    assert printed != ""
+    printed_path = (Path.cwd() / printed).resolve()
+    assert printed_path == graph_file.resolve()
+    data = json.loads(graph_file.read_text(encoding="utf-8"))
+    assert "comp-a" in data["nodes"]
 
 
-def test_build_with_each_repo_root_form_returns_0_writes_and_prints_path(
+def test_build_with_each_repo_root_form_returns_0_writes_and_prints(
     tmp_path, monkeypatch, capsys
 ):
-    repo_root = _make_corpus(tmp_path / "repo")
-    graph_file = repo_root / "verification" / "corpus-graph.json"
     main = _main()
-
-    other = tmp_path / "elsewhere"
-    other.mkdir()
-    monkeypatch.chdir(other)
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _make_corpus(repo_root)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
 
     capsys.readouterr()
     rc = main(["build", "--repo-root=" + str(repo_root)])
-    _assert_built(rc, repo_root, capsys)
+    _check_success(rc, capsys, repo_root)
 
-    graph_file.unlink()
+    _graph_path(repo_root).unlink()
     rc = main(["build", "--repo-root", str(repo_root)])
-    _assert_built(rc, repo_root, capsys)
+    _check_success(rc, capsys, repo_root)
 
-    graph_file.unlink()
+    _graph_path(repo_root).unlink()
     monkeypatch.chdir(repo_root)
     rc = main(["build"])
-    _assert_built(rc, repo_root, capsys)
-
-    assert not (other / "verification" / "corpus-graph.json").exists()
+    _check_success(rc, capsys, repo_root)
 
 
 def test_build_with_invalid_provenance_json_returns_1(tmp_path, monkeypatch):
-    repo_root = _make_corpus(tmp_path / "repo")
+    main = _main()
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    _make_corpus(repo_root)
     _write(repo_root / "verification" / "a" / ".provenance.json", "{not json")
     monkeypatch.chdir(tmp_path)
 
-    rc = _main()(["build", "--repo-root=" + str(repo_root)])
-
-    assert isinstance(rc, int)
+    rc = main(["build", "--repo-root=" + str(repo_root)])
     assert rc == 1
 
 
@@ -140,10 +121,12 @@ def test_build_with_invalid_provenance_json_returns_1(tmp_path, monkeypatch):
     ],
 )
 def test_usage_errors_return_2_without_raising(tmp_path, monkeypatch, argv):
-    repo_root = _make_corpus(tmp_path / "repo")
-    monkeypatch.chdir(repo_root)
-
-    rc = _main()(list(argv))
-
-    assert isinstance(rc, int)
+    main = _main()
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.chdir(workdir)
+    try:
+        rc = main(list(argv))
+    except BaseException as exc:  # noqa: BLE001
+        pytest.fail("main(" + repr(argv) + ") raised " + repr(exc))
     assert rc == 2
