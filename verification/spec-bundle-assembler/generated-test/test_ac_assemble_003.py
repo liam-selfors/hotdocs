@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8c40f6e97f9a3c208f0e812cf5798a84c372378f3769c7400d1df1b5a75dceab
+# hotdocs-criterion: sha256:5c423a5903285ccdf0783326be6d74d827acfb5c53a5a5c89dec990f06931068
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,71 +71,57 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-VAR_BODY_LINES = [
-    "# VAR-FOO-URL",
-    "",
-    "## Name",
-    "",
-    "Foo service URL, read as `VAR_FOO_URL`.",
-    "",
-    "## Type",
-    "",
-    "Type: url-string-zq7",
-    "",
-    "## Required",
-    "",
-    "Required: optional-mk4",
-    "",
-    "## Description",
-    "",
-    "The base URL foo calls to fetch doubling tables xv9.",
-    "",
-    "## Sensitivity",
-    "",
-    "Sensitivity: internal-pw2",
-]
+VAR_BODY = (
+    "\n"
+    "# VAR-FOO-URL\n"
+    "\n"
+    "Name: VAR-FOO-URL\n"
+    "\n"
+    "Type: string (a URL)\n"
+    "\n"
+    "Required: required\n"
+    "\n"
+    "Sensitivity: non-secret\n"
+    "\n"
+    "Description: the base URL foo reads its doubling service from.\n"
+)
+
+VAR_DOC = (
+    "---\n"
+    "id: VAR-FOO-URL\n"
+    "title: Foo URL\n"
+    "status: draft\n"
+    "owners: [team-a]\n"
+    "---\n"
+    + VAR_BODY
+)
 
 
-def test_ac_assemble_003_vars_holds_full_declaration(tmp_path, monkeypatch):
-    monkeypatch.delenv("VAR_FOO_URL", raising=False)
-    repo_root = tmp_path
-
-    var_body = "\n".join(VAR_BODY_LINES) + "\n"
-    var_doc = (
-        "---\n"
-        "id: VAR-FOO-URL\n"
-        "title: Foo URL\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "---\n"
-        "\n"
-        + var_body
-    )
-
+def test_ac_assemble_003_vars_field_holds_full_declaration(tmp_path):
+    repo_root = tmp_path / "repo"
     files = component_files("foo", extra_frontmatter="uses_var: [VAR-FOO-URL]\n")
-    files["specs/vars/VAR-FOO-URL.md"] = var_doc
+    files["specs/vars/VAR-FOO-URL.md"] = VAR_DOC
     write_fixture(repo_root, files)
 
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
 
     vars_field = field(bundle, "vars")
-    assert "VAR-FOO-URL" in vars_field, "vars lacks VAR-FOO-URL: " + repr(vars_field)
+    assert "VAR-FOO-URL" in vars_field
     content = vars_field["VAR-FOO-URL"]
     assert isinstance(content, str)
 
-    # The full declaration content: every non-empty line of the body is present.
-    for line in VAR_BODY_LINES:
-        if line.strip():
-            assert line.strip() in content, (
-                "declaration line " + repr(line) + " missing from vars content " + repr(content)
-            )
-
-    # Name, type, required/optional, description and sensitivity are all there.
-    for marker in ("url-string-zq7", "optional-mk4", "doubling tables xv9", "internal-pw2", "VAR_FOO_URL"):
-        assert marker in content
+    # The declaration's full content: its whole body, stripped.
+    assert VAR_BODY.strip() in content
+    for part in (
+        "Name: VAR-FOO-URL",
+        "Type: string (a URL)",
+        "Required: required",
+        "Sensitivity: non-secret",
+        "Description: the base URL foo reads its doubling service from.",
+    ):
+        assert part in content

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:76894cbf15981253904a60b8752b9ffc17377b59a73f3e2b5385dbe2e6ea1180
+# hotdocs-criterion: sha256:51e02085cf61f2957c80fcf0e260ea010eefc7104eb25ba69f3f2cf00dadcc2b
 import dataclasses
 import importlib.util
 import sys
@@ -66,7 +66,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,29 +74,21 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
 F = (
-    "---\n"
-    "id: arch-fix\n"
-    "title: Fix\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "---\n"
-    "\n"
-    "Fixture rules.\n"
+    "---\nid: arch-fix\ntitle: Fix\nstatus: draft\nowners: [team-a]\n"
+    "depends_on: []\n---\n\nFixture rules.\n"
 )
-
 TESTING = "Uses: `specs/architecture/fix.md`\n\nPlant X.\n"
 
 
 def all_strings(value):
-    """Every string reachable from a returned bundle's fields."""
     out = []
-    if isinstance(value, str):
-        out.append(value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        for f in dataclasses.fields(value):
+            out.extend(all_strings(getattr(value, f.name)))
     elif isinstance(value, dict):
         for k, v in value.items():
             out.extend(all_strings(k))
@@ -104,54 +96,48 @@ def all_strings(value):
     elif isinstance(value, (list, tuple, set)):
         for v in value:
             out.extend(all_strings(v))
-    elif dataclasses.is_dataclass(value) and not isinstance(value, type):
-        for f in dataclasses.fields(value):
-            out.extend(all_strings(getattr(value, f.name)))
-    elif value is None:
-        pass
-    else:
-        out.append(str(value))
+    elif isinstance(value, str):
+        out.append(value)
     return out
 
 
 def test_testing_includes_uses_documents_and_spec_bundle_excludes_them(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = tmp_path
     files = component_files("foo")
     files["specs/components/foo/testing.md"] = TESTING
     files["specs/architecture/fix.md"] = F
     write_fixture(repo_root, files)
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     expected = TESTING + "\n## Uses: specs/architecture/fix.md\n\n" + F
     assert field(bundle, "testing") == expected
 
     spec_bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    joined = "\n".join(all_strings(spec_bundle))
-    assert "Plant X." not in joined
-    assert "Fixture rules." not in joined
+    strings = all_strings(spec_bundle)
+    assert strings, "SpecBundle exposed no text fields"
+    for s in strings:
+        assert "Plant X." not in s
+        assert "Fixture rules." not in s
 
 
-def test_testing_is_empty_without_testing_md(tmp_path):
-    repo_root = tmp_path / "repo"
+def test_testing_empty_without_testing_md(tmp_path):
+    repo_root = tmp_path
     files = component_files("foo")
     files["specs/architecture/fix.md"] = F
     write_fixture(repo_root, files)
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     assert field(bundle, "testing") == ""
 
 
 def test_missing_uses_document_raises_precondition_failure(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = tmp_path
     files = component_files("foo")
-    files["specs/components/foo/testing.md"] = "Uses: `specs/architecture/missing.md`\n\nPlant X.\n"
-    files["specs/architecture/fix.md"] = F
+    files["specs/components/foo/testing.md"] = (
+        "Uses: `specs/architecture/missing.md`\n\nPlant X.\n"
+    )
     write_fixture(repo_root, files)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure):

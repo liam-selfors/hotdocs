@@ -36,10 +36,12 @@ checkout never reports the same version as a published release (#78).
   written from it stale for both. A stale test is replaced only once its
   new one is written, and generate says which new tests fail before it
   regenerates (D465, #135, #120).
-- After the upgrade, some components may show as not ready because their
-  tests are stale. Run `hotdocs generate <component-id>` for each one
-  listed. Records made before 0.1.0a10 are checked the slow way;
-  `hotdocs generate --reverify-only` refreshes them without a model.
+- Tests written by earlier versions stay current after the upgrade. Only
+  a component whose `testing.md` or `Uses:` file changed after its tests
+  were written now shows as not ready: run `hotdocs generate
+  <component-id>` for each one listed. Records made before 0.1.0a10 are
+  checked the slow way; `hotdocs generate --reverify-only` refreshes them
+  without a model.
 - `hotdocs verify` counts a component as ready when its record is up to
   date and only its environment can't be read here, for example with no
   container engine running, and says so in a note. An environment that

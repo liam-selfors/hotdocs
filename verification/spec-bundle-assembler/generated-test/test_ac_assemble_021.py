@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:42664a7712d70870d8ebb738a57e8d5cd10b2bd5bc1eadb20f083b178bc56ee4
+# hotdocs-criterion: sha256:cb9e3c7fe158864b43751ea6bd56d1366b60f2dd3262931cec9284d3d47bbd25
 import importlib.util
 import sys
 from pathlib import Path
@@ -67,11 +67,12 @@ def kind_javascript_files():
     raw = component_files("kind-javascript")
     out = {}
     for rel, text in raw.items():
-        rel = rel.replace("R-KIND-JAVASCRIPT", "R-KJS").replace("AC-KIND-JAVASCRIPT", "AC-KJS")
+        rel = rel.replace("R-KIND-JAVASCRIPT-001", "R-KJS-001").replace("AC-KIND-JAVASCRIPT-001", "AC-KJS-001")
         text = (
-            text.replace("R-KIND-JAVASCRIPT", "R-KJS")
-            .replace("AC-KIND-JAVASCRIPT", "AC-KJS")
-            .replace("Kind-javascript", "Kind javascript")
+            text.replace("R-KIND-JAVASCRIPT-001", "R-KJS-001")
+            .replace("AC-KIND-JAVASCRIPT-001", "AC-KJS-001")
+            .replace("title: Kind-javascript\n", "title: Kind javascript\n")
+            .replace("# Kind-javascript\n", "# Kind javascript\n")
         )
         out[rel] = text
     return out
@@ -96,18 +97,16 @@ def definition_text():
     return text
 
 
+ADAPTER_SOURCE = (
+    "KIND = \"javascript\"\n"
+    "\n"
+    "\n"
+    "def guidance():\n"
+    "    return {\"generator\": \"Generator guidance text.\\n\",\n"
+    "            \"test_author\": \"Test author guidance text.\\n\"}\n"
+)
+
 APP_JS_MD = "# app.js\n\n```\nexport function double(x)\n```\n"
-
-
-def adapter_source(generator_text):
-    return (
-        "KIND = " + repr("javascript") + "\n"
-        "\n"
-        "\n"
-        "def guidance():\n"
-        "    return {" + repr("generator") + ": " + repr(generator_text) + ",\n"
-        "            " + repr("test_author") + ": " + repr("Test author guidance text.\n") + "}\n"
-    )
 
 
 def build_project_kind_fixture(repo_root):
@@ -117,12 +116,13 @@ def build_project_kind_fixture(repo_root):
         extra_frontmatter="assets: [javascript:static/app.js]\n",
     )
     files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
-    files["specs/architecture/asset-kind-javascript.md"] = definition_text()
     files.update(kind_javascript_files())
+    files["specs/architecture/asset-kind-javascript.md"] = definition_text()
     write_fixture(repo_root, files)
     adapter = repo_root / "gen" / "kind-javascript" / "kind_javascript.py"
     adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text(adapter_source("Generator guidance text.\n"), encoding="utf-8")
+    adapter.write_text(ADAPTER_SOURCE, encoding="utf-8")
+    return adapter
 
 
 def lint_clean(repo_root):
@@ -136,17 +136,16 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_adapter_guidance_change_changes_hash(tmp_path):
+def test_adapter_change_changes_hash(tmp_path):
     repo_root = tmp_path / "repo"
-    build_project_kind_fixture(repo_root)
+    adapter = build_project_kind_fixture(repo_root)
     lint_clean(repo_root)
 
     first = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
 
-    adapter = repo_root / "gen" / "kind-javascript" / "kind_javascript.py"
-    text = adapter.read_text(encoding="utf-8")
-    assert "Generator guidance text." in text
-    adapter.write_text(text.replace("Generator guidance text.", "Other text."), encoding="utf-8")
+    source = adapter.read_text(encoding="utf-8")
+    assert "Generator guidance text." in source
+    adapter.write_text(source.replace("Generator guidance text.", "Other text."), encoding="utf-8")
 
     second = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
 
@@ -166,6 +165,7 @@ def test_asset_interface_change_changes_hash(tmp_path):
     text = asset_md.read_text(encoding="utf-8")
     assert "double" in text
     asset_md.write_text(text.replace("double", "triple"), encoding="utf-8")
+    lint_clean(repo_root)
 
     second = field(spec_bundle_assembler.assemble("comp-foo", repo_root), "spec_bundle_hash")
 

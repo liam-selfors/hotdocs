@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:1b6672fdbeef649f160a1079b498ca2210d1d582b38744bb7bb07a43b706d721
+# hotdocs-criterion: sha256:f968435047d5c46b2f6c05ca41db9ffde4a7896d376918fd8a36168a1c5524f7
+# AC-ASSEMBLE-010: dependency_context holds a dependency's Purpose only.
+import dataclasses
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +65,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,82 +73,75 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-RATIONALE_TEXT = "Lookups stay cache-first and fast because of `D13`.\n"
-
-
-def collect_strings(value, out):
+def _all_strings(value):
+    out = []
+    if value is None:
+        return out
     if isinstance(value, str):
         out.append(value)
     elif isinstance(value, dict):
         for k, v in value.items():
-            collect_strings(k, out)
-            collect_strings(v, out)
+            out.extend(_all_strings(k))
+            out.extend(_all_strings(v))
     elif isinstance(value, (list, tuple)):
         for v in value:
-            collect_strings(v, out)
+            out.extend(_all_strings(v))
+    else:
+        out.append(str(value))
+    return out
 
 
-BUNDLE_FIELDS = [
-    "component_id",
-    "spec_bundle_hash",
-    "spec",
-    "interface",
-    "constraints",
-    "dependency_interfaces",
-    "dependency_context",
-    "dependency_usage",
-    "vars",
-    "glossary",
-    "hint_code",
-    "spec_bundle_parts",
-    "indirect_code",
-    "testing_hash",
-]
+def _field_names(bundle):
+    if isinstance(bundle, dict):
+        return list(bundle.keys())
+    if dataclasses.is_dataclass(bundle):
+        return [f.name for f in dataclasses.fields(bundle)]
+    return [
+        "component_id", "spec_bundle_hash", "spec", "interface", "constraints",
+        "dependency_interfaces", "dependency_context", "dependency_usage", "vars",
+        "glossary", "hint_code", "spec_bundle_parts", "indirect_code", "testing_hash",
+    ]
 
 
-def test_ac_assemble_010_dependency_context_is_purpose_only(tmp_path):
+RATIONALE_SENTENCE = "Caching was chosen to avoid recomputation, per D13."
+
+
+def test_dependency_context_is_purpose_only(tmp_path):
     repo_root = tmp_path / "repo"
     files = {}
     files.update(component_files("bar", purpose="Caches results."))
     files.update(component_files("baz", depends_on="[comp-bar]"))
-    files["specs/components/bar/component.md"] += (
-        "\n## Rationale\n\n" + RATIONALE_TEXT
-    )
     files["specs/decisions/D13.md"] = (
         "---\n"
         "id: D13\n"
-        "title: Cache first\n"
+        "title: Cache results\n"
         "status: draft\n"
         "owners: [team-a]\n"
         "---\n"
         "\n"
         "# D13\n"
         "\n"
-        "Results are cached first.\n"
+        "Results are cached.\n"
     )
     write_fixture(repo_root, files)
 
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    bar_md = repo_root / "specs" / "components" / "bar" / "component.md"
+    with bar_md.open("a", encoding="utf-8") as fh:
+        fh.write("\n## Rationale\n\n" + RATIONALE_SENTENCE + "\n")
+
+    _lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-baz", repo_root)
 
     dependency_context = field(bundle, "dependency_context")
     assert dependency_context["comp-bar"] == "Caches results."
 
-    strings = []
-    for name in BUNDLE_FIELDS:
-        try:
-            value = field(bundle, name)
-        except (KeyError, AttributeError):
-            continue
-        collect_strings(value, strings)
-
-    for text in strings:
-        assert "D13" not in text, text
-        assert "Rationale" not in text, text
-        assert "cache-first" not in text, text
-        assert "Lookups stay" not in text, text
+    for name in _field_names(bundle):
+        for text in _all_strings(field(bundle, name)):
+            assert "D13" not in text, (name, text)
+            assert RATIONALE_SENTENCE not in text, (name, text)
+            assert "avoid recomputation" not in text, (name, text)
+            assert "## Rationale" not in text, (name, text)

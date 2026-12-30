@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1ef131b4d2ea2226e652817c547685c894b2f5acd1fd2e059e6b6a18e1993656
+# hotdocs-criterion: sha256:d9e4f7bc82e51687e02adcd7ef27dd5755999e67832fa7b38ba695fd1e6fa695
 import dataclasses
 import importlib.util
 import sys
@@ -64,7 +64,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _lint_clean(repo_root):
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -75,13 +75,13 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def _field_names(bundle):
+def field_names(bundle):
     if dataclasses.is_dataclass(bundle):
         return [f.name for f in dataclasses.fields(bundle)]
     return list(bundle.keys())
 
 
-def _all_text(value):
+def all_strings(value):
     out = []
     if value is None:
         return out
@@ -90,43 +90,47 @@ def _all_text(value):
     elif isinstance(value, dict):
         for k, v in value.items():
             out.append(str(k))
-            out.extend(_all_text(v))
+            out.extend(all_strings(v))
     elif isinstance(value, (list, tuple, set)):
         for v in value:
-            out.extend(_all_text(v))
+            out.extend(all_strings(v))
     else:
         out.append(str(value))
     return out
 
 
-def test_ac_assemble_001(tmp_path):
+def test_ac_assemble_001_cold_bundle_has_spec_interface_constraints_and_no_acceptance(tmp_path):
     repo_root = tmp_path
     write_fixture(repo_root, component_files("foo"))
-    _lint_clean(repo_root)
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
 
-    spec = field(bundle, "spec")
-    interface = field(bundle, "interface")
-    constraints = field(bundle, "constraints")
+    assert field(bundle, "component_id") == "comp-foo"
 
-    # spec: component.md body + requirements/ content
+    spec = field(bundle, "spec")
+    assert isinstance(spec, str)
     assert "Foo doubles a number." in spec
+    assert "## Purpose" in spec
     assert "`foo(x)` MUST return `2 * x`." in spec
-    # interface content
+    assert "R-FOO-001" in spec
+
+    interface = field(bundle, "interface")
+    assert isinstance(interface, str)
     assert "foo(x: int) -> int" in interface
-    # constraints content
+    assert "# Library" in interface
+
+    constraints = field(bundle, "constraints")
+    assert isinstance(constraints, str)
+    assert "# Constraints" in constraints
     assert "None." in constraints
 
-    # cold mode: no hint code
     assert field(bundle, "hint_code") is None
 
-    names = _field_names(bundle)
+    names = field_names(bundle)
     for name in names:
-        lowered = name.lower()
-        assert "acceptance" not in lowered, name
-        assert "criteri" not in lowered, name
-        assert "fixture" not in lowered, name
+        assert "acceptance" not in name.lower()
+        assert "criteri" not in name.lower()
 
     acceptance_markers = [
         "AC-FOO-001",
@@ -135,9 +139,8 @@ def test_ac_assemble_001(tmp_path):
         "Then it returns 4",
         "Kind: generated-test",
         "Covers: R-FOO-001",
-        "```gherkin",
     ]
     for name in names:
-        for text in _all_text(field(bundle, name)):
+        for text in all_strings(field(bundle, name)):
             for marker in acceptance_markers:
                 assert marker not in text, (name, marker)

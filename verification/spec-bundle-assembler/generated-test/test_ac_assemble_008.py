@@ -1,4 +1,14 @@
-# hotdocs-criterion: sha256:a0030e33556e3c9d97a597508b1a960c9b5fb0f7e23832cd5d8238019f375e30
+# hotdocs-criterion: sha256:16cc26dd43de11982b9b16550cfc6f37c14e308a00dc1c37129f0cc12a48ab2f
+"""AC-ASSEMBLE-008: hint mode adds gen/<component>/ content as hint_code.
+
+Given a component with existing gen/<component>/ content
+When assemble runs in hint mode for that component
+Then hint_code contains that content, keyed by relative path, every
+  other field except spec_bundle_hash and spec_bundle_parts matches what
+  cold mode produces, and spec_bundle_hash and spec_bundle_parts' spec
+  differ from cold mode's.
+"""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +73,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -89,40 +99,39 @@ OTHER_FIELDS = [
 ]
 
 
-def test_hint_mode_adds_gen_content_as_hint_code(tmp_path):
+def test_ac_assemble_008_hint_mode_adds_gen_content_as_hint_code(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     write_fixture(repo_root, component_files("foo"))
 
-    gen_dir = repo_root / "gen" / "foo"
-    gen_dir.mkdir(parents=True, exist_ok=True)
-    code_text = 'def foo(x):\n    """Double x."""\n    return 2 * x\n'
-    helper_text = "HELPER = 'hint-marker-7f3a'\n"
-    (gen_dir / "foo.py").write_text(code_text, encoding="utf-8")
-    (gen_dir / "helper.py").write_text(helper_text, encoding="utf-8")
+    gen_files = {
+        "foo.py": 'def foo(x):\n    """Double x."""\n    return 2 * x\n',
+        "helpers/util.py": "def helper():\n    return 'help'\n",
+    }
+    for rel, text in gen_files.items():
+        path = repo_root / "gen" / "foo" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
 
-    lint_clean(repo_root)
+    _lint_clean(repo_root)
 
     cold = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
     hint = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="hint")
 
-    # hint_code holds gen/foo/ content keyed by relative path
+    # Cold mode carries no hint_code.
     assert field(cold, "hint_code") is None
-    hint_code = field(hint, "hint_code")
-    assert isinstance(hint_code, dict)
-    assert hint_code.get("foo.py") == code_text
-    assert hint_code.get("helper.py") == helper_text
 
-    # Every other field except the hash and parts matches cold mode
+    # Hint mode carries the gen/foo/ content, keyed by relative path.
+    hint_code = field(hint, "hint_code")
+    assert hint_code is not None
+    normalized = {str(k).replace("\\", "/"): v for k, v in dict(hint_code).items()}
+    assert normalized == gen_files
+
+    # Every other field matches cold mode's.
     for name in OTHER_FIELDS:
         assert field(hint, name) == field(cold, name), name
 
-    # The hint content is never merged into the cold fields
-    for name in ("spec", "interface", "constraints", "glossary"):
-        assert "hint-marker-7f3a" not in field(hint, name), name
-
-    # spec_bundle_hash and spec_bundle_parts' spec differ from cold mode's
+    # The hash and the spec part differ, since hint mode hashes mode and gen/foo/.
     assert field(hint, "spec_bundle_hash") != field(cold, "spec_bundle_hash")
-    hint_parts = field(hint, "spec_bundle_parts")
     cold_parts = field(cold, "spec_bundle_parts")
-    assert hint_parts["spec"] != cold_parts["spec"]
+    hint_parts = field(hint, "spec_bundle_parts")
+    assert cold_parts["spec"] != hint_parts["spec"]

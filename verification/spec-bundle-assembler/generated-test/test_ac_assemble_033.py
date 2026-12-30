@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6b40075a0cd99bbe95784c4e9392824248180b1bee214f6a49082bae6e5e464c
+# hotdocs-criterion: sha256:3824c22908389970f07187829b6d46bca1f2e027f002b3f45219abcfc1913c32
 import importlib.util
 import re
 import sys
@@ -75,7 +75,7 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-HASH_RE = re.compile(r"sha256:[0-9a-f]{64}")
+HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 def test_ac_assemble_033(tmp_path):
@@ -85,31 +85,32 @@ def test_ac_assemble_033(tmp_path):
     files.update(component_files("bar", depends_on="[comp-foo]"))
     files.update(component_files("baz", depends_on="[comp-bar]"))
     files.update(component_files("qux", depends_on="[comp-baz]"))
-    for slug in ("foo", "bar", "baz", "qux"):
-        files["legacy/" + slug + "/" + slug + ".py"] = "X = 1\n"
     write_fixture(repo_root, files)
+    for slug in ("foo", "bar", "baz", "qux"):
+        code = repo_root / "legacy" / slug / (slug + ".py")
+        code.parent.mkdir(parents=True, exist_ok=True)
+        code.write_text("X = 1\n", encoding="utf-8")
 
     _lint_clean(repo_root)
 
     b = spec_bundle_assembler.assemble("comp-qux", repo_root)
-    ind = dict(field(b, "indirect_code"))
-    assert sorted(ind) == ["bar", "foo"]
-    for value in ind.values():
+    indirect = dict(field(b, "indirect_code"))
+    assert sorted(indirect) == ["bar", "foo"]
+    for value in indirect.values():
         assert isinstance(value, str)
-        assert HASH_RE.fullmatch(value), value
+        assert HASH_RE.match(value), value
 
     (repo_root / "legacy" / "foo" / "foo.py").write_text("X = 2\n", encoding="utf-8")
     b2 = spec_bundle_assembler.assemble("comp-qux", repo_root)
-    ind2 = dict(field(b2, "indirect_code"))
-    assert sorted(ind2) == ["bar", "foo"]
-    assert ind2["foo"] != ind["foo"]
-    assert ind2["bar"] == ind["bar"]
+    indirect2 = dict(field(b2, "indirect_code"))
+    assert indirect2["foo"] != indirect["foo"]
+    assert indirect2["bar"] == indirect["bar"]
     assert field(b2, "spec_bundle_hash") == field(b, "spec_bundle_hash")
     assert dict(field(b2, "spec_bundle_parts")) == dict(field(b, "spec_bundle_parts"))
 
     (repo_root / "legacy" / "foo" / ".provenance.json").write_text("{}", encoding="utf-8")
     b3 = spec_bundle_assembler.assemble("comp-qux", repo_root)
-    assert dict(field(b3, "indirect_code")) == ind2
+    assert dict(field(b3, "indirect_code")) == indirect2
 
     b_baz = spec_bundle_assembler.assemble("comp-baz", repo_root)
     assert sorted(dict(field(b_baz, "indirect_code"))) == ["foo"]

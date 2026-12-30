@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:245360c32751920a638cb56887fee7b6fa59506281fc7d026657caf43d50d99b
+# hotdocs-criterion: sha256:57532c3d3f4183fb40f435dec00391e5b9932df8617f256e296b05a36b1f4f7a
 import importlib.util
 import sys
 from pathlib import Path
@@ -67,12 +67,6 @@ def _tool_gen():
     return next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
 
 
-def _has_module(gen, slug):
-    base = gen / slug
-    module_name = slug.replace("-", "_")
-    return (base / (module_name + ".py")).is_file() or (base / module_name / "__init__.py").is_file()
-
-
 def _lint_clean(repo_root):
     gen = _tool_gen()
     base = gen / "spec-linter"
@@ -84,40 +78,33 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_017_no_gen_dir_falls_back_to_tool_root(tmp_path):
+def test_ac_assemble_017_falls_back_to_tool_root_without_gen(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     write_fixture(repo_root, component_files("foo"))
-    gen_dir = repo_root / "gen"
-    assert not gen_dir.exists()
 
-    # The tool root carries the two dependencies the fallback must find.
+    # The tool root provides both dependencies the fallback must find.
     tool_gen = _tool_gen()
-    assert _has_module(tool_gen, "spec-linter")
-    assert _has_module(tool_gen, "graph-query-engine")
+    assert (tool_gen / "spec-linter").is_dir()
+    assert (tool_gen / "graph-query-engine").is_dir()
 
+    assert not (repo_root / "gen").exists()
     _lint_clean(repo_root)
-    assert not gen_dir.exists()
+    assert not (repo_root / "gen").exists()
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
     assert field(bundle, "component_id") == "comp-foo"
-    spec_text = field(bundle, "spec")
-    assert "R-FOO-001" in spec_text
-    assert "MUST return `2 * x`" in spec_text
     assert "foo(x: int) -> int" in field(bundle, "interface")
-    assert "None." in field(bundle, "constraints")
+    assert "MUST return `2 * x`" in field(bundle, "spec")
     assert "a test term" in field(bundle, "glossary")
-    assert field(bundle, "spec_bundle_hash").startswith("sha256:")
-    assert not gen_dir.exists()
+    assert field(bundle, "dependency_interfaces") == {}
 
-    cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert field(cbundle, "component_id") == "comp-foo"
-    assert field(cbundle, "criterion_id") == "AC-FOO-001"
-    assert field(cbundle, "covers") == "R-FOO-001"
-    assert "Given x = 2" in field(cbundle, "criterion_text")
-    assert "Then it returns 4" in field(cbundle, "criterion_text")
-    assert "MUST return `2 * x`" in field(cbundle, "requirement_text")
-    assert "foo(x: int) -> int" in field(cbundle, "interface")
-    assert "a test term" in field(cbundle, "glossary")
+    criterion = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+    assert field(criterion, "component_id") == "comp-foo"
+    assert field(criterion, "criterion_id") == "AC-FOO-001"
+    assert field(criterion, "covers") == "R-FOO-001"
+    assert "Given x = 2" in field(criterion, "criterion_text")
+    assert "MUST return `2 * x`" in field(criterion, "requirement_text")
+    assert "foo(x: int) -> int" in field(criterion, "interface")
 
-    assert not gen_dir.exists()
+    assert not (repo_root / "gen").exists()

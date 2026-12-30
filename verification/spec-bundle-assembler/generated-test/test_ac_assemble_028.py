@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f431eb4ee857e62585d409ed633f88fa4c72e84e4d27ef2555eb196e711ff0d9
+# hotdocs-criterion: sha256:fa1289947f73de19a834bdd87fd0e0c808c9a5ac13909c8bcde7385e382b2855
 import importlib.util
 import sys
 from pathlib import Path
@@ -74,63 +74,56 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-BAR_MARKER = "barmarkerfunction(x: int) -> Zebra"
-APPLE_MARKER = "APPLE-SECTION-BODY-TEXT"
-ZEBRA_MARKER = "ZEBRA-SECTION-BODY-TEXT"
+BAR_LIBRARY = (
+    "# Library\n"
+    "\n"
+    "BARLIBRARYTEXT\n"
+    "\n"
+    "```\n"
+    "bar_zebra() -> Zebra\n"
+    "```\n"
+    "\n"
+    "It also returns an Apple from bar_apple.\n"
+)
+
+ZEBRA_DATA = "# `Zebra`\n\nZEBRABODYTEXT\n"
+APPLE_DATA = "# `Apple`\n\nAPPLEBODYTEXT\n"
 
 
 def build(repo_root):
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar]"))
-    files.update(component_files("bar", purpose="Bar returns records."))
-    files.update(component_files("baz", purpose="Baz owns record types."))
-    files["specs/components/bar/interface/library.md"] = (
-        "# Library\n"
-        "\n"
-        "```\n"
-        + BAR_MARKER + "\n"
-        "```\n"
-        "\n"
-        "Returns a Zebra record.\n"
-        "\n"
-        "Each Zebra lists one Apple.\n"
-    )
-    files["specs/components/baz/interface/data/Zebra.md"] = (
-        "# `Zebra`\n"
-        "\n"
-        + ZEBRA_MARKER + "\n"
-    )
-    files["specs/components/baz/interface/data/Apple.md"] = (
-        "# `Apple`\n"
-        "\n"
-        + APPLE_MARKER + "\n"
-    )
+    bar = component_files("bar")
+    bar["specs/components/bar/interface/library.md"] = BAR_LIBRARY
+    files.update(bar)
+    baz = component_files("baz")
+    baz["specs/components/baz/interface/data/Zebra.md"] = ZEBRA_DATA
+    baz["specs/components/baz/interface/data/Apple.md"] = APPLE_DATA
+    files.update(baz)
     write_fixture(repo_root, files)
 
 
 def check_entry(entry):
     assert isinstance(entry, str)
-    assert BAR_MARKER in entry
-    assert APPLE_MARKER in entry
-    assert ZEBRA_MARKER in entry
-    bar_at = entry.index(BAR_MARKER)
-    apple_at = entry.index(APPLE_MARKER)
-    zebra_at = entry.index(ZEBRA_MARKER)
-    assert bar_at < apple_at < zebra_at
-    # comp-bar's own content comes before any appended type's heading
-    head = entry[:apple_at]
-    assert "Each Zebra lists one Apple." in head
-    apple_heading_region = entry[entry.index("Each Zebra lists one Apple.") + len("Each Zebra lists one Apple."):apple_at]
-    assert "Apple" in apple_heading_region
-    assert "comp-baz" in apple_heading_region
-    zebra_heading_region = entry[apple_at + len(APPLE_MARKER):zebra_at]
-    assert "Zebra" in zebra_heading_region
-    assert "comp-baz" in zebra_heading_region
+    bar_idx = entry.find("BARLIBRARYTEXT")
+    apple_idx = entry.find("APPLEBODYTEXT")
+    zebra_idx = entry.find("ZEBRABODYTEXT")
+    assert bar_idx != -1, entry
+    assert apple_idx != -1, entry
+    assert zebra_idx != -1, entry
+    # comp-bar's own content first
+    assert entry.lstrip().startswith(BAR_LIBRARY.strip()), entry
+    assert bar_idx < apple_idx < zebra_idx, entry
+    # Apple's section precedes Zebra's section, both after bar's content
+    own_end = entry.find(BAR_LIBRARY.strip()) + len(BAR_LIBRARY.strip())
+    appended = entry[own_end:]
+    assert appended.find("APPLEBODYTEXT") < appended.find("ZEBRABODYTEXT"), entry
+    # labeled with the real owner
+    assert "comp-baz" in appended, entry
 
 
 def test_ac_assemble_028(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     build(repo_root)
     lint_clean(repo_root)
 

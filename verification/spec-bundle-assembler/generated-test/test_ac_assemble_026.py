@@ -1,9 +1,13 @@
-# hotdocs-criterion: sha256:f83130651993652d0fa22f6546f88061b0b45396c8960581f21cdf79196fb734
+# hotdocs-criterion: sha256:e04722a68ddda22e42f2ebb636accc721b78dd31eb38a305fcd53244e53da31a
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -59,11 +63,7 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def lint_fixture(repo_root):
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -90,11 +90,11 @@ def build_corpus(repo_root):
     write_fixture(repo_root, files)
 
 
-def test_ac_assemble_026(tmp_path):
+def test_ac_assemble_026_context_interfaces(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)
-    lint_fixture(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble_criterion("comp-top", "AC-TOP-001", repo_root)
     deps = field(bundle, "dependency_interfaces")

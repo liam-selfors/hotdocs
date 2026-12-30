@@ -1,9 +1,13 @@
-# hotdocs-criterion: sha256:e19f164f9f56930e5aabc2265f5adbd3fd7742121dc4f973c0b75238e0fa85b1
+# hotdocs-criterion: sha256:dcdff58785b2b2848a10f9d24eb976ec730d608a1d251abaf872fc99f7a11c1a
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
+
+
+GLOSSARY_TEXT = "\n# Glossary\n\n- **Foo** — a  test term.\n\n- **Bar** — another.\n\n"
+EXPECTED = "# Glossary\n\n- **Foo** — a  test term.\n\n- **Bar** — another."
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -63,7 +67,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_spec_linter():
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,67 +75,20 @@ def _load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
-
-
-def _assert_lint_clean(repo_root):
-    spec_linter = _load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def _assert_glossary_matches(bundle, repo_root):
-    text = (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8")
-    glossary = field(bundle, "glossary")
-    assert isinstance(glossary, str)
-    # The full current content of specs/glossary.md, exactly (allowing only
-    # the documented stripping of a document body's surrounding whitespace).
-    assert glossary in (text, text.strip()), (glossary, text)
-    assert glossary.strip() == text.strip()
-
-
-def test_glossary_equals_current_glossary_for_any_component(tmp_path):
-    repo_root = tmp_path / "repo"
-    files = dict(component_files("foo"))
-    files.update(component_files("baz", depends_on="[comp-foo]"))
+def test_glossary_field_is_stripped_but_inner_whitespace_kept(tmp_path):
+    repo_root = tmp_path
+    files = component_files("foo")
+    files["specs/glossary.md"] = GLOSSARY_TEXT
     write_fixture(repo_root, files)
-    _assert_lint_clean(repo_root)
+    assert (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8") == GLOSSARY_TEXT
 
-    for component_id in ("comp-foo", "comp-baz"):
-        bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        _assert_glossary_matches(bundle, repo_root)
-        assert "**Foo** — a test term." in field(bundle, "glossary")
-
-
-def test_glossary_reflects_changed_glossary_content(tmp_path):
-    repo_root = tmp_path / "repo"
-    write_fixture(repo_root, component_files("foo"))
-    _assert_lint_clean(repo_root)
-
-    first = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    _assert_glossary_matches(first, repo_root)
-
-    new_text = (
-        "# Glossary\n"
-        "\n"
-        "- **Foo** — a test term.\n"
-        "- **Widget** — a second, newly added term\n"
-        "  that spans two lines.\n"
-    )
-    (repo_root / "specs" / "glossary.md").write_text(new_text, encoding="utf-8")
-    _assert_lint_clean(repo_root)
-
-    second = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    _assert_glossary_matches(second, repo_root)
-    assert "**Widget** — a second, newly added term\n  that spans two lines." in field(second, "glossary")
-    assert field(second, "glossary") != field(first, "glossary")
-
-
-def test_glossary_is_also_readable_as_mapping(tmp_path):
-    repo_root = tmp_path / "repo"
-    write_fixture(repo_root, component_files("foo"))
-    _assert_lint_clean(repo_root)
+    _lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    text = (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8")
-    assert bundle["glossary"] in (text, text.strip())
-    assert bundle.get("glossary") == bundle["glossary"]
+    crit = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+
+    assert field(bundle, "glossary") == EXPECTED
+    assert field(crit, "glossary") == EXPECTED

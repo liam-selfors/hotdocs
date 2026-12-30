@@ -1,13 +1,13 @@
 {
-  "spec_bundle_hash": "sha256:2c0bff47386d7f0e156bce7e31e3117f07c66d7dbb68cd331251c40bb29bf2ec",
+  "spec_bundle_hash": "sha256:9bf1d76e643737cde7ba282da193d13b4e079183a5e21a17039dc2d7f89d3b21",
   "spec_bundle_parts": {
-    "spec": "sha256:57d2ed63f15e0d49c30f8cbd7acbeee51390265c24453f1f03bbfe06861d61e4",
+    "spec": "sha256:02dd6cab43285b191fcb4364632d931783b96b5dcd4856cf26fbd5b50a24e9e0",
     "dependency_code": "sha256:bac558e4b3740157f6902b838a3035b707b1a86be9460d80468f5fd48e6b2d84"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
   "retry_feedback": [
-    "R-ASSEMBLE-004"
+    "R-ASSEMBLE-019"
   ],
   "generation": {
     "mode": "single",
@@ -25,7 +25,7 @@
       "retry_feedback": [],
       "error_category": null,
       "failed_requirements": [
-        "R-ASSEMBLE-004"
+        "R-ASSEMBLE-019"
       ],
       "transcript_sha256": null
     },
@@ -33,7 +33,7 @@
       "number": 2,
       "outcome": "passed",
       "retry_feedback": [
-        "R-ASSEMBLE-004"
+        "R-ASSEMBLE-019"
       ],
       "error_category": null,
       "failed_requirements": [],
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T15:43:41Z",
+  "generated_at": "2026-12-30T14:06:22Z",
   "verification_run_id": "spec-bundle-assembler-attempt-2",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -59,408 +59,210 @@
         "id": "AC-ASSEMBLE-001",
         "covers": "R-ASSEMBLE-001",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-002",
         "covers": "R-ASSEMBLE-002",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-003",
         "covers": "R-ASSEMBLE-003",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-004",
         "covers": "R-ASSEMBLE-004",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-005",
         "covers": "R-ASSEMBLE-005",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-006",
         "covers": "R-ASSEMBLE-006",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-007",
         "covers": "R-ASSEMBLE-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-008",
         "covers": "R-ASSEMBLE-008",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-009",
         "covers": "R-ASSEMBLE-009",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-010",
         "covers": "R-ASSEMBLE-010",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-011",
         "covers": "R-ASSEMBLE-011",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-012",
         "covers": "R-ASSEMBLE-001",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-013",
         "covers": "R-ASSEMBLE-009",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-014",
         "covers": "R-ASSEMBLE-012",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-015",
         "covers": "R-ASSEMBLE-013",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-016",
         "covers": "R-ASSEMBLE-014",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-017",
         "covers": "R-ASSEMBLE-015",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-018",
         "covers": "R-ASSEMBLE-009",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-019",
         "covers": "R-ASSEMBLE-016",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-020",
         "covers": "R-ASSEMBLE-016",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-021",
         "covers": "R-ASSEMBLE-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-022",
         "covers": "R-ASSEMBLE-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-023",
         "covers": "R-ASSEMBLE-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-024",
         "covers": "R-ASSEMBLE-017",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-025",
         "covers": "R-ASSEMBLE-005",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-026",
         "covers": "R-ASSEMBLE-018",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-027",
         "covers": "R-ASSEMBLE-007",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-028",
         "covers": "R-ASSEMBLE-013",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-029",
         "covers": "R-ASSEMBLE-019",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-030",
         "covers": "R-ASSEMBLE-019",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-031",
         "covers": "R-ASSEMBLE-019",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-032",
         "covers": "R-ASSEMBLE-020",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-033",
         "covers": "R-ASSEMBLE-021",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
         "result": "pass"
       },
       {
         "id": "AC-ASSEMBLE-034",
         "covers": "R-ASSEMBLE-022",
         "kind": "generated-test",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        },
+        "result": "pass"
+      },
+      {
+        "id": "AC-ASSEMBLE-035",
+        "covers": "R-ASSEMBLE-022",
+        "kind": "generated-test",
         "result": "pass"
       }
     ],
@@ -490,34 +292,35 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8482758620689655,
+    "mutation_score": 0.8580246913580247,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 145,
-    "mutation_killed": 123,
+    "mutation_mutants": 162,
+    "mutation_killed": 139,
     "mutation_survivors": [
-      "spec_bundle_assembler.py:171: False -> True",
-      "spec_bundle_assembler.py:227: True -> False",
-      "spec_bundle_assembler.py:551: i < len(args) -> i >= len(args)",
-      "spec_bundle_assembler.py:568: opts['--mode'] not in ('cold', 'hint') -> opts['--mode'] in ('cold', 'hint')",
-      "spec_bundle_assembler.py:570: opts['--format'] not in ('json', 'text') -> opts['--format'] in ('json', 'text')",
-      "spec_bundle_assembler.py:581: opts['--format'] == 'json' -> opts['--format'] != 'json'",
-      "spec_bundle_assembler.py:186: slug in seen or comp is None -> slug in seen and comp is None",
-      "spec_bundle_assembler.py:210: name.startswith('_') or not (inspect.isfunction(obj) or inspect.isclass(obj)) or (not (owner == module.__name__ or owner.startswith(module.__name__ + '.'))) -> name.startswith('_') and (not (inspect.isfunction(obj) or inspect.isclass(obj))) and (not (owner == module.__name__ or owner.startswith(module.__name__ + '.')))",
-      "spec_bundle_assembler.py:338: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
-      "spec_bundle_assembler.py:555: flag in opts -> flag not in opts",
-      "spec_bundle_assembler.py:273: len(bad) > 1 -> len(bad) <= 1",
-      "spec_bundle_assembler.py:547: argv is None -> argv is not None",
-      "spec_bundle_assembler.py:562: arg.startswith('-') or positional -> arg.startswith('-') and positional",
-      "spec_bundle_assembler.py:528: line.strip() == 'Kind: generated-test' -> line.strip() != 'Kind: generated-test'",
-      "spec_bundle_assembler.py:557: i == len(args) -> i != len(args)",
-      "spec_bundle_assembler.py:574: root / 'specs' / 'components' / _slug(component_id) / 'component.md' -> root / 'specs' / 'components' / _slug(component_id) * 'component.md'",
-      "spec_bundle_assembler.py:574: root / 'specs' / 'components' / _slug(component_id) -> root / 'specs' / 'components' * _slug(component_id)",
-      "spec_bundle_assembler.py:582: False -> True",
-      "spec_bundle_assembler.py:212: module.__name__ + '.' -> module.__name__ - '.'",
-      "spec_bundle_assembler.py:274: len(bad) - 1 -> len(bad) + 1",
-      "spec_bundle_assembler.py:574: root / 'specs' / 'components' -> root / 'specs' * 'components'",
-      "spec_bundle_assembler.py:574: root / 'specs' -> root * 'specs'"
+      "spec_bundle_assembler.py:156: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
+      "spec_bundle_assembler.py:157: _get(comp, 'interface_guarantees') or {} -> _get(comp, 'interface_guarantees') and {}",
+      "spec_bundle_assembler.py:241: True -> False",
+      "spec_bundle_assembler.py:650: i < len(args) -> i >= len(args)",
+      "spec_bundle_assembler.py:669: len(positional) > 1 -> len(positional) <= 1",
+      "spec_bundle_assembler.py:678: values['--format'] == 'json' -> values['--format'] != 'json'",
+      "spec_bundle_assembler.py:162: _get(data[k], 'body') or '' -> _get(data[k], 'body') and ''",
+      "spec_bundle_assembler.py:163: _get(guarantees[k], 'body') or '' -> _get(guarantees[k], 'body') and ''",
+      "spec_bundle_assembler.py:250: True -> False",
+      "spec_bundle_assembler.py:192: location / '__init__.py' -> location * '__init__.py'",
+      "spec_bundle_assembler.py:369: len(blocking) > 1 -> len(blocking) <= 1",
+      "spec_bundle_assembler.py:444: _get(comp, 'interface_data') or {} -> _get(comp, 'interface_data') and {}",
+      "spec_bundle_assembler.py:645: argv is None -> argv is not None",
+      "spec_bundle_assembler.py:654: flag not in allowed -> flag in allowed",
+      "spec_bundle_assembler.py:661: allowed[flag] is not None and value not in allowed[flag] -> allowed[flag] is not None or value not in allowed[flag]",
+      "spec_bundle_assembler.py:628: line.strip() == 'Kind: generated-test' -> line.strip() != 'Kind: generated-test'",
+      "spec_bundle_assembler.py:657: i + 1 == len(args) -> i + 1 != len(args)",
+      "spec_bundle_assembler.py:661: allowed[flag] is not None -> allowed[flag] is None",
+      "spec_bundle_assembler.py:661: value not in allowed[flag] -> value in allowed[flag]",
+      "spec_bundle_assembler.py:223: own + '.' -> own - '.'",
+      "spec_bundle_assembler.py:657: i + 1 -> i - 1",
+      "spec_bundle_assembler.py:679: False -> True",
+      "spec_bundle_assembler.py:370: len(blocking) - 1 -> len(blocking) + 1"
     ],
     "assets": [
       {
@@ -904,45 +707,48 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/spec-bundle-assembler/spec_bundle_assembler.py": "sha256:68f112dab600263803cfae96d3074ee66fd8abba8737db1b21b38924daf0fc98",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_001.py": "sha256:fb55efae70e9d68612075db38e14d5fff9a427fe76737583f42d3a70450342a5",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_002.py": "sha256:888c892341a7fc78bb7cd246515d60c3a8d9235ed9cd53ba40e5b900e1109104",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_003.py": "sha256:cddfa781f08820e346bc847536194d28b0e8afca79aa210b56505bf682350744",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_004.py": "sha256:4d9f3e5618415f953822cfd6fc6ffdfb59d8238c8bf11f6f9943a37b4973310e",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_005.py": "sha256:c42298abf356be2d58bd7a64b7d789c6126fd62fa99c58e230d6fa057808c15d",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_006.py": "sha256:322d2c0935ee3b7ce6e7f8b613d9b350e121344f8eafce8a7f277e1da8a2d0d9",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_007.py": "sha256:df65e31944db019bf361d097b5ff5ac0e300d435c93182e1eaa5271602fd00d6",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_008.py": "sha256:4739880d526b778677e87f41a6711019ebd90033bab3b7dc5250f4845d7526a9",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_009.py": "sha256:cd3ae0393f024d2269691c135ba18b748f23acefcfdeb0ccf0085880fa3e9e5a",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_010.py": "sha256:48d7fb149a48968f7e2e91c0b33328c63049793d239e7c546274a8f2eb773e04",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_011.py": "sha256:02f5d990bc9a8ca59c9ace443f86a2329d9af00ba1470ff6ce2c4889afc5320c",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_012.py": "sha256:0df5483abdf36ce8f3dc61a903cf2e28c55e6f868d9bf0230015aabb685150f3",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_013.py": "sha256:d4125aac815c00cdd4aa5bc9cdebeff85546dcd5292e44488e10300a5836ec71",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_014.py": "sha256:8ed97981350ab9e96e5658c38866793f3032e6971735d17a755099b6566a47a9",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_015.py": "sha256:7d91ffc15b336d996cc18c1fbbe7d8eda140a68a2c7839a3a4c425ea34cde7ae",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_016.py": "sha256:ffd116c95058c031ea477f9d52111c4f6c4da1bc9b70b3d7c7cf0dcbdded1fe1",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_017.py": "sha256:e7f2f5b8a811d1192902c45c73c610980e193952f7bd3b956c2d5371cd3e713c",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_018.py": "sha256:6b679ee31852dfc73a4bf8d5a293fa7452d262f5132bf7ff056cd819befdb245",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_019.py": "sha256:9b5632dd9ec7a3f33033cbd6c448c1d4dd3d1f224cfc494f2fccb31d5bde8354",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_020.py": "sha256:58f1cab20ab19e153d153da05821306cdf40c7af9f4530343583cd97767548a5",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_021.py": "sha256:b74e6717b3eccdf1b70279b52de879238e0c72611708407825b9fec21bc799bd",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_022.py": "sha256:ed962fc5337641a2b83283d1f4f40592a7989cce18784fb092900f092d762da5",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_023.py": "sha256:c942226803258744a5c388ec041de14aa37c308b9299c7a4b0a66ba17a716cf4",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_024.py": "sha256:dbfe498d9c6e49aed153bf33d842a102af3124a4bee40afe197e9b4a394cec12",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_025.py": "sha256:77e28a2e8415a57928bf9d55a2cd0d0cdf169bc28e816399e843d1af31b04bd3",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_026.py": "sha256:3f9cbcc6d208bbbed9e88b4d87d5f4aec7d28380ad8396f36e1ad2f1ad782ccc",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_027.py": "sha256:c4d5a6b3740010033f9ca4d16dd3d178a1c270be0c2fbff32ef32814d298d5f0",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_028.py": "sha256:f01ce1b67d327d7a772b9b90c26d19adc056799b51433198070d6d27382699fd",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_029.py": "sha256:4c28ccc92e5617c2de121a26b087e80b1da11a6120179f753dc023da7d2111c8",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_030.py": "sha256:2fb872dfa99b31a3ec5785af0aa8a20a4ad939fda0204bd92cb9c7a85302b5d8",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_031.py": "sha256:3594f67c53ad7a9f133d07fb33bfdebaa6b68861bb6a9efe030425a55a988e2b",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_032.py": "sha256:9b058b98408716ff2a30d2d23e6503b1c68e2f6f45226f93ba16779ceeda72c4",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_033.py": "sha256:d6bb6d3580d72f3e58cc3c0b375930be0ef07fcfc0fae2a40f0679a2d771fe31",
-    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_034.py": "sha256:b2153ae11ad0ccd5ac8243fd1eb364216dd482469fedded75e4379e074c49491"
+    "gen/spec-bundle-assembler/spec_bundle_assembler.py": "sha256:13966ee8896f92dcfc0152e4842692c3e6598b22f0aec8783298d3578b173b71",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_001.py": "sha256:c1d65c890f30d573359cda239580714c7d572bded79854747a7e3cd17e5ca01f",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_002.py": "sha256:7192c722c7835b8bf3ce8954f64bebce59ca6e9cf02e64f625e4a8f37e3deaeb",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_003.py": "sha256:cc1dad1f48da0fdcaa671d63bde7294d01b2e2d76cf71510dee748ec6177e564",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_004.py": "sha256:ee1ed7c7f1417fd6e439514754d54cf9b2d56aa2f3c6c484c6e763215f9cf219",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_005.py": "sha256:7f3ce5bbb1d59f8be3fc2af09cbf93ef3ffd3e262950402c8b81fdcd56a65c0f",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_006.py": "sha256:a3c075f5cb887c45419e5fe5b5ef0ede271a80ba0948897d1c5b35d4f623e228",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_007.py": "sha256:76ce08cacb07b67243288632ab8498c8eea48445ff8078db935b900c925f869d",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_008.py": "sha256:61c0f6120049fcc20b0149c3e8615b8113b397f2f865da238aa7bb038f4461ab",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_009.py": "sha256:6e525f0b81a659ce702297a50227dd80129b1b71520501b166d77a689decb75b",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_010.py": "sha256:4b9d95bfaa24201605f0264a7089de93371a814cab8950295326a9f3e2d12716",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_011.py": "sha256:57d2fae167ff2141e484313d6952e61ff35ac86a3db38966550774f7409de4e9",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_012.py": "sha256:f633f621ca6c227f72b02203b3a97cae26ad472eb5ace6f3234de05ce5b832ad",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_013.py": "sha256:360f10563fcdf1bc3ee9bec9ea3741b47f57a88129cf6b4416807e62816995af",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_014.py": "sha256:fab3d7aa5a5b6c6322d2924203e4197fa85b4d425ab289617ea1415dff1e5202",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_015.py": "sha256:b428415f22e256fd6c44c35fbd7212d74f96f56005fd1ca952e40f799e300636",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_016.py": "sha256:a6e5847230409bd85e8745c0e160c3a4d5ee8bb25f67981ce237e7eb15ebb60c",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_017.py": "sha256:c4372f07e6336f82ffe950355853aacee71edd175017199e134c67f4f5a5075a",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_018.py": "sha256:6c4fa5be419f37ed6a227418c5568c481c6c89a80bff3458e4cbe5aa99ceac2e",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_019.py": "sha256:e065f41c7244cdbb607d9d9af3630fd9044dfde352809c1ea6fbc2cf19dd7ce8",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_020.py": "sha256:2688afac108bd36d79f136d3ea0d0887209c6279ff92c1ec1a93bb41c4989bf6",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_021.py": "sha256:581fd1f6d65383323673b3518d7082f6ea33dfa16297fcbfeff8829bb6f956db",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_022.py": "sha256:ae0050fbbdd3b17f4cfdc2e8512fd717f31b2aed85fa7accfa35ba4b4d1aa817",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_023.py": "sha256:112451c7c0e08be3555e0595b7bee49038433fc722b6019501f3a11fe91b9d18",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_024.py": "sha256:efcfe6a088a7e87758f10d7f5e3a4276abaa93359cf1a36ea0da29d933dec9d3",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_025.py": "sha256:7fb6a3a79a109b833faa56951ba0bf369678e6a74748f6b721ef6a2f4baf425b",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_026.py": "sha256:9ad637a09640cafd70b757c42288ae503d15b38c6900b41ded9963d4fc3c8fd3",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_027.py": "sha256:7420ddab8e0934088d4f5e7b990351f3880fcb31f84f2397f1df2e54c2863522",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_028.py": "sha256:67089a28417aa3b97f460363f3681ffe1e1072528c2410bca298fab332aef9c7",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_029.py": "sha256:fc4ab7f0c2985c4ef5d1cab758572edaa631a5df0632d6d63ae9bda80c881b96",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_030.py": "sha256:6f83a0b87b1911dd940502f00dbdf234e66ce21cad7fa51b050c417d6f1e9fe5",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_031.py": "sha256:7b19cbb996fe46d4cd35fd99770729df98bc1fd45e2d44d763e22bed66cb7621",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_032.py": "sha256:6d1752f8e6490ca318e71a35c80ca6797b9e0e367d6155f74d15ee0f4da85787",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_033.py": "sha256:a8f446a313c923282508629eabc1f2a13a137e7087e3180cca50f2e10c1e9071",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_034.py": "sha256:2184d25811886c2d31e7fc3a9038d26a342d02893adab7adbf74e576449d5964",
+    "verification/spec-bundle-assembler/generated-test/test_ac_assemble_035.py": "sha256:83b636d3381e66d202522aef494a68c2158b98a96ebcfda6356064bdb3eaa083"
   },
   "depends_on": [
     "comp-graph-query-engine",
     "comp-spec-linter",
     "comp-upstream-linker"
-  ]
+  ],
+  "indirect_code": null,
+  "testing_hash": null
 }

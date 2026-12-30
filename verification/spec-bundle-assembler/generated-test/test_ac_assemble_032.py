@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bdf5fa88d7d77ab2a038b8ef9ab3759f117e94837093b8de7759cadc5d639fae
+# hotdocs-criterion: sha256:64692117ed5e7575e3e912a3fa0247aaba95a80816adbd4456e27224b3385420
 import dataclasses
 import importlib.util
 import sys
@@ -9,10 +9,7 @@ import spec_bundle_assembler
 
 PDF_TEXT = "# FIXTURE_MARK_7\ndef minimal_pdf():\n    return b'%PDF'\n"
 NET_TEXT = "PORT = 0\n"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+FIXTURE_DIR = "specs/components/foo/acceptance/fixtures/"
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -68,7 +65,11 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def lint_ok(repo_root):
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -81,67 +82,69 @@ def lint_ok(repo_root):
 
 def build(repo_root, with_pdf=True, with_net=True):
     files = component_files("foo")
-    fx = "specs/components/foo/acceptance/fixtures/"
     if with_pdf:
-        files[fx + "pdf.py"] = PDF_TEXT
+        files[FIXTURE_DIR + "pdf.py"] = PDF_TEXT
     if with_net:
-        files[fx + "a_net.py"] = NET_TEXT
+        files[FIXTURE_DIR + "a_net.py"] = NET_TEXT
     write_fixture(repo_root, files)
+    lint_clean(repo_root)
 
 
-def section(name, text):
-    return "\n## Fixture: hotdocs_fixtures." + name + "\n\nImport it; never copy it.\n\n" + text
+SPEC_BUNDLE_FIELDS = [
+    "component_id", "spec_bundle_hash", "spec", "interface", "constraints",
+    "dependency_interfaces", "dependency_context", "dependency_usage", "vars",
+    "glossary", "hint_code", "spec_bundle_parts", "indirect_code", "testing_hash",
+]
 
 
-def walk_strings(value):
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for k, v in value.items():
-            if isinstance(k, str):
-                yield k
-            yield from walk_strings(v)
-    elif isinstance(value, (list, tuple)):
-        for v in value:
-            yield from walk_strings(v)
+def bundle_values(b):
+    names = SPEC_BUNDLE_FIELDS
+    if dataclasses.is_dataclass(b):
+        names = [f.name for f in dataclasses.fields(b)]
+    elif isinstance(b, dict):
+        names = list(b.keys())
+    return [(n, field(b, n)) for n in names]
 
 
-def bundle_values(bundle):
-    if isinstance(bundle, dict):
-        return list(bundle.values())
-    if dataclasses.is_dataclass(bundle):
-        return [getattr(bundle, f.name) for f in dataclasses.fields(bundle)]
-    return [v for k, v in vars(bundle).items() if not k.startswith("_")]
-
-
-def test_ac_assemble_032_fixtures_in_criterion_bundle_not_spec_bundle(tmp_path):
-    repo_root = tmp_path / "with"
+def test_criterion_bundle_carries_fixtures(tmp_path):
+    repo_root = tmp_path / "repo"
     build(repo_root)
-    lint_ok(repo_root)
-
     cb = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert dict(field(cb, "fixtures")) == {"a_net": NET_TEXT, "pdf": PDF_TEXT}
-    testing = field(cb, "testing")
-    assert testing.endswith(section("a_net", NET_TEXT) + section("pdf", PDF_TEXT))
+    assert field(cb, "fixtures") == {"a_net": NET_TEXT, "pdf": PDF_TEXT}
+    expected_tail = (
+        "\n## Fixture: hotdocs_fixtures.a_net\n\nImport it; never copy it.\n\n" + NET_TEXT
+        + "\n## Fixture: hotdocs_fixtures.pdf\n\nImport it; never copy it.\n\n" + PDF_TEXT
+    )
+    assert field(cb, "testing").endswith(expected_tail)
 
+
+def test_spec_bundle_excludes_fixtures_but_hash_covers_them(tmp_path):
+    repo_root = tmp_path / "repo"
+    build(repo_root)
     b = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    for value in bundle_values(b):
-        for s in walk_strings(value):
-            assert "FIXTURE_MARK_7" not in s
-            assert "hotdocs_fixtures" not in s
+    for name, value in bundle_values(b):
+        if isinstance(value, str):
+            assert "FIXTURE_MARK_7" not in value, name
+            assert "hotdocs_fixtures" not in value, name
+        elif isinstance(value, dict):
+            for key, inner in value.items():
+                if isinstance(inner, str):
+                    assert "FIXTURE_MARK_7" not in inner, (name, key)
+                    assert "hotdocs_fixtures" not in inner, (name, key)
 
-    other = tmp_path / "without_pdf"
-    build(other, with_pdf=False)
-    b2 = spec_bundle_assembler.assemble("comp-foo", other)
+    other_root = tmp_path / "other"
+    build(other_root, with_pdf=False)
+    b2 = spec_bundle_assembler.assemble("comp-foo", other_root)
     assert field(b, "spec_bundle_hash") != field(b2, "spec_bundle_hash")
-    assert field(b, "spec_bundle_parts")["dependency_code"] == field(b2, "spec_bundle_parts")["dependency_code"]
+    parts = field(b, "spec_bundle_parts")
+    parts2 = field(b2, "spec_bundle_parts")
+    assert parts["dependency_code"] == parts2["dependency_code"]
 
 
-def test_ac_assemble_032_no_fixtures_directory(tmp_path):
-    repo_root = tmp_path / "none"
+def test_no_fixtures_directory(tmp_path):
+    repo_root = tmp_path / "repo"
     build(repo_root, with_pdf=False, with_net=False)
-    assert not (repo_root / "specs" / "components" / "foo" / "acceptance" / "fixtures").exists()
-
+    assert not (repo_root / FIXTURE_DIR).exists()
     cb = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert dict(field(cb, "fixtures")) == {}
+    assert field(cb, "fixtures") == {}
     assert "## Fixture:" not in field(cb, "testing")

@@ -1,5 +1,4 @@
-# hotdocs-criterion: sha256:555456d18a3c22bef3e0f821b24ba567ab9548eaf8c01892a7b2dfc9ec3b1089
-"""AC-ASSEMBLE-029: what makes a dependent on an upstream component stale (R-ASSEMBLE-019)."""
+# hotdocs-criterion: sha256:f05b72dfd31a9059662816dbcdd20edec3cd89573bbffcf379fefe0099a3bbf5
 import importlib.util
 import shutil
 import sys
@@ -79,6 +78,11 @@ def load_spec_linter():
 
 
 def write_stand_in(repo_root, up_root):
+    stand_in = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
+    stand_in.parent.mkdir(parents=True, exist_ok=True)
+    cache = stand_in.parent / "__pycache__"
+    if cache.exists():
+        shutil.rmtree(cache)
     source = (
         "from pathlib import Path\n"
         "\n"
@@ -96,12 +100,10 @@ def write_stand_in(repo_root, up_root):
         + repr("version") + ": " + repr("1.2") + ", "
         + repr("root") + ": Path(" + repr(str(up_root)) + ")}}\n"
     )
-    path = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(source, encoding="utf-8")
+    stand_in.write_text(source, encoding="utf-8")
 
 
-def build(tmp_path):
+def build_fixture(tmp_path):
     up = tmp_path / "up"
     write_fixture(up, component_files("foo"))
     comp_md = up / "specs" / "components" / "foo" / "component.md"
@@ -113,9 +115,6 @@ def build(tmp_path):
     repo_root = tmp_path / "proj"
     write_fixture(repo_root, component_files("app", depends_on='["up:comp-foo"]'))
     write_stand_in(repo_root, up)
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
     return up, repo_root
 
 
@@ -125,56 +124,69 @@ def replace_in(path, old, new):
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
-def snapshot(repo_root):
-    bundle = spec_bundle_assembler.assemble("comp-app", repo_root)
-    parts = field(bundle, "spec_bundle_parts")
-    return field(bundle, "spec_bundle_hash"), parts["spec"], parts["dependency_code"]
-
-
-def test_interface_edit_changes_spec_part_only(tmp_path):
-    up, repo_root = build(tmp_path)
-    h1, s1, d1 = snapshot(repo_root)
+def edit_interface(tmp_path, up, repo_root):
     replace_in(up / "specs" / "components" / "foo" / "interface" / "library.md", "foo(x: int)", "foo(y: int)")
-    h2, s2, d2 = snapshot(repo_root)
-    assert h2 != h1
-    assert s2 != s1
-    assert d2 == d1
 
 
-def test_code_edit_changes_dependency_code_part_only(tmp_path):
-    up, repo_root = build(tmp_path)
-    h1, s1, d1 = snapshot(repo_root)
+def edit_code(tmp_path, up, repo_root):
     replace_in(up / "gen" / "foo" / "foo.py", "2 * x", "x + x")
-    h2, s2, d2 = snapshot(repo_root)
-    assert h2 != h1
-    assert d2 != d1
-    assert s2 == s1
 
 
-def test_upstream_requirement_edit_does_not_change_hash(tmp_path):
-    up, repo_root = build(tmp_path)
-    h1, _, _ = snapshot(repo_root)
+def edit_requirement(tmp_path, up, repo_root):
     replace_in(up / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md", "2 * x", "3 * x")
-    h2, _, _ = snapshot(repo_root)
-    assert h2 == h1
 
 
-def test_shim_is_not_hashed(tmp_path):
-    up, repo_root = build(tmp_path)
-    h1, _, _ = snapshot(repo_root)
+def add_shim(tmp_path, up, repo_root):
     shim = repo_root / "gen" / "up--foo" / "up__foo.py"
     shim.parent.mkdir(parents=True, exist_ok=True)
     shim.write_text("x = 1\n", encoding="utf-8")
-    h2, _, _ = snapshot(repo_root)
-    assert h2 == h1
 
 
-def test_paths_are_relative_to_upstream_root(tmp_path):
-    up, repo_root = build(tmp_path)
-    h1, _, _ = snapshot(repo_root)
-    elsewhere = tmp_path / "elsewhere" / "up2"
-    elsewhere.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(up, elsewhere)
-    write_stand_in(repo_root, elsewhere)
-    h2, _, _ = snapshot(repo_root)
-    assert h2 == h1
+def move_upstream(tmp_path, up, repo_root):
+    up2 = tmp_path / "elsewhere" / "up2"
+    up2.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(up, up2)
+    write_stand_in(repo_root, up2)
+
+
+CASES = [
+    # (edit, hash changes, spec part changes, dependency_code part changes)
+    ("interface", edit_interface, True, True, False),
+    ("code", edit_code, True, False, True),
+    ("requirement", edit_requirement, False, None, None),
+    ("shim", add_shim, False, None, None),
+    ("moved", move_upstream, False, None, None),
+]
+
+
+@pytest.mark.parametrize("name,edit,hash_changes,spec_changes,code_changes", CASES, ids=[c[0] for c in CASES])
+def test_ac_assemble_029(tmp_path, name, edit, hash_changes, spec_changes, code_changes):
+    up, repo_root = build_fixture(tmp_path)
+
+    spec_linter = load_spec_linter()
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+    before = spec_bundle_assembler.assemble("comp-app", repo_root)
+    before_hash = field(before, "spec_bundle_hash")
+    before_parts = dict(field(before, "spec_bundle_parts"))
+
+    edit(tmp_path, up, repo_root)
+
+    after = spec_bundle_assembler.assemble("comp-app", repo_root)
+    after_hash = field(after, "spec_bundle_hash")
+    after_parts = dict(field(after, "spec_bundle_parts"))
+
+    if hash_changes:
+        assert after_hash != before_hash
+    else:
+        assert after_hash == before_hash
+
+    if spec_changes is True:
+        assert after_parts["spec"] != before_parts["spec"]
+    elif spec_changes is False:
+        assert after_parts["spec"] == before_parts["spec"]
+
+    if code_changes is True:
+        assert after_parts["dependency_code"] != before_parts["dependency_code"]
+    elif code_changes is False:
+        assert after_parts["dependency_code"] == before_parts["dependency_code"]

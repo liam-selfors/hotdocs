@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:e3cc4646393e6eb36a263ab27246367b1c39e1cd0ef70c8410fb060226be9c8c
+# hotdocs-criterion: sha256:eeb70b2f6db3f6f855180405a0a9bdfae00d19b8be6f27a6b39a6c2a75e7d82b
 import importlib.util
 import sys
 from pathlib import Path
@@ -74,26 +74,10 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-INTERFACE_MARK = "zqxinterfacemark"
-PURPOSE_MARK = "zqxpurposemark"
-REQUIREMENT_MARK = "zqxrequirementmark"
-CONSTRAINT_MARK = "zqxconstraintmark"
-
-
-def test_ac_assemble_002(tmp_path):
-    repo_root = tmp_path / "repo"
-    foo = component_files("foo", purpose="Foo doubles a number, " + PURPOSE_MARK + ".")
-    base = "specs/components/foo/"
-    foo[base + "interface/library.md"] = (
-        foo[base + "interface/library.md"] + "\nThe " + INTERFACE_MARK + " function is pure.\n"
-    )
-    foo[base + "requirements/R-FOO-001.md"] = (
-        foo[base + "requirements/R-FOO-001.md"] + "\nThe " + REQUIREMENT_MARK + " applies.\n"
-    )
-    foo[base + "constraints.md"] = (
-        "# Constraints\n\nNone beyond " + CONSTRAINT_MARK + ".\n"
-    )
-    files = dict(foo)
+def test_dependency_interfaces_hold_only_interface_content(tmp_path):
+    repo_root = tmp_path
+    files = {}
+    files.update(component_files("foo"))
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
 
@@ -103,25 +87,24 @@ def test_ac_assemble_002(tmp_path):
     deps = field(bundle, "dependency_interfaces")
 
     assert set(deps.keys()) == {"comp-foo"}
-    text = deps["comp-foo"]
-    assert isinstance(text, str)
+    foo_interface = deps["comp-foo"]
+    assert isinstance(foo_interface, str)
 
-    # Only the dependency's interface/ content.
-    assert INTERFACE_MARK in text
-    assert "foo(x: int) -> int" in text
+    # It contains the dependency's interface/ content, and only that.
+    assert "foo(x: int) -> int" in foo_interface
+    assert foo_interface.strip() == "# Library\n\n```\nfoo(x: int) -> int\n```"
 
-    # Never its component.md (frontmatter, title or Purpose).
-    assert PURPOSE_MARK not in text
-    assert "## Purpose" not in text
-    assert "source_path" not in text
-    assert "sealed:" not in text
-    assert "id: comp-foo" not in text
+    # Never any part of its component.md.
+    assert "id: comp-foo" not in foo_interface
+    assert "source_path" not in foo_interface
+    assert "## Purpose" not in foo_interface
+    assert "Foo doubles a number." not in foo_interface
+    assert "# Foo" not in foo_interface
 
     # Never its requirements/.
-    assert REQUIREMENT_MARK not in text
-    assert "R-FOO-001" not in text
-    assert "MUST return" not in text
+    assert "R-FOO-001" not in foo_interface
+    assert "MUST return" not in foo_interface
 
     # Never its constraints.md.
-    assert CONSTRAINT_MARK not in text
-    assert "# Constraints" not in text
+    assert "# Constraints" not in foo_interface
+    assert "None." not in foo_interface

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:facfab27c33a25e0ad67ee232f36a4250a882eec9de6b646a12bac6d0c215c46
+# hotdocs-criterion: sha256:d9292074e2c23beb16bf7f21da694809546fc9e8c6e6094de647b507088fe926
 import hashlib
 import importlib.util
 import json
@@ -77,61 +77,68 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-SHARED_MD = (
-    "---\n"
-    "id: arch-shared\n"
-    "title: Shared\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "---\n"
-    "\n"
-    "# Shared\n"
-    "\n"
-    "One.\n"
-)
-
-TESTING_MD = (
-    "Uses: `specs/architecture/shared.md`\n"
-    "\n"
-    "Build x with an int.\n"
-)
-
-HASH_RE = re.compile(r"sha256:[0-9a-f]{64}")
+SHARED_PATH = "specs/architecture/shared.md"
+TESTING_PATH = "specs/components/foo/testing.md"
 
 
-def test_ac_assemble_034(tmp_path):
-    repo_root = tmp_path / "repo"
+def shared_text(line):
+    return (
+        "---\n"
+        "id: arch-shared\n"
+        "title: Shared\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Shared\n"
+        "\n"
+        + line + "\n"
+    )
+
+
+TESTING_TEXT = "Uses: `specs/architecture/shared.md`\n\nBuild x with an int.\n"
+
+
+def build_corpus(repo_root, with_testing=True):
     files = component_files("foo")
-    files["specs/architecture/shared.md"] = SHARED_MD
-    files["specs/components/foo/testing.md"] = TESTING_MD
+    files[SHARED_PATH] = shared_text("One.")
+    if with_testing:
+        files[TESTING_PATH] = TESTING_TEXT
     write_fixture(repo_root, files)
+
+
+HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+
+
+def test_ac_assemble_034_testing_hash_and_headers(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root)
     assert_lint_clean(repo_root)
 
-    # Step 1: testing_hash has the sha256 form.
     b = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    b_testing_hash = field(b, "testing_hash")
-    assert isinstance(b_testing_hash, str)
-    assert HASH_RE.fullmatch(b_testing_hash), b_testing_hash
+    h1 = field(b, "testing_hash")
+    assert isinstance(h1, str)
+    assert HASH_RE.match(h1), h1
 
-    # Step 2: changing a Uses: document changes testing_hash only.
-    shared_path = repo_root / "specs" / "architecture" / "shared.md"
-    old = shared_path.read_text(encoding="utf-8")
-    assert "\nOne.\n" in old
-    shared_path.write_text(old.replace("\nOne.\n", "\nTwo.\n"), encoding="utf-8")
+    shared = repo_root / SHARED_PATH
+    original = shared.read_text(encoding="utf-8")
+    changed = original.replace("One.", "Two.")
+    assert changed != original
+    shared.write_text(changed, encoding="utf-8")
     assert_lint_clean(repo_root)
 
     b2 = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    b2_testing_hash = field(b2, "testing_hash")
-    assert HASH_RE.fullmatch(b2_testing_hash), b2_testing_hash
-    assert b2_testing_hash != b_testing_hash
+    h2 = field(b2, "testing_hash")
+    assert HASH_RE.match(h2), h2
+    assert h2 != h1
     assert field(b2, "spec_bundle_hash") == field(b, "spec_bundle_hash")
     assert dict(field(b2, "spec_bundle_parts")) == dict(field(b, "spec_bundle_parts"))
 
-    # Step 3: criterion_headers on the changed corpus.
-    h = spec_bundle_assembler.criterion_headers("comp-foo", repo_root)
-    assert isinstance(h, dict)
-    assert set(h.keys()) == {"AC-FOO-001"}
+    headers = spec_bundle_assembler.criterion_headers("comp-foo", repo_root)
+    assert isinstance(headers, dict)
+    assert set(headers.keys()) == {"AC-FOO-001"}
 
     cb = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     payload = json.dumps(
@@ -146,10 +153,16 @@ def test_ac_assemble_034(tmp_path):
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    expected_header = "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    assert h["AC-FOO-001"] == expected_header
+    expected = "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    assert headers["AC-FOO-001"] == expected
 
-    # Step 4: without testing.md, testing_hash is the digest of the empty stream.
-    (repo_root / "specs" / "components" / "foo" / "testing.md").unlink()
-    b3 = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    assert field(b3, "testing_hash") == "sha256:" + hashlib.sha256(b"").hexdigest()
+
+def test_ac_assemble_034_no_testing_md_is_empty_stream_digest(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    build_corpus(repo_root, with_testing=False)
+    assert not (repo_root / TESTING_PATH).exists()
+    assert_lint_clean(repo_root)
+
+    b = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    assert field(b, "testing_hash") == "sha256:" + hashlib.sha256(b"").hexdigest()
