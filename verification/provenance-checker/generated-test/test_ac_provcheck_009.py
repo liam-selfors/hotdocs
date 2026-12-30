@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:1ea313b3189133720781d5027c5b0e8556e8b52751278ff283720a18510ecfeb
+# hotdocs-criterion: sha256:813a03dc6709e465bbf8c7f3836eb598b6acf9dfd2aa1b32cb1b014cea3b40fb
 """AC-PROVCHECK-009: current_provenance_key reads the cold-mode bundle and
 the gates' versions, runs no scan, and lets an exception from assemble
 propagate unchanged (R-PROVCHECK-005)."""

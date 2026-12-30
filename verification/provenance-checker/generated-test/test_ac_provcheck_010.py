@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:24c292e0fbcdfa78dd5bae318d7680f3b1af916400446f64b9804a478023c5e5
+# hotdocs-criterion: sha256:c904eee8c7d423effd2a38768c7e9f1d7423846bd8b75ccc0abd69b595f83b44
 """AC-PROVCHECK-010: main(argv) implements interface/cli.md (R-PROVCHECK-006)."""
 
 import hashlib

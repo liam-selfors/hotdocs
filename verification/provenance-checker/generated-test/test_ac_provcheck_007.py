@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:47da7f37f556920c3ba6cebb9fcd745d170b82552edb6754bb805774a32d2c0f
+# hotdocs-criterion: sha256:03992f0f38db869fa951c7715c4d9cc9a7be1791c213eecc9116ccc974c4f511
 """AC-PROVCHECK-007: check_provenance compares exactly the caller-supplied
 spec_bundle_hash against the manifest's own spec_bundle_hash field and never
 computes a spec_bundle_hash of its own (R-PROVCHECK-001)."""

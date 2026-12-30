@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6a3c10fcb5cfd7f3c682f425363fb4761df0f56d3bfc0429c12b954e7aff4ec0
+# hotdocs-criterion: sha256:4ffe1252bdc82645311c1bf7bde395ff496574ce0c1b2385d44cfeb03515e2dc
 from pathlib import Path
 
 import pytest

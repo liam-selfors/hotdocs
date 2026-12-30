@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:b4ed2cc81af6b610c5f769b445f6bc0bdd7280a7df75b1697bf71a1071a12f83
+# hotdocs-criterion: sha256:0192351ebec7064a5886e6f923fa656d296230e823b07c2161545d6c2a2d918f
 """AC-PROVCHECK-002: a different spec_bundle_hash is a definitive miss.
 
 Given gen/foo/.provenance.json exists with spec_bundle_hash H
