@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9109ed8c879abb57f8e163f234fed02e6e314e7ce1e0d25393b3c1448215e653",
+  "spec_bundle_hash": "sha256:a114a6a8cf60ce1c3314d8d08c8843dbc1b8bea5d30425064e8f517a4b9f222d",
   "spec_bundle_parts": {
     "spec": "sha256:5d9d1ab46a956b7babfa78f076a1672225f139b357834dafa1d85346bbdc2b59",
-    "dependency_code": "sha256:62018a988c090fe58f09c1654d1ffc33844f3e933433254eadab2c7ad8268499"
+    "dependency_code": "sha256:671c01f4d351298993414ec8827fefb6e8bbb0a0e7377d518cfbea5374c99574"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T22:50:56Z",
+  "generated_at": "2026-12-30T19:58:32Z",
   "verification_run_id": "spec-completeness-assistant-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-completeness-assistant",
@@ -156,6 +156,7 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
@@ -169,7 +170,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -308,11 +309,6 @@
         "line": 10370
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -358,6 +354,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -523,5 +523,22 @@
     "verification/spec-completeness-assistant/generated-test/test_ac_assist_009.py": "sha256:52e427ebcbbd4a9be239b0273fc6ddeadc1b6660807a28c7fc9f03a6de110a74",
     "verification/spec-completeness-assistant/generated-test/test_ac_assist_010.py": "sha256:f53958b255559e139775ce81bee300d084370f5e74d2a8a947eda304105ea7fa",
     "verification/spec-completeness-assistant/generated-test/test_ac_assist_011.py": "sha256:f1bb00c15850012e7399bf9b24c251045a2b403583bc3e9e717b9ddb0db38073"
-  }
+  },
+  "depends_on": [
+    "comp-impact-analyzer",
+    "comp-llm-endpoint",
+    "comp-spec-linter",
+    "comp-spec-reviewer"
+  ],
+  "indirect_code": {
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
