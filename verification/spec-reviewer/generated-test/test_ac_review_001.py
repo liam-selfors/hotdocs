@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:042279d730ff674795f7a39f9ca533ef721aa9d13929003bdd5793df6eafe1ec
+# hotdocs-criterion: sha256:2522b7746847b9000d29d6d4457045f22a43e4bb17aed50f68288eea8a6e42ec
 import importlib.util
-import os
 import sys
 from pathlib import Path
 
@@ -13,11 +12,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
 def load_module(path, module_name):
     spec = importlib.util.spec_from_file_location(module_name, path)
     module = importlib.util.module_from_spec(spec)
@@ -26,11 +20,12 @@ def load_module(path, module_name):
     return module
 
 
-GLOSSARY = (
-    "# Glossary\n"
-    "\n"
-    "- **Foo** — a test term.\n"
-)
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+GLOSSARY = "# Glossary\n\n- **Foo** \u2014 a test term.\n"
 
 COMPONENT_MD = (
     "---\n"
@@ -50,57 +45,26 @@ COMPONENT_MD = (
     "Foo doubles a number.\n"
 )
 
-R_FOO_001 = (
-    "# R-FOO-001\n"
-    "\n"
-    "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
-)
+REQ_001 = "# R-FOO-001\n\n**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n"
 
-R_FOO_002 = (
-    "# R-FOO-002\n"
-    "\n"
-    "**R-FOO-002** — `foo(0)` MUST return `0`.\n"
-)
+LIBRARY_MD = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
 
-AC_FOO_001 = (
-    "# AC-FOO-001\n"
-    "\n"
-    "Covers: R-FOO-001\n"
-    "Kind: generated-test\n"
-    "\n"
-    "```gherkin\n"
-    "Given x = 2\n"
-    "When foo(x) is called\n"
-    "Then it returns 4\n"
-    "```\n"
-)
+CONSTRAINTS_MD = "# Constraints\n\nNone.\n"
 
-AC_FOO_002 = (
-    "# AC-FOO-002\n"
-    "\n"
-    "Covers: R-FOO-002\n"
-    "Kind: generated-test\n"
-    "\n"
-    "```gherkin\n"
-    "Given x = 0\n"
-    "When foo(x) is called\n"
-    "Then it returns 0\n"
-    "```\n"
-)
 
-LIBRARY_MD = (
-    "# Library\n"
-    "\n"
-    "```\n"
-    "foo(x: int) -> int\n"
-    "```\n"
-)
-
-CONSTRAINTS_MD = (
-    "# Constraints\n"
-    "\n"
-    "None.\n"
-)
+def criterion_text(criterion_id):
+    return (
+        "# " + criterion_id + "\n"
+        "\n"
+        "Covers: R-FOO-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given x = 2\n"
+        "When foo(x) is called\n"
+        "Then it returns 4\n"
+        "```\n"
+    )
 
 
 def build_corpus(repo_root):
@@ -108,46 +72,39 @@ def build_corpus(repo_root):
     write(specs / "glossary.md", GLOSSARY)
     comp = specs / "components" / "foo"
     write(comp / "component.md", COMPONENT_MD)
-    write(comp / "requirements" / "R-FOO-001.md", R_FOO_001)
-    write(comp / "requirements" / "R-FOO-002.md", R_FOO_002)
-    write(comp / "acceptance" / "AC-FOO-001.md", AC_FOO_001)
-    write(comp / "acceptance" / "AC-FOO-002.md", AC_FOO_002)
+    write(comp / "requirements" / "R-FOO-001.md", REQ_001)
+    write(comp / "acceptance" / "AC-FOO-001.md", criterion_text("AC-FOO-001"))
+    write(comp / "acceptance" / "AC-FOO-002.md", criterion_text("AC-FOO-002"))
     write(comp / "interface" / "library.md", LIBRARY_MD)
     write(comp / "constraints.md", CONSTRAINTS_MD)
 
 
-def _linter_path_in(base):
-    flat = base / "spec_linter.py"
-    if flat.is_file():
-        return flat
-    pkg = base / "spec_linter" / "__init__.py"
-    if pkg.is_file():
-        return pkg
-    return None
-
-
-def find_spec_linter():
-    here = Path(spec_reviewer.__file__).resolve()
+def find_linter_path():
+    starts = []
+    try:
+        starts.append(Path(spec_reviewer.__file__).resolve())
+    except Exception:
+        pass
+    starts.append(Path.cwd().resolve())
     candidates = []
-    for p in here.parents:
-        if p.name == "gen":
-            candidates.append(p / "spec-linter")
-    for p in [here.parent] + list(here.parents):
-        candidates.append(p / "gen" / "spec-linter")
-    cwd = Path(os.getcwd()).resolve()
-    for p in [cwd] + list(cwd.parents):
-        candidates.append(p / "gen" / "spec-linter")
+    for start in starts:
+        for p in [start] + list(start.parents):
+            if p.name == "gen":
+                candidates.append(p / "spec-linter")
+            candidates.append(p / "gen" / "spec-linter")
     for base in candidates:
-        path = _linter_path_in(base)
-        if path is not None:
-            return path
+        flat = base / "spec_linter.py"
+        if flat.is_file():
+            return flat
+        pkg = base / "spec_linter" / "__init__.py"
+        if pkg.is_file():
+            return pkg
     return None
 
 
 def assert_lint_clean(repo_root):
-    path = find_spec_linter()
+    path = find_linter_path()
     if path is None:
-        # No locatable tool copy of spec-linter; check() lints the corpus itself.
         return
     spec_linter = load_module(path, "spec_linter")
     assert spec_linter.lint(None, repo_root).hard_failures == 0

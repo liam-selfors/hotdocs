@@ -1,8 +1,10 @@
-# hotdocs-criterion: sha256:191a87514b016cd3420c653cba3a2e1995500241a2f46badd464f8eadf71aeca
+# hotdocs-criterion: sha256:a35dea856a21128ce2374264a6573c8e747890c9d247d4527d32af5d19e9052e
 import importlib.util
 import json
 import sys
 from pathlib import Path
+
+import pytest
 
 import spec_reviewer
 
@@ -17,15 +19,16 @@ def write(path, text):
 
 
 def build_corpus(repo_root):
+    specs = repo_root / "specs"
     write(
-        repo_root / "specs" / "glossary.md",
+        specs / "glossary.md",
         "# Glossary\n"
         "\n"
-        "- **Foo** \u2014 a test term.\n",
+        "- **Foo** — a test term.\n",
     )
-    comp = repo_root / "specs" / "components" / "foo"
+    foo = specs / "components" / "foo"
     write(
-        comp / "component.md",
+        foo / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -43,13 +46,13 @@ def build_corpus(repo_root):
         "Foo doubles a number.\n",
     )
     write(
-        comp / "requirements" / "R-FOO-001.md",
+        foo / "requirements" / "R-FOO-001.md",
         "# R-FOO-001\n"
         "\n"
-        "**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n",
+        "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n",
     )
     write(
-        comp / "acceptance" / "AC-FOO-001.md",
+        foo / "acceptance" / "AC-FOO-001.md",
         "# AC-FOO-001\n"
         "\n"
         "Covers: R-FOO-001\n"
@@ -57,12 +60,12 @@ def build_corpus(repo_root):
         "\n"
         "```gherkin\n"
         "Given x = 2\n"
-        "When foo(x) is called with `--fast`\n"
-        "Then it returns 4\n"
+        "When foo(x) is called\n"
+        "Then it returns 4 with `--fast`\n"
         "```\n",
     )
     write(
-        comp / "interface" / "library.md",
+        foo / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
@@ -70,76 +73,101 @@ def build_corpus(repo_root):
         "```\n",
     )
     write(
-        comp / "constraints.md",
+        foo / "constraints.md",
         "# Constraints\n"
         "\n"
         "None.\n",
     )
 
 
-def assert_lint_clean(repo_root):
-    gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def make_repo(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_corpus(repo_root)
-    assert_lint_clean(repo_root)
-    return repo_root
+def linter_path_in(base):
+    flat = base / "spec_linter.py"
+    if flat.is_file():
+        return flat
+    pkg = base / "spec_linter" / "__init__.py"
+    if pkg.is_file():
+        return pkg
+    return None
 
 
-def test_json_format_reports_invisible_flag(tmp_path, capsys):
-    repo_root = make_repo(tmp_path)
-    capsys.readouterr()
+def find_spec_linter():
+    module_file = Path(spec_reviewer.__file__).resolve()
+    candidates = []
+    for p in module_file.parents:
+        if p.name == "gen":
+            candidates.append(p / "spec-linter")
+            break
+    for p in module_file.parents:
+        candidates.append(p / "gen" / "spec-linter")
+    cwd = Path.cwd().resolve()
+    for p in [cwd] + list(cwd.parents):
+        candidates.append(p / "gen" / "spec-linter")
+    for base in candidates:
+        path = linter_path_in(base)
+        if path is not None:
+            return path
+    return None
 
+
+@pytest.fixture
+def repo_root(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    build_corpus(root)
+    path = find_spec_linter()
+    if path is not None:
+        spec_linter = load_module(path, "spec_linter")
+        assert spec_linter.lint(None, root).hard_failures == 0
+    return root
+
+
+def test_json_format_reports_the_one_finding(repo_root, capsys):
     code = spec_reviewer.main(["comp-foo", "--format=json", "--repo-root=" + str(repo_root)])
     out = capsys.readouterr().out
-
     assert code == 0
     doc = json.loads(out)
-    findings = field(doc, "findings")
-    matching = [f for f in findings if field(f, "token") == "--fast"]
-    assert len(matching) == 1
+    findings = doc["findings"]
+    assert len(findings) == 1
+    assert findings[0]["token"] == "--fast"
 
 
-def test_strict_text_summary(tmp_path, capsys):
-    repo_root = make_repo(tmp_path)
-    capsys.readouterr()
-
+def test_strict_text_returns_one_with_summary(repo_root, capsys):
     code = spec_reviewer.main(["comp-foo", "--strict", "--repo-root", str(repo_root)])
     out = capsys.readouterr().out
-
     assert code == 1
-    lines = [line for line in out.rstrip("\n").splitlines()]
-    assert lines, "expected output on stdout"
-    assert lines[-1] == "1 criteria checked, 1 findings, 0 gaps"
+    lines = out.rstrip("\n").splitlines()
+    assert lines, "no stdout"
+    assert lines[-1].rstrip() == "1 criteria checked, 1 findings, 0 gaps"
 
 
-def test_usage_errors(tmp_path, capsys, monkeypatch):
-    repo_root = make_repo(tmp_path)
+@pytest.mark.parametrize(
+    "argv_kind",
+    ["unknown_target", "bogus_format", "model_without_value", "empty"],
+)
+def test_usage_errors_return_two(repo_root, capsys, monkeypatch, argv_kind):
     monkeypatch.chdir(repo_root)
+    if argv_kind == "unknown_target":
+        argv = ["AC-FOO-404", "--repo-root=" + str(repo_root)]
+    elif argv_kind == "bogus_format":
+        argv = ["comp-foo", "--format=bogus"]
+    elif argv_kind == "model_without_value":
+        argv = ["comp-foo", "--model"]
+    else:
+        argv = []
     capsys.readouterr()
-
-    cases = [
-        ["AC-FOO-404", "--repo-root=" + str(repo_root)],
-        ["comp-foo", "--format=bogus"],
-        ["comp-foo", "--model"],
-        [],
-    ]
-    for argv in cases:
-        code = spec_reviewer.main(list(argv))
-        captured = capsys.readouterr()
-        assert code == 2, argv
-        err_lines = captured.err.splitlines()
-        assert err_lines, argv
-        assert err_lines[0].startswith("usage error: "), (argv, captured.err)
-        assert "Traceback" not in captured.err, argv
-        assert "Traceback" not in captured.out, argv
+    code = spec_reviewer.main(argv)
+    captured = capsys.readouterr()
+    assert code == 2
+    err_lines = captured.err.splitlines()
+    assert err_lines, "nothing printed to stderr"
+    assert err_lines[0].startswith("usage error: ")
+    assert "Traceback" not in captured.err
+    assert "Traceback" not in captured.out

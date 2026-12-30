@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:f5213ec59fb5c2dc3bffee266386703e15794c861e63f33e3b898b490d1e40ab
+# hotdocs-criterion: sha256:1ac6cc186ec76d0b782d4b5532a67840eb2d307b4f5b89f5b703edbd7ddaf32b
 import importlib.util
 import sys
 from pathlib import Path
@@ -6,7 +6,19 @@ from pathlib import Path
 import spec_reviewer
 
 
-GLOSSARY = "# Glossary\n\n- **Foo** \u2014 a test term.\n"
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+GLOSSARY = "# Glossary\n\n- **Foo** — a test term.\n"
 
 COMPONENT_MD = (
     "---\n"
@@ -26,7 +38,7 @@ COMPONENT_MD = (
     "Foo doubles a number.\n"
 )
 
-REQUIREMENT_MD = "# R-FOO-001\n\n**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n"
+REQUIREMENT_MD = "# R-FOO-001\n\n**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
 
 ACCEPTANCE_HEAD = "# AC-FOO-001\n\nCovers: R-FOO-001\n"
 KIND_LINE = "Kind: generated-test\n"
@@ -41,10 +53,6 @@ ACCEPTANCE_BODY = (
 
 LIBRARY_MD = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
 CONSTRAINTS_MD = "# Constraints\n\nNone.\n"
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def write(path, text):
@@ -65,22 +73,12 @@ def build_corpus(repo_root, with_kind=True):
     return repo_root
 
 
-def load_spec_linter():
-    gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    return spec_linter
-
-
-def make_counting_backend():
-    calls = []
+def make_counting_backend(log_path):
+    log_path.write_text("", encoding="utf-8")
 
     def backend(prompt, model, **params):
-        calls.append(prompt)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("call\n")
         return {
             "text": '{"writable": true, "gaps": []}',
             "model": model,
@@ -88,12 +86,26 @@ def make_counting_backend():
             "model_call_error": None,
         }
 
-    return backend, calls
+    return backend
 
 
-def test_fail_lint_finding_stops_check_before_any_model_call(tmp_path):
+def call_count(log_path):
+    if not log_path.exists():
+        return 0
+    return len([ln for ln in log_path.read_text(encoding="utf-8").splitlines() if ln.strip()])
+
+
+def load_spec_linter():
+    gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
+    base = gen / "spec-linter"
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    return load_module(path, "spec_linter")
+
+
+def test_fail_lint_stops_check_without_model_calls(tmp_path):
     repo_root = build_corpus(tmp_path / "repo", with_kind=False)
-    backend, calls = make_counting_backend()
+    log_path = tmp_path / "backend_calls.log"
+    backend = make_counting_backend(log_path)
 
     report = spec_reviewer.check(["comp-foo"], repo_root, model="mock", llm_backend=backend)
 
@@ -101,7 +113,7 @@ def test_fail_lint_finding_stops_check_before_any_model_call(tmp_path):
     severities = [field(f, "severity") for f in lint_findings]
     assert "fail" in severities, lint_findings
     assert list(field(report, "criteria_checked")) == []
-    assert len(calls) == 0
+    assert call_count(log_path) == 0
 
 
 def test_main_reports_fail_lint_finding_and_exits_1(tmp_path, capsys):
@@ -112,19 +124,21 @@ def test_main_reports_fail_lint_finding_and_exits_1(tmp_path, capsys):
 
     assert code == 1
     lines = out.splitlines()
-    assert lines, "expected stdout output"
+    assert lines, "no stdout output"
     first = lines[0]
     assert first.startswith("specs/components/foo/acceptance/"), first
     assert ": R-LINT-" in first, first
 
 
-def test_lint_clean_corpus_proceeds_to_criteria(tmp_path):
+def test_lint_clean_corpus_is_checked(tmp_path):
     repo_root = build_corpus(tmp_path / "repo", with_kind=True)
+
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
     report = spec_reviewer.check(["comp-foo"], repo_root)
 
-    for f in field(report, "lint_findings"):
+    lint_findings = field(report, "lint_findings")
+    for f in lint_findings:
         assert field(f, "severity") != "fail", f
     assert len(list(field(report, "criteria_checked"))) > 0

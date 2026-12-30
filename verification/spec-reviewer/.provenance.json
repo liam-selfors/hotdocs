@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d4456f9823a9de214c10e1d70c34fb66c73f22f4f3722a6d94d4b9e1293db29a",
+  "spec_bundle_hash": "sha256:9206a83629eb409804995faa61ec294dad652fbb2cab1b46724632c13fb09ee6",
   "spec_bundle_parts": {
-    "spec": "sha256:0bee13652eeeb79b50e48e82870396adef704e7d0a7da7693943ce816c60c85a",
-    "dependency_code": "sha256:3bcb4ae27ae543349ee191602c490d9b55b905c9270f22e3f23935676043d51b"
+    "spec": "sha256:d456aef6ddf45c42a72c6a2c79d6b231f8d12d7643df31ab148673e385412be0",
+    "dependency_code": "sha256:51d1e2702560f0cf97fbbf1dd143980894f470def3c3cdc442ae9e9ab05e1b1d"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T13:28:57Z",
+  "generated_at": "2026-12-30T18:37:46Z",
   "verification_run_id": "spec-reviewer-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-reviewer",
@@ -36,91 +36,181 @@
         "id": "AC-REVIEW-001",
         "covers": "R-REVIEW-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-002",
         "covers": "R-REVIEW-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-003",
         "covers": "R-REVIEW-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-004",
         "covers": "R-REVIEW-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-005",
         "covers": "R-REVIEW-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-006",
         "covers": "R-REVIEW-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-007",
         "covers": "R-REVIEW-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-008",
         "covers": "R-REVIEW-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-009",
         "covers": "R-REVIEW-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-010",
         "covers": "R-REVIEW-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-011",
         "covers": "R-REVIEW-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-012",
         "covers": "R-REVIEW-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-013",
         "covers": "R-REVIEW-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-014",
         "covers": "R-REVIEW-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-REVIEW-015",
         "covers": "R-REVIEW-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -187,6 +277,7 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
@@ -543,20 +634,35 @@
   "drivers": [],
   "code_files": {
     "gen/spec-reviewer/spec_reviewer.py": "sha256:0413b5d836c2b672f718ce5be0d35245b8b1a3945a77e163c63c0cff8f3cab61",
-    "verification/spec-reviewer/generated-test/test_ac_review_001.py": "sha256:41494a72dcb08ecc490675feb518a2db0a20af4485f7a7fb6097b85998bf6dc9",
-    "verification/spec-reviewer/generated-test/test_ac_review_002.py": "sha256:754b0b94ca38a2a4cf481c4050301348b781502ad4d0fd0ec804f18e542d4cd7",
-    "verification/spec-reviewer/generated-test/test_ac_review_003.py": "sha256:ba7666bd9df7730847717c52a349dc6ade3436d9d7f758e601f2e9f6cda338c1",
-    "verification/spec-reviewer/generated-test/test_ac_review_004.py": "sha256:e46e107db2de53a4c94f0ce10d98192e461b44ec5ecc51bc5ffa8c93216e2599",
-    "verification/spec-reviewer/generated-test/test_ac_review_005.py": "sha256:68cd41f113cf11dcd056bae6194e3fa99a2212bc7c7f8796010a7c283b4dae79",
-    "verification/spec-reviewer/generated-test/test_ac_review_006.py": "sha256:227a483361a813f5601f20065d2143e2c23f505b0e6f1c48c248320ea681c525",
-    "verification/spec-reviewer/generated-test/test_ac_review_007.py": "sha256:d9d8a34ff9786b9c8dc779de7f0b4c5c9468b5b94dd7b4643d4296363911aad2",
-    "verification/spec-reviewer/generated-test/test_ac_review_008.py": "sha256:9c19725c4f9d8bb9a96c13258531c41987d747df437c601aebf53509d4f12fa4",
-    "verification/spec-reviewer/generated-test/test_ac_review_009.py": "sha256:7b704af1e0de70e7310d83c6341e927db500442e39ee0e6c9745c4843718aaa0",
-    "verification/spec-reviewer/generated-test/test_ac_review_010.py": "sha256:c78b14aab37b9f8904d8bba98fc09cfa8502ccfc6a46f9442ddd67a1918b3edd",
-    "verification/spec-reviewer/generated-test/test_ac_review_011.py": "sha256:d7e1b67d8c4fe0040fd765a1561405b37f6635101d7d38648959e682bcb31c51",
-    "verification/spec-reviewer/generated-test/test_ac_review_012.py": "sha256:915366cd3916d966ccf8d4ed4b3e54be53bc46b3134667a49bbf63624ba5b50b",
-    "verification/spec-reviewer/generated-test/test_ac_review_013.py": "sha256:f3df447eeedf951e99db04b9dffb1f32d988a7aefbaa9baaaf7c43e653c0979a",
-    "verification/spec-reviewer/generated-test/test_ac_review_014.py": "sha256:4aaf77952f2f9e56cc3459b712d756f379eb7fd06556dad06f5e2e9237e95f5c",
-    "verification/spec-reviewer/generated-test/test_ac_review_015.py": "sha256:92fafb3e3d29e5850771cd7407a3a29ed7615c8bc9d07cfb9ef8ed67ea0b294f"
-  }
+    "verification/spec-reviewer/generated-test/test_ac_review_001.py": "sha256:a2180407c6638cc4cb2a137ad3ca36b82ccfac8b74643cd6c92b8e355992d449",
+    "verification/spec-reviewer/generated-test/test_ac_review_002.py": "sha256:375640c6cf63e1fb6ee621de877d09676f73586bd5be70138c7cda92500d814e",
+    "verification/spec-reviewer/generated-test/test_ac_review_003.py": "sha256:7e8665b22b22d160eb19d17149abde9329d29a1a179f85c29e99f7a5c412c601",
+    "verification/spec-reviewer/generated-test/test_ac_review_004.py": "sha256:a452e429c95ba27ae071e97e663ec99907e27d61d982401fc5a7c86e78447574",
+    "verification/spec-reviewer/generated-test/test_ac_review_005.py": "sha256:b10c94c0f86c781533e009d730a2cd69136d96ee5879e54dac9f413f4a77641b",
+    "verification/spec-reviewer/generated-test/test_ac_review_006.py": "sha256:c5f391db70b2c83dd53a9ee7c08c4260b66040c31bfa8321b613e7dfd42b222a",
+    "verification/spec-reviewer/generated-test/test_ac_review_007.py": "sha256:25b0ec86ae75c47edee0dc076f0c1033c634581a133c6ba3d6bac6b7a181066b",
+    "verification/spec-reviewer/generated-test/test_ac_review_008.py": "sha256:64befd0dc6c289e1986c3e6fb6494654958a0afa93103209af498270e814020e",
+    "verification/spec-reviewer/generated-test/test_ac_review_009.py": "sha256:a9b1f99314b3fbad26e457daf86bf93c493b64f2de745c626c07cf7fe1cdde63",
+    "verification/spec-reviewer/generated-test/test_ac_review_010.py": "sha256:e13fadbc6212e8aa798840d5d3876347e4ca691c541f99fbb38bb6a0baf631f7",
+    "verification/spec-reviewer/generated-test/test_ac_review_011.py": "sha256:03cd4921be3faab12a82d0d25da870ac69131e1e921694f294db8931031f79bf",
+    "verification/spec-reviewer/generated-test/test_ac_review_012.py": "sha256:a7c573361b422e66cdf020ab3078c0ee14f96947882f9af3e0e78642f41442e2",
+    "verification/spec-reviewer/generated-test/test_ac_review_013.py": "sha256:fbaed5dfd5412a5f4cf19360d40802408907b0d1b2cf633f9187332fed573625",
+    "verification/spec-reviewer/generated-test/test_ac_review_014.py": "sha256:df429cb02526caa59f40bf900c59210fdce529152e698a22d7fdb90b8e8e79c1",
+    "verification/spec-reviewer/generated-test/test_ac_review_015.py": "sha256:a455d6b37647d83a43737c10fcd9106d6cdb1db7959fa3cc7f542f43b9e12b8d"
+  },
+  "depends_on": [
+    "comp-llm-endpoint",
+    "comp-spec-bundle-assembler",
+    "comp-spec-linter"
+  ],
+  "indirect_code": {
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:1a6be086ab444397ebee1dd0e9d4537d79d5b48bbe7ca58835276936e1330725"
 }
