@@ -1,18 +1,13 @@
-# hotdocs-criterion: sha256:07d4b61edfc205db5d492f63505d7e0a602c8c29f0406bee57dec1b1f334b444
+# hotdocs-criterion: sha256:f3fccbb52253ac71040adc64029fa8d4c6ef696c5b58d6d9d36cdac2a540685c
 import json
 from pathlib import Path
 
 import provenance_tracker
 
 
-COMPONENT_ID = "comp-foo"
-ATTEMPT_ID = "2026-10-25T14:32:01Z-a1b2c3"
-TIMESTAMP = "2026-10-25T14:32:01Z"
-
-
-def _generation_result():
+def _generation(component_id):
     return {
-        "component_id": COMPONENT_ID,
+        "component_id": component_id,
         "spec_bundle_hash": "sha256:h",
         "model": "m",
         "prompt_version": "v1",
@@ -29,27 +24,18 @@ def _generation_result():
     }
 
 
-def _criterion(criterion_id, covers, result, failure_origin="implementation", omit_origin=False):
-    entry = {
-        "id": criterion_id,
-        "covers": covers,
-        "kind": "generated-test",
-        "result": result,
-    }
+def _criterion(cid, covers, result, origin="__absent__"):
+    entry = {"id": cid, "covers": covers, "kind": "generated-test", "result": result}
     if result == "fail":
-        entry["failure_detail"] = {
-            "message": "assertion failed",
-            "expected": 1,
-            "actual": 2,
-        }
-        if not omit_origin:
-            entry["failure_origin"] = failure_origin
+        entry["failure_detail"] = {"message": "assertion failed", "expected": 1, "actual": 2}
+        if origin != "__absent__":
+            entry["failure_origin"] = origin
     return entry
 
 
-def _verification(criteria, requirement_results, overall="fail"):
+def _verification(component_id, criteria, requirement_results):
     return {
-        "component_id": COMPONENT_ID,
+        "component_id": component_id,
         "criteria": criteria,
         "requirement_results": requirement_results,
         "interface_drift": False,
@@ -63,76 +49,64 @@ def _verification(criteria, requirement_results, overall="fail"):
         "assets": [],
         "drivers": [],
         "containment": "contained by the caller",
-        "overall": overall,
+        "overall": "fail",
     }
 
 
-def _write_record(repo_root, verification):
-    attempts_dir = Path(repo_root) / ".hotdocs" / "attempts" / COMPONENT_ID
-    attempts_dir.mkdir(parents=True, exist_ok=True)
+def _write_record(repo_root, component_id, verification):
+    attempt_id = "2026-10-25T14:32:01Z-aaaaaa"
     record = {
-        "attempt_id": ATTEMPT_ID,
-        "component_id": COMPONENT_ID,
-        "timestamp": TIMESTAMP,
-        "spec_bundle_hash": "sha256:" + "a" * 64,
-        "generation": _generation_result(),
+        "attempt_id": attempt_id,
+        "component_id": component_id,
+        "timestamp": "2026-10-25T14:32:01Z",
+        "spec_bundle_hash": "sha256:h",
+        "generation": _generation(component_id),
         "verification": verification,
     }
-    path = attempts_dir / (ATTEMPT_ID + ".json")
-    path.write_text(json.dumps(record, indent=2), encoding="utf-8")
-    return path
+    d = Path(repo_root) / ".hotdocs" / "attempts" / component_id
+    d.mkdir(parents=True, exist_ok=True)
+    (d / (attempt_id + ".json")).write_text(json.dumps(record), encoding="utf-8")
 
 
-def _assert_exactly(result, expected):
-    assert isinstance(result, list)
-    assert list(result) == expected
-
-
-def test_implementation_failure_is_kept_and_pass_left_out(tmp_path):
-    repo_root = tmp_path
-    verification = _verification(
-        criteria=[
-            _criterion("AC-FOO-001", "R-FOO-001", "pass"),
-            _criterion("AC-FOO-002", "R-FOO-002", "fail", failure_origin="implementation"),
-        ],
-        requirement_results={"R-FOO-001": "pass", "R-FOO-002": "fail"},
+def test_implementation_failure_is_kept_and_pass_is_left_out(tmp_path):
+    criteria = [
+        _criterion("AC-FOO-001", "R-FOO-001", "pass"),
+        _criterion("AC-FOO-002", "R-FOO-002", "fail", "implementation"),
+    ]
+    _write_record(
+        tmp_path,
+        "comp-foo",
+        _verification("comp-foo", criteria, {"R-FOO-001": "pass", "R-FOO-002": "fail"}),
     )
-    _write_record(repo_root, verification)
-
-    result = provenance_tracker.last_requirement_failures(COMPONENT_ID, repo_root)
-
-    _assert_exactly(result, ["R-FOO-002"])
+    result = provenance_tracker.last_requirement_failures("comp-foo", tmp_path)
+    assert list(result) == ["R-FOO-002"]
 
 
 def test_test_origin_failure_is_left_out(tmp_path):
-    repo_root = tmp_path
-    verification = _verification(
-        criteria=[
-            _criterion("AC-FOO-001", "R-FOO-001", "fail", failure_origin="test"),
-            _criterion("AC-FOO-002", "R-FOO-002", "fail", failure_origin="implementation"),
-        ],
-        requirement_results={"R-FOO-001": "fail", "R-FOO-002": "fail"},
+    criteria = [
+        _criterion("AC-FOO-001", "R-FOO-001", "fail", "test"),
+        _criterion("AC-FOO-002", "R-FOO-002", "fail", "implementation"),
+    ]
+    _write_record(
+        tmp_path,
+        "comp-foo",
+        _verification("comp-foo", criteria, {"R-FOO-001": "fail", "R-FOO-002": "fail"}),
     )
-    _write_record(repo_root, verification)
-
-    result = provenance_tracker.last_requirement_failures(COMPONENT_ID, repo_root)
-
-    _assert_exactly(result, ["R-FOO-002"])
+    result = provenance_tracker.last_requirement_failures("comp-foo", tmp_path)
+    assert list(result) == ["R-FOO-002"]
 
 
 def test_pass_plus_environment_left_out_test_plus_absent_origin_kept(tmp_path):
-    repo_root = tmp_path
-    verification = _verification(
-        criteria=[
-            _criterion("AC-FOO-001", "R-FOO-001", "pass"),
-            _criterion("AC-FOO-002", "R-FOO-001", "fail", failure_origin="environment"),
-            _criterion("AC-FOO-003", "R-FOO-002", "fail", failure_origin="test"),
-            _criterion("AC-FOO-004", "R-FOO-002", "fail", omit_origin=True),
-        ],
-        requirement_results={"R-FOO-001": "fail", "R-FOO-002": "fail"},
+    criteria = [
+        _criterion("AC-FOO-001", "R-FOO-001", "pass"),
+        _criterion("AC-FOO-003", "R-FOO-001", "fail", "environment"),
+        _criterion("AC-FOO-002", "R-FOO-002", "fail", "test"),
+        _criterion("AC-FOO-004", "R-FOO-002", "fail"),
+    ]
+    _write_record(
+        tmp_path,
+        "comp-foo",
+        _verification("comp-foo", criteria, {"R-FOO-001": "fail", "R-FOO-002": "fail"}),
     )
-    _write_record(repo_root, verification)
-
-    result = provenance_tracker.last_requirement_failures(COMPONENT_ID, repo_root)
-
-    _assert_exactly(result, ["R-FOO-002"])
+    result = provenance_tracker.last_requirement_failures("comp-foo", tmp_path)
+    assert list(result) == ["R-FOO-002"]

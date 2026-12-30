@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:c598d78447d95f1109f4771655387461c2c3632717002f2996a51ac84ba0bc09
-"""AC-TRACK-007: a failed generation (model_call_error set, no
-VerificationReport) still writes one AttemptRecord whose generation is
-populated and whose verification is null, readable by duckdb's read_json."""
-
+# hotdocs-criterion: sha256:b44a86104eae43d785d8d9fbe6392ad0fc18c2cf5834615aa4976b733b98bb46
 import json
 from pathlib import Path
 
@@ -18,7 +14,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _generation_result():
+def _failed_generation_result():
     return {
         "component_id": COMPONENT_ID,
         "spec_bundle_hash": "sha256:h",
@@ -37,56 +33,55 @@ def _generation_result():
     }
 
 
-def test_ac_track_007_failed_generation_writes_record_with_null_verification(tmp_path):
+def test_ac_track_007_failed_generation_record_readable_by_duckdb(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
+    generation_result = _failed_generation_result()
+
     record = provenance_tracker.write_attempt_record(
         COMPONENT_ID,
-        _generation_result(),
+        generation_result,
         None,
         "sha256:h",
         repo_root,
     )
 
-    # The returned record: generation populated, verification null.
+    # The returned record has generation populated and verification null.
     assert field(record, "component_id") == COMPONENT_ID
-    assert field(record, "verification") is None
     returned_generation = field(record, "generation")
     assert returned_generation is not None
+    assert field(record, "verification") is None
     assert field(returned_generation, "model_call_error") == {
         "category": "network",
         "message": "down",
     }
 
+    # Exactly one AttemptRecord file is written under the component's directory.
     attempts_dir = repo_root / ".hotdocs" / "attempts" / COMPONENT_ID
     assert attempts_dir.is_dir()
-    files = sorted(p for p in attempts_dir.iterdir() if p.suffix == ".json")
-    assert len(files) == 1, files
+    files = sorted(attempts_dir.glob("*.json"))
+    assert len(files) == 1
 
-    # The file on disk: generation populated, verification null.
     on_disk = json.loads(files[0].read_text(encoding="utf-8"))
     assert on_disk["component_id"] == COMPONENT_ID
+    assert on_disk["generation"] is not None
+    assert on_disk["generation"] == generation_result
+    assert "verification" in on_disk
     assert on_disk["verification"] is None
-    assert isinstance(on_disk["generation"], dict)
-    assert on_disk["generation"]["model_call_error"] == {
-        "category": "network",
-        "message": "down",
-    }
-    assert on_disk["generation"]["files"] == {}
 
-    # duckdb's read_json over the directory's *.json returns one such row.
-    glob = str(attempts_dir / "*.json").replace("'", "''")
+    # duckdb's read_json over the directory returns one matching row.
+    pattern = str(attempts_dir / "*.json").replace("'", "''")
     con = duckdb.connect()
     try:
         rows = con.execute(
             "SELECT component_id, verification IS NULL, generation IS NULL "
-            "FROM read_json('" + glob + "')"
+            "FROM read_json('" + pattern + "')"
         ).fetchall()
     finally:
         con.close()
 
-    assert len(rows) == 1, rows
+    assert len(rows) == 1
     component_id, verification_is_null, generation_is_null = rows[0]
     assert component_id == COMPONENT_ID
     assert verification_is_null is True

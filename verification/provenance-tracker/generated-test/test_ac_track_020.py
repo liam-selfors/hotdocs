@@ -1,70 +1,64 @@
-# hotdocs-criterion: sha256:2a7515f144e913e20385b59f9e22315c6d5ef05ff2355e36f7b2ba6e039d3fb7
+# hotdocs-criterion: sha256:abe71b236fc3d99b6b14e90b0933f399b40e3490d2db1f23075563ff967ed915
+"""AC-TRACK-020: main accepts --rerun-on-env-drift (no value) and passes
+rerun_on_env_drift to check_readiness by keyword (R-TRACK-018)."""
+
 import provenance_tracker
 
 
-def _report():
-    return {
-        "scope": "whole-corpus",
-        "ready": True,
-        "components": {},
-        "capabilities": {},
-        "secret_scan": None,
-        "not_ready_reasons": [],
-        "notes": [],
-    }
-
-
-def _install_fake(monkeypatch):
-    calls = []
-
+def _make_fake(calls):
     def fake_check_readiness(*args, **kwargs):
         calls.append({"args": args, "kwargs": dict(kwargs)})
-        return _report()
+        return {
+            "scope": "whole-corpus",
+            "ready": True,
+            "components": {},
+            "capabilities": {},
+            "secret_scan": None,
+            "not_ready_reasons": [],
+            "notes": [],
+        }
 
-    monkeypatch.setattr(provenance_tracker, "check_readiness", fake_check_readiness)
-    return calls
+    return fake_check_readiness
 
 
-def test_ac_track_020_flag_passed_true(monkeypatch, tmp_path, capsys):
-    calls = _install_fake(monkeypatch)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def test_rerun_on_env_drift_flag_passed_by_keyword(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(provenance_tracker, "check_readiness", _make_fake(calls))
+    repo_root = str(tmp_path)
 
+    # With the flag: returns 0 and rerun_on_env_drift True was passed.
     code = provenance_tracker.main(
-        ["verify", "--rerun-on-env-drift", "--repo-root=" + str(repo_root)]
+        ["verify", "--rerun-on-env-drift", "--repo-root=" + repo_root]
     )
     capsys.readouterr()
-
     assert code == 0
     assert len(calls) == 1
-    kwargs = calls[0]["kwargs"]
-    assert "rerun_on_env_drift" in kwargs
-    assert kwargs["rerun_on_env_drift"] is True
+    assert "rerun_on_env_drift" in calls[0]["kwargs"]
+    assert calls[0]["kwargs"]["rerun_on_env_drift"] is True
 
 
-def test_ac_track_020_flag_absent_not_true(monkeypatch, tmp_path, capsys):
-    calls = _install_fake(monkeypatch)
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def test_no_flag_passes_no_or_false_rerun_on_env_drift(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(provenance_tracker, "check_readiness", _make_fake(calls))
+    repo_root = str(tmp_path)
 
-    code = provenance_tracker.main(["verify", "--repo-root=" + str(repo_root)])
+    provenance_tracker.main(["verify", "--repo-root=" + repo_root])
     capsys.readouterr()
-
-    assert code == 0
     assert len(calls) == 1
     kwargs = calls[0]["kwargs"]
-    assert ("rerun_on_env_drift" not in kwargs) or (kwargs["rerun_on_env_drift"] is False)
+    if "rerun_on_env_drift" in kwargs:
+        assert kwargs["rerun_on_env_drift"] is False
 
 
-def test_ac_track_020_flag_with_value_is_usage_error(monkeypatch, tmp_path, capsys):
-    calls = _install_fake(monkeypatch)
+def test_value_given_to_rerun_on_env_drift_is_usage_error(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(provenance_tracker, "check_readiness", _make_fake(calls))
+    monkeypatch.chdir(tmp_path)
 
     code = provenance_tracker.main(["verify", "--rerun-on-env-drift=yes"])
     captured = capsys.readouterr()
-
     assert code == 2
     lines = captured.err.splitlines()
     assert lines, "expected output on stderr"
     assert lines[0].startswith("usage error: ")
-    assert "Traceback" not in captured.err
     assert calls == []

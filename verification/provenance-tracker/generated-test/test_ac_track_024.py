@@ -1,22 +1,53 @@
-# hotdocs-criterion: sha256:15e1d7cba4668f25db289d7a44a4e77d5caed17448af686b1f7480b2b6957639
-"""AC-TRACK-024: a non-sealed component whose check_provenance misses with
-reason `environment unavailable` is judged as a hit would be (R-TRACK-024)."""
-
+# hotdocs-criterion: sha256:b5a8151efa0f75ce9a4ae2066e2985930ae22967797178a76b77a42a89344937
 import json
 from pathlib import Path
 
 import provenance_tracker
 
 
-DASH = "\u2014"
-ENV_ERR = "container-policy environment: podman is not running"
+ENV_ERROR = "container-policy environment: podman is not running"
+DASH = " \u2014 "
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_v(component_id, overall="pass"):
+PROVENANCE_CHECKER_BODY = '''
+
+def _cfg():
+    with open(CONFIG, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class _Key:
+    def __init__(self, indirect_code, testing_hash):
+        self.spec_bundle_hash = "sha256:h"
+        self.spec_bundle_parts = {"spec": "sha256:s", "dependency_code": "sha256:d"}
+        self.gate_versions = {"verifier": "v@1"}
+        self.assets = []
+        self.drivers = []
+        self.indirect_code = dict(indirect_code)
+        self.testing_hash = testing_hash
+
+
+def _log(line):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(line + "\\n")
+
+
+def current_sealed_key(component_id, repo_root):
+    _log("current_sealed_key " + component_id)
+    return None
+
+
+def current_provenance_key(component_id, repo_root):
+    _log("current_provenance_key " + component_id)
+    c = _cfg()["components"][component_id]
+    return _Key(c["indirect_code"], "sha256:e")
+
+
+def _v(component_id, overall):
     return {
         "component_id": component_id,
         "criteria": [],
@@ -36,7 +67,7 @@ def make_v(component_id, overall="pass"):
     }
 
 
-def make_l(component_id):
+def _l(component_id):
     return {
         "component_id": component_id,
         "gate_version": "ls@1",
@@ -52,7 +83,7 @@ def make_l(component_id):
     }
 
 
-def make_s():
+def _s():
     return {
         "scope": "full",
         "gate_version": "ss@1",
@@ -67,192 +98,219 @@ def make_s():
     }
 
 
-def make_hit(component_id):
-    return {
-        "hit": True,
+def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):
+    _log("check_provenance " + component_id)
+    c = _cfg()["components"][component_id]
+    result = {
+        "hit": bool(c["hit"]),
         "reason": None,
-        "verification_report": make_v(component_id),
-        "license_scan": make_l(component_id),
-        "secret_scan": make_s(),
+        "verification_report": _v(component_id, c["overall"]),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
         "environment_changes": [],
         "environment_error": None,
         "code_changes": [],
         "notes": [],
     }
-
-
-def make_env_unavailable(component_id, overall="pass", with_error=True):
-    result = {
-        "hit": False,
-        "reason": "environment unavailable",
-        "verification_report": make_v(component_id, overall),
-        "license_scan": make_l(component_id),
-        "secret_scan": make_s(),
-        "environment_changes": [],
-        "environment_error": ENV_ERR,
-        "code_changes": [],
-        "notes": [],
-    }
-    if not with_error:
-        del result["environment_error"]
+    if not c["hit"]:
+        result["reason"] = c["reason"]
+        if "environment_error" in c:
+            result["environment_error"] = c["environment_error"]
+        else:
+            del result["environment_error"]
     return result
 
 
-def write_component(repo_root, slug, depends_on):
-    d = repo_root / "specs" / "components" / slug
-    d.mkdir(parents=True, exist_ok=True)
-    text = (
-        "---\n"
-        "id: comp-" + slug + "\n"
-        "title: " + slug.capitalize() + "\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: [" + ", ".join(depends_on) + "]\n"
-        "---\n"
-        "\n"
-        "# " + slug + "\n"
-    )
-    (d / "component.md").write_text(text, encoding="utf-8")
+def check_sealed_provenance(component_id, repo_root):
+    _log("check_sealed_provenance " + component_id)
+    return {
+        "hit": False,
+        "sealed": False,
+        "reason": "not_sealed",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "owners": None,
+        "source_hash": None,
+        "written_at": None,
+    }
+'''
 
 
-def write_manifest(repo_root, slug, indirect_code, testing_hash):
+VERIFIER_BODY = '''
+
+def verify(component_id, repo_root, judge=None, test_author=None, *, mutate=True):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(component_id + "\\n")
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
+'''
+
+
+SECRET_BODY = '''
+
+def scan(repo_root):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(str(repo_root) + "\\n")
+    return {"flagged": False, "matches": []}
+'''
+
+
+ASSEMBLER_BODY = '''
+
+def criterion_headers(component_id, repo_root):
+    with open(LOG, "a", encoding="utf-8") as f:
+        f.write(component_id + "\\n")
+    return {}
+'''
+
+
+def _write_module(repo_root, slug, header, body):
+    module_name = slug.replace("-", "_")
     d = repo_root / "gen" / slug
     d.mkdir(parents=True, exist_ok=True)
-    (d / ".provenance.json").write_text(
-        json.dumps({"indirect_code": indirect_code, "testing_hash": testing_hash}),
-        encoding="utf-8",
-    )
+    (d / (module_name + ".py")).write_text(header + body, encoding="utf-8")
 
 
-def write_module(repo_root, slug, source):
-    d = repo_root / "gen" / slug
-    d.mkdir(parents=True, exist_ok=True)
-    (d / (slug.replace("-", "_") + ".py")).write_text(source, encoding="utf-8")
-
-
-def build_repo(tmp_path, components, results, indirect):
-    """components: {slug: depends_on list}; results: {comp-id: result dict};
-    indirect: {comp-id: key indirect_code}."""
+def _build(tmp_path, components, config):
+    """components: slug -> depends_on list of full ids; config: id -> behavior."""
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     logs = tmp_path / "logs"
+    repo_root.mkdir()
     logs.mkdir()
-    verify_log = logs / "verify.log"
-    headers_log = logs / "headers.log"
-    scan_log = logs / "scan.log"
 
     for slug, deps in components.items():
-        write_component(repo_root, slug, deps)
+        cdir = repo_root / "specs" / "components" / slug
+        cdir.mkdir(parents=True)
+        text = (
+            "---\n"
+            "id: comp-" + slug + "\n"
+            "title: " + slug.capitalize() + "\n"
+            "status: draft\n"
+            "owners: [pipeline-team]\n"
+            "depends_on: [" + ", ".join(deps) + "]\n"
+            "---\n"
+            "\n"
+            "# " + slug.capitalize() + "\n"
+        )
+        (cdir / "component.md").write_text(text, encoding="utf-8")
 
-    checker_src = (
-        "import copy\n"
-        "RESULTS = " + repr(results) + "\n"
-        "INDIRECT = " + repr(indirect) + "\n"
-        "\n"
-        "class Key:\n"
-        "    def __init__(self, indirect_code):\n"
-        "        self.spec_bundle_hash = 'sha256:h'\n"
-        "        self.spec_bundle_parts = {'spec': 'sha256:s', 'dependency_code': 'sha256:d'}\n"
-        "        self.gate_versions = {'verifier': 'v@1'}\n"
-        "        self.assets = []\n"
-        "        self.drivers = []\n"
-        "        self.indirect_code = indirect_code\n"
-        "        self.testing_hash = 'sha256:e'\n"
-        "\n"
-        "def current_sealed_key(component_id, repo_root):\n"
-        "    return None\n"
-        "\n"
-        "def current_provenance_key(component_id, repo_root):\n"
-        "    return Key(dict(INDIRECT.get(component_id, {})))\n"
-        "\n"
-        "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        "    return copy.deepcopy(RESULTS[component_id])\n"
-        "\n"
-        "def check_sealed_provenance(component_id, repo_root):\n"
-        "    return {'hit': False, 'sealed': False, 'reason': 'not_sealed',\n"
-        "            'verification_report': None, 'license_scan': None, 'secret_scan': None,\n"
-        "            'owners': None, 'source_hash': None, 'written_at': None}\n"
+        manifest = {
+            "component_id": "comp-" + slug,
+            "indirect_code": config["comp-" + slug]["manifest_indirect_code"],
+            "testing_hash": "sha256:e",
+        }
+        gdir = repo_root / "gen" / slug
+        gdir.mkdir(parents=True, exist_ok=True)
+        (gdir / ".provenance.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    config_path = logs / "checker_config.json"
+    config_path.write_text(json.dumps({"components": config}), encoding="utf-8")
+
+    checker_log = logs / "checker.log"
+    verify_log = logs / "verify.log"
+    secret_log = logs / "secret.log"
+    headers_log = logs / "headers.log"
+
+    _write_module(
+        repo_root,
+        "provenance-checker",
+        "import json\nCONFIG = " + repr(str(config_path)) + "\nLOG = " + repr(str(checker_log)) + "\n",
+        PROVENANCE_CHECKER_BODY,
     )
-    write_module(repo_root, "provenance-checker", checker_src)
-
-    scanner_src = (
-        "SCAN_LOG = " + repr(str(scan_log)) + "\n"
-        "S = " + repr(make_s()) + "\n"
-        "\n"
-        "def scan(repo_root):\n"
-        "    with open(SCAN_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(str(repo_root) + '\\n')\n"
-        "    return dict(S)\n"
-        "\n"
-        "def gate_version(repo_root):\n"
-        "    return 'ss@1'\n"
+    _write_module(
+        repo_root,
+        "verifier-orchestrator",
+        "LOG = " + repr(str(verify_log)) + "\n",
+        VERIFIER_BODY,
     )
-    write_module(repo_root, "secret-scanner", scanner_src)
-
-    verifier_src = (
-        "VERIFY_LOG = " + repr(str(verify_log)) + "\n"
-        "V = " + repr(make_v("comp-x")) + "\n"
-        "GATE_VERSION = 'v@1'\n"
-        "\n"
-        "def verify(component_id, repo_root, judge=None, test_author=None, *, mutate=True):\n"
-        "    with open(VERIFY_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(component_id + '\\n')\n"
-        "    report = dict(V)\n"
-        "    report['component_id'] = component_id\n"
-        "    return report\n"
+    _write_module(
+        repo_root,
+        "secret-scanner",
+        "LOG = " + repr(str(secret_log)) + "\n",
+        SECRET_BODY,
     )
-    write_module(repo_root, "verifier-orchestrator", verifier_src)
-
-    assembler_src = (
-        "HEADERS_LOG = " + repr(str(headers_log)) + "\n"
-        "\n"
-        "def criterion_headers(component_id, repo_root):\n"
-        "    with open(HEADERS_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(component_id + '\\n')\n"
-        "    return {}\n"
+    _write_module(
+        repo_root,
+        "spec-bundle-assembler",
+        "LOG = " + repr(str(headers_log)) + "\n",
+        ASSEMBLER_BODY,
     )
-    write_module(repo_root, "spec-bundle-assembler", assembler_src)
-
-    return repo_root, verify_log, headers_log
+    return repo_root, verify_log
 
 
-def single_foo_repo(tmp_path, result):
-    repo_root, verify_log, headers_log = build_repo(
-        tmp_path,
-        {"foo": []},
-        {"comp-foo": result},
-        {"comp-foo": {}},
-    )
-    write_manifest(repo_root, "foo", {}, "sha256:e")
-    return repo_root, verify_log, headers_log
+def _foo_env_unavailable(overall="pass", with_error=True, key_indirect=None):
+    c = {
+        "hit": False,
+        "reason": "environment unavailable",
+        "overall": overall,
+        "indirect_code": key_indirect if key_indirect is not None else {},
+        "manifest_indirect_code": {},
+    }
+    if with_error:
+        c["environment_error"] = ENV_ERROR
+    return c
 
 
-def test_env_unavailable_passing_is_ready_with_note(tmp_path):
-    repo_root, verify_log, headers_log = single_foo_repo(
-        tmp_path, make_env_unavailable("comp-foo")
+def _passing_hit():
+    return {
+        "hit": True,
+        "reason": None,
+        "overall": "pass",
+        "indirect_code": {},
+        "manifest_indirect_code": {},
+    }
+
+
+def _read_lines(path):
+    if not Path(path).exists():
+        return []
+    return [l for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def test_env_unavailable_ready_gets_note(tmp_path):
+    repo_root, verify_log = _build(
+        tmp_path, {"foo": []}, {"comp-foo": _foo_env_unavailable()}
     )
     report = provenance_tracker.check_readiness(repo_root)
     assert list(field(report, "not_ready_reasons")) == []
     assert field(report, "ready") is True
     assert list(field(report, "notes")) == [
-        "comp-foo: ready, environment not rechecked here (" + ENV_ERR + ")"
+        "comp-foo: ready, environment not rechecked here (" + ENV_ERROR + ")"
     ]
-    assert not headers_log.exists()
+    assert _read_lines(verify_log) == []
 
 
 def test_env_unavailable_missing_error_uses_unknown_error(tmp_path):
-    repo_root, _, _ = single_foo_repo(
-        tmp_path, make_env_unavailable("comp-foo", with_error=False)
+    repo_root, _ = _build(
+        tmp_path, {"foo": []}, {"comp-foo": _foo_env_unavailable(with_error=False)}
     )
     report = provenance_tracker.check_readiness(repo_root)
+    assert list(field(report, "not_ready_reasons")) == []
+    assert field(report, "ready") is True
     assert list(field(report, "notes")) == [
         "comp-foo: ready, environment not rechecked here (unknown error)"
     ]
 
 
 def test_env_unavailable_failing_report_is_not_ready(tmp_path):
-    repo_root, _, _ = single_foo_repo(
-        tmp_path, make_env_unavailable("comp-foo", overall="fail")
+    repo_root, _ = _build(
+        tmp_path, {"foo": []}, {"comp-foo": _foo_env_unavailable(overall="fail")}
     )
     report = provenance_tracker.check_readiness(repo_root)
     assert field(report, "ready") is False
@@ -263,31 +321,22 @@ def test_env_unavailable_failing_report_is_not_ready(tmp_path):
 
 
 def test_env_unavailable_would_rerun_is_not_run_and_not_ready(tmp_path):
-    repo_root, verify_log, _ = build_repo(
+    config = {
+        "comp-foo": _foo_env_unavailable(key_indirect={"bar": "sha256:1"}),
+        "comp-mid": _passing_hit(),
+        "comp-bar": _passing_hit(),
+    }
+    repo_root, verify_log = _build(
         tmp_path,
         {"foo": ["comp-mid"], "mid": ["comp-bar"], "bar": []},
-        {
-            "comp-foo": make_env_unavailable("comp-foo"),
-            "comp-mid": make_hit("comp-mid"),
-            "comp-bar": make_hit("comp-bar"),
-        },
-        {
-            "comp-foo": {"bar": "sha256:1"},
-            "comp-mid": {},
-            "comp-bar": {},
-        },
+        config,
     )
-    write_manifest(repo_root, "foo", {}, "sha256:e")
-    write_manifest(repo_root, "mid", {}, "sha256:e")
-    write_manifest(repo_root, "bar", {}, "sha256:e")
-
     report = provenance_tracker.check_readiness(repo_root)
-
-    assert not verify_log.exists() or verify_log.read_text(encoding="utf-8") == ""
+    assert _read_lines(verify_log) == []
     assert field(report, "ready") is False
     assert list(field(report, "not_ready_reasons")) == [
-        "comp-foo: environment unavailable (" + ENV_ERR + ") " + DASH
-        + " bar, reached through mid, changed its code since the record, "
-        "and its tests can't run again here; run hotdocs verify again once "
-        "the environment works"
+        "comp-foo: environment unavailable (" + ENV_ERROR + ")" + DASH
+        + "bar, reached through mid, changed its code since the record, "
+        "and its tests can't run again here; "
+        "run hotdocs verify again once the environment works"
     ]

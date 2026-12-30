@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:72b49c05085737240ee030c18143b31a89bba23c72b329d44e1a57dc76d6a70f
+# hotdocs-criterion: sha256:07a259d5e115a6bf6f82dd0bf2b496749df98058541c1b0d27ab284a67d9496f
 import inspect
 import json
 from pathlib import Path
@@ -10,7 +10,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def make_generation_result():
+def _generation_result():
     return {
         "component_id": "comp-foo",
         "spec_bundle_hash": "sha256:h",
@@ -29,7 +29,7 @@ def make_generation_result():
     }
 
 
-def make_verification_report():
+def _verification_report():
     return {
         "component_id": "comp-foo",
         "criteria": [],
@@ -52,22 +52,19 @@ def make_verification_report():
 def test_ac_track_004_plain_values_and_no_gate_runner_dependency(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_dir = tmp_path / "logs"
-    log_dir.mkdir()
-    gate_runner_log = log_dir / "component_gate_runner.log"
+    log_path = tmp_path / "gate_runner_loaded.log"
 
     # A component-gate-runner stand-in that records if it is ever loaded.
     runner_dir = repo_root / "gen" / "component-gate-runner"
     runner_dir.mkdir(parents=True)
-    runner_source = (
-        "from pathlib import Path\n"
-        "with open(" + repr(str(gate_runner_log)) + ", 'a', encoding='utf-8') as _f:\n"
+    runner_src = (
+        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as _f:\n"
         "    _f.write('loaded\\n')\n"
     )
-    (runner_dir / "component_gate_runner.py").write_text(runner_source, encoding="utf-8")
+    (runner_dir / "component_gate_runner.py").write_text(runner_src, encoding="utf-8")
 
-    generation_result = make_generation_result()
-    verification_report = make_verification_report()
+    generation_result = _generation_result()
+    verification_report = _verification_report()
     expected_generation = json.loads(json.dumps(generation_result))
     expected_verification = json.loads(json.dumps(verification_report))
 
@@ -79,7 +76,7 @@ def test_ac_track_004_plain_values_and_no_gate_runner_dependency(tmp_path):
         repo_root,
     )
 
-    # Generation and verification values come from the two dicts.
+    # The returned AttemptRecord carries the two dicts' values.
     assert field(record, "generation") == expected_generation
     assert field(record, "verification") == expected_verification
     assert field(record, "component_id") == "comp-foo"
@@ -88,18 +85,16 @@ def test_ac_track_004_plain_values_and_no_gate_runner_dependency(tmp_path):
     # Exactly one file under .hotdocs/attempts/comp-foo/.
     attempts_dir = repo_root / ".hotdocs" / "attempts" / "comp-foo"
     assert attempts_dir.is_dir()
-    files = [p for p in attempts_dir.rglob("*") if p.is_file()]
-    assert len(files) == 1, files
-
-    # The written file carries the same plain values.
+    files = [p for p in attempts_dir.iterdir() if p.is_file()]
+    assert len(files) == 1
     written = json.loads(files[0].read_text(encoding="utf-8"))
     assert written["generation"] == expected_generation
     assert written["verification"] == expected_verification
 
     # component-gate-runner was never loaded.
-    assert not gate_runner_log.exists()
+    assert not log_path.exists()
 
-    # The module source never names component-gate-runner's module or type.
+    # The module source never names the gate runner's module or result type.
     source = inspect.getsource(provenance_tracker)
     assert "component_gate_runner" not in source
     assert "ComponentPipelineResult" not in source
