@@ -1,3 +1,5 @@
+Uses: `specs/architecture/stand-in-shapes.md`
+
 # Testing review-packet-builder
 
 Unless a criterion says otherwise, every criterion builds `repo_root`
@@ -17,24 +19,16 @@ Each criterion states what that dict reports; a spec id such as
 `packet["spec_diff"]`. There is no public rendering function: a test of
 the markdown reads what `main` prints.
 
-**The report.** The stand-in's dict is a `VerifyReport`:
+**The report.** The stand-in's dict is a `VerifyReport`, its values the
+ones `stand-in-shapes.md` gives:
 
 ```python
 {
-    "components": {
-        "comp-foo": {
-            "hit": True, "reason": None,
-            "verification_report": {"overall": "pass", "mutation_score": 1.0, "criteria": []},
-            "license_scan": {"component_id": "comp-foo", "evaluated": True, "blocked": False, "matches": []},
-            "secret_scan": None,
-        },
-    },
-    "scope": "blast-radius",
-    "ready": True,
+    "scope": "blast-radius", "ready": True,
+    "components": {"comp-foo": <A hit, its V and L for comp-foo>},
     "capabilities": {},
-    "secret_scan": {"scope": "full", "flagged": False, "matches": []},
-    "not_ready_reasons": [],
-    "notes": [],
+    "secret_scan": <S>,
+    "not_ready_reasons": [], "notes": [],
 }
 ```
 
@@ -47,22 +41,25 @@ it as follows, whatever `changed_ids` holds:
   the keys of `verification_results`, `provenance_hit_status` (each
   one's `hit`) and `screenshots`.
 - `verification_results`: each component's `verification_report`, as
-  read. A miss is the plain entry with `hit` `False` and
-  `reason` `"code differs"`, everything else kept.
+  read, so `None` for a miss, which is `stand-in-shapes.md`'s **A
+  miss** with `reason` `"code differs"`: its report and scans are
+  `None`, and it adds no flag and no residual risk.
 - `compliance_flags.license_scan`: the components whose `license_scan`
-  has `blocked` true; a flagged scan is the plain one with `blocked`
-  true and `matches` `[{"reference_id": "ref-123", "license_family":
+  has `blocked` true; a flagged scan is **L** with `evaluated` true, `reason`
+  `None`, `blocked` true and `matches` `[{"reference_id": "ref-123", "license_family":
   "gpl-3.0", "risk_tier": "high", "score": 0.9}]`.
 - `compliance_flags.secret_scan`: the top-level `secret_scan` with
   `component_id` `None` when its `flagged` is true, else `[]`; a flagged
   one is `{"flagged": True, "matches": [{"rule_id": "AWS Access Key", "risk_tier": "high",
-  "file": "a/b.py", "line": 3}]}` with the plain one's `scope`.
+  "file": "a/b.py", "line": 3}]}` and **S**'s other fields.
 - `capability_scenarios`: every key of `capabilities`, whose values look
   like `{"capability_scenario_report": {"P-ZERO-EDIT": {"overall":
-  "pass", "scenarios": []}}}`. The tracker has already picked the ones
+  "pass", "scenarios": []}}, "hit": True, "reason": None,
+  "environment_changes": []}`. The tracker has already picked the ones
   that intersect, so no capability file is needed.
 - `residual_risk`: one entry per component whose report has `overall`
-  `"pass"` and a `mutation_score` below 1.0.
+  `"pass"` and a `mutation_score` below 1.0, with the message
+  `mutation_score 0.9 < 1.0 despite overall=pass` for a score of 0.9.
 
 Only an exception from `check_readiness` makes `main` return 1. No spec
 file has to exist for an id the report or `changed_ids` names.
@@ -73,7 +70,9 @@ on a branch `work` checked out from `main`; `spec_diff` is then the diff
 from `main` to `HEAD` over `specs/` alone, every file under it that the
 branch changed and nothing under `gen/`. Commits made on `main`
 itself make the diff base the empty tree. `sealed: true` is a line of
-`component.md`'s frontmatter, between its two `---` lines. Set
+`component.md`'s frontmatter, between its two `---` lines. A pinned override is a
+`gen/<slug>/.overrides.json` holding `{}`, committed on `work` and absent
+on `main`. Set
 `user.name` and `user.email` with `git -c`, never in the user's own
 configuration.
 
@@ -85,7 +84,9 @@ headings a test may look for are `## Exemption Changes`,
 `## Capability Scenarios`, `## Provenance Hit Status` and
 `## Screenshots`. For any other field, check that its text is in the output, not
 under which heading, and never compare a placeholder's wording: check
-that its section holds a line and no entry line.
+that its section holds a line and no entry line. `## Screenshots` is the
+exception: `R-PACKET-014` gives its two fixed lines word for word.
+`## Verification Results` holds no `### ` heading.
 `## Exemption Changes` always holds a line starting `**Sealed:**` and one
 starting `**Pinned Overrides:**`, each followed by its component ids or
 by no id (`R-PACKET-012`).
