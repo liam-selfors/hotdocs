@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T22:09:54Z",
+  "generated_at": "2026-12-30T20:34:47Z",
   "verification_run_id": "secret-scanner-attempt-1",
   "verification_report": {
     "component_id": "comp-secret-scanner",
@@ -637,5 +637,11 @@
     "verification/secret-scanner/generated-test/test_ac_secret_020.py": "sha256:9f37057e539c65974dcca308d4fa89466212f2ed5f5443541d1b250c39988b46",
     "verification/secret-scanner/generated-test/test_ac_secret_021.py": "sha256:fa4d417fe76fa6496e7ffe2026ecb68ddf291550bf4bc4dea68c859eadefd167",
     "verification/secret-scanner/generated-test/test_ac_secret_022.py": "sha256:b17be501803905dc0c9a4a4b3d1fef0c538331eae346e297e09a94615a373b1e"
-  }
+  },
+  "depends_on": [
+    "comp-cache-manager",
+    "comp-kind-data-schema"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:d8fd12ad0b76618ca8ec8d6f5b4a4b50ffea9d3e3cabcd382fef37889f350272"
 }
