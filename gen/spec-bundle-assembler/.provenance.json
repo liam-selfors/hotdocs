@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T14:06:22Z",
+  "generated_at": "2026-12-30T20:36:40Z",
   "verification_run_id": "spec-bundle-assembler-attempt-2",
   "verification_report": {
     "component_id": "comp-spec-bundle-assembler",
@@ -749,6 +749,12 @@
     "comp-spec-linter",
     "comp-upstream-linker"
   ],
-  "indirect_code": null,
-  "testing_hash": null
+  "indirect_code": {
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5"
+  },
+  "testing_hash": "sha256:c2af603f5825c74095027c7a26106a1c37ba2d2bbb48ed1cba44b56a924da06c"
 }
