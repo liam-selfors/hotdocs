@@ -12,4 +12,8 @@
   delete each such file, so the next attempt authors the test again, at most
   once per criterion per run, and list the deleted criteria's ids,
   sorted, as this attempt's `reauthored_tests`; otherwise that list is
-  `[]` (`specs/architecture/test-reuse.md`, `D341`).
+  `[]` (`specs/architecture/test-reuse.md`, `D341`). Two attempts count
+  as two candidates whatever files they generated: the loop never
+  compares them. Reading these test files and deleting them is the one
+  exception to the interface's rule that `run_attempts` reads nothing
+  else from `repo_root` and writes nothing under it.

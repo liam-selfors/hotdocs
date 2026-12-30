@@ -7,7 +7,9 @@ F1 is "run(a) is documented, but gen/widget/widget.py defines run(a, b)"
 and F2 the same ending "defines run(a, c)". The generate stand-in returns
 files {"widget.py": "X = 1"} and check_surface passes. Every report has
 criteria [{"id": "AC-W-1", "covers": "R-W-1", "result": "pass"}],
-interface_drift True, mutation_error None and mutation_threshold 0.8.
+mutation_error None and mutation_threshold 0.8; a failing one has
+interface_drift True, and a passing one interface_drift False,
+interface_drift_findings [] and mutation_score 1.0.
 
 ```gherkin
 Given a verify stand-in always returning overall "fail",
