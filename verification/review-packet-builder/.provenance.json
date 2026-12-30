@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:130b8711fb30280956f3a8eea75d307ccc4ef61a593eb63c8c3ffad063ec09d6",
+  "spec_bundle_hash": "sha256:689fbf79a9270c208dd4893f9a5a4e5041b01f2a8ca10c4545642c76e971a29d",
   "spec_bundle_parts": {
-    "spec": "sha256:48a682296a0a7f75d36aa9da201630a85020bc8cb5f861f51ea670f9d573034e",
-    "dependency_code": "sha256:7de4e73a99cf5a44160a6613e77b3e49cf02cd004b57909c2757ba1fdb908526"
+    "spec": "sha256:e5ce6c1c8f7fe847f6b0871a51dc48ae27e4a2a619626388f851c8b508a9cc08",
+    "dependency_code": "sha256:4e9fc8087955092a3cd277fdba171f7b40726a4ddd5ebedc4e067a2e14de863f"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T20:00:18Z",
+  "generated_at": "2026-12-30T23:18:36Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -36,181 +36,91 @@
         "id": "AC-PACKET-001",
         "covers": "R-PACKET-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-002",
         "covers": "R-PACKET-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-003",
         "covers": "R-PACKET-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-004",
         "covers": "R-PACKET-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-005",
         "covers": "R-PACKET-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-006",
         "covers": "R-PACKET-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-007",
         "covers": "R-PACKET-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-008",
         "covers": "R-PACKET-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-009",
         "covers": "R-PACKET-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-010",
         "covers": "R-PACKET-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-011",
         "covers": "R-PACKET-011",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-012",
         "covers": "R-PACKET-012",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-013",
         "covers": "R-PACKET-013",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-014",
         "covers": "R-PACKET-012",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-PACKET-015",
         "covers": "R-PACKET-014",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -414,22 +324,17 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359
+        "line": 22443
       },
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368
+        "line": 22452
       },
       {
         "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
+        "line": 22454
       },
       {
         "rule_id": "AWS Access Key",
@@ -477,6 +382,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
