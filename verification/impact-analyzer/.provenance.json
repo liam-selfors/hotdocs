@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:09:46Z",
+  "generated_at": "2026-12-30T20:33:55Z",
   "verification_run_id": "impact-analyzer-attempt-1",
   "verification_report": {
     "component_id": "comp-impact-analyzer",
@@ -590,5 +590,18 @@
     "verification/impact-analyzer/generated-test/test_ac_impact_015.py": "sha256:b119f8fc5ffd13024352cacab5ae31b460b9b3b3e530469335f2470f3893335a",
     "verification/impact-analyzer/generated-test/test_ac_impact_016.py": "sha256:634fc3111577f40a8cc1a8364b5b632beb2636c738bc810b092c83422e2fc483",
     "verification/impact-analyzer/generated-test/test_ac_impact_017.py": "sha256:8c41b346ae2ca4a1f22fb340c0cc9c0d7f55a501b67116d4b8ff27c1d6acb171"
-  }
+  },
+  "depends_on": [
+    "comp-spec-linter"
+  ],
+  "indirect_code": {
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:f923d987fb9ebcd9d583803eb04aa73d09b0f0855b492c39380aa4f32b3d8a02"
 }
