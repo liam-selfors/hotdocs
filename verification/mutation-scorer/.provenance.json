@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T14:26:47Z",
+  "generated_at": "2026-12-30T20:34:37Z",
   "verification_run_id": "mutation-scorer-attempt-1",
   "verification_report": {
     "component_id": "comp-mutation-scorer",
@@ -650,5 +650,7 @@
   },
   "depends_on": [
     "comp-run-environment"
-  ]
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:65b21c43ac8a58cf7c840eb20ce2d4a3b8b6b15d1fe0a8163f332cd86f37d87f"
 }
