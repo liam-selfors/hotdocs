@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5d228a292f8c5d8bbd7e3586f47a4c9d4551dda2b65e2b6fa3f4bbd24f825686
+# hotdocs-criterion: sha256:62d2a3eff0de56136647f81821fe5fa96322e47712e0c529d972cb473473dce3
 import re
 
 import pytest
@@ -13,99 +13,89 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _plant_probe(repo_root, log_path):
+def plant_probe(repo_root, log_path):
     probe_dir = repo_root / "gen" / "test-probe"
     probe_dir.mkdir(parents=True, exist_ok=True)
-    source = (
+    src = (
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
-        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
+        "        return {'ok': self.ok, 'findings': self.findings}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        "        f.write('call\\n')\n"
         "    return _Report()\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(src)
 
 
-def _make_backend(prompts, module):
-    body = "import " + module + "\n\n\ndef test_x():\n    assert " + module + "\n"
-
+def make_backend(prompts):
     def backend(prompt, model, **params):
         prompts.append(prompt)
-        nonce = re.findall(NONCE_RE, prompt)[-1]
+        found = re.findall(NONCE_RE, prompt)
+        n = found[-1] if found else "0" * 32
         text = (
-            "-----BEGIN FILE " + nonce + "-----\n"
-            + body
-            + "\n-----END FILE " + nonce + "-----"
+            "-----BEGIN FILE " + n + "-----\n"
+            "def test_placeholder():\n"
+            "    assert True\n"
+            "-----END FILE " + n + "-----"
         )
-        return {
-            "text": text,
-            "model": model,
-            "backend": "mock",
-            "model_call_error": None,
-        }
+        return {"text": text, "model": model, "backend": "mock",
+                "model_call_error": None}
 
     return backend
 
 
-def _bundle(component_id, criterion_id, covers):
+def make_bundle(component_id, criterion_id, covers):
     return {
         "component_id": component_id,
         "criterion_id": criterion_id,
         "covers": covers,
-        "criterion_text": "Given an input\nWhen the function runs\nThen it returns a value",
-        "requirement_text": "The component MUST return a value.",
-        "interface": "do_thing(x: str) -> str",
+        "criterion_text": "Given something\nWhen something happens\nThen a result",
+        "requirement_text": "The component MUST do something.",
+        "interface": "do_something() -> None",
         "glossary": "",
         "dependency_interfaces": {},
     }
 
 
-def _run(tmp_path, monkeypatch, component_id, criterion_id, covers, module):
+def run_and_capture(tmp_path, monkeypatch, bundle):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    _plant_probe(repo_root, tmp_path / "probe_calls.log")
+    log_path = tmp_path / "probe_calls.log"
+    plant_probe(repo_root, log_path)
     prompts = []
-    backend = _make_backend(prompts, module)
-    test_author.author_test(
-        _bundle(component_id, criterion_id, covers),
-        "mock",
-        0,
-        repo_root=repo_root,
-        llm_backend=backend,
+    result = test_author.author_test(
+        bundle, "mock", 0, repo_root=repo_root,
+        llm_backend=make_backend(prompts),
     )
-    assert prompts, "the mock model was never called"
+    assert prompts, "author_test made no model call"
+    assert field(result, "model_call_error") is None
     return prompts
 
 
-def test_prompt_names_foo_bar_module_concretely(tmp_path, monkeypatch):
-    prompts = _run(
-        tmp_path, monkeypatch,
-        "comp-foo-bar", "AC-FOO-BAR-001", "R-FOO-BAR-001", "foo_bar",
-    )
-    first = prompts[0]
-    assert "import foo_bar" in first
+def test_hyphenated_component_id_names_module_with_underscores(tmp_path, monkeypatch):
+    bundle = make_bundle("comp-foo-bar", "AC-FOO-BAR-001", "R-FOO-BAR-001")
+    prompts = run_and_capture(tmp_path, monkeypatch, bundle)
     for prompt in prompts:
-        assert "import foo_bar" in prompt
+        assert re.search(r"import foo_bar(?!\w)", prompt), (
+            "prompt does not state 'import foo_bar'"
+        )
         assert "import comp_foo_bar" not in prompt
+        assert "import comp_" not in prompt
 
 
-def test_prompt_names_semver_module_concretely(tmp_path, monkeypatch):
-    prompts = _run(
-        tmp_path, monkeypatch,
-        "comp-semver", "AC-SEMVER-001", "R-SEMVER-001", "semver",
-    )
+def test_single_word_component_id_names_module(tmp_path, monkeypatch):
+    bundle = make_bundle("comp-semver", "AC-SEMVER-001", "R-SEMVER-001")
+    prompts = run_and_capture(tmp_path, monkeypatch, bundle)
     for prompt in prompts:
-        assert "import semver" in prompt
-        assert "import comp_semver" not in prompt
+        assert re.search(r"import semver(?!\w)", prompt), (
+            "prompt does not state 'import semver'"
+        )
+        assert "import comp_" not in prompt

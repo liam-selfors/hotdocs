@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9a565df6ee142d852166df3d84d8162c38beb2a98271200e415000691491750f",
+  "spec_bundle_hash": "sha256:10213edb3ec590b60bf7d59e02ffcb57093b4c95e380b99a85b5a151c9934b59",
   "spec_bundle_parts": {
-    "spec": "sha256:75584b79d28c6af784d674aff24f4602fb0ff6e0d42406477786e8c4cc7d4d0b",
-    "dependency_code": "sha256:21f498f0c8e123d8f0ef995a5d6b6c4a806a848bd011d0bd568e4c08df1c248d"
+    "spec": "sha256:5dbbe593a6dc8be41af1ebfd35038ef99013b0be286f0bbdb2afb5d8331c47a6",
+    "dependency_code": "sha256:8d0036091b4cfb07054952ec3e85af4114c7a646fea49455c4deb234643084cc"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:31:50Z",
+  "generated_at": "2026-12-30T19:01:36Z",
   "verification_run_id": "test-author-attempt-1",
   "verification_report": {
     "component_id": "comp-test-author",
@@ -36,193 +36,385 @@
         "id": "AC-AUTHOR-001",
         "covers": "R-AUTHOR-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-002",
         "covers": "R-AUTHOR-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-003",
         "covers": "R-AUTHOR-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-006",
         "covers": "R-AUTHOR-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-007",
         "covers": "R-AUTHOR-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-008",
         "covers": "R-AUTHOR-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-009",
         "covers": "R-AUTHOR-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-010",
         "covers": "R-AUTHOR-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-011",
         "covers": "R-AUTHOR-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-012",
         "covers": "R-AUTHOR-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-013",
         "covers": "R-AUTHOR-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-014",
         "covers": "R-AUTHOR-014",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-015",
         "covers": "R-AUTHOR-015",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-016",
         "covers": "R-AUTHOR-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-017",
         "covers": "R-AUTHOR-016",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-018",
         "covers": "R-AUTHOR-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-019",
         "covers": "R-AUTHOR-019",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-020",
         "covers": "R-AUTHOR-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-021",
         "covers": "R-AUTHOR-021",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-022",
         "covers": "R-AUTHOR-022",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-023",
         "covers": "R-AUTHOR-023",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-024",
         "covers": "R-AUTHOR-024",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-025",
         "covers": "R-AUTHOR-025",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-026",
         "covers": "R-AUTHOR-026",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-027",
         "covers": "R-AUTHOR-027",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-028",
         "covers": "R-AUTHOR-028",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-029",
         "covers": "R-AUTHOR-029",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-030",
         "covers": "R-AUTHOR-030",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-031",
         "covers": "R-AUTHOR-031",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-032",
         "covers": "R-AUTHOR-020",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-033",
         "covers": "R-AUTHOR-027",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-AUTHOR-034",
         "covers": "R-AUTHOR-029",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -316,15 +508,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-        "line": 115
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -661,42 +846,54 @@
   "drivers": [],
   "code_files": {
     "gen/test-author/test_author.py": "sha256:a552807dad1a9957edcc81e53e10242a1de4ffeeb8e6a14d60cea77e12d829c5",
-    "verification/test-author/generated-test/test_ac_author_001.py": "sha256:72d27e4c2e62340c0a17823dc1d247b66ecfa78bc55fab68b89aee13dc2813ef",
-    "verification/test-author/generated-test/test_ac_author_002.py": "sha256:3d8949d85c6ccb6ebc8351914bccbfc025c69b20bac5fc89d94d077cff2ca802",
-    "verification/test-author/generated-test/test_ac_author_003.py": "sha256:455d3f01d8b307676891635ce0f9e27e0c75ad7038530f9724abdaa37bcaa883",
-    "verification/test-author/generated-test/test_ac_author_006.py": "sha256:5df7db9adb58f463a45963d58e691ec84b9a978b6f17964373700c48feb9e5c8",
-    "verification/test-author/generated-test/test_ac_author_007.py": "sha256:a9207bd522c1b3fce7e20e2bdfcf02667bd03f161881dae7737bcd28a87e1846",
-    "verification/test-author/generated-test/test_ac_author_008.py": "sha256:d977ffc145f91f517812e9861632cf57fbe63f0cc5fca0686763499e58fe161b",
-    "verification/test-author/generated-test/test_ac_author_009.py": "sha256:5bdf067f7ac4eedb45db8bd7fe2dc8d0fc3a15cc2362fd96e5361b3cc5c5113a",
-    "verification/test-author/generated-test/test_ac_author_010.py": "sha256:783ed9c2f2cf34f140dd2504843c7e66eed3aeedff53f2d33052117211d9fe82",
-    "verification/test-author/generated-test/test_ac_author_011.py": "sha256:833f4d2c3e4baa719f31667e7c535d1f1f8ba7dcbdf94120a22b3321a965b8da",
-    "verification/test-author/generated-test/test_ac_author_012.py": "sha256:76b0dd8b983ece7e977046db3a037ff4c8fa65c7c912f0902e5ec96a9fe10c8f",
-    "verification/test-author/generated-test/test_ac_author_013.py": "sha256:123661c273e5127c480d480fe7720e730a407d17a6be83bff4f895f50589de67",
-    "verification/test-author/generated-test/test_ac_author_014.py": "sha256:74b5fc3a280fa1c148be945db58489748d5de21130b3837cb189fd04416edc28",
-    "verification/test-author/generated-test/test_ac_author_015.py": "sha256:6d4ae4739cec33032a23aa3e09d956b2781afc88e2ba57e091e737a5d2e2bc34",
-    "verification/test-author/generated-test/test_ac_author_016.py": "sha256:0460a56cbb0d823435ff5654771341824786dda15219ffe598ee61deea7fb4b4",
-    "verification/test-author/generated-test/test_ac_author_017.py": "sha256:f945ef1a3274a2d40c5fcdebe8e71ed9b5356b0416b2443bc34d979a5b023535",
-    "verification/test-author/generated-test/test_ac_author_018.py": "sha256:0bdf53e14faf928ec51b2f0e460aaf7ea8f37f71ca7f4ce9037c644e05e802b9",
-    "verification/test-author/generated-test/test_ac_author_019.py": "sha256:f4c13fec8513643eae0f5e9c8443b69fb7c7bdcd2d113a325fa494a4fa199226",
-    "verification/test-author/generated-test/test_ac_author_020.py": "sha256:6088fdc5bcab1a7391f4db59d20c00cee6ecdd8bbf5038eb023e78f742e23cf9",
-    "verification/test-author/generated-test/test_ac_author_021.py": "sha256:b777f38c446521f649b6d8b05eef58edc8b3c4c0b3a6c1ac59fde2e0323ce686",
-    "verification/test-author/generated-test/test_ac_author_022.py": "sha256:d533123e7cbc7b467d36a1d6e81837e52d2c2dfcb920d37b8dcc18333400afa6",
-    "verification/test-author/generated-test/test_ac_author_023.py": "sha256:d3ea7192bd77b5af712f1f17718734cf7087cbf0ef21ac0b8561ad22a11da66d",
-    "verification/test-author/generated-test/test_ac_author_024.py": "sha256:6618a1e6bf0b5aad160565faaf9b5c6c591bbc92c6c006b927b2390ca6a91347",
-    "verification/test-author/generated-test/test_ac_author_025.py": "sha256:96f17e970fe56f94a29be137776787d05c4d26445d1c4f6e7e605600711377b0",
-    "verification/test-author/generated-test/test_ac_author_026.py": "sha256:695017a5a2eaf34b11e51a66d01c40362ce70e37cd07f00f705e7a1acec10710",
-    "verification/test-author/generated-test/test_ac_author_027.py": "sha256:b425f222344e859c0be1ee710e4bcc07a177cedd650ea8f572ba36472eeb1525",
-    "verification/test-author/generated-test/test_ac_author_028.py": "sha256:e3212c09308e02d128fdc88abc77d15901789c779e58c500f9c4e77a86bdef28",
-    "verification/test-author/generated-test/test_ac_author_029.py": "sha256:d3b322a14106ebf759351f3a464a761ffe1eba13e9f5d958843a7f7dd8fc006b",
-    "verification/test-author/generated-test/test_ac_author_030.py": "sha256:10e92a89ee2c5358dc03d51dae0053af9e6eced4ea11c784046add713ed239b9",
-    "verification/test-author/generated-test/test_ac_author_031.py": "sha256:e384e814128b8357458b1ddbc92edc463d015056bd8511818b427386b5f94186",
-    "verification/test-author/generated-test/test_ac_author_032.py": "sha256:c51419e1ed5c96048c613ce40ff4002245d52eaa5bcd857505546596a4cb4942",
-    "verification/test-author/generated-test/test_ac_author_033.py": "sha256:835885ccee1e7d37b1f2132ceaf679a72a0f88d9e02781924fea84b3a7674a8f",
-    "verification/test-author/generated-test/test_ac_author_034.py": "sha256:362b1c36267fa656f62604b73a3f87e2337ef6cd341ff7dfc62116394d118dc1"
+    "verification/test-author/generated-test/test_ac_author_001.py": "sha256:346f9a540a2586be77b989dc5507d8f5cc3357ebaa5e9b1ba2f917e0e170aa07",
+    "verification/test-author/generated-test/test_ac_author_002.py": "sha256:ccf6975a1de012f3b889e6878ef26b77c5e00e6905506b4437bddbb03a4f350b",
+    "verification/test-author/generated-test/test_ac_author_003.py": "sha256:34a996f0cc738f9a2fbe7c99cbdbe92723ed1992e2bc14f3895294ce991788e8",
+    "verification/test-author/generated-test/test_ac_author_006.py": "sha256:96bec8c55580c9b47270532ce73cfab2546717df8e6035e3bea00be5fd47a3ae",
+    "verification/test-author/generated-test/test_ac_author_007.py": "sha256:6623518fbcb8bb4148da5f0f5fcaa22ed891513ff2d6301a54b5d93d956e9600",
+    "verification/test-author/generated-test/test_ac_author_008.py": "sha256:9a8c42d7c2dd85c9031b8e96689f84fd48b6f76e8079cf26a040230664f231e2",
+    "verification/test-author/generated-test/test_ac_author_009.py": "sha256:9a6ab6342848c0218874029ef5051a20ab61dd17d8a42233524e159d2dfae994",
+    "verification/test-author/generated-test/test_ac_author_010.py": "sha256:e451292996a121326fbcb4f2479701a1c28e6c1a80959bc5587da74de7af1913",
+    "verification/test-author/generated-test/test_ac_author_011.py": "sha256:d3ed0ee6f4a41b3132ab7b33009419104eab9e66d012eb12b81bbc0b8fc2c546",
+    "verification/test-author/generated-test/test_ac_author_012.py": "sha256:230bb0a66c28bc686b19bd079114f15b81c1e002a96ecd451a16ad75c14c20a2",
+    "verification/test-author/generated-test/test_ac_author_013.py": "sha256:2e296c4cd13cacec27d84626065d6d5bd777c02a5849fa758b2dd6bc7bd89f14",
+    "verification/test-author/generated-test/test_ac_author_014.py": "sha256:2168b262a6308ff765766eb04850c962699c2ca5d4a76f3f2cc8d8b51f86125f",
+    "verification/test-author/generated-test/test_ac_author_015.py": "sha256:bafb404b5a1f481f00b4baa1e7a4318b30845af8a46a806a94dd05607bfd74df",
+    "verification/test-author/generated-test/test_ac_author_016.py": "sha256:d25742e7b23d86bf080fd9ec0b90071f6fb83af818bb200b116040ceb39745a9",
+    "verification/test-author/generated-test/test_ac_author_017.py": "sha256:532f08377752a4333e6db9c2623a634b5035989d0b232442f47ad62259a60dd8",
+    "verification/test-author/generated-test/test_ac_author_018.py": "sha256:8dd610e84570de817d7ff65218ed14788a2b0fa836804c79bba8e49cdec653ce",
+    "verification/test-author/generated-test/test_ac_author_019.py": "sha256:ffdea2366bf83cdb42869b81c58f4048ccac33fd835314a707105072e1469f3a",
+    "verification/test-author/generated-test/test_ac_author_020.py": "sha256:ce699f7af4f0b1cc73113b3f6e25f9262422a2ded1042367c837f867cc7fd984",
+    "verification/test-author/generated-test/test_ac_author_021.py": "sha256:51e5c479f0cfe99c4529416b1ea65ee742dd6ebc5672e84411be0f5bff135155",
+    "verification/test-author/generated-test/test_ac_author_022.py": "sha256:a5a14a9c6bbcb8c12352099e88a8395becf798c075c722df1ccad64fc5dc510d",
+    "verification/test-author/generated-test/test_ac_author_023.py": "sha256:c71c215901264730f58452fc2a2f0169f8511d7ceae1be1556ac15d714f49878",
+    "verification/test-author/generated-test/test_ac_author_024.py": "sha256:ddce94e3488d56e7a9f71e0a30842cb7e84b1b4e6341bcb560c02ee1a7945479",
+    "verification/test-author/generated-test/test_ac_author_025.py": "sha256:56fcb3a836f9ee54a7fa19ac750f97870671cd9b2d3a45d04c90c385c3169eab",
+    "verification/test-author/generated-test/test_ac_author_026.py": "sha256:8356798111c322a6d94d0023a1591423dab9ba4591eab9cc56906252d98f09d9",
+    "verification/test-author/generated-test/test_ac_author_027.py": "sha256:cde0d49eb073ef328767ef1ac5aab12a912e9b918bc2bb90c99824371b61f305",
+    "verification/test-author/generated-test/test_ac_author_028.py": "sha256:bd1d8e305ef5f24267a2ea63b816592238cc3538d6eb247ed8b537304626bb7a",
+    "verification/test-author/generated-test/test_ac_author_029.py": "sha256:c64423f8c83c0de81b837715e0b049052acf73013ca3325f5b64f4401bb524e7",
+    "verification/test-author/generated-test/test_ac_author_030.py": "sha256:3be0a503ad4f423e370664cb8ebf6b18b32cd1a4100456b78e00905a85c3f098",
+    "verification/test-author/generated-test/test_ac_author_031.py": "sha256:f60ff73b82b54404346d6f11a0165d8305e81c611388107d70bfeb46fd1a3e98",
+    "verification/test-author/generated-test/test_ac_author_032.py": "sha256:9bff784361244ca5d8486e6d3d21676c1b89fd03030fabb67017c7b30d8e201b",
+    "verification/test-author/generated-test/test_ac_author_033.py": "sha256:94bad40b39d3edfacf94941cafcf2977b734792a111b1038889cdd562709344a",
+    "verification/test-author/generated-test/test_ac_author_034.py": "sha256:9d68485ac441b422289b8da05e3b58fbf4bc9dfcf983067886991ad2600d6c2c"
   },
   "depends_on": [
     "comp-llm-endpoint",
     "comp-spec-bundle-assembler",
     "comp-test-probe"
-  ]
+  ],
+  "indirect_code": {
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:f0742f64ff91f61e073e51063ffb2f5da5fa9ada3838463cbc4438b6c8c7f6c9"
 }

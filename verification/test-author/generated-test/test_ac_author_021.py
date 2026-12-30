@@ -1,16 +1,20 @@
-# hotdocs-criterion: sha256:e0bfbaa9fbc1af4669a8defe4f4acbaf97889457d82323fc0bec8c73c691a969
+# hotdocs-criterion: sha256:b473e19f1b346656807e4f1e42be1b57d0b0c085280bd822b3ea1156ff533c68
 import re
 
 import test_author
+
+
+EXPECTED_LINE = "        return value[name] if isinstance(value, dict) else getattr(value, name)"
+EXPECTED_TEXT = "MUST use dual dict-or-attribute access, never one assumed shape:"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def write_probe_stand_in(repo_root, log_path):
-    probe_dir = repo_root / "gen" / "test-probe"
-    probe_dir.mkdir(parents=True, exist_ok=True)
+def _write_probe_stand_in(repo_root, log_path):
+    target = repo_root / "gen" / "test-probe" / "test_probe.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
     source = (
         "class _Report:\n"
         "    def __init__(self):\n"
@@ -20,8 +24,7 @@ def write_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
-        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings)}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
@@ -29,64 +32,63 @@ def write_probe_stand_in(repo_root, log_path):
         "        fh.write('probe\\n')\n"
         "    return _Report()\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    target.write_text(source, encoding="utf-8")
 
 
-def make_bundle():
+def _bundle():
     return {
         "component_id": "comp-widget-maker",
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget When made Then it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 The maker MUST make widgets.",
-        "interface": "make_widget(name: str) -> dict",
+        "criterion_text": "Given a widget\nWhen make_widget() is called\nThen it returns a widget",
+        "requirement_text": "R-WIDGET-MAKER-001 - make_widget MUST return a widget.",
+        "interface": "make_widget() -> dict",
         "glossary": "",
         "dependency_interfaces": {},
     }
-
-
-GOOD_TEST = (
-    "import widget_maker\n"
-    "\n"
-    "\n"
-    "def test_make_widget():\n"
-    "    assert widget_maker.make_widget('a') is not None\n"
-)
 
 
 def test_prompt_holds_dual_access_block(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
+
     probe_log = tmp_path / "probe_calls.log"
-    write_probe_stand_in(repo_root, probe_log)
+    _write_probe_stand_in(repo_root, probe_log)
 
     prompts = []
+    test_file = (
+        "import widget_maker\n"
+        "\n"
+        "\n"
+        "def test_make_widget():\n"
+        "    assert widget_maker.make_widget() is not None\n"
+    )
 
     def mock_backend(prompt, model, **params):
         prompts.append(prompt)
         nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-        text = (
+        reply = (
             "-----BEGIN FILE " + nonce + "-----\n"
-            + GOOD_TEST
+            + test_file
             + "\n-----END FILE " + nonce + "-----"
         )
         return {
-            "text": text,
+            "text": reply,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
         }
 
     result = test_author.author_test(
-        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
+        _bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
     )
 
-    assert field(result, "model_call_error") is None
+    assert result is not None
     assert len(prompts) >= 1
-    first = prompts[0]
-    assert (
-        "        return value[name] if isinstance(value, dict) else getattr(value, name)"
-        in first.splitlines()
-    )
-    assert "MUST use dual dict-or-attribute access, never one assumed shape:" in first
+    first_prompt = prompts[0]
+
+    assert EXPECTED_LINE in first_prompt.splitlines()
+    assert EXPECTED_TEXT in first_prompt
+
+    assert field(result, "model_call_error") is None

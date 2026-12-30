@@ -1,25 +1,36 @@
-# hotdocs-criterion: sha256:76bf575b9a1193699b2b4da26f4f8cf5441b846c0075ef884d996c757017f7c8
+# hotdocs-criterion: sha256:eb794d05af66477eb014fc97530d6d29acc46b7bf4bd29ae939f4c46842a4ba1
 import re
 
 import test_author
 
 
 CRITERION_TEXT = (
-    "Given a gizmo-alpha-7731 widget\n"
-    "When make_widget is called\n"
-    "Then the widget is returned polished-criterion-9a1f"
+    "Given a widget blueprint {with braces} and 100% of its gears\n"
+    "When make_widget is called with the blueprint\n"
+    "Then the returned widget has exactly 7 gears, marker CRIT-7f3a91"
 )
+
 REQUIREMENT_TEXT = (
-    "R-WIDGET-MAKER-001 - make_widget MUST return a polished widget "
-    "requirement-marker-4c2e"
+    "**R-WIDGET-MAKER-001** - Given a blueprint, make_widget MUST\n"
+    "  return a widget whose gear count equals the blueprint's,\n"
+    "  marker REQ-c4d2e8 {braces} 50%."
 )
+
 INTERFACE_TEXT = (
-    "# Library\n\n"
-    "make_widget(name: str) -> Widget  interface-marker-77b0\n"
+    "# Library\n"
+    "\n"
+    "```\n"
+    "make_widget(blueprint: dict) -> Widget\n"
+    "```\n"
+    "\n"
+    "`Widget` is {\"gears\": int}, marker IFACE-9b1e55."
 )
+
 GLOSSARY_TEXT = (
-    "# Glossary\n\n"
-    "- **Widget** - a glossary-marker-e5d3 thing that is made.\n"
+    "# Glossary\n"
+    "\n"
+    "- **Widget** - a thing with gears, marker GLOSS-a8d036.\n"
+    "- **Blueprint** - the {plan} for 100% of a widget."
 )
 
 
@@ -28,63 +39,59 @@ def field(value, name):
 
 
 def plant_probe_stand_in(repo_root, log_path):
-    base = repo_root / "gen" / "test-probe"
-    base.mkdir(parents=True, exist_ok=True)
-    src = (
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
+    probe_dir = repo_root / "gen" / "test-probe"
+    probe_dir.mkdir(parents=True, exist_ok=True)
+    source = (
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
+        "        return {'ok': self.ok, 'findings': self.findings}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a') as f:\n"
-        "        f.write('probe called' + chr(10))\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as handle:\n"
+        "        handle.write('probe\\n')\n"
         "    return _Report()\n"
     )
-    (base / "test_probe.py").write_text(src, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(source)
 
 
-def make_recording_backend(recorded):
-    def backend(prompt, model, **params):
-        recorded.append(prompt)
-        nonces = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)
-        if nonces:
-            n = nonces[-1]
-            text = (
-                "-----BEGIN FILE " + n + "-----\n"
-                "def test_placeholder():\n"
-                "    assert True\n"
-                "-----END FILE " + n + "-----"
-            )
+def make_recording_mock(prompts):
+    def mock_backend(*args, **kwargs):
+        if args:
+            prompt = args[0]
         else:
-            text = "def test_placeholder():\n    assert True\n"
+            prompt = kwargs["prompt"]
+        if len(args) > 1:
+            model = args[1]
+        else:
+            model = kwargs.get("model", "mock")
+        prompts.append(prompt)
+        matches = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)
+        nonce = matches[-1] if matches else "0" * 32
+        reply = (
+            "-----BEGIN FILE " + nonce + "-----\n"
+            "import widget_maker\n"
+            "\n"
+            "\n"
+            "def test_widget():\n"
+            "    assert widget_maker.make_widget({'gears': 7})\n"
+            "-----END FILE " + nonce + "-----"
+        )
         return {
-            "text": text,
+            "text": reply,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
         }
 
-    return backend
+    return mock_backend
 
 
-def test_prompt_contains_criterion_requirement_interface_and_glossary(
-    tmp_path, monkeypatch
-):
+def test_prompt_contains_criterion_requirement_interface_and_glossary(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
@@ -101,20 +108,23 @@ def test_prompt_contains_criterion_requirement_interface_and_glossary(
         "interface": INTERFACE_TEXT,
         "glossary": GLOSSARY_TEXT,
         "dependency_interfaces": {},
+        "testing": "",
     }
 
-    recorded = []
-    backend = make_recording_backend(recorded)
+    prompts = []
+    mock_backend = make_recording_mock(prompts)
 
-    test_author.author_test(
-        bundle, "mock", 0, repo_root=repo_root, llm_backend=backend
+    result = test_author.author_test(
+        bundle, "mock", 0, repo_root=repo_root, llm_backend=mock_backend
     )
 
-    assert recorded, "the mock model was never called"
-    prompt = recorded[0]
+    assert result is not None
+    assert len(prompts) >= 1, "the mock model was never called"
+
+    prompt = prompts[0]
     assert isinstance(prompt, str)
 
-    assert CRITERION_TEXT in prompt
-    assert REQUIREMENT_TEXT in prompt
-    assert INTERFACE_TEXT.strip() in prompt
-    assert GLOSSARY_TEXT.strip() in prompt
+    assert CRITERION_TEXT in prompt, "criterion text missing from the prompt, or not in one piece"
+    assert REQUIREMENT_TEXT in prompt, "requirement text missing from the prompt, or not in one piece"
+    assert INTERFACE_TEXT in prompt, "interface text missing from the prompt, or not in one piece"
+    assert GLOSSARY_TEXT in prompt, "glossary text missing from the prompt, or not in one piece"

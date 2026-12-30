@@ -1,4 +1,5 @@
-# hotdocs-criterion: sha256:131c6e31de350b7c4bfae2998cf329f889094cadba0cf8523e0ae84d78ea6b70
+# hotdocs-criterion: sha256:7af0d201e880eb2c9005518fb3db1d51bc005a088c38315f37dacf450c2452f6
+import json
 import re
 from pathlib import Path
 
@@ -16,7 +17,13 @@ def body(content):
 
 NONCE_RE = r"-----BEGIN FILE ([0-9a-f]{32})-----"
 
-EXPECTED_PATH = "verification/widget-maker/generated-test/test_ac_widget_maker_001.py"
+TEST_CODE = (
+    "import widget_maker\n"
+    "\n"
+    "\n"
+    "def test_make():\n"
+    "    assert widget_maker.make() == 1\n"
+)
 
 
 def make_bundle():
@@ -25,7 +32,7 @@ def make_bundle():
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
         "criterion_text": "Given a widget\nWhen make is called\nThen it returns 1",
-        "requirement_text": "R-WIDGET-MAKER-001 make() MUST return 1.",
+        "requirement_text": "R-WIDGET-MAKER-001 make MUST return 1.",
         "interface": "make() -> int",
         "glossary": "",
         "dependency_interfaces": {},
@@ -42,128 +49,106 @@ def plant_probe(repo_root, log_path):
         "\n"
         "\n"
         "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
+        "    def __init__(self, ok, findings):\n"
+        "        self.ok = ok\n"
+        "        self.findings = findings\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
+        "        return {'ok': self.ok, 'findings': self.findings}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(test_source) + '\\n')\n"
-        "    return _Report()\n"
+        "    with open(LOG, 'a') as f:\n"
+        "        f.write(json.dumps(test_source) + '\\n')\n"
+        "    return _Report(True, [])\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(source)
 
 
-def read_probe_log(log_path):
-    import json
-
-    if not log_path.exists():
+def files_under_verification(repo_root):
+    root = repo_root / "verification"
+    if not root.exists():
         return []
-    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line]
-
-
-def files_under(path):
-    if not path.exists():
-        return []
-    return [p for p in path.rglob("*") if p.is_file()]
+    return [p for p in root.rglob("*") if p.is_file()]
 
 
 def test_extracts_only_text_between_markers(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo_fenced"
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    log_path = tmp_path / "probe_calls_fenced.log"
+    log_path = tmp_path / "probe_calls.log"
     plant_probe(repo_root, log_path)
 
-    code = (
-        "import widget_maker\n"
-        "\n"
-        "\n"
-        "def test_make():\n"
-        "    assert widget_maker.make() == 1\n"
-    )
-
-    def backend(prompt, model, **params):
+    def mock_backend(prompt, model, **params):
         nonce = re.findall(NONCE_RE, prompt)[-1]
-        text = (
+        reply = (
             "Here is the test file you asked for.\n"
             "```python\n"
             "-----BEGIN FILE " + nonce + "-----\n"
-            + code
+            + TEST_CODE
             + "\n-----END FILE " + nonce + "-----\n"
             "```\n"
-            "Let me know if you need anything else.\n"
+            "Let me know if you need anything else."
         )
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
+        return {"text": reply, "model": model, "backend": "mock",
+                "model_call_error": None}
 
     result = test_author.author_test(
-        make_bundle(), "mock", 0, repo_root=repo_root, llm_backend=backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
     )
 
     assert field(result, "model_call_error") is None
-    file = field(result, "file")
-    assert file is not None
-    assert file["path"] == EXPECTED_PATH
-    content = file["content"]
-    assert body(content) == code
-    for unwanted in ("```", "Here is the test file", "Let me know", "-----BEGIN FILE", "-----END FILE"):
-        assert unwanted not in content
+    f = field(result, "file")
+    assert f is not None
+    content = field(f, "content")
+    extracted = body(content)
+    assert extracted == TEST_CODE
+    assert "```" not in extracted
+    assert "Here is the test file" not in extracted
+    assert "Let me know" not in extracted
+    assert "-----BEGIN FILE" not in extracted
+    assert "-----END FILE" not in extracted
 
-    probed = read_probe_log(log_path)
-    assert probed, "test-probe stand-in was never called"
-    assert probed[-1] == code
+    path = field(f, "path")
+    assert path == "verification/widget-maker/generated-test/test_ac_widget_maker_001.py"
+    written = (repo_root / path).read_text()
+    assert written == content
+    assert body(written) == TEST_CODE
 
-    written = repo_root / EXPECTED_PATH
-    assert written.is_file()
-    assert written.read_text(encoding="utf-8") == content
+    calls = [json.loads(line) for line in log_path.read_text().splitlines() if line]
+    assert calls
+    assert calls[-1] == TEST_CODE
 
 
 def test_reply_without_markers_is_rejected(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo_nomarkers"
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    log_path = tmp_path / "probe_calls_nomarkers.log"
+    log_path = tmp_path / "probe_calls.log"
     plant_probe(repo_root, log_path)
 
     reply = (
         "Sure! Here is the test:\n"
         "```python\n"
-        "import widget_maker\n"
-        "\n"
-        "\n"
-        "def test_make():\n"
-        "    assert widget_maker.make() == 1\n"
-        "```\n"
-        "Hope that helps.\n"
+        + TEST_CODE
+        + "```\n"
+        "Hope this helps."
     )
 
-    def backend(prompt, model, **params):
-        return {"text": reply, "model": model, "backend": "mock", "model_call_error": None}
+    def mock_backend(prompt, model, **params):
+        return {"text": reply, "model": model, "backend": "mock",
+                "model_call_error": None}
 
     result = test_author.author_test(
-        make_bundle(), "mock", 0, repo_root=repo_root, llm_backend=backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock_backend
     )
 
     assert field(result, "file") is None
-    error = field(result, "model_call_error")
-    assert error is not None
-    assert field(error, "category") == "missing_file_markers"
-    assert field(error, "message") == (
+    err = field(result, "model_call_error")
+    assert err is not None
+    assert field(err, "category") == "missing_file_markers"
+    assert field(err, "message") == (
         "model reply held no matching BEGIN/END FILE markers; reply began: "
         + repr(reply[:200])
     )
-
-    assert files_under(repo_root / "verification") == []
-    assert not (repo_root / "verification" / "widget-maker" / "generated-test").exists() or \
-        files_under(repo_root / "verification" / "widget-maker" / "generated-test") == []
+    assert files_under_verification(repo_root) == []
