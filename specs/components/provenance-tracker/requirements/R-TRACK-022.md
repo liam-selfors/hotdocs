@@ -46,6 +46,6 @@
   under this rule. When at least one component this rule ran again was
   found ready and its manifest's `indirect_code` is absent or `null`,
   `notes` ends with
-  `<m> records predate indirect dependency hashes; hotdocs generate --reverify-only refreshes them without a model`,
+  `<m> records predate indirect dependency hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model`,
   `<m>` that count; a component not run again is never in it.
   `verifier-orchestrator` is loaded lazily (`D98`).

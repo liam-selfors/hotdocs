@@ -27,5 +27,5 @@
   `indirect_code` equals the key's (both `{}` included). Nothing is
   recorded. When at least one component was
   checked by its headers and found with none stale, `notes` ends with
-  `<m> records predate testing hashes; hotdocs generate --reverify-only refreshes them without a model, and verify is faster after that`,
+  `<m> records predate testing hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model, and verify is faster after that`,
   `<m>` that count, after `R-TRACK-022`'s line.

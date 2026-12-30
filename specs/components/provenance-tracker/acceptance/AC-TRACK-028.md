@@ -29,8 +29,8 @@ Given the manifest has no testing_hash key, and
 When check_readiness(repo_root) is called
 Then criterion_headers was called once, with "comp-foo", ready is
   true, and notes is exactly ["1 records predate testing hashes;
-  hotdocs generate --reverify-only refreshes them without a model, and
-  verify is faster after that"]
+  hotdocs generate --reverify-only --all-stale refreshes them without a
+  model, and verify is faster after that"]
 
 Given the manifest has no testing_hash key, test_ac_foo_001.py starts
   with its header, and test_ac_foo_002.py does not exist

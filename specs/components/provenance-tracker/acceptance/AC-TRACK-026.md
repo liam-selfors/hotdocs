@@ -42,7 +42,7 @@ Given comp-build's manifest has no indirect_code key, and verify
 When check_readiness(repo_root) is called
 Then verify was called once, ready is true, and notes is exactly
   ["1 records predate indirect dependency hashes; hotdocs generate
-  --reverify-only refreshes them without a model"]
+  --reverify-only --all-stale refreshes them without a model"]
 
 Given comp-build's manifest has indirect_code equal to the key's
 When check_readiness(repo_root) is called

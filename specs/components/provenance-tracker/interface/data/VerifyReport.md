@@ -12,7 +12,7 @@
   },
   "secret_scan": { "...": "a SecretScanResult, or null" },
   "not_ready_reasons": ["comp-foo: no provenance for current spec state (no manifest) — run hotdocs generate comp-foo"],
-  "notes": ["3 records predate indirect dependency hashes; hotdocs generate --reverify-only refreshes them without a model"]
+  "notes": ["3 records predate indirect dependency hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model"]
 }
 ```
 
