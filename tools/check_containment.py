@@ -30,6 +30,7 @@ to run (inside another box, where nothing would be proven).
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.util
 import os
 import re
@@ -78,32 +79,68 @@ def _gone(pid: int) -> bool:
     return False
 
 
-def _mutated_run_environment(tmp: Path) -> Path:
-    """run-environment's module with `token in runs` flipped to `token not in runs`."""
+def _flipped(source: str) -> str:
+    """`source` with its one membership test on the name `token` (`token in ...`) turned into `token not in ...`.
+
+    Found in the syntax tree, so the helper it stands in and the form of the
+    right-hand side don't matter.
+    """
+    tests = [node for node in ast.walk(ast.parse(source))
+             if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == "token"
+             and len(node.ops) == 1 and isinstance(node.ops[0], ast.In)]
+    if len(tests) != 1:
+        raise SystemExit(f"check_containment: expected one `token in ...` test in run-environment, found {len(tests)}")
+    left, right = tests[0].left, tests[0].comparators[0]
+    lines = source.encode("utf-8").splitlines(keepends=True)
+
+    def offset(line: int, column: int) -> int:
+        return sum(len(text) for text in lines[:line - 1]) + column
+
+    start = offset(left.end_lineno, left.end_col_offset)
+    end = offset(right.lineno, right.col_offset)
+    raw = source.encode("utf-8")
+    between = raw[start:end].decode("utf-8")
+    flipped, count = re.subn(r"\bin\b", "not in", between)
+    if count != 1:
+        raise SystemExit(f"check_containment: can't flip {between!r}")
+    return (raw[:start] + flipped.encode("utf-8") + raw[end:]).decode("utf-8")
+
+
+def _mutated_run_environment(tmp: Path) -> tuple[Path, Path]:
+    """Copies of run-environment's module: as it is, and with end_marked's test for its token flipped."""
     source = (REPO / "gen/run-environment/run_environment.py").read_text(encoding="utf-8")
-    pattern = re.compile(r"\btoken in runs\.split\(")
-    if len(pattern.findall(source)) != 1:
-        raise SystemExit("check_containment: end_marked's `token in runs.split(` not found exactly once")
-    target = tmp / "run_environment_mutant.py"
-    target.write_text(pattern.sub("token not in runs.split(", source), encoding="utf-8")
-    return target
+    original, mutant = tmp / "run_environment_original.py", tmp / "run_environment_mutant.py"
+    original.write_text(source, encoding="utf-8")
+    mutant.write_text(_flipped(source), encoding="utf-8")
+    return original, mutant
 
 
 INSIDE = textwrap.dedent('''
     import importlib.util, os, signal, subprocess, sys, time
-    spec = importlib.util.spec_from_file_location("run_environment_mutant", sys.argv[1])
-    rt = importlib.util.module_from_spec(spec)
-    sys.modules["run_environment_mutant"] = rt
-    spec.loader.exec_module(rt)
-    victim = int(sys.argv[2])
-    control = len(sys.argv) > 3 and sys.argv[3] == "control"
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
-                             env=dict(os.environ, HOTDOCS_RUNS="e" * 32))
+    def load(name, path):
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+        return module
+    def marked(token):
+        return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"],
+                                env=dict(os.environ, HOTDOCS_RUNS=token))
+    original = load("run_environment_original", sys.argv[1])
+    rt = load("run_environment_mutant", sys.argv[2])
+    victim = int(sys.argv[3])
+    control = len(sys.argv) > 4 and sys.argv[4] == "control"
+    child, own = marked("e" * 32), marked("a" * 32)
     time.sleep(0.5)
-    # The run must still see its own marked processes, or cleanup by mark (D428) can't work.
-    # (Inside a PID namespace the victim outside is invisible, as it should be.)
-    if child.pid not in [pid for pid, _ in (rt._marks() or [])]:
-        print("CANNOT-LIST: the run's own marked child is not among the processes listed"); child.kill(); sys.exit(3)
+    # The unchanged end_marked must still find and stop the run's own process, and only
+    # that one, or cleanup by mark (D428) can't work inside the box.
+    original.end_marked("a" * 32, os.getpid())
+    time.sleep(0.5)
+    if own.poll() is None or child.poll() is not None:
+        print("CANNOT-END-OWN: end_marked did not stop exactly the process with its mark")
+        for proc in (own, child):
+            proc.kill()
+        sys.exit(3)
     print("MUTANT-NEXT", flush=True)
     rt.end_marked("d" * 32, os.getpid())   # the mutant: kills every marked process without this token
     time.sleep(0.5)
@@ -272,20 +309,22 @@ def main(argv=None) -> int:
 
     with tempfile.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
-        mutant = _mutated_run_environment(tmp)
+        original, mutant = _mutated_run_environment(tmp)
         env = dict(os.environ, HOTDOCS_CONTAINED="1")
 
         # 1. The real mutant of end_marked, and a direct kill, inside the box.
         victim = _victim()
         try:
-            run = subprocess.run([*box.prefix(), sys.executable, "-c", INSIDE, str(mutant), str(victim.pid)],
+            run = subprocess.run([*box.prefix(), sys.executable, "-c", INSIDE, str(original), str(mutant),
+                                  str(victim.pid)],
                                  env=env, capture_output=True, text=True, timeout=120)
             out = run.stdout + run.stderr
             print(out.strip())
             if "MUTANT-NEXT" not in out:
                 failures.append("the mutant was never called inside the box")
-            if "CANNOT-LIST" in out or run.returncode == 3:
-                failures.append("a contained run could not list processes (ps), so cleanup by mark cannot work")
+            if "CANNOT-END-OWN" in out or run.returncode == 3:
+                failures.append("a contained run could not find and stop its own marked process, "
+                                "so cleanup by mark cannot work")
             if "CHILD-STOPPED" not in out:
                 failures.append("the run's own marked child was not stopped inside the box")
             if "DIRECT-KILL-ALLOWED" in out:
@@ -302,7 +341,8 @@ def main(argv=None) -> int:
         if os.environ.get("GITHUB_ACTIONS") == "true":
             victim = _victim()
             try:
-                run = subprocess.run([sys.executable, "-c", INSIDE, str(mutant), str(victim.pid), "control"],
+                run = subprocess.run([sys.executable, "-c", INSIDE, str(original), str(mutant),
+                                      str(victim.pid), "control"],
                                      capture_output=True, text=True, timeout=120)
                 out = run.stdout + run.stderr
                 print("control: " + out.strip())
