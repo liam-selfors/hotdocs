@@ -10,4 +10,7 @@
   when there is none (`D385`), never relying on the model's self-check
   alone and applying no other check before it. A test whose
   `ProbeReport` has `ok` false is rejected: it goes to the repair loop
-  (`R-AUTHOR-027`) and is never written as it stands.
+  (`R-AUTHOR-027`) and is never written as it stands. The loop makes at
+  most two repair calls, and when none of them gives a test whose probe
+  is `ok`, `author_test` returns a result with a null `file`; it never
+  raises for that.
