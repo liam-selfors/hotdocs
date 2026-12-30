@@ -10,5 +10,5 @@ When generate is called with that bundle
 Then the mock model's recorded input instructs it that any value read
   from a dependency call, including the dependency's own top-level
   return value, must use dual dict-or-attribute access, never a bare
-  attribute access alone
+  attribute access alone, in the exact words R-GEN-019 gives
 ```
