@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:b734ec3c068b90b9b651218acc46eef1e3a1cb0e9f912ddcb231c6f7b82a0137",
+  "spec_bundle_hash": "sha256:2ced13e34dda9b12e79037f5fff9adc4e741be4236b95607b325c154db508409",
   "spec_bundle_parts": {
     "spec": "sha256:3a6633568b605e9cadd531bbeca0ae684144d14462e1114a6190135a8981975d",
-    "dependency_code": "sha256:f91033779f8a4082b34e3837bdc4e4cd3089b6aae332457c48f785903bb0ef71"
+    "dependency_code": "sha256:f3d01169666368a80459085c9d300307e741931abdb2a094efb3c5c762fbe478"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -62,7 +62,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T15:08:25Z",
+  "generated_at": "2026-12-30T20:03:31Z",
   "verification_run_id": "component-gate-runner-attempt-2",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -331,17 +331,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-component-gate-runner",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-component-gate-runner",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -480,11 +480,6 @@
         "line": 10370
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -530,6 +525,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -726,6 +725,32 @@
     "comp-spec-reviewer",
     "comp-verifier-orchestrator"
   ],
-  "indirect_code": null,
-  "testing_hash": null
+  "indirect_code": {
+    "agentic-generator": "sha256:30d1b0772c1aa9089f0437e409b15fd1ff00177571e7f696fbf42b14bbcecd96",
+    "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+    "capability-scenario-verifier": "sha256:02f93861aaae7f8ea179be1210ca4dcf22f3d6df7db8bec4e8b1ffc1d87c1f31",
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "criterion-compiler": "sha256:ca5a28f46a4b70aeb0197900d0ccf4ef88c4a8e936fee750ac3c1729fd620ccd",
+    "generator": "sha256:2db383de7f3e9e413ac6a90bddf47fa1425f0469ed28457c47d23b45c8db5a12",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "impact-analyzer": "sha256:def661abaf9d96a6fb482816255146987cd231980d9879e79a43017cab511a68",
+    "kind-container-policy": "sha256:a2f4d0ec00e1bd2067aa7d0199debf4dc5c16bb553aed1b5ef7d98aec3a7ac80",
+    "kind-data-schema": "sha256:d1170148e1177427a62d72554b32a919b5a437b2f4f24aea34625cfada58cf8d",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "llm-endpoint": "sha256:afd4a0c0b8e980655368238e464545a242c942b6165abdfe2fe68b1522ed21e8",
+    "llm-tool-endpoint": "sha256:62ae90b908298c3e60264b5aa6aa4e901bdf449efffa37759bab55ddb8d6f86c",
+    "llm-vision": "sha256:c54cdb419f1d7b16331803dda58c84fe3729e19e19290295f5d7e8765f6cb01c",
+    "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+    "surface-checker": "sha256:6f563eba02c306cf646bc94b620080f1fd43e44f0db3ae5e2bee7c1b8bfc20c0",
+    "test-author": "sha256:be10b45cc72784db3bb11bd01be8f196911f2cbf3fce17217bef5d488056397c",
+    "test-probe": "sha256:df69fb0eb242397fe8c0e85e67fb1ede7d75e2f54b88d9f4c596f4ba5340e4e4",
+    "test-supply": "sha256:7d732e9f52b223cdd5656474d5f9ab1cd76c964501483ad03787ff9f51d7c12a",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:e1082ff2cfa16eb9c780227a737f9610dc4e783c119a096ab12fc9cc9906d75b"
 }
