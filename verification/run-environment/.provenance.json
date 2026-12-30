@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T10:37:12Z",
+  "generated_at": "2026-12-30T20:34:42Z",
   "verification_run_id": "run-environment-attempt-1",
   "verification_report": {
     "component_id": "comp-run-environment",
@@ -578,5 +578,7 @@
     "verification/run-environment/generated-test/test_ac_runenv_013.py": "sha256:a06e24fff8876433d1c2523f8680aae7b5a093f854f314ac61b1d460fd8fb195",
     "verification/run-environment/generated-test/test_ac_runenv_014.py": "sha256:9f8ac660fd0726e74cb509386f8d7b59172e96773169a5d2db86ac6340f9f5db"
   },
-  "depends_on": []
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:3d6b9ea172f95c00e0e49daad41b89598ae8448ea0a8f0403cadbd0d5b3abbc5"
 }
