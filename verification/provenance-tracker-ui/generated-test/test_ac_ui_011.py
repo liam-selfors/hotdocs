@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:38147a42181a159acf58edccd61860f7bc02092ec5df2a7f0b0d99f915d154f5
+# hotdocs-criterion: sha256:8fb5de13eb0063ee7d5a6b50df2b93392b2acb5de4358c1b4d47c9ae5bd31152
 import json
-from html.parser import HTMLParser
+import re
 from pathlib import Path
 
 import provenance_tracker_ui
@@ -10,43 +10,50 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-class _ScriptCounter(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=False)
-        self.scripts = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag.lower() == "script":
-            self.scripts.append(dict(attrs))
-
-    def handle_startendtag(self, tag, attrs):
-        if tag.lower() == "script":
-            self.scripts.append(dict(attrs))
-
-
-def _verification_report():
+def _v(component_id):
     return {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
-        "mutation_score": 0.92,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
 
 
-def _secret_scan():
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "ss@1",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
@@ -54,36 +61,42 @@ def _secret_scan():
     }
 
 
-def _write_fake_tracker(repo_root, log_path):
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _write_fake_tracker(repo_root):
     report = {
         "scope": "whole-corpus",
         "ready": True,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": _verification_report(),
-                "license_scan": {"blocked": False, "matches": [], "cache_hit": False},
-                "secret_scan": _secret_scan(),
-            }
-        },
+        "components": {"comp-foo": _hit("comp-foo")},
         "capabilities": {},
-        "secret_scan": _secret_scan(),
+        "secret_scan": _s(),
         "not_ready_reasons": [],
+        "notes": [],
     }
     src = (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "REPORT = json.loads(" + repr(json.dumps(report)) + ")\n"
+        "import copy\n"
+        "\n"
+        "REPORT = " + repr(report) + "\n"
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('check_readiness\\n')\n"
-        "    return json.loads(json.dumps(REPORT))\n"
+        "    r = copy.deepcopy(REPORT)\n"
+        "    if changed_ids is not None:\n"
+        "        r['scope'] = " + repr("blast-radius") + "\n"
+        "    return r\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write('last_requirement_failures ' + component_id + '\\n')\n"
         "    return []\n"
     )
     d = repo_root / "gen" / "provenance-tracker"
@@ -93,78 +106,42 @@ def _write_fake_tracker(repo_root, log_path):
 
 def _write_corpus_graph(repo_root):
     graph = {
-        "nodes": {
-            "comp-foo": {
-                "type": "component",
-                "verification": None,
-                "provenance": None,
-                "size_status": "ok",
-                "sealed": True,
-                "pinned_overrides": [],
-                "owners": ["pipeline-team"],
-                "documents": {},
-            }
-        },
+        "nodes": {"comp-foo": {"type": "component"}},
         "edges": [],
-        "aggregates": {
-            "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 0.0,
-            "orphan_var_rate": 0.0,
-        },
+        "aggregates": {},
     }
     v = repo_root / "verification"
     v.mkdir(parents=True, exist_ok=True)
-    (v / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
-    )
+    (v / "corpus-graph.json").write_text(json.dumps(graph), encoding="utf-8")
 
 
-def test_ac_ui_011_app_js_inlined_once_as_module_script(tmp_path):
+def test_ac_ui_011_app_js_inlined_once_as_the_only_module_script(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     out_dir = tmp_path / "out"
-    log_path = tmp_path / "fake_tracker.log"
-
-    _write_fake_tracker(repo_root, log_path)
+    _write_fake_tracker(repo_root)
     _write_corpus_graph(repo_root)
 
-    snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
+    provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    # The fake ran.
-    log_lines = log_path.read_text(encoding="utf-8").splitlines()
-    assert log_lines.count("check_readiness") == 1
-    nodes = field(snapshot, "nodes")
-    assert [field(n, "id") for n in nodes] == ["comp-foo"]
+    html = (out_dir / "index.html").read_bytes().decode("utf-8")
 
-    html = (out_dir / "index.html").read_text(encoding="utf-8")
+    asset_path = Path(provenance_tracker_ui.__file__).resolve().parent / "static" / "app.js"
+    asset_text = asset_path.read_bytes().decode("utf-8")
 
-    asset_path = Path(provenance_tracker_ui.__file__).parent / "static" / "app.js"
-    with open(asset_path, encoding="utf-8", newline="") as f:
-        a_text = f.read()
+    module_tag = '<script type="module">'
+    assert html.count(module_tag) == 1
 
-    # Script element counts.
-    parser = _ScriptCounter()
-    parser.feed(html)
-    parser.close()
-    scripts = parser.scripts
-    assert len(scripts) == 2, scripts
-    modules = [s for s in scripts if s.get("type") == "module"]
-    assert len(modules) == 1, scripts
-    others = [s for s in scripts if s.get("type") != "module"]
-    assert len(others) == 1
-    assert others[0].get("type") == "application/json"
-    assert others[0].get("id") == "tracker-snapshot"
+    script_openings = re.findall(r"<script\b", html, flags=re.IGNORECASE)
+    assert len(script_openings) == 2
 
-    opening = '<script type="module">'
-    assert html.count(opening) == 1
-    assert html.lower().count("<script") == 2
+    snapshot_tag = '<script type="application/json" id="tracker-snapshot">'
+    assert html.count(snapshot_tag) == 1
 
-    # The module element's text is exactly A + "\ninit(document);\n".
-    start = html.index(opening) + len(opening)
-    end = html.index("</script", start)
-    module_text = html[start:end]
-    assert module_text == a_text + "\ninit(document);\n"
-    assert html[end:end + len("</script>")] == "</script>"
+    expected_text = asset_text + "\ninit(document);\n"
+    start = html.index(module_tag) + len(module_tag)
+    end = start + len(expected_text)
+    assert html[start:end] == expected_text
+    assert html[end:].startswith("</script>")
 
-    # A occurs in index.html exactly once.
-    assert html.count(a_text) == 1
+    assert html.count(asset_text) == 1

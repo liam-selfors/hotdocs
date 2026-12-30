@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:8b912c128f8aee6562090f54c3ce87390c91ccd11c3d6245d7408f7aaa2b51cd
+# hotdocs-criterion: sha256:fb3be56ed7af0bc381794278a3219948a82be94e6a7cf5bd69f9886916e8eab5
 import json
+from html.parser import HTMLParser
 from pathlib import Path
 
 import provenance_tracker_ui
@@ -9,44 +10,48 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _verification_report(component_id, overall):
-    result = "pass" if overall == "pass" else "fail"
+def make_v(component_id, overall="pass"):
     return {
         "component_id": component_id,
-        "criteria": [
-            {"id": "AC-X-001", "covers": "R-X-001", "kind": "compiled", "result": result}
-        ],
-        "requirement_results": {"R-X-001": result},
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
         "interface_drift_findings": [],
-        "mutation_score": 0.92,
+        "mutation_score": 1.0,
         "mutation_error": None,
         "mutation_threshold": 0.8,
-        "mutation_mutants": 25,
-        "mutation_killed": 23,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": overall,
     }
 
 
-def _license_scan(blocked):
-    return {"blocked": blocked, "flagged": blocked, "matches": []}
+def make_l(component_id, blocked=False):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": blocked,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
 
 
-def _secret_scan(flagged):
-    matches = []
-    if flagged:
-        matches = [
-            {"rule_id": "AWS Access Key", "risk_tier": "high",
-             "file": "gen/zed/config.py", "line": 12}
-        ]
+def make_s(flagged=False, matches=None):
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+        "gate_version": "ss@1",
         "flagged": flagged,
-        "matches": matches,
+        "matches": list(matches or []),
         "allowed": [],
         "digests": [],
         "unused_allowlist_entries": [],
@@ -56,26 +61,35 @@ def _secret_scan(flagged):
     }
 
 
-def _hit(component_id, overall, blocked, secret_flagged):
+def make_hit(component_id, overall="pass", blocked=False, secret_scan=None):
     return {
         "hit": True,
         "reason": None,
-        "verification_report": _verification_report(component_id, overall),
-        "license_scan": _license_scan(blocked),
-        "secret_scan": _secret_scan(secret_flagged),
+        "verification_report": make_v(component_id, overall),
+        "license_scan": make_l(component_id, blocked),
+        "secret_scan": secret_scan if secret_scan is not None else make_s(),
         "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
-def _verify_report():
+def build_report():
+    zed_scan = make_s(
+        flagged=True,
+        matches=[
+            {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3}
+        ],
+    )
     return {
         "scope": "whole-corpus",
         "ready": False,
         "components": {
-            "comp-foo": _hit("comp-foo", "pass", False, False),
-            "comp-bar": _hit("comp-bar", "fail", False, False),
-            "comp-qux": _hit("comp-qux", "pass", True, False),
-            "comp-zed": _hit("comp-zed", "pass", False, True),
+            "comp-foo": make_hit("comp-foo"),
+            "comp-bar": make_hit("comp-bar", overall="fail"),
+            "comp-qux": make_hit("comp-qux", blocked=True),
+            "comp-zed": make_hit("comp-zed", secret_scan=zed_scan),
         },
         "capabilities": {
             "P-ZERO-EDIT": {
@@ -87,118 +101,109 @@ def _verify_report():
                 "environment_changes": [],
             }
         },
-        "secret_scan": _secret_scan(False),
-        "not_ready_reasons": [
-            "comp-bar: verification failed",
-            "comp-qux: license scan blocked",
-            "P-ZERO-EDIT: capability scenarios failed",
-        ],
+        "secret_scan": make_s(),
+        "not_ready_reasons": [],
+        "notes": [],
     }
 
 
-def _component_node():
-    return {
-        "type": "component",
-        "verification": None,
-        "provenance": None,
-        "size_status": "unknown",
-        "sealed": False,
-        "pinned_overrides": [],
-        "owners": [],
-        "documents": {},
-    }
-
-
-def _write_fixture(repo_root, log_path):
+def write_fake_tracker(repo_root, report):
     fake_dir = repo_root / "gen" / "provenance-tracker"
-    fake_dir.mkdir(parents=True)
+    fake_dir.mkdir(parents=True, exist_ok=True)
     source = (
-        "import json\n"
+        "import copy\n"
         "\n"
-        "_REPORT = " + repr(json.dumps(_verify_report())) + "\n"
-        "_LOG = " + repr(str(log_path)) + "\n"
+        "REPORT = " + repr(report) + "\n"
         "\n"
-        "def _log(line):\n"
-        "    with open(_LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(line + '\\n')\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
-        "                    llm_backend=None, *, rerun_on_env_drift=False, rerun=None):\n"
-        "    _log('check_readiness')\n"
-        "    return json.loads(_REPORT)\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    report = copy.deepcopy(REPORT)\n"
+        "    report['scope'] = 'whole-corpus' if changed_ids is None else 'blast-radius'\n"
+        "    return report\n"
         "\n"
-        "def write_attempt_record(component_id, generation_result, verification_report,\n"
-        "                         spec_bundle_hash, repo_root):\n"
-        "    raise NotImplementedError('not used by this test')\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log('last_requirement_failures ' + component_id)\n"
         "    return []\n"
     )
     (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
+
+def write_corpus_graph(repo_root):
     graph = {
         "nodes": {
+            "comp-foo": {"type": "component"},
+            "comp-bar": {"type": "component"},
+            "comp-qux": {"type": "component"},
+            "comp-zed": {"type": "component"},
             "P-ZERO-EDIT": {"type": "capability"},
-            "comp-bar": _component_node(),
-            "comp-foo": _component_node(),
-            "comp-qux": _component_node(),
-            "comp-zed": _component_node(),
         },
-        "edges": [
-            {"from": "comp-bar", "to": "P-ZERO-EDIT", "kind": "realizes"},
-            {"from": "comp-foo", "to": "P-ZERO-EDIT", "kind": "realizes"},
-            {"from": "comp-qux", "to": "P-ZERO-EDIT", "kind": "realizes"},
-            {"from": "comp-zed", "to": "P-ZERO-EDIT", "kind": "realizes"},
-        ],
-        "aggregates": {
-            "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 0.0,
-            "orphan_var_rate": 0.0,
-        },
+        "edges": [],
+        "aggregates": {},
     }
-    verification = repo_root / "verification"
-    verification.mkdir(parents=True)
-    (verification / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
-    )
+    path = repo_root / "verification" / "corpus-graph.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(graph), encoding="utf-8")
 
 
-EXPECTED = {
-    "comp-foo": "passing",
-    "comp-bar": "failing",
-    "comp-qux": "failing",
-    "comp-zed": "passing",
-    "P-ZERO-EDIT": "failing",
-}
+class NodeCollector(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.nodes = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "li":
+            return
+        attr_map = {}
+        for name, value in attrs:
+            attr_map[name] = value if value is not None else ""
+        classes = attr_map.get("class", "").split()
+        if "node" in classes and "data-node-id" in attr_map:
+            self.nodes.append(attr_map)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
 
 
-def test_ac_ui_002_statuses_map_report_fields(tmp_path, browser):
+def test_ac_ui_002_statuses_map_report_fields(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "fake_calls.log"
-    _write_fixture(repo_root, log_path)
     out_dir = tmp_path / "out"
+
+    write_fake_tracker(repo_root, build_report())
+    write_corpus_graph(repo_root)
 
     snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
 
-    # The fake ran.
-    assert log_path.read_text(encoding="utf-8").splitlines().count("check_readiness") == 1
+    expected = {
+        "comp-foo": "passing",
+        "comp-bar": "failing",
+        "comp-qux": "failing",
+        "comp-zed": "passing",
+        "P-ZERO-EDIT": "failing",
+    }
 
     nodes = field(snapshot, "nodes")
-    statuses = {field(n, "id"): field(n, "status") for n in nodes}
-    assert statuses == EXPECTED
+    statuses = {}
+    for node in nodes:
+        statuses[field(node, "id")] = field(node, "status")
+    assert statuses == expected
 
-    index = out_dir / "index.html"
-    assert index.is_file()
-    page = browser.open(index)
+    html_text = (out_dir / "index.html").read_text(encoding="utf-8")
+    collector = NodeCollector()
+    collector.feed(html_text)
+    collector.close()
 
-    assert page.find(css="li.node").count() == len(EXPECTED)
-    for node_id, status in EXPECTED.items():
-        element = page.find(css='li.node[data-node-id="' + node_id + '"]')
-        assert element.attribute("data-status") == status, node_id
-        classes = (element.attribute("class") or "").split()
-        assert "node" in classes, node_id
-        assert "status-" + status in classes, node_id
-        other = [c for c in classes if c.startswith("status-") and c != "status-" + status]
-        assert other == [], node_id
+    for node_id, status in expected.items():
+        matches = [n for n in collector.nodes if n.get("data-node-id") == node_id]
+        assert len(matches) == 1, (node_id, matches)
+        element = matches[0]
+        assert element.get("data-status") == status, (node_id, element)
+        classes = element.get("class", "").split()
+        assert "node" in classes, (node_id, classes)
+        assert "status-" + status in classes, (node_id, classes)
+        other_status_classes = [
+            c for c in classes
+            if c.startswith("status-") and c != "status-" + status
+        ]
+        assert other_status_classes == [], (node_id, classes)

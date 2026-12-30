@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:0c6a7cb6f0d4f640b47981c78e669fe8708e02e3837f2c10568e55c91c00e7c6
+# hotdocs-criterion: sha256:31d015501104522db98f395bef9ed90b5fbc1607fee5fe64aec8c599c5a1747b
 import json
 import re
 from pathlib import Path
@@ -6,124 +6,127 @@ from pathlib import Path
 import provenance_tracker_ui
 
 
-FAKE_TRACKER_SOURCE = (
-    "from pathlib import Path\n"
-    "\n"
-    "def _verification_report(component_id, overall):\n"
-    "    result = 'pass' if overall == 'pass' else 'fail'\n"
-    "    rid = 'R-' + component_id.upper().replace('COMP-', '') + '-001'\n"
-    "    aid = 'AC-' + component_id.upper().replace('COMP-', '') + '-001'\n"
-    "    criterion = {'id': aid, 'covers': rid, 'kind': 'compiled', 'result': result}\n"
-    "    if result == 'fail':\n"
-    "        criterion['failure_detail'] = {'message': 'x failed', 'expected': 1, 'actual': 2}\n"
-    "        criterion['failure_origin'] = 'implementation'\n"
-    "    return {\n"
-    "        'component_id': component_id,\n"
-    "        'criteria': [criterion],\n"
-    "        'requirement_results': {rid: result},\n"
-    "        'interface_drift': False,\n"
-    "        'interface_drift_findings': [],\n"
-    "        'mutation_score': 0.9,\n"
-    "        'mutation_error': None,\n"
-    "        'mutation_threshold': 0.8,\n"
-    "        'mutation_mutants': 10,\n"
-    "        'mutation_killed': 9,\n"
-    "        'mutation_survivors': ['x.py:1: a < b -> a >= b'],\n"
-    "        'assets': [],\n"
-    "        'drivers': [],\n"
-    "        'overall': overall,\n"
-    "    }\n"
-    "\n"
-    "def _secret_scan():\n"
-    "    return {\n"
-    "        'scope': 'full',\n"
-    "        'gate_version': 'secret_scanner@4.0.0+detect-secrets.1.5.0',\n"
-    "        'flagged': False,\n"
-    "        'matches': [],\n"
-    "        'allowed': [],\n"
-    "        'digests': [],\n"
-    "        'unused_allowlist_entries': [],\n"
-    "        'notified': False,\n"
-    "        'notification_delivery_error': None,\n"
-    "        'cache_hit': False,\n"
-    "    }\n"
-    "\n"
-    "def _check(component_id, overall):\n"
-    "    return {\n"
-    "        'hit': True,\n"
-    "        'reason': None,\n"
-    "        'verification_report': _verification_report(component_id, overall),\n"
-    "        'license_scan': {'blocked': False, 'flagged': False, 'matches': []},\n"
-    "        'secret_scan': _secret_scan(),\n"
-    "        'environment_changes': [],\n"
-    "    }\n"
-    "\n"
-    "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
-    "                    *, rerun_on_env_drift=False, rerun=None):\n"
-    "    return {\n"
-    "        'scope': 'blast-radius' if changed_ids is not None else 'whole-corpus',\n"
-    "        'ready': False,\n"
-    "        'components': {\n"
-    "            'comp-bar': _check('comp-bar', 'fail'),\n"
-    "            'comp-foo': _check('comp-foo', 'pass'),\n"
-    "        },\n"
-    "        'capabilities': {},\n"
-    "        'secret_scan': _secret_scan(),\n"
-    "        'not_ready_reasons': ['comp-bar: verification failed'],\n"
-    "    }\n"
-    "\n"
-    "def last_requirement_failures(component_id, repo_root):\n"
-    "    if component_id == 'comp-bar':\n"
-    "        return ['R-BAR-001']\n"
-    "    return []\n"
-    "\n"
-    "def write_attempt_record(component_id, generation_result, verification_report,\n"
-    "                         spec_bundle_hash, repo_root):\n"
-    "    raise NotImplementedError('not used by this test')\n"
-)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _component_node(slug):
+def _v(component_id, overall):
     return {
-        "type": "component",
-        "verification": None,
-        "provenance": None,
-        "size_status": "ok",
-        "sealed": True,
-        "pinned_overrides": [],
-        "owners": ["pipeline-team"],
-        "documents": {"component.md": "# " + slug + "\n"},
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": overall,
+    }
+
+
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id, overall):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id, overall),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
 def _build_repo(repo_root):
-    tracker_dir = repo_root / "gen" / "provenance-tracker"
-    tracker_dir.mkdir(parents=True)
-    (tracker_dir / "provenance_tracker.py").write_text(FAKE_TRACKER_SOURCE, encoding="utf-8")
+    report = {
+        "scope": "whole-corpus",
+        "ready": False,
+        "components": {
+            "comp-bar": _hit("comp-bar", "fail"),
+            "comp-foo": _hit("comp-foo", "pass"),
+        },
+        "capabilities": {},
+        "secret_scan": _s(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+    fake_dir = repo_root / "gen" / "provenance-tracker"
+    fake_dir.mkdir(parents=True)
+    source = (
+        "import copy\n"
+        "\n"
+        "REPORT = " + repr(report) + "\n"
+        "\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    report = copy.deepcopy(REPORT)\n"
+        "    report['scope'] = 'whole-corpus' if changed_ids is None else 'blast-radius'\n"
+        "    return report\n"
+        "\n"
+        "\n"
+        "def last_requirement_failures(component_id, repo_root):\n"
+        "    return []\n"
+    )
+    (fake_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
     graph = {
         "nodes": {
-            "comp-bar": _component_node("bar"),
-            "comp-foo": _component_node("foo"),
+            "comp-foo": {"type": "component"},
+            "comp-bar": {"type": "component"},
         },
-        "edges": [{"from": "comp-foo", "to": "comp-bar", "kind": "depends_on"}],
-        "aggregates": {
-            "orphan_capability_rate": 0.0,
-            "orphan_component_rate": 0.5,
-            "orphan_var_rate": 0.0,
-        },
+        "edges": [],
+        "aggregates": {},
     }
-    verification = repo_root / "verification"
-    verification.mkdir(parents=True)
-    (verification / "corpus-graph.json").write_text(
-        json.dumps(graph, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    (repo_root / "verification").mkdir(parents=True)
+    (repo_root / "verification" / "corpus-graph.json").write_text(
+        json.dumps(graph), encoding="utf-8"
     )
 
 
 def _rgb(value):
-    m = re.match(r"rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)", value.strip())
-    assert m is not None, "not an rgb colour: " + repr(value)
-    return tuple(float(m.group(i)) for i in (1, 2, 3))
+    m = re.match(r"^rgba?\(([^)]*)\)$", value.strip())
+    assert m, "not an rgb colour: " + repr(value)
+    parts = [p.strip() for p in m.group(1).replace("/", ",").split(",")]
+    return tuple(int(round(float(p))) for p in parts[:3])
 
 
 def _luminance(rgb):
@@ -140,13 +143,17 @@ def _luminance(rgb):
 
 
 def _contrast(a, b):
-    la = _luminance(_rgb(a))
-    lb = _luminance(_rgb(b))
-    lighter, darker = max(la, lb), min(la, lb)
+    la = _luminance(a)
+    lb = _luminance(b)
+    lighter = max(la, lb)
+    darker = min(la, lb)
     return round((lighter + 0.05) / (darker + 0.05), 2)
 
 
 def _check_opening(page):
+    body_bg = page.find(css="body").style("background-color")
+    body_rgb = _rgb(body_bg)
+
     foo = page.find(css='li.node[data-node-id="comp-foo"]')
     bar = page.find(css='li.node[data-node-id="comp-bar"]')
 
@@ -162,21 +169,25 @@ def _check_opening(page):
     bar_color = bar.style("border-left-color")
     assert foo_color != bar_color
 
-    bg = page.find(css="body").style("background-color")
-    assert _contrast(foo_color, bg) >= 3, (foo_color, bg)
-    assert _contrast(bar_color, bg) >= 3, (bar_color, bg)
+    for colour in (foo_color, bar_color):
+        ratio = _contrast(_rgb(colour), body_rgb)
+        assert ratio >= 3, (colour, body_bg, ratio)
 
     assert page.console_errors() == []
-    return bg
+    return body_bg
 
 
-def test_ac_ui_013_tone_classes_and_contrast_in_light_and_dark(tmp_path, browser):
+def test_ac_ui_013(tmp_path, browser):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_repo(repo_root)
     out_dir = tmp_path / "out"
 
-    provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
+    snapshot = provenance_tracker_ui.render_tracker_ui(out_dir, repo_root)
+    statuses = {field(n, "id"): field(n, "status") for n in field(snapshot, "nodes")}
+    assert statuses.get("comp-foo") == "passing"
+    assert statuses.get("comp-bar") == "failing"
+
     index = out_dir / "index.html"
     assert index.is_file()
 
