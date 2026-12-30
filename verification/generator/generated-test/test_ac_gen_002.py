@@ -1,17 +1,14 @@
-# hotdocs-criterion: sha256:d2cfd3ba68ccbb30e491751ca57e4afb29329218e0f3c062322dc6a416178434
-"""AC-GEN-002: in hint mode, hint_code reaches the model in its own,
-distinctly labeled section, separate from the cold bundle fields."""
+# hotdocs-criterion: sha256:9fa1d3d38eb4d9e646c05d17e819ac7c4cffc3dc35129864d9e564964a198206
+"""AC-GEN-002: in hint mode, hint_code reaches the model as its own labeled
+section, separate from the cold bundle fields (R-GEN-002)."""
 
-import collections.abc
-import dataclasses
-import hashlib
 import re
 from pathlib import Path
 
 import generator
 
 
-PYTHON_ADAPTER = (
+PYTHON_ADAPTER_SOURCE = (
     "from pathlib import Path\n"
     "\n"
     "KIND = \"python\"\n"
@@ -38,35 +35,15 @@ COMPONENT_MD = (
     "# Widget Maker\n"
 )
 
-
-@dataclasses.dataclass
-class FakeSpecBundle(collections.abc.Mapping):
-    component_id: str
-    spec_bundle_hash: str
-    spec: str
-    interface: str
-    constraints: str
-    dependency_interfaces: dict = dataclasses.field(default_factory=dict)
-    dependency_context: dict = dataclasses.field(default_factory=dict)
-    dependency_usage: dict = dataclasses.field(default_factory=dict)
-    vars: dict = dataclasses.field(default_factory=dict)
-    glossary: str = ""
-    hint_code: dict = None
-    spec_bundle_parts: dict = dataclasses.field(default_factory=dict)
-
-    def _names(self):
-        return [f.name for f in dataclasses.fields(self)]
-
-    def __getitem__(self, key):
-        if key not in self._names():
-            raise KeyError(key)
-        return getattr(self, key)
-
-    def __iter__(self):
-        return iter(self._names())
-
-    def __len__(self):
-        return len(self._names())
+COLD_HEADINGS = [
+    "## SPEC",
+    "## INTERFACE",
+    "## CONSTRAINTS",
+    "## DEPENDENCY INTERFACES",
+    "## DEPENDENCY CONTEXT",
+    "## VARS",
+    "## GLOSSARY",
+]
 
 
 def field(value, name):
@@ -80,115 +57,152 @@ def section(prompt, heading):
     return "\n".join(lines[start:end]).rstrip("\n")
 
 
-COLD_HEADINGS = [
-    "## SPEC",
-    "## INTERFACE",
-    "## CONSTRAINTS",
-    "## DEPENDENCY INTERFACES",
-    "## DEPENDENCY CONTEXT",
-    "## VARS",
-    "## GLOSSARY",
-]
+class Bundle:
+    """An object with the SpecBundle fields that also reads as a mapping."""
+
+    _FIELDS = (
+        "component_id",
+        "spec_bundle_hash",
+        "spec",
+        "interface",
+        "constraints",
+        "dependency_interfaces",
+        "dependency_context",
+        "dependency_usage",
+        "vars",
+        "glossary",
+        "hint_code",
+        "spec_bundle_parts",
+        "indirect_code",
+        "testing_hash",
+    )
+
+    def __init__(self, **kwargs):
+        for name in self._FIELDS:
+            setattr(self, name, kwargs[name])
+
+    def __getitem__(self, key):
+        if key not in self._FIELDS:
+            raise KeyError(key)
+        return getattr(self, key)
+
+    def get(self, key, default=None):
+        return getattr(self, key) if key in self._FIELDS else default
+
+    def keys(self):
+        return list(self._FIELDS)
+
+    def __iter__(self):
+        return iter(self._FIELDS)
+
+    def __len__(self):
+        return len(self._FIELDS)
+
+    def __contains__(self, key):
+        return key in self._FIELDS
+
+
+def _plant_repo(repo_root):
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(PYTHON_ADAPTER_SOURCE, encoding="utf-8")
+    component = repo_root / "specs" / "components" / "widget-maker" / "component.md"
+    component.parent.mkdir(parents=True, exist_ok=True)
+    component.write_text(COMPONENT_MD, encoding="utf-8")
 
 
 def test_ac_gen_002_hint_code_is_its_own_labeled_section(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-
     repo_root = tmp_path / "repo"
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True)
-    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-    component_md = repo_root / "specs" / "components" / "widget-maker" / "component.md"
-    component_md.parent.mkdir(parents=True)
-    component_md.write_text(COMPONENT_MD, encoding="utf-8")
+    repo_root.mkdir()
+    _plant_repo(repo_root)
 
-    log_dir = tmp_path / "log"
-    log_dir.mkdir()
-
+    hint_main = "HINT_SENTINEL_MAIN = 4242\n"
+    hint_util = "def hint_sentinel_helper():\n    return 'hintutilmarker'\n"
     hint_code = {
-        "widget_maker.py": "HINT_MARKER_MAIN = 4242\n",
-        "helper.py": "HINT_MARKER_HELPER = 1717\n",
+        "widget_maker.py": hint_main,
+        "util/helpers.py": hint_util,
     }
-    bundle = FakeSpecBundle(
+
+    bundle = Bundle(
         component_id="comp-widget-maker",
-        spec_bundle_hash="sha256:" + hashlib.sha256(b"ac-gen-002 bundle").hexdigest(),
-        spec="COLD_SPEC_TEXT widget maker makes widgets.",
-        interface="COLD_INTERFACE_TEXT make_widget() -> str",
-        constraints="COLD_CONSTRAINTS_TEXT be quick.",
+        spec_bundle_hash="sha256:" + "a" * 64,
+        spec="COLDSPECMARKER widget maker makes widgets.",
+        interface="COLDINTERFACEMARKER make_widget() -> int",
+        constraints="COLDCONSTRAINTSMARKER no network.",
         dependency_interfaces={},
         dependency_context={},
         dependency_usage={},
         vars={},
-        glossary="COLD_GLOSSARY_TEXT widget means a thing.",
+        glossary="COLDGLOSSARYMARKER widget: a thing.",
         hint_code=hint_code,
         spec_bundle_parts={},
+        indirect_code={},
+        testing_hash="",
     )
 
-    calls = []
+    recorded = []
 
     def mock_backend(prompt, model, **params):
-        calls.append(prompt)
-        n = len(list(log_dir.iterdir()))
-        (log_dir / ("prompt_" + str(n) + ".txt")).write_text(prompt, encoding="utf-8")
+        recorded.append(prompt)
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
         reply = (
             "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
-            "def make_widget():\n"
-            "    return \"widget\"\n"
+            "VALUE = 1\n"
             "-----END FILE " + nonce + "-----\n"
             "-----END REPLY " + nonce + "-----\n"
         )
         return {"text": reply, "model": model, "backend": "mock", "model_call_error": None}
 
     result = generator.generate(
-        bundle, "claude-sonnet-5", repo_root=repo_root, llm_backend=mock_backend
+        bundle, "mock-model", repo_root=repo_root, llm_backend=mock_backend
     )
-    assert result is not None
+
     assert field(result, "refused") is None
-
-    recorded = sorted(log_dir.iterdir())
-    assert len(recorded) >= 1, "mock model was never called"
-    prompt = recorded[0].read_text(encoding="utf-8")
-
+    assert field(result, "cache_hit") is False
+    assert len(recorded) >= 1
+    prompt = recorded[0]
     lines = prompt.split("\n")
-    assert "## HINT_CODE" in lines, "no distinct HINT_CODE section heading"
+
+    # hint_code appears under its own heading.
+    assert "## HINT_CODE" in lines
     hint_section = section(prompt, "## HINT_CODE")
 
-    # Each hint file appears inside the HINT_CODE section, labeled.
-    for path, content in hint_code.items():
-        begin = "--- hint file: " + path + " ---"
-        end = "--- end hint file: " + path + " ---"
-        assert begin in hint_section
-        assert end in hint_section
-        body = content.rstrip("\n")
-        b = hint_section.index(begin)
-        c = hint_section.index(body, b)
-        e = hint_section.index(end, c)
-        assert b < c < e
+    assert "--- hint file: widget_maker.py ---" in hint_section
+    assert "--- end hint file: widget_maker.py ---" in hint_section
+    assert "--- hint file: util/helpers.py ---" in hint_section
+    assert "--- end hint file: util/helpers.py ---" in hint_section
+    assert "HINT_SENTINEL_MAIN = 4242" in hint_section
+    assert "hintutilmarker" in hint_section
 
-    # Files sorted by path.
-    assert hint_section.index("--- hint file: helper.py ---") < hint_section.index(
+    # Files are sorted by path: util/helpers.py before widget_maker.py.
+    assert hint_section.index("--- hint file: util/helpers.py ---") < hint_section.index(
         "--- hint file: widget_maker.py ---"
     )
 
-    # The cold sections are present, separate, and free of hint code.
+    # Distinct from the cold bundle fields: each cold section exists, carries
+    # its own content, and none carries the hint code.
+    cold_markers = {
+        "## SPEC": "COLDSPECMARKER",
+        "## INTERFACE": "COLDINTERFACEMARKER",
+        "## CONSTRAINTS": "COLDCONSTRAINTSMARKER",
+        "## GLOSSARY": "COLDGLOSSARYMARKER",
+    }
     for heading in COLD_HEADINGS:
         assert heading in lines, heading
         text = section(prompt, heading)
-        assert "HINT_MARKER_MAIN" not in text
-        assert "HINT_MARKER_HELPER" not in text
-        assert "--- hint file:" not in text
-        assert lines.index(heading) < lines.index("## HINT_CODE")
+        assert "HINT_SENTINEL_MAIN" not in text, heading
+        assert "hintutilmarker" not in text, heading
+        assert "--- hint file:" not in text, heading
+    for heading, marker in cold_markers.items():
+        assert marker in section(prompt, heading), heading
+        assert marker not in hint_section, heading
 
-    assert "COLD_SPEC_TEXT" in section(prompt, "## SPEC")
-    assert "COLD_INTERFACE_TEXT" in section(prompt, "## INTERFACE")
-    assert "COLD_CONSTRAINTS_TEXT" in section(prompt, "## CONSTRAINTS")
-    assert "COLD_GLOSSARY_TEXT" in section(prompt, "## GLOSSARY")
+    # The hint section comes after the cold bundle sections.
+    hint_index = lines.index("## HINT_CODE")
+    for heading in COLD_HEADINGS:
+        assert lines.index(heading) < hint_index, heading
 
-    # The HINT_CODE section holds none of the cold bundle fields.
-    for cold in ("COLD_SPEC_TEXT", "COLD_INTERFACE_TEXT", "COLD_CONSTRAINTS_TEXT", "COLD_GLOSSARY_TEXT"):
-        assert cold not in hint_section
-
-    # Hint code appears nowhere outside its own section.
-    for marker in ("HINT_MARKER_MAIN", "HINT_MARKER_HELPER"):
-        assert prompt.count(marker) == hint_section.count(marker)
+    # Hint content appears only within the HINT_CODE section.
+    assert prompt.count("HINT_SENTINEL_MAIN = 4242") == 1
+    assert prompt.count("hintutilmarker") == 1

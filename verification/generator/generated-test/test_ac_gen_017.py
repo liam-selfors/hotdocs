@@ -1,4 +1,8 @@
-# hotdocs-criterion: sha256:becdd86e20c244b1a5c77f3fad555e2a048da5417e6cc0217ce4e2db53ec2276
+# hotdocs-criterion: sha256:4393aaaa841ff67a4a22e83ec9796c7e5a347fad2c769ce5e28d8e26bdfa31cf
+"""AC-GEN-017 (R-GEN-016): hint mode writes nothing to gen/<component>/ and
+commit_cache never writes a hint-mode result to the cache; a cache hit is
+still read in hint mode."""
+
 import hashlib
 import importlib.util
 import json
@@ -11,36 +15,24 @@ import pytest
 import generator
 
 
+MODEL = "claude-sonnet-5"
 COMPONENT_ID = "comp-widget-maker"
 SLUG = "widget-maker"
-MODEL = "mock-model"
-SPEC_BUNDLE_HASH = "sha256:" + hashlib.sha256(b"widget-maker-spec-ac-gen-017").hexdigest()
+BUNDLE_HASH = "sha256:" + "a" * 64
+HINT_FILES = {"widget_maker.py": "VALUE = 1\n"}
 
-
-PYTHON_ADAPTER = '''from pathlib import Path
-
-KIND = "python"
-
-
-def layout_errors(code_dir):
-    return ["bad.py:1: SyntaxError: x"] if (Path(code_dir) / "bad.py").exists() else []
-
-
-def provision(repo_root):
-    return {"ok": True, "reason": "", "versions": {"python": "3.12"}, "lockfile_sha256": None, "interpreter": "/fake/python"}
-'''
-
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-widget-maker\n"
-    "title: Widget Maker\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "sealed: false\n"
-    "---\n"
+PYTHON_ADAPTER_SOURCE = (
+    "from pathlib import Path\n"
     "\n"
-    "# Widget Maker\n"
+    "KIND = \"python\"\n"
+    "\n"
+    "\n"
+    "def layout_errors(code_dir):\n"
+    "    return [\"bad.py:1: SyntaxError: x\"] if (Path(code_dir) / \"bad.py\").exists() else []\n"
+    "\n"
+    "\n"
+    "def provision(repo_root):\n"
+    "    return {\"ok\": True, \"reason\": \"\", \"versions\": {\"python\": \"3.12\"}, \"lockfile_sha256\": None, \"interpreter\": \"/fake/python\"}\n"
 )
 
 
@@ -64,7 +56,7 @@ def load_cache_manager():
 
 
 class Bundle(dict):
-    """A SpecBundle-shaped mapping that also reads by attribute."""
+    """A SpecBundle stand-in readable both as a mapping and by attribute."""
 
     def __getattr__(self, name):
         try:
@@ -73,156 +65,157 @@ class Bundle(dict):
             raise AttributeError(name)
 
 
-def make_bundle(hint_code):
+def make_hint_bundle():
     return Bundle(
         component_id=COMPONENT_ID,
-        spec_bundle_hash=SPEC_BUNDLE_HASH,
-        spec="# Widget Maker\n\nR-WIDGET-001 — make() MUST return 1.",
-        interface="make() -> int",
-        constraints="",
+        spec_bundle_hash=BUNDLE_HASH,
+        spec="# Widget Maker\n\nMakes widgets.",
+        interface="VALUE: int",
+        constraints="None.",
         dependency_interfaces={},
         dependency_context={},
         dependency_usage={},
         vars={},
         glossary="",
-        hint_code=hint_code,
+        hint_code=dict(HINT_FILES),
         spec_bundle_parts={},
+        indirect_code={},
+        testing_hash="",
     )
 
 
-def make_backend(log_path, files):
+def snapshot(directory):
+    directory = Path(directory)
+    if not directory.exists():
+        return None
+    entries = {}
+    for p in sorted(directory.rglob("*")):
+        rel = str(p.relative_to(directory))
+        entries[rel] = p.read_bytes() if p.is_file() else "<dir>"
+    return entries
+
+
+def make_repo(tmp_path):
+    repo_root = tmp_path / "repo"
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text(PYTHON_ADAPTER_SOURCE, encoding="utf-8")
+    comp_dir = repo_root / "gen" / SLUG
+    comp_dir.mkdir(parents=True)
+    for rel, text in HINT_FILES.items():
+        (comp_dir / rel).write_text(text, encoding="utf-8")
+    return repo_root
+
+
+def make_mock(log_path, content):
     def backend(prompt, model, **params):
         with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("call\n")
         nonce = re.search(r"-----BEGIN FILE ([0-9a-f]{32}):", prompt).group(1)
-        parts = []
-        for path in sorted(files):
-            parts.append(
-                "-----BEGIN FILE " + nonce + ": " + path + "-----\n"
-                + files[path]
-                + "-----END FILE " + nonce + "-----\n"
-            )
-        text = "".join(parts) + "-----END REPLY " + nonce + "-----\n"
-        return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
+        reply = (
+            "-----BEGIN FILE " + nonce + ": widget_maker.py-----\n"
+            + content + "\n"
+            + "-----END FILE " + nonce + "-----\n"
+            + "-----END REPLY " + nonce + "-----\n"
+        )
+        return {"text": reply, "model": model, "backend": "mock", "model_call_error": None}
 
     return backend
 
 
-def call_count(log_path):
-    p = Path(log_path)
-    if not p.exists():
-        return 0
-    return len([line for line in p.read_text(encoding="utf-8").splitlines() if line.strip()])
-
-
-def snapshot(directory):
-    d = Path(directory)
-    if not d.exists():
-        return None
-    return {
-        str(p.relative_to(d)): p.read_bytes()
-        for p in sorted(d.rglob("*"))
-        if p.is_file()
-    }
-
-
-def cache_key(cache_manager):
+def make_key(cache_manager):
     gate_inputs_hash = "sha256:" + hashlib.sha256(
         json.dumps(sorted([]), sort_keys=True).encode("utf-8")
     ).hexdigest()
     return cache_manager.CacheKey(
-        spec_bundle_hash=SPEC_BUNDLE_HASH,
+        spec_bundle_hash=BUNDLE_HASH,
         gate_inputs_hash=gate_inputs_hash,
         gate_version=generator.GATE_VERSION,
         model_pin=MODEL,
     )
 
 
+def call_count(log_path):
+    if not Path(log_path).exists():
+        return 0
+    return len(Path(log_path).read_text(encoding="utf-8").splitlines())
+
+
 @pytest.fixture
-def repo_root(tmp_path, monkeypatch):
+def env(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-    root = tmp_path / "repo"
-    root.mkdir()
-    adapter = root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True)
-    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
-    comp = root / "specs" / "components" / SLUG / "component.md"
-    comp.parent.mkdir(parents=True)
-    comp.write_text(COMPONENT_MD, encoding="utf-8")
-    monkeypatch.chdir(root)
-    saved = sys.modules.get("cache_manager")
-    yield root
-    if saved is None:
-        sys.modules.pop("cache_manager", None)
-    else:
-        sys.modules["cache_manager"] = saved
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
 
 
-def test_hint_mode_miss_returns_candidate_without_writing(repo_root, tmp_path):
+def test_hint_mode_miss_writes_nothing_even_after_commit_cache(env):
+    tmp_path = env
+    repo_root = make_repo(tmp_path)
     cache_manager = load_cache_manager()
+    log_path = tmp_path / "model_calls.log"
+    comp_dir = repo_root / "gen" / SLUG
 
-    existing = {"widget_maker.py": "def make():\n    return 0\n"}
-    gen_dir = repo_root / "gen" / SLUG
-    gen_dir.mkdir(parents=True)
-    for rel, content in existing.items():
-        (gen_dir / rel).write_text(content, encoding="utf-8")
-    before = snapshot(gen_dir)
-
-    assert isinstance(cache_manager.get(cache_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
-
-    reply_files = {"widget_maker.py": "def make():\n    return 1\n"}
-    log = tmp_path / "hint_calls.log"
-    backend = make_backend(log, reply_files)
-
-    result = generator.generate(
-        make_bundle(dict(existing)), MODEL, repo_root=repo_root, llm_backend=backend
-    )
-
-    assert call_count(log) == 1
-    assert field(result, "model_call_error") is None
-    assert field(result, "refused") is None
-    assert field(result, "cache_hit") is False
-    assert dict(field(result, "files")) == reply_files
-
-    assert snapshot(gen_dir) == before
-
-    assert isinstance(cache_manager.get(cache_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
     assert field(cache_manager.stats(repo_root=repo_root), "entry_count") == 0
-
-
-def test_hint_mode_cache_hit_returns_cached_without_model_call(repo_root, tmp_path):
-    cache_manager = load_cache_manager()
-
-    cold_files = {"widget_maker.py": "def make():\n    return 1\n"}
-    cold_log = tmp_path / "cold_calls.log"
-    cold_result = generator.generate(
-        make_bundle(None), MODEL, repo_root=repo_root,
-        llm_backend=make_backend(cold_log, cold_files),
-    )
-    assert call_count(cold_log) == 1
-    assert dict(field(cold_result, "files")) == cold_files
-    generator.commit_cache(cold_result, repo_root=repo_root)
-
-    hit = cache_manager.get(cache_key(cache_manager), repo_root=repo_root)
-    assert not isinstance(hit, cache_manager.Miss)
-
-    gen_dir = repo_root / "gen" / SLUG
-    before = snapshot(gen_dir)
-
-    hint_log = tmp_path / "hint_calls.log"
-    hint_backend = make_backend(hint_log, {"widget_maker.py": "def make():\n    return 2\n"})
-    hint_code = dict(before_text for before_text in (
-        (rel, content.decode("utf-8")) for rel, content in (before or {}).items()
-    )) or dict(cold_files)
+    assert isinstance(cache_manager.get(make_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
+    before = snapshot(comp_dir)
 
     result = generator.generate(
-        make_bundle(hint_code), MODEL, repo_root=repo_root, llm_backend=hint_backend
+        make_hint_bundle(), MODEL, None,
+        repo_root=repo_root, llm_backend=make_mock(log_path, "VALUE = 2"),
     )
 
-    assert call_count(hint_log) == 0
-    assert field(result, "cache_hit") is True
+    assert call_count(log_path) == 1
+    assert field(result, "cache_hit") is False
     assert field(result, "model_call_error") is None
     assert field(result, "refused") is None
-    assert dict(field(result, "files")) == cold_files
+    assert field(result, "files") == {"widget_maker.py": "VALUE = 2\n"}
 
-    assert snapshot(gen_dir) == before
+    assert snapshot(comp_dir) == before
+    assert field(cache_manager.stats(repo_root=repo_root), "entry_count") == 0
+    assert isinstance(cache_manager.get(make_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
+
+    generator.commit_cache(result, repo_root)
+
+    assert snapshot(comp_dir) == before
+    assert field(cache_manager.stats(repo_root=repo_root), "entry_count") == 0
+    assert isinstance(cache_manager.get(make_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
+
+
+def test_hint_mode_returns_cached_cold_result_without_model_call(env):
+    tmp_path = env
+    repo_root = make_repo(tmp_path)
+    cache_manager = load_cache_manager()
+    log_path = tmp_path / "model_calls.log"
+    comp_dir = repo_root / "gen" / SLUG
+
+    cached_files = {"widget_maker.py": "VALUE = 3\n"}
+    cache_manager.put(
+        make_key(cache_manager),
+        cache_manager.CachedResult(
+            gate_type="generator",
+            payload={
+                "component_id": COMPONENT_ID,
+                "model": MODEL,
+                "prompt_version": "v12",
+                "files": dict(cached_files),
+            },
+            stored_at=cache_manager.now_iso(),
+        ),
+        repo_root=repo_root,
+    )
+    assert not isinstance(cache_manager.get(make_key(cache_manager), repo_root=repo_root), cache_manager.Miss)
+    entries_before = field(cache_manager.stats(repo_root=repo_root), "entry_count")
+    before = snapshot(comp_dir)
+
+    result = generator.generate(
+        make_hint_bundle(), MODEL, None,
+        repo_root=repo_root, llm_backend=make_mock(log_path, "VALUE = 9"),
+    )
+
+    assert call_count(log_path) == 0
+    assert field(result, "cache_hit") is True
+    assert field(result, "files") == cached_files
+    assert field(result, "model_call_error") is None
+    assert field(result, "refused") is None
+    assert snapshot(comp_dir) == before
+    assert field(cache_manager.stats(repo_root=repo_root), "entry_count") == entries_before
