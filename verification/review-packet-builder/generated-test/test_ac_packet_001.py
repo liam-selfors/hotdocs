@@ -1,131 +1,72 @@
-# hotdocs-criterion: sha256:f44c39a396676155d4b4b28bc7dc7f81808b20be6eb765f987311a92484220ba
-import os
+# hotdocs-criterion: sha256:8298ee9a832cea3dd62702b89c19a53575d334dd7cb2af097725a1c0b238565b
 import subprocess
 from pathlib import Path
 
 import review_packet_builder
 
 
+COMPONENT_REL = "specs/components/foo/component.md"
+
+ORIGINAL_LINES = [
+    "---",
+    "id: comp-foo",
+    "title: Foo",
+    "status: draft",
+    "owners: [pipeline-team]",
+    "depends_on: []",
+    "sealed: true",
+    "source_path: legacy/foo/",
+    "---",
+    "",
+    "# Foo",
+    "",
+    "## Purpose",
+    "",
+    "The original purpose of foo.",
+    "",
+]
+
+PLAIN_REPORT = {
+    "components": {
+        "comp-foo": {
+            "hit": True,
+            "reason": None,
+            "verification_report": {"overall": "pass", "mutation_score": 1.0, "criteria": []},
+            "license_scan": {"component_id": "comp-foo", "evaluated": True, "blocked": False, "matches": []},
+            "secret_scan": None,
+        },
+    },
+    "scope": "blast-radius",
+    "ready": True,
+    "capabilities": {},
+    "secret_scan": {"scope": "full", "flagged": False, "matches": []},
+    "not_ready_reasons": [],
+    "notes": [],
+}
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _git(repo_root, *args):
-    env = dict(os.environ)
-    env["GIT_AUTHOR_NAME"] = "Test Author"
-    env["GIT_AUTHOR_EMAIL"] = "test@example.invalid"
-    env["GIT_COMMITTER_NAME"] = "Test Author"
-    env["GIT_COMMITTER_EMAIL"] = "test@example.invalid"
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
-    result = subprocess.run(
-        ["git", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"] + list(args),
-        cwd=str(repo_root),
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    assert result.returncode == 0, "git " + " ".join(args) + " failed: " + result.stderr
-    return result.stdout.strip()
+def git(repo_root, *args):
+    cmd = [
+        "git",
+        "-c", "user.name=Test User",
+        "-c", "user.email=test@example.invalid",
+        "-c", "commit.gpgsign=false",
+        "-C", str(repo_root),
+    ] + list(args)
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 0, (cmd, result.stdout, result.stderr)
+    return result.stdout
 
 
-def _write(path, text):
+def write_tracker_stand_in(repo_root):
+    path = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-ORIGINAL_COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Original body line describing foo.\n"
-)
-
-CHANGED_COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Rewritten body line describing foo in this PR.\n"
-    "\n"
-    "A second paragraph added by this PR.\n"
-)
-
-
-def _verify_report():
-    verification_report = {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
-        "interface_drift": False,
-        "interface_drift_findings": [],
-        "mutation_score": None,
-        "mutation_error": None,
-        "mutation_threshold": None,
-        "mutation_mutants": None,
-        "mutation_killed": None,
-        "mutation_survivors": [],
-        "assets": [],
-        "drivers": [],
-        "overall": "pass",
-    }
-    secret_scan = {
-        "scope": "full",
-        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-        "flagged": False,
-        "matches": [],
-        "allowed": [],
-        "digests": [],
-        "unused_allowlist_entries": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    }
-    license_scan = {"blocked": False, "findings": []}
-    return {
-        "scope": "blast-radius",
-        "ready": True,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": verification_report,
-                "license_scan": license_scan,
-                "secret_scan": secret_scan,
-                "environment_changes": [],
-            }
-        },
-        "capabilities": {},
-        "secret_scan": None,
-        "not_ready_reasons": [],
-    }
-
-
-def _write_tracker_stand_in(repo_root):
     source = (
-        "REPORT = " + repr(_verify_report()) + "\n"
+        "REPORT = " + repr(PLAIN_REPORT) + "\n"
         "\n"
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
@@ -137,62 +78,46 @@ def _write_tracker_stand_in(repo_root):
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
+    path.write_text(source, encoding="utf-8")
 
 
-def _build_fixture(repo_root):
-    repo_root.mkdir(parents=True, exist_ok=True)
-    _git(repo_root, "init", "-q", "-b", "main")
-
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    _write(comp_dir / "component.md", ORIGINAL_COMPONENT_MD)
-    _write(
-        comp_dir / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do the thing.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n\n"
-        "```gherkin\nGiven foo\nWhen it runs\nThen the thing happens\n```\n",
-    )
-    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Foo** — a thing.\n")
-    _write_tracker_stand_in(repo_root)
-
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "initial")
-    main_sha = _git(repo_root, "rev-parse", "HEAD")
-    # Make the default branch discoverable via origin/HEAD as well as the local main.
-    _git(repo_root, "update-ref", "refs/remotes/origin/main", main_sha)
-    _git(repo_root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-
-    # The PR: a feature branch changing exactly one component's component.md, committed.
-    _git(repo_root, "checkout", "-q", "-b", "feature/change-foo")
-    _write(comp_dir / "component.md", CHANGED_COMPONENT_MD)
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "change comp-foo spec")
-
-    # Working tree is clean: a bare working-tree-vs-HEAD diff would be empty.
-    assert _git(repo_root, "status", "--porcelain") == ""
-
-
-def test_ac_packet_001_spec_diff_contains_component_md_diff(tmp_path):
+def build_repo(tmp_path):
     repo_root = tmp_path / "repo"
-    _build_fixture(repo_root)
+    repo_root.mkdir()
+    git(repo_root, "init", "-b", "main")
+
+    component = repo_root / COMPONENT_REL
+    component.parent.mkdir(parents=True, exist_ok=True)
+    component.write_text("\n".join(ORIGINAL_LINES), encoding="utf-8")
+    write_tracker_stand_in(repo_root)
+
+    git(repo_root, "add", "-A")
+    git(repo_root, "commit", "-m", "initial")
+
+    git(repo_root, "checkout", "-b", "work")
+    text = component.read_text(encoding="utf-8")
+    if not text.endswith("\n"):
+        text = text + "\n"
+    text = text + "A changed purpose.\n"
+    component.write_text(text, encoding="utf-8")
+    git(repo_root, "add", "-A")
+    git(repo_root, "commit", "-m", "change purpose")
+    return repo_root
+
+
+def test_ac_packet_001_spec_diff_is_merge_base_to_head(tmp_path):
+    repo_root = build_repo(tmp_path)
 
     packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
-
     spec_diff = field(packet, "spec_diff")
+
     assert isinstance(spec_diff, str)
-    assert spec_diff.strip() != ""
+    lines = spec_diff.splitlines()
 
-    # The diff names the changed file.
-    assert "specs/components/foo/component.md" in spec_diff
+    assert "+A changed purpose." in lines, spec_diff
+    assert COMPONENT_REL in spec_diff, spec_diff
 
-    # The diff carries the actual removed and added lines of that file.
-    assert "-Original body line describing foo." in spec_diff
-    assert "+Rewritten body line describing foo in this PR." in spec_diff
-    assert "+A second paragraph added by this PR." in spec_diff
-
-    # Unchanged spec files are not part of the diff.
-    assert "R-FOO-001.md" not in spec_diff
-    assert "glossary.md" not in spec_diff
+    for original in ORIGINAL_LINES:
+        if original == "":
+            continue
+        assert ("+" + original) not in lines, (original, spec_diff)

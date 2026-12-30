@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:d6e3b20095ec82331de72aeeaf378c107db2b9e9f9f98177b5057d85357b5976",
+  "spec_bundle_hash": "sha256:ca211d5b74159d7b01f2c28ef780743bbfb4668e98a5b0ab60110bf5248c4013",
   "spec_bundle_parts": {
-    "spec": "sha256:77ff8f427964d33421a0620f0f20948e5e9e16f856a328bb4dc1da0695d76bc2",
-    "dependency_code": "sha256:1c93369d14da1460ebebfc79e412a8bf0ee9803fd2bf8f048503c5384e1cdc59"
+    "spec": "sha256:e626437775f395d08fb6aa92516d87b669d3ba1ead50f93084328b5c0724d58a",
+    "dependency_code": "sha256:7de4e73a99cf5a44160a6613e77b3e49cf02cd004b57909c2757ba1fdb908526"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-26T11:48:21Z",
+  "generated_at": "2026-12-30T15:41:05Z",
   "verification_run_id": "review-packet-builder-attempt-1",
   "verification_report": {
     "component_id": "comp-review-packet-builder",
@@ -36,91 +36,181 @@
         "id": "AC-PACKET-001",
         "covers": "R-PACKET-001",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-002",
         "covers": "R-PACKET-002",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-003",
         "covers": "R-PACKET-003",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-004",
         "covers": "R-PACKET-004",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-005",
         "covers": "R-PACKET-005",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-006",
         "covers": "R-PACKET-006",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-007",
         "covers": "R-PACKET-007",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-008",
         "covers": "R-PACKET-008",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-009",
         "covers": "R-PACKET-009",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-010",
         "covers": "R-PACKET-010",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-011",
         "covers": "R-PACKET-011",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-012",
         "covers": "R-PACKET-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-013",
         "covers": "R-PACKET-013",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-014",
         "covers": "R-PACKET-012",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       },
       {
         "id": "AC-PACKET-015",
         "covers": "R-PACKET-014",
         "kind": "generated-test",
-        "result": "pass"
+        "result": "pass",
+        "test_authoring": {
+          "model": "claude-opus-5-5",
+          "seed": 0,
+          "prompt_version": "v12",
+          "cache_hit": false
+        }
       }
     ],
     "requirement_results": {
@@ -141,15 +231,16 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9135802469135802,
+    "mutation_score": 0.9012345679012346,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 81,
-    "mutation_killed": 74,
+    "mutation_killed": 73,
     "mutation_survivors": [
       "review_packet_builder.py:130: merge_base and merge_base != head -> merge_base or merge_base != head",
       "review_packet_builder.py:144: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
-      "review_packet_builder.py:118: _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is not None -> _git(repo_root, 'rev-parse', '--verify', '--quiet', name + '^{commit}') is None",
+      "review_packet_builder.py:296: [f'- {r}' for r in packet['changed_requirements']] or ['_None._'] -> [f'- {r}' for r in packet['changed_requirements']] and ['_None._']",
+      "review_packet_builder.py:300: [f'- {c}' for c in packet['regenerated_components']] or ['_None._'] -> [f'- {c}' for c in packet['regenerated_components']] and ['_None._']",
       "review_packet_builder.py:142: False -> True",
       "review_packet_builder.py:145: False -> True",
       "review_packet_builder.py:180: at_head and (not at_base) -> at_head or not at_base",
@@ -203,15 +294,8 @@
   "secret_scan": {
     "scope": "full",
     "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": true,
-    "matches": [
-      {
-        "rule_id": "Hex High Entropy String",
-        "risk_tier": "low",
-        "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-        "line": 115
-      }
-    ],
+    "flagged": false,
+    "matches": [],
     "allowed": [
       {
         "rule_id": "Hex High Entropy String",
@@ -548,23 +632,52 @@
   "drivers": [],
   "code_files": {
     "gen/review-packet-builder/review_packet_builder.py": "sha256:7882b7aba76e6e68126aea6d75aa21ae0a65bd09b34d19d98a8edfe04dc5d2c0",
-    "verification/review-packet-builder/generated-test/test_ac_packet_001.py": "sha256:8588294546a0089ae4d8a92bdf94ecb8b0aba6f6722798cf0df82e59e0108141",
-    "verification/review-packet-builder/generated-test/test_ac_packet_002.py": "sha256:b1f0ec9cb2d0d90720281cbd676a944d255028815279a9765e666119c84bbca0",
-    "verification/review-packet-builder/generated-test/test_ac_packet_003.py": "sha256:af806c70f8764500235bb20a72f72d62d85fea68d451182cc77338d01cd75a86",
-    "verification/review-packet-builder/generated-test/test_ac_packet_004.py": "sha256:c9f247b3e90eefe1fbca7ad9b541a3305bded8a0eb129f59315ff903c8df0083",
-    "verification/review-packet-builder/generated-test/test_ac_packet_005.py": "sha256:7b7e1e488aba22f35abdb90177577836276dfeddb1b1504df8cc53ada018e36e",
-    "verification/review-packet-builder/generated-test/test_ac_packet_006.py": "sha256:4eb64f3bcb5c2fe628bbcfd41c25fcdc457e67d4c16430fc593dcd574f4cfe09",
-    "verification/review-packet-builder/generated-test/test_ac_packet_007.py": "sha256:ad141eb8c5cb25408263775e366618705530614d862608abc2754dc080512fee",
-    "verification/review-packet-builder/generated-test/test_ac_packet_008.py": "sha256:9fe54ddff92e76bf7bdede774acddad16e2c8d05f0f48573b46357b40c949fb0",
-    "verification/review-packet-builder/generated-test/test_ac_packet_009.py": "sha256:509a41152d45466e29c222a7158fe544da85109f428a0333b305d7dc05de2091",
-    "verification/review-packet-builder/generated-test/test_ac_packet_010.py": "sha256:23fc05889d22fd6ca6d3a55f05fd1627c3330804729a0d5030ed6d3aa7bd4c82",
-    "verification/review-packet-builder/generated-test/test_ac_packet_011.py": "sha256:4e4353e875a5f5e1eb9d3f298345fbc57a35da24049318c895c1dfaca21cece7",
-    "verification/review-packet-builder/generated-test/test_ac_packet_012.py": "sha256:08d708738e90140a4de1b0c49427d9630ffaf82f690ea95b55aaaf061248f3bf",
-    "verification/review-packet-builder/generated-test/test_ac_packet_013.py": "sha256:6f6b45d880561b3c04ac62636bfa5686b41ae0f425c0bdc086045f455ab68198",
-    "verification/review-packet-builder/generated-test/test_ac_packet_014.py": "sha256:ee4e2344e07cdfb97e2ac08848467a565df36c4ccfe9b8365851772c59cab5b3",
-    "verification/review-packet-builder/generated-test/test_ac_packet_015.py": "sha256:ac54c64eca61639c126f8ac344e5508f46e9de856b0cba31a1246f50afd25cb0"
+    "verification/review-packet-builder/generated-test/test_ac_packet_001.py": "sha256:f0f817fec9d3249517742c6c4ab06a1f6951412b228bf045ffed4a8a358fdc64",
+    "verification/review-packet-builder/generated-test/test_ac_packet_002.py": "sha256:bb879d4bbedf3d36cbaad090b4420f562303b79ea916b74420ae0f8ad091d28a",
+    "verification/review-packet-builder/generated-test/test_ac_packet_003.py": "sha256:0331039b5d1d24b83452adfe89586413363aa9e64fb2a6afe91841fd738bb7a5",
+    "verification/review-packet-builder/generated-test/test_ac_packet_004.py": "sha256:3372d7a22c532df9a54856d81af40694119f81a8ecf5346f82e135f16ea1ea90",
+    "verification/review-packet-builder/generated-test/test_ac_packet_005.py": "sha256:dae0a6718817c7e39dd2de06cb57af1e493a8ce1ed41b8f31d1848c799585ed4",
+    "verification/review-packet-builder/generated-test/test_ac_packet_006.py": "sha256:11a428db5687b3d4ffb2792e221498ef71db11d5bba5304fef13e49084163071",
+    "verification/review-packet-builder/generated-test/test_ac_packet_007.py": "sha256:6ecf16cc758a96e6fae2f5df6710a5cf8ae884b7d69ef0f1351a71133287886b",
+    "verification/review-packet-builder/generated-test/test_ac_packet_008.py": "sha256:7831595210466c2f85f827d92a7c98b1b9320efbcdcfde183bc88524ac566fed",
+    "verification/review-packet-builder/generated-test/test_ac_packet_009.py": "sha256:84b2bcbd38c68b031c3882f7f0865eb1e4af165d96316efa4bc8b416752bd44c",
+    "verification/review-packet-builder/generated-test/test_ac_packet_010.py": "sha256:d712d3c2b41a766f4b5f567146d8745b87b9a24fb3320dc8b04ed85ef9d751f3",
+    "verification/review-packet-builder/generated-test/test_ac_packet_011.py": "sha256:66bcfa2347da51e9c942cfa4587e001e4932489351576b7f9c8921a509ccb6c9",
+    "verification/review-packet-builder/generated-test/test_ac_packet_012.py": "sha256:a71482f43194ae7d9b1c2515956f3498e9921eba9e366d57783df0a364de5498",
+    "verification/review-packet-builder/generated-test/test_ac_packet_013.py": "sha256:6fba620061892ea5e4672341770d82378dada12f1a0edc94ddffa391eb18b240",
+    "verification/review-packet-builder/generated-test/test_ac_packet_014.py": "sha256:622284a43614c45d9889297d91ee0a81555a4be040704a349f544c2f56d5b443",
+    "verification/review-packet-builder/generated-test/test_ac_packet_015.py": "sha256:b9327ca2d7bf0a9daac712862909ac853a78bba0c7d3d8aebed1adf1c2ce2fa4"
   },
   "depends_on": [
     "comp-provenance-tracker"
-  ]
+  ],
+  "indirect_code": {
+    "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+    "capability-scenario-verifier": "sha256:02f93861aaae7f8ea179be1210ca4dcf22f3d6df7db8bec4e8b1ffc1d87c1f31",
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "criterion-compiler": "sha256:ca5a28f46a4b70aeb0197900d0ccf4ef88c4a8e936fee750ac3c1729fd620ccd",
+    "generator": "sha256:2db383de7f3e9e413ac6a90bddf47fa1425f0469ed28457c47d23b45c8db5a12",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "impact-analyzer": "sha256:def661abaf9d96a6fb482816255146987cd231980d9879e79a43017cab511a68",
+    "kind-data-schema": "sha256:d1170148e1177427a62d72554b32a919b5a437b2f4f24aea34625cfada58cf8d",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "license-scanner": "sha256:cbbdc58fbbab5c9ea1bfc3912d69f4e7745c7bf7aace8a5e2a058c0ec127f34b",
+    "llm-endpoint": "sha256:eaa79f5f99d40fe932147a55a2ecbe12827f44aaaec341d0e393d62b23890a98",
+    "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
+    "provenance-checker": "sha256:a030a17ff3be4fcad6f1f8b2a274e6f1a026a00b7d0440963169860ba6d8d5b9",
+    "provenance-writer": "sha256:0bb1e8b23f2971ddd55c6d914221baef1875bbdb0d43c446d4a0f067ed85df38",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "secret-scanner": "sha256:0bcac5430445909f8704ba2a0ba186542796f84fe1e2ef8b8bbdf61c559c90e8",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+    "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+    "test-author": "sha256:be10b45cc72784db3bb11bd01be8f196911f2cbf3fce17217bef5d488056397c",
+    "test-probe": "sha256:df69fb0eb242397fe8c0e85e67fb1ede7d75e2f54b88d9f4c596f4ba5340e4e4",
+    "test-supply": "sha256:7d732e9f52b223cdd5656474d5f9ab1cd76c964501483ad03787ff9f51d7c12a",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8",
+    "verifier-orchestrator": "sha256:05abb6b2504915c7c297c24f5601735dced2dc49bd0235c1261007ef2c6e2f35"
+  },
+  "testing_hash": "sha256:733c568fbdaa33484f444289b3e23efece1d9cdb29c765ba0d9d5d21a67661eb"
 }
