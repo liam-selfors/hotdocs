@@ -11,6 +11,9 @@ checkout never reports the same version as a published release (#78).
 - Saving the provider choice no longer empties `hotdocs.toml` when the
   write fails partway: the new file takes the old one's place only once
   it is complete (D181).
+- The README and QUICKSTART no longer say that every result is scanned
+  for licenses: the license scan has no reference code to compare with
+  yet, so it reports `not evaluated`.
 - The installed package now holds
   `specs/architecture/upstream-projects.md`, which `QUICKSTART.md` cites.
 - Closing the terminal or ending hotdocs with SIGTERM could leave a test
@@ -49,8 +52,8 @@ checkout never reports the same version as a published release (#78).
   a component whose `testing.md` or `Uses:` file changed after its tests
   were written now shows as not ready: run `hotdocs generate
   <component-id>` for each one listed. Records made before 0.1.0a10 are
-  checked the slow way; `hotdocs generate --reverify-only` refreshes them
-  without a model.
+  checked the slow way; `hotdocs generate --reverify-only --all-stale`
+  refreshes them without a model call.
 - `hotdocs verify` counts a component as ready when its record is up to
   date and only its environment can't be read here, for example with no
   container engine running, and says so in a note. An environment that

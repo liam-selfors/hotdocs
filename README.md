@@ -131,8 +131,8 @@ again without a model. And when its `testing.md`, or a file on its
 `Uses:` line, changes, the tests written from it are stale, for
 `hotdocs generate` and `hotdocs verify` alike (D462, D465). Records
 from before 0.1.0a10 carry neither hash, so verify checks them the slow
-way and says so; `hotdocs generate --reverify-only` refreshes them
-without a model.
+way and says so; `hotdocs generate --reverify-only --all-stale`
+refreshes them without a model call.
 
 When a component's environment can't be read on this machine, for
 example a container engine that isn't running, and everything else
