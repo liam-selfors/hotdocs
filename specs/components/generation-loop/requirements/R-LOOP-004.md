@@ -20,10 +20,15 @@
   an attempt adds no feedback (`R-LOOP-003`), so another would repeat
   it.
   A `verification_failed` attempt that follows another
-  `verification_failed` attempt ends the loop at once with `stop_reason`
-  `repeated_failure` (`D433`) when both reports failed the same way and
-  say how: the list of `[id, failure_detail]` of every criterion whose
-  `result` is `fail`, in report order, and `interface_drift_findings`
-  (`D445`) are each equal for the two, are not both empty, and no
-  `failure_detail` in the list is absent or `null`. Another attempt would get the same feedback and fail
-  the same way.
+  `verification_failed` attempt is a repeat (`D433`) when both reports
+  failed the same way and say how: the list of `[id, failure_detail]` of
+  every criterion whose `result` is `fail`, in report order, and
+  `interface_drift_findings` (`D445`) are each equal for the two, are
+  not both empty, and no `failure_detail` in the list is absent or
+  `null`. A repeat ends the loop at once with `stop_reason`
+  `repeated_failure`: another attempt would get the same feedback and
+  fail the same way. There is one exception (`D470`): when fewer than
+  `max_attempts` attempts have run and `R-LOOP-007` deletes at least one
+  test file after this attempt, another attempt follows. `R-LOOP-007`
+  deletes a criterion's file at most once per run, so a repeat after
+  that rewrite ends the loop.

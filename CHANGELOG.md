@@ -8,6 +8,11 @@ checkout never reports the same version as a published release (#78).
 ## 0.1.0a10 (unreleased)
 
 ### Fixed
+- Saving the provider choice no longer empties `hotdocs.toml` when the
+  write fails partway: the new file takes the old one's place only once
+  it is complete (D181).
+- The installed package now holds
+  `specs/architecture/upstream-projects.md`, which `QUICKSTART.md` cites.
 - Closing the terminal or ending hotdocs with SIGTERM could leave a test
   run going, since each run has its own session. SIGTERM and SIGHUP now
   end runs through the same cleanup as Ctrl+C, and hotdocs exits with
@@ -27,6 +32,10 @@ checkout never reports the same version as a published release (#78).
   #124).
 
 ### Changed
+- When a generated test fails the same way in two attempts, `hotdocs
+  generate` now has it written again once, from the spec, before it
+  stops, so a build that keeps failing takes three attempts instead of
+  two (D470).
 - Ready now covers a component's indirect dependencies: when code two or
   more steps down its chain changes, `hotdocs verify` runs its committed
   tests again without a model, and `hotdocs generate` does the same
