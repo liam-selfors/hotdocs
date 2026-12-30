@@ -12,8 +12,10 @@ diffs of code to reading diffs of intent.
 
 You write what a component must do and how to check it. `hotdocs generate`
 has a model write the code and a test per acceptance criterion, then runs
-those tests, mutation-tests them, and scans the result for licenses and
-secrets. `hotdocs verify` says whether everything in a change is ready.
+those tests, mutation-tests them, and scans the result for secrets. A
+license scan is built in but has no reference code to compare with yet,
+so it reports `not evaluated`. `hotdocs verify` says whether everything
+in a change is ready.
 Code is Python; a component can also declare files of other kinds, such as
 a JavaScript module, each with its own definition and checks
 (`specs/architecture/asset-kinds.md`).

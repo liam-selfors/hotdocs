@@ -53,7 +53,8 @@ REFERENCE_DOCS = ("SPEC_GUIDELINES.md",
                   "specs/architecture/size-caps.md",
                   "specs/architecture/glossary-and-citations.md",
                   "specs/architecture/test-drivers.md",
-                  "specs/architecture/test-driver-browser.md")
+                  "specs/architecture/test-driver-browser.md",
+                  "specs/architecture/upstream-projects.md")
 TOOL_PARTS = ("gen", "pipeline", "examples", "requirements.txt",
               "pyproject.toml", "QUICKSTART.md", "AUTHORING.md", "agent-skills",
               *REFERENCE_DOCS)
