@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:01c07f22c17e87ef3a6df8c460ee5023d2a85ee4e898531b5420766c044f9c6b",
+  "spec_bundle_hash": "sha256:c486cdecce95aeee1fbd58483cb9d2d2ec81b095e8561ff08954f9c3213c4204",
   "spec_bundle_parts": {
     "spec": "sha256:1a95d86ee9581ba0f3a325e84bfbab146f3ea37a9378a95a96c763ac3f1ca873",
-    "dependency_code": "sha256:57383b03db7a8a1dcb81ac6e9959ee23008ead282c6412922262c3f742ab8f71"
+    "dependency_code": "sha256:cdb0fcb9e009fdf69d36afbc830058b2686eea10a4a74b2612b2652bd11106ed"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -50,7 +50,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:55:24Z",
+  "generated_at": "2026-12-30T19:50:32Z",
   "verification_run_id": "hotdocs-init-attempt-2",
   "verification_report": {
     "component_id": "comp-hotdocs-init",
@@ -215,6 +215,7 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
@@ -228,7 +229,7 @@
     "matches": [],
     "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": true
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -367,11 +368,6 @@
         "line": 10370
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -417,6 +413,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -594,5 +594,11 @@
     "verification/hotdocs-init/generated-test/test_ac_init_012.py": "sha256:bdf2329115bb25b0df16051d196abb12c383017d8c4842c60df1d4a52fc086fd",
     "verification/hotdocs-init/generated-test/test_ac_init_013.py": "sha256:9de58df34053acf8451983991704d19de522a319f5c9fda98281881c208cab2b",
     "verification/hotdocs-init/generated-test/test_ac_init_014.py": "sha256:41c50a373323922c271166c0e10fa530bed6f469d2104b9574cdf0ccbf443985"
-  }
+  },
+  "depends_on": [
+    "comp-kind-data-schema",
+    "comp-llm-endpoint"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:ad8b9b3a6d3afa467cbbc1314d7b9aa8152011b18030ba04f4ef4692d90cbd90"
 }
