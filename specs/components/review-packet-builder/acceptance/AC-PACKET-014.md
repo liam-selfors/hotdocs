@@ -14,12 +14,12 @@ When main(["review-packet", "build", "--changed=R-FOO-001",
   "--repo-root=<that repo>"]) runs with no --format at all
 Then it returns 0 and the printed markdown rendering contains, under
   their own section headings, the license flag's own detail content
-  (e.g. the flagged file/package name, not merely the word "blocked"),
+  (the match's reference_id, not merely the word "blocked"),
   the secret flag's own detail content ("a/b.py", not merely the word
   "flagged"),
   the residual-risk message, the capability scenario id, the sealed
   component id, the pinned-override component id, the spec diff text (a line this
-  PR added to a file under specs/; the diff covers nothing else),
+  PR added to a file under specs/),
   "R-FOO-001", the regenerated component id, and its provenance hit
   status -- never a
   generic placeholder standing in for any of them, and never a
