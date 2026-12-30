@@ -1,12 +1,18 @@
 {
-  "spec_bundle_hash": "sha256:8625a5876e5a2009e398fa06a8c23a0362173d46c4342515f2462397b86a9d15",
+  "spec_bundle_hash": "sha256:b734ec3c068b90b9b651218acc46eef1e3a1cb0e9f912ddcb231c6f7b82a0137",
   "spec_bundle_parts": {
-    "spec": "sha256:88b56b08176b17be15526989f3fbc8239309a44ecbdd27132f5e7d39754758a9",
-    "dependency_code": "sha256:8ae93e60a08512ecf110178577cdd8e44fe823d2c81dfbcf9fab7e02d6824ec1"
+    "spec": "sha256:3a6633568b605e9cadd531bbeca0ae684144d14462e1114a6190135a8981975d",
+    "dependency_code": "sha256:f91033779f8a4082b34e3837bdc4e4cd3089b6aae332457c48f785903bb0ef71"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
-  "retry_feedback": null,
+  "retry_feedback": [
+    "R-GATE-001",
+    "R-GATE-009",
+    "R-GATE-012",
+    "R-GATE-017",
+    "R-GATE-018"
+  ],
   "generation": {
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
@@ -15,12 +21,32 @@
     "tool_calls": 0,
     "isolation": null
   },
-  "attempts": 1,
+  "attempts": 2,
   "attempt_history": [
     {
       "number": 1,
-      "outcome": "passed",
+      "outcome": "verification_failed",
       "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [
+        "R-GATE-001",
+        "R-GATE-009",
+        "R-GATE-012",
+        "R-GATE-017",
+        "R-GATE-018"
+      ],
+      "transcript_sha256": null
+    },
+    {
+      "number": 2,
+      "outcome": "passed",
+      "retry_feedback": [
+        "R-GATE-001",
+        "R-GATE-009",
+        "R-GATE-012",
+        "R-GATE-017",
+        "R-GATE-018"
+      ],
       "error_category": null,
       "failed_requirements": [],
       "transcript_sha256": null
@@ -36,8 +62,8 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:57:50Z",
-  "verification_run_id": "component-gate-runner-attempt-1",
+  "generated_at": "2026-12-30T15:08:25Z",
+  "verification_run_id": "component-gate-runner-attempt-2",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
     "criteria": [
@@ -208,6 +234,18 @@
         "covers": "R-GATE-011",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-GATE-026",
+        "covers": "R-GATE-019",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-GATE-027",
+        "covers": "R-GATE-020",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -228,34 +266,37 @@
       "R-GATE-015": "pass",
       "R-GATE-016": "pass",
       "R-GATE-017": "pass",
-      "R-GATE-018": "pass"
+      "R-GATE-018": "pass",
+      "R-GATE-019": "pass",
+      "R-GATE-020": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8959537572254336,
+    "mutation_score": 0.9116279069767442,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 173,
-    "mutation_killed": 155,
+    "mutation_mutants": 215,
+    "mutation_killed": 196,
     "mutation_survivors": [
-      "component_gate_runner.py:236: False -> True",
-      "component_gate_runner.py:479: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
-      "component_gate_runner.py:93: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "component_gate_runner.py:174: str(rel).startswith(prefix) and path.exists() -> str(rel).startswith(prefix) or path.exists()",
-      "component_gate_runner.py:255: reverify_only and proceeds -> reverify_only or proceeds",
-      "component_gate_runner.py:457: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
-      "component_gate_runner.py:650: type(file_max) is not int or file_max < 1 -> type(file_max) is not int and file_max < 1",
-      "component_gate_runner.py:93: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "component_gate_runner.py:487: cls.__name__ == 'PreconditionFailure' -> cls.__name__ != 'PreconditionFailure'",
-      "component_gate_runner.py:713: all_stale and _get(result, 'provenance_hit') -> all_stale or _get(result, 'provenance_hit')",
-      "component_gate_runner.py:86: p.name == 'gen' -> p.name != 'gen'",
-      "component_gate_runner.py:283: True -> False",
-      "component_gate_runner.py:665: True -> False",
-      "component_gate_runner.py:194: True -> False",
-      "component_gate_runner.py:209: True -> False",
-      "component_gate_runner.py:461: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
-      "component_gate_runner.py:685: '--allow-unisolated-exec' in flags -> '--allow-unisolated-exec' not in flags",
-      "component_gate_runner.py:447: True -> False"
+      "component_gate_runner.py:70: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+      "component_gate_runner.py:105: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "component_gate_runner.py:658: False -> True",
+      "component_gate_runner.py:821: reverify and br == 'reverify_refused' -> reverify or br == 'reverify_refused'",
+      "component_gate_runner.py:90: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "component_gate_runner.py:770: type(v) is not int or v < 1 -> type(v) is not int and v < 1",
+      "component_gate_runner.py:803: '--allow-unisolated-exec' in bools -> '--allow-unisolated-exec' not in bools",
+      "component_gate_runner.py:90: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "component_gate_runner.py:342: str(p).startswith(prefix) and path.exists() -> str(p).startswith(prefix) or path.exists()",
+      "component_gate_runner.py:76: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+      "component_gate_runner.py:83: p.name == 'gen' -> p.name != 'gen'",
+      "component_gate_runner.py:785: True -> False",
+      "component_gate_runner.py:190: k_ind.get(s) != m_ind.get(s) -> k_ind.get(s) == m_ind.get(s)",
+      "component_gate_runner.py:224: True -> False",
+      "component_gate_runner.py:500: True -> False",
+      "component_gate_runner.py:207: True -> False",
+      "component_gate_runner.py:215: True -> False",
+      "component_gate_runner.py:220: True -> False",
+      "component_gate_runner.py:61: True -> False"
     ],
     "assets": [
       {
@@ -290,17 +331,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-component-gate-runner",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-component-gate-runner",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -642,35 +683,37 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/component-gate-runner/component_gate_runner.py": "sha256:22c038bc7799e1b699e20d11f5eefca876689a9d9f5538624d4745c7f221258b",
-    "verification/component-gate-runner/generated-test/test_ac_gate_001.py": "sha256:2141890e53e1097817f59962169ba74de753eff739d4059cc3ee3d97e4f53c9d",
-    "verification/component-gate-runner/generated-test/test_ac_gate_002a.py": "sha256:bfe90cd2cb4a245544b0842995fa7c225b7369e065a339ef5e74af9638714e29",
-    "verification/component-gate-runner/generated-test/test_ac_gate_002b.py": "sha256:7343e5facc065d92d6428e8d9d3f08c74537c951a0625dc82db6794fd88258db",
-    "verification/component-gate-runner/generated-test/test_ac_gate_003a.py": "sha256:d6e3378b34d78f4529395f43194eb7f15f624abb6285e2559a3f8dd7f227cce3",
-    "verification/component-gate-runner/generated-test/test_ac_gate_003b.py": "sha256:859cdf7a6661f51b7474b16f60c217899c3b17f66072f41ba58a2a3e25311ad9",
-    "verification/component-gate-runner/generated-test/test_ac_gate_003c.py": "sha256:f8604d88b54a34b479ae3f3ea3a11895c0f54d238da2601bccbf332657cc3c5c",
-    "verification/component-gate-runner/generated-test/test_ac_gate_004.py": "sha256:3047b0023373b6c58c2ef7c1784055f573a59d23a91d79e94b8a268ac70a3faf",
-    "verification/component-gate-runner/generated-test/test_ac_gate_005.py": "sha256:849c2b46baa3e0ab819ce2ef3c8eb454ba65d5c6f59fdef808aa1c20db53ac1b",
-    "verification/component-gate-runner/generated-test/test_ac_gate_006.py": "sha256:8ac4476a307fa150f57fe26468319c25232083ad68dce89b916bb697cabba4a3",
-    "verification/component-gate-runner/generated-test/test_ac_gate_007.py": "sha256:1567a920c020311cb5e19b31f93999df05a33fd896a88d1e548ae9f59ff52865",
-    "verification/component-gate-runner/generated-test/test_ac_gate_008.py": "sha256:002f45b00c8d191cc4b43963943879d95afe908951f58da4c11dab374addec63",
-    "verification/component-gate-runner/generated-test/test_ac_gate_009.py": "sha256:546ba4a399b72a4aa50f8947e4d3357a57a7d92b669c1b5a25db01dd6cf72661",
-    "verification/component-gate-runner/generated-test/test_ac_gate_010.py": "sha256:eaf86a0fd8f4708f9f3e29c625a5451eee3b323f5744596b72a4128cecc5318b",
-    "verification/component-gate-runner/generated-test/test_ac_gate_011.py": "sha256:225eb81d74d614796b9df0664d79f6d416bbf217d055cb60c31a613241016a59",
-    "verification/component-gate-runner/generated-test/test_ac_gate_012.py": "sha256:ad8ef6b6bdf95216823910fc6f3ca7b9c99986e5a4b6acd66ef24aa4f60a3e38",
-    "verification/component-gate-runner/generated-test/test_ac_gate_013.py": "sha256:3f581164abc1a50f9b4c210807c7eddd8d2840a3e879b4ed1a3ff831e30f0d5b",
-    "verification/component-gate-runner/generated-test/test_ac_gate_014.py": "sha256:621dc509e9230900b53280d4b13c3a0d277a15079414dcafd81da1f7d5c5cddc",
-    "verification/component-gate-runner/generated-test/test_ac_gate_015.py": "sha256:6c5394d122ef7ef53875e7cea22255a05ba80bacfe140545ed4ff8c7f52ad323",
-    "verification/component-gate-runner/generated-test/test_ac_gate_016.py": "sha256:cecf00a447c9f695bac754671fe0cf7c0613cc9265b44e5ff30f861c44ebdbbe",
-    "verification/component-gate-runner/generated-test/test_ac_gate_017.py": "sha256:ffb6d9a7931f35440ec556d7062830fce55b33dd5a0778d7fab4204591b1c4d1",
-    "verification/component-gate-runner/generated-test/test_ac_gate_018.py": "sha256:a43ab77eb4ef9e069eeba23ed1b2163d2b0218085ea9e681e2fe51ea9a9f646c",
-    "verification/component-gate-runner/generated-test/test_ac_gate_019.py": "sha256:de97b8ab1963b49b42ac541daaea5db238a0d9174a5a9a9ca6df816b1c58abd5",
-    "verification/component-gate-runner/generated-test/test_ac_gate_020.py": "sha256:cf9a58e50c714d59b56debe64bed42450bf3f278f3ed3786bd9a508196923c74",
-    "verification/component-gate-runner/generated-test/test_ac_gate_021.py": "sha256:ba2441e1148c2d51bf5e56fc6012bc6a36ed2949ca176e11936e677f6ebbea25",
-    "verification/component-gate-runner/generated-test/test_ac_gate_022.py": "sha256:e97bad98ba7e62b42efa5ee9ea4ac973c590f7cd5d517ee74f801c7e1b132845",
-    "verification/component-gate-runner/generated-test/test_ac_gate_023.py": "sha256:53fa58d6de9276542fd674586628f22eb81bfae176d0f82926853e6e08414f17",
-    "verification/component-gate-runner/generated-test/test_ac_gate_024.py": "sha256:cf61a7e4f99874e043f37b9187045fe25b04e3add269806604faedb0c7ea6d09",
-    "verification/component-gate-runner/generated-test/test_ac_gate_025.py": "sha256:db2aadcdf49b08f797a4b3a3e5b30c638ddfedc4df46e52fb3a2a89c9ad7fed8"
+    "gen/component-gate-runner/component_gate_runner.py": "sha256:d0a17cd30685cbc6c55733b04ee56408ad518df10a944e14c709b8387732c418",
+    "verification/component-gate-runner/generated-test/test_ac_gate_001.py": "sha256:8024c68aebdc32a7fa24a6f8c06b173dc436edfd80512c11f1b9978a0876c6b9",
+    "verification/component-gate-runner/generated-test/test_ac_gate_002a.py": "sha256:fd9231bfbcc175742e14416fc7767338725e2426977ca5b1c0ac5d4abb0df150",
+    "verification/component-gate-runner/generated-test/test_ac_gate_002b.py": "sha256:785298946fe6d6bbb8b419696b53058df80d9349bb668dfb53227ba2a8cc2f0a",
+    "verification/component-gate-runner/generated-test/test_ac_gate_003a.py": "sha256:c6ae6c804d9ddd91e66365a220848fb39f8b52b971caf420e88f19958a82cb47",
+    "verification/component-gate-runner/generated-test/test_ac_gate_003b.py": "sha256:e5add066de8dba323381eafdc29ab98d3e5a2a4fa607ad08830134209c2725ff",
+    "verification/component-gate-runner/generated-test/test_ac_gate_003c.py": "sha256:78e1805d5bd0c4629384310b48284a1f748d84f4a2ffc5a622c970fb492d7970",
+    "verification/component-gate-runner/generated-test/test_ac_gate_004.py": "sha256:1e38d2a426570f28f7feb4d5d4fa34ab934c44596d0ca016bda69b2a1c4cd20b",
+    "verification/component-gate-runner/generated-test/test_ac_gate_005.py": "sha256:dc9de7c1f18b923f92ea6cd1c7b9def00def5edac05e4307ba72db2243502b0a",
+    "verification/component-gate-runner/generated-test/test_ac_gate_006.py": "sha256:9d1e84c4300c3f06ae017341e7887c7a6b995614fb6cebbc934e9622cf77395c",
+    "verification/component-gate-runner/generated-test/test_ac_gate_007.py": "sha256:8dbd2fa771192582e4775e78391eb57eed5272f6882f96b73b9ee80561d0d625",
+    "verification/component-gate-runner/generated-test/test_ac_gate_008.py": "sha256:b981b93274e2f896861dd067fd31a4f30fd6fc021bae430cb7290c601c7d54c5",
+    "verification/component-gate-runner/generated-test/test_ac_gate_009.py": "sha256:0c861f0e4d05248651daf2132557af915edf872d264619af9431562377b61786",
+    "verification/component-gate-runner/generated-test/test_ac_gate_010.py": "sha256:0027a9edfb378bc4bdaeb43f560e735d0af711a501d816c08a51c2e6bd0417bd",
+    "verification/component-gate-runner/generated-test/test_ac_gate_011.py": "sha256:c6ffa2317fc4c4cd67a1facc2cedeccce448ede6919db80b00532d1a7bc50fdf",
+    "verification/component-gate-runner/generated-test/test_ac_gate_012.py": "sha256:ccdc922e485e6e6d7715038578c4d6a0035534a6d626e733fc4ea2b2e776d355",
+    "verification/component-gate-runner/generated-test/test_ac_gate_013.py": "sha256:dfbcc60b2008bc96c101c052bc9eb8f5304f2f42afd020cce84ec8942ab1c055",
+    "verification/component-gate-runner/generated-test/test_ac_gate_014.py": "sha256:4fc895bbe19e4c2148d3acd13dd8c1c3e352fb36f88fe62e41252052ffc44c1f",
+    "verification/component-gate-runner/generated-test/test_ac_gate_015.py": "sha256:cb585c78dc6edf124a593bad347b2010d97012f4099e945daba61f8da21c4d2b",
+    "verification/component-gate-runner/generated-test/test_ac_gate_016.py": "sha256:8b6124867376ad37603d89ed5a04d566cc068bd817c64a7f9b4ba90e00ac7e5a",
+    "verification/component-gate-runner/generated-test/test_ac_gate_017.py": "sha256:3ea48906a84221248c1fe4650caad97c1fd14ed09d9e74e2eb6595691da5313a",
+    "verification/component-gate-runner/generated-test/test_ac_gate_018.py": "sha256:b3af0d56e66d58ebf13ee214e6ad4c3f8d53721b3b18a60c0c2ffb08140bfe43",
+    "verification/component-gate-runner/generated-test/test_ac_gate_019.py": "sha256:2da84bb2d28b9fedce8518da633a6f3e9214b5105bfbd9aadf37553fdb305a41",
+    "verification/component-gate-runner/generated-test/test_ac_gate_020.py": "sha256:bd5e437afbbaa159e7775219f86beb51a59f72681ba8acffbf53b8b073b760e9",
+    "verification/component-gate-runner/generated-test/test_ac_gate_021.py": "sha256:fff88deb181a56f2ce05ed379b8f45f71e87aa19b5277faa12b550fa22c1a87b",
+    "verification/component-gate-runner/generated-test/test_ac_gate_022.py": "sha256:34c70ceffa192d2ff008bc870dcdcb8358d2ac443f937a6f75075dc6639c2e83",
+    "verification/component-gate-runner/generated-test/test_ac_gate_023.py": "sha256:badb0da801ad5237ead6744b00c990a3f129eab8a997e8a816fed1ffbd3f73ba",
+    "verification/component-gate-runner/generated-test/test_ac_gate_024.py": "sha256:6543181c67b48db9cf7f95ad24f216a85608304d4cfb2b988eef7555fcf1303b",
+    "verification/component-gate-runner/generated-test/test_ac_gate_025.py": "sha256:c9119051f65b9c073ad6903b54903181c7dfddee55b4558334701394e3ceb2ff",
+    "verification/component-gate-runner/generated-test/test_ac_gate_026.py": "sha256:dbd3d1fb62b64a06e4ed57632886a44cc4979c32b214317956edd1652d3f479d",
+    "verification/component-gate-runner/generated-test/test_ac_gate_027.py": "sha256:eb06d6af44b526148e0b79e7c8b22b73966b03841addb9c16bc47e18601a787f"
   },
   "depends_on": [
     "comp-generation-loop",
@@ -682,5 +725,7 @@
     "comp-spec-bundle-assembler",
     "comp-spec-reviewer",
     "comp-verifier-orchestrator"
-  ]
+  ],
+  "indirect_code": null,
+  "testing_hash": null
 }
