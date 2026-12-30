@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T08:39:19Z",
+  "generated_at": "2026-12-30T20:34:32Z",
   "verification_run_id": "license-scanner-attempt-1",
   "verification_report": {
     "component_id": "comp-license-scanner",
@@ -584,5 +584,10 @@
     "verification/license-scanner/generated-test/test_ac_license_014.py": "sha256:c509e28316de511b6e84dd5cf2d3288741560c684d8aaec0bf2ec703f1f65cda",
     "verification/license-scanner/generated-test/test_ac_license_015.py": "sha256:2fbad21edfde6fa14f3a8e286d6dbb870e0d141c1ca1fe6f763666486cb26bdd",
     "verification/license-scanner/generated-test/test_ac_license_016.py": "sha256:4ebd3595b29aa14d2bbbec947c1f2421bebe5c25b93ddb4d43f0c26b11fc5684"
-  }
+  },
+  "depends_on": [
+    "comp-cache-manager"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:9a40e41f41a830170cf4720d1edeb0dd95dd0201dbb1b16bdccb22b308041b12"
 }
