@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T18:38:22Z",
+  "generated_at": "2026-12-30T20:31:49Z",
   "verification_run_id": "citation-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-citation-checker",
@@ -475,5 +475,13 @@
     "verification/citation-checker/generated-test/test_ac_cite_003.py": "sha256:d90e3b659a940ee4baf8c8ca163f7036a5ec70a4970352b889f528990028ba3c",
     "verification/citation-checker/generated-test/test_ac_cite_004.py": "sha256:4b6fa1c32215f35280b4d5ad8e2005f9b6b8b20dcca9c1dc207ea3f679be8cdd",
     "verification/citation-checker/generated-test/test_ac_cite_005.py": "sha256:a84bf3bc753dfe32fb33b64f9dc8bba6af9c5ab82d45cb1b697a5cf9286c703b"
-  }
+  },
+  "depends_on": [
+    "comp-corpus-loader"
+  ],
+  "indirect_code": {
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368"
+  },
+  "testing_hash": "sha256:d2889f50f4e42a53c5d627071ce23fad55cab09deea8d82b029d9dd3b161548b"
 }
