@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:3a40018afc8a56bd29514eb29e2aec514fb3f35a45016da3675e9cb12bb1552c",
+  "spec_bundle_hash": "sha256:072145b01e63a473ee41799e8b7c69515e346a84db613fb7b58224937c37b36f",
   "spec_bundle_parts": {
-    "spec": "sha256:f9ea10c1aa16a76b065f7d7fe2eb4d3270aa7db19cea906527e32b598d0189ae",
-    "dependency_code": "sha256:461ed32974cbb0edd59c6972f1470bb1963368db15535d3f27563116986e6e8e"
+    "spec": "sha256:a3b4c3811892985c8bc6642ee2969ae8a7e02e2ba2558c93cf565a7fb372d4cc",
+    "dependency_code": "sha256:325cd298c84f278bc9937ea53b24e6c1f97a4c76f1ddae60ed574c943d880b94"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:54:46Z",
+  "generated_at": "2026-12-30T18:16:28Z",
   "verification_run_id": "generation-loop-attempt-1",
   "verification_report": {
     "component_id": "comp-generation-loop",
@@ -124,6 +124,12 @@
         "covers": "R-LOOP-004",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-LOOP-015",
+        "covers": "R-LOOP-004",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -137,20 +143,19 @@
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.8947368421052632,
+    "mutation_score": 0.9078947368421053,
     "mutation_error": null,
     "mutation_threshold": 0.8,
     "mutation_mutants": 76,
-    "mutation_killed": 68,
+    "mutation_killed": 69,
     "mutation_survivors": [
-      "generation_loop.py:224: False -> True",
-      "generation_loop.py:42: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "generation_loop.py:121: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
-      "generation_loop.py:189: _get(c, 'kind') == 'generated-test' and _get(c, 'result') == 'fail' and (_get(c, 'failure_origin') == 'implementation') -> _get(c, 'kind') == 'generated-test' or _get(c, 'result') == 'fail' or _get(c, 'failure_origin') == 'implementation'",
-      "generation_loop.py:42: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "generation_loop.py:281: _get(gen_result, 'model_call_error') or not (_get(gen_result, 'files') or {}) -> _get(gen_result, 'model_call_error') and (not (_get(gen_result, 'files') or {}))",
-      "generation_loop.py:35: p.name == 'gen' -> p.name != 'gen'",
-      "generation_loop.py:257: feedback or None -> feedback and None"
+      "generation_loop.py:108: False -> True",
+      "generation_loop.py:44: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "generation_loop.py:44: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "generation_loop.py:310: '__pycache__' in rel.parts or not path.is_file() -> '__pycache__' in rel.parts and (not path.is_file())",
+      "generation_loop.py:37: p.name == 'gen' -> p.name != 'gen'",
+      "generation_loop.py:136: feedback or None -> feedback and None",
+      "generation_loop.py:196: _get(c, 'kind') == 'generated-test' and _get(c, 'failure_origin') == 'implementation' -> _get(c, 'kind') == 'generated-test' or _get(c, 'failure_origin') == 'implementation'"
     ],
     "assets": [
       {
@@ -185,17 +190,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-generation-loop",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-generation-loop",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -537,21 +542,22 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/generation-loop/generation_loop.py": "sha256:c17d1882ed08d24321ee230b7ff20f44a211cc7951ac87ca068d1fffe9d392ca",
-    "verification/generation-loop/generated-test/test_ac_loop_001.py": "sha256:57ade6ab5ac7b30df0b67efcf9c5d22cc1bb14398e11adf63c645c6f914f7eff",
-    "verification/generation-loop/generated-test/test_ac_loop_002.py": "sha256:08dd2de60bbdf9f83ba1ce57462b0be64939af972d0c423754bf77d4c52afaed",
-    "verification/generation-loop/generated-test/test_ac_loop_003.py": "sha256:e64b7b7f86aabb101d660406a83b6c989625df5e0e0c41fcd0b72f4e26d35433",
-    "verification/generation-loop/generated-test/test_ac_loop_004.py": "sha256:72c02e65ccb1c285264b92e23ba249a643e205f39d7447ab62114b08eca288f2",
-    "verification/generation-loop/generated-test/test_ac_loop_005.py": "sha256:fa22bc71a1a211d06f04b514369265acc09bb3f00a1580df5722ca7e200d28ef",
-    "verification/generation-loop/generated-test/test_ac_loop_006.py": "sha256:950daa482ab95c2f7b04c4ba1b2d79c696b96e8d914d854a298a25861bb9a89c",
-    "verification/generation-loop/generated-test/test_ac_loop_007.py": "sha256:06fe2e985925455bcf64f857617334b88b84256031b5b7da8bcfac967c82f3e7",
-    "verification/generation-loop/generated-test/test_ac_loop_008.py": "sha256:70137335fc94a5bd41e2405402cdd3cfc7e5870d3159c4388724987ff4d2b49a",
-    "verification/generation-loop/generated-test/test_ac_loop_009.py": "sha256:22f62f193b77d95b1c0dae8d4af21bf53f9917aa084c29a94cb1bca5a5820cf4",
-    "verification/generation-loop/generated-test/test_ac_loop_010.py": "sha256:62b98ee9c7bd8c4b05dc32f6a77082dbeeaf63a10e1079c0ca124d4bda6cf36c",
-    "verification/generation-loop/generated-test/test_ac_loop_011.py": "sha256:808d6b7454fe13a88e15eeed846a116138da2f9bf9e70a626e81e3dbf8be57fb",
-    "verification/generation-loop/generated-test/test_ac_loop_012.py": "sha256:81cb55425ff15920f74b40ecb310b8feddb9998ef69933929ced580ebfcbfe43",
-    "verification/generation-loop/generated-test/test_ac_loop_013.py": "sha256:6fdc5978679fa431c1cafc63a5974bd3f613a8b0f4ded556f5f51ec662bf90bc",
-    "verification/generation-loop/generated-test/test_ac_loop_014.py": "sha256:edbdfd89d061a0fd758e92ff48616c2fe9ee8b5df760ce411ad483d94a6e20d6"
+    "gen/generation-loop/generation_loop.py": "sha256:c0b95eb5d85736b3b30991ba951f0439157c50d5792161615d40f16b922aa5b1",
+    "verification/generation-loop/generated-test/test_ac_loop_001.py": "sha256:581e6a6b606296ed42b30f590b0b64c158c4cbec96d3008b7b17daa41fa979aa",
+    "verification/generation-loop/generated-test/test_ac_loop_002.py": "sha256:d613f477b136d953269ffae2c88f8de1b81ca653fc2fbe9b9bb99905250abc46",
+    "verification/generation-loop/generated-test/test_ac_loop_003.py": "sha256:75ae4ac5665844d357edc5dec94c55aa819e94ea4cacf6a6dcecc7a40243352f",
+    "verification/generation-loop/generated-test/test_ac_loop_004.py": "sha256:8a341703c001c0efbf3b1faa583b7d4154516b8b263c3850fb59776db2ea90a5",
+    "verification/generation-loop/generated-test/test_ac_loop_005.py": "sha256:c0d6e26d76a609c65b09c051b22e6d59241c45251dbac6dac8969547accde3b9",
+    "verification/generation-loop/generated-test/test_ac_loop_006.py": "sha256:dad73dcf079621880d1fe19fc438d9f210ef0503cff0d19e51898efffcf847ac",
+    "verification/generation-loop/generated-test/test_ac_loop_007.py": "sha256:ff5dc5513201cc94fe2bfb8ec3d01844ee6429969de35635363991d9beea98d9",
+    "verification/generation-loop/generated-test/test_ac_loop_008.py": "sha256:1e8ab0d4a96b1534f355cc10c6ab08180bf5826b51e126b54c05f481137642a1",
+    "verification/generation-loop/generated-test/test_ac_loop_009.py": "sha256:0198d106780a436a14781f37026707bb892783cdf3f053e9e8a08eb1b3a2a7ba",
+    "verification/generation-loop/generated-test/test_ac_loop_010.py": "sha256:f39b7080d85db9ccaec71f12ba6105b1d5c18c7322bb42fb8bd3810e2c402122",
+    "verification/generation-loop/generated-test/test_ac_loop_011.py": "sha256:764546a55798c14f56ddf50d47edca1e06f6e62e83a38faca38563ac1e733b8a",
+    "verification/generation-loop/generated-test/test_ac_loop_012.py": "sha256:5bc1e782be27d1868c104a0835ee6da16a3a28085a7671802f56a4c1d9576442",
+    "verification/generation-loop/generated-test/test_ac_loop_013.py": "sha256:9a4e554c3e1ee7040bf1ab4066fc1e9cb6e800ccac5522851500a2565b53c1f7",
+    "verification/generation-loop/generated-test/test_ac_loop_014.py": "sha256:af4b622ab412cf1a4f1122e03b5c6ca7f27209363f94e792ab98bf442baeb035",
+    "verification/generation-loop/generated-test/test_ac_loop_015.py": "sha256:055513f4fc1e251bd1edfe0a1aaf7bbf447c91c978fc3f53ef2eb3fd26939bd0"
   },
   "depends_on": [
     "comp-agentic-generator",
@@ -561,5 +567,25 @@
     "comp-surface-checker",
     "comp-test-author",
     "comp-verifier-orchestrator"
-  ]
+  ],
+  "indirect_code": {
+    "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "criterion-compiler": "sha256:ca5a28f46a4b70aeb0197900d0ccf4ef88c4a8e936fee750ac3c1729fd620ccd",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-container-policy": "sha256:a2f4d0ec00e1bd2067aa7d0199debf4dc5c16bb553aed1b5ef7d98aec3a7ac80",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "llm-tool-endpoint": "sha256:62ae90b908298c3e60264b5aa6aa4e901bdf449efffa37759bab55ddb8d6f86c",
+    "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+    "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+    "test-probe": "sha256:df69fb0eb242397fe8c0e85e67fb1ede7d75e2f54b88d9f4c596f4ba5340e4e4",
+    "test-supply": "sha256:7d732e9f52b223cdd5656474d5f9ab1cd76c964501483ad03787ff9f51d7c12a",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:b3e56c47e9c5da7e80f62ddc2cda92f0e9d0ec7a60f48dc57c348b443307e521"
 }

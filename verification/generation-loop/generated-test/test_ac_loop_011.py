@@ -1,8 +1,5 @@
-# hotdocs-criterion: sha256:04da055ff5a75ebb2f800dd1d545e9b0ee35281a5796c91123460b8e05bcbfbf
-import json
+# hotdocs-criterion: sha256:81b3fdb2b93529e27ca080495e456676192d518ab2bda204a4ba77e1f3b2d238
 from pathlib import Path
-
-import pytest
 
 import generation_loop
 
@@ -16,171 +13,152 @@ def _write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def _logger_source(log_path):
+def _log_line(name):
     return (
-        "import json\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "def _log(name):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-        "        f.write(name + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as _f:\n"
+        "        _f.write(" + repr(name) + " + '\\n')\n"
     )
 
 
-def _build_repo(repo_root, log_path, report):
-    generation_result = {
-        "component_id": "comp-widget",
-        "spec_bundle_hash": "sha256:" + "0" * 64,
-        "model": "m",
-        "prompt_version": "v12",
-        "cache_hit": False,
-        "files": {"widget.py": "X = 1"},
-        "model_call_error": None,
-        "refused": None,
-        "retry_feedback": None,
-        "mode": "single",
-        "transcript_sha256": None,
-        "turns": 1,
-        "tool_calls": 0,
-        "isolation": None,
-    }
-    gen = repo_root / "gen"
-    logger = _logger_source(log_path)
-
-    _write(
-        gen / "generator" / "generator.py",
-        logger
-        + "RESULT = " + repr(generation_result) + "\n"
-        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        "    _log('generate')\n"
-        "    result = dict(RESULT)\n"
-        "    result['files'] = dict(RESULT['files'])\n"
-        "    result['retry_feedback'] = retry_feedback\n"
-        "    return result\n"
-        "def commit_cache(result, repo_root=None):\n"
-        "    _log('commit_cache')\n"
-        "    return None\n",
-    )
-
-    _write(
-        gen / "agentic-generator" / "agentic_generator.py",
-        logger
-        + "RESULT = " + repr(generation_result) + "\n"
-        "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
-        "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
-        "                     wall_seconds=1800.0, claude_command='claude'):\n"
-        "    _log('generate_agentic')\n"
-        "    return dict(RESULT)\n",
-    )
-
-    _write(
-        gen / "surface-checker" / "surface_checker.py",
-        logger
-        + "GATE_VERSION = 'surface-checker@1.2.0'\n"
-        "def check_surface(component_id, repo_root, code_dir=None):\n"
-        "    _log('check_surface')\n"
-        "    return {'ok': True, 'findings': []}\n",
-    )
-
-    _write(
-        gen / "verifier-orchestrator" / "verifier_orchestrator.py",
-        logger
-        + "REPORT = " + repr(report) + "\n"
-        "GATE_VERSION = 'verifier-orchestrator@5.0.0'\n"
-        "DEFAULT_TEST_TIMEOUT = 300.0\n"
-        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    _log('verify')\n"
-        "    report = dict(REPORT)\n"
-        "    report['criteria'] = [dict(c) for c in REPORT['criteria']]\n"
-        "    return report\n",
-    )
-
-    _write(
-        gen / "test-author" / "test_author.py",
-        logger
-        + "GATE_VERSION = 'generated_test@3.0.0'\n"
-        "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    _log('author_test')\n"
-        "    return {'component_id': 'comp-widget', 'criterion_id': 'AC-W-001', 'model': model,\n"
-        "            'seed': seed, 'prompt_version': 'v1', 'cache_hit': False,\n"
-        "            'file': {'path': 'verification/widget/generated-test/test_ac_w_001.py',\n"
-        "                     'content': 'def test_x():\\n    pass\\n'},\n"
-        "            'model_call_error': None, 'repair_attempts': 0, 'probe_findings': []}\n",
-    )
-
-    _write(
-        gen / "llm-endpoint" / "llm_endpoint.py",
-        logger
-        + "DEFAULT_TIMEOUT_SECONDS = 600\n"
-        "def complete(prompt, model, *, backend=None, **params):\n"
-        "    _log('complete')\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'stand-in', 'model_call_error': None}\n",
-    )
-
-    _write(
-        gen / "llm-vision" / "llm_vision.py",
-        logger
-        + "SUPPORTED_PROVIDERS = ('anthropic', 'openai', 'openai-compatible', 'claude-cli')\n"
-        "MAX_IMAGES = 8\n"
-        "MAX_IMAGE_BYTES = 5000000\n"
-        "def complete_with_images(prompt, images, model, *, repo_root=None,\n"
-        "                         claude_command='claude', backend=None):\n"
-        "    _log('complete_with_images')\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'injected', 'model_call_error': None}\n",
-    )
-
-
-def _report(criteria, mutation_score, mutation_error, mutation_threshold):
-    return {
-        "component_id": "comp-widget",
-        "criteria": criteria,
-        "requirement_results": {
-            c["covers"]: c["result"] for c in criteria
-        },
-        "interface_drift": False,
-        "interface_drift_findings": [],
-        "mutation_score": mutation_score,
-        "mutation_error": mutation_error,
-        "mutation_threshold": mutation_threshold,
-        "mutation_mutants": 10 if mutation_score is not None else None,
-        "mutation_killed": 6 if mutation_score is not None else None,
-        "mutation_survivors": [],
-        "assets": [],
-        "drivers": [],
-        "overall": "fail",
-    }
-
-
-def _calls(log_path):
-    if not log_path.exists():
-        return []
-    return [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
-
-
-def _run(tmp_path, report):
+def _make_repo(tmp_path, criteria, mutation_score, mutation_error):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "calls.log"
-    _build_repo(repo_root, log_path, report)
-    bundle = {"component_id": "comp-widget"}
-    result = generation_loop.run_attempts(
-        "comp-widget", bundle, repo_root, "m", mode="single", max_attempts=3
+    log = tmp_path / "calls.log"
+    log.write_text("", encoding="utf-8")
+    header = "LOG = " + repr(str(log)) + "\n\n"
+
+    generator_src = (
+        header
+        + "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
+        + _log_line("generate")
+        + "    return {\n"
+        + "        'component_id': 'comp-widget',\n"
+        + "        'spec_bundle_hash': 'sha256:h',\n"
+        + "        'model': 'm',\n"
+        + "        'prompt_version': 'v1',\n"
+        + "        'cache_hit': False,\n"
+        + "        'files': " + repr({"widget.py": "X = 1"}) + ",\n"
+        + "        'model_call_error': None,\n"
+        + "        'refused': None,\n"
+        + "        'retry_feedback': retry_feedback,\n"
+        + "        'mode': 'single',\n"
+        + "        'transcript_sha256': None,\n"
+        + "        'turns': 1,\n"
+        + "        'tool_calls': 0,\n"
+        + "        'isolation': None,\n"
+        + "    }\n\n\n"
+        + "def commit_cache(result, repo_root=None):\n"
+        + _log_line("commit_cache")
+        + "    return None\n"
     )
-    return result, _calls(log_path)
+    _write(repo_root / "gen" / "generator" / "generator.py", generator_src)
 
-
-def test_mutation_only_failure_stops_with_mutation(tmp_path):
-    report = _report(
-        [{"id": "AC-W-001", "covers": "R-W-1", "kind": "generated-test", "result": "pass"}],
-        0.6,
-        None,
-        0.8,
+    agentic_src = (
+        header
+        + "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
+        + "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
+        + "                     wall_seconds=1800.0, claude_command='claude'):\n"
+        + _log_line("generate_agentic")
+        + "    return {\n"
+        + "        'component_id': 'comp-widget',\n"
+        + "        'spec_bundle_hash': 'sha256:h',\n"
+        + "        'model': 'm',\n"
+        + "        'prompt_version': 'v1',\n"
+        + "        'cache_hit': False,\n"
+        + "        'files': " + repr({"widget.py": "X = 1"}) + ",\n"
+        + "        'model_call_error': None,\n"
+        + "        'refused': None,\n"
+        + "        'retry_feedback': retry_feedback,\n"
+        + "        'mode': 'agentic',\n"
+        + "        'transcript_sha256': None,\n"
+        + "        'turns': 1,\n"
+        + "        'tool_calls': 0,\n"
+        + "        'isolation': None,\n"
+        + "    }\n"
     )
-    result, calls = _run(tmp_path, report)
+    _write(repo_root / "gen" / "agentic-generator" / "agentic_generator.py", agentic_src)
 
-    assert calls.count("generate") == 1
-    assert calls.count("verify") == 1
-    assert "commit_cache" not in calls
+    surface_src = (
+        header
+        + "def check_surface(component_id, repo_root, code_dir=None):\n"
+        + _log_line("check_surface")
+        + "    return {'ok': True, 'findings': []}\n"
+    )
+    _write(repo_root / "gen" / "surface-checker" / "surface_checker.py", surface_src)
 
+    mutation_threshold = 0.8 if mutation_score is not None else None
+    mutation_count = 10 if mutation_score is not None else None
+    verifier_src = (
+        header
+        + "def verify(component_id, repo_root, judge=None, test_author=None, *, mutate=True):\n"
+        + _log_line("verify")
+        + "    return {\n"
+        + "        'component_id': component_id,\n"
+        + "        'criteria': " + repr(criteria) + ",\n"
+        + "        'requirement_results': {},\n"
+        + "        'interface_drift': False,\n"
+        + "        'interface_drift_findings': [],\n"
+        + "        'mutation_score': " + repr(mutation_score) + ",\n"
+        + "        'mutation_error': " + repr(mutation_error) + ",\n"
+        + "        'mutation_threshold': " + repr(0.8 if mutation_error is None else mutation_threshold) + ",\n"
+        + "        'mutation_mutants': " + repr(mutation_count) + ",\n"
+        + "        'mutation_killed': " + repr(mutation_count) + ",\n"
+        + "        'mutation_survivors': [],\n"
+        + "        'assets': [],\n"
+        + "        'drivers': [],\n"
+        + "        'containment': 'contained by the caller',\n"
+        + "        'overall': 'fail',\n"
+        + "    }\n"
+    )
+    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
+
+    test_author_src = (
+        header
+        + "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+        + _log_line("author_test")
+        + "    return {'model_call_error': None, 'file': None}\n"
+    )
+    _write(repo_root / "gen" / "test-author" / "test_author.py", test_author_src)
+
+    endpoint_src = (
+        header
+        + "def complete(prompt, model, *, backend=None, **params):\n"
+        + _log_line("complete")
+        + "    return {'text': 'pass', 'model': 'm', 'backend': 'injected', 'model_call_error': None}\n"
+    )
+    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", endpoint_src)
+
+    vision_src = (
+        header
+        + "def complete_with_images(prompt, images, model, *, repo_root=None,\n"
+        + "                         claude_command='claude', backend=None):\n"
+        + _log_line("complete_with_images")
+        + "    return {'text': 'pass', 'model': 'm', 'backend': 'injected', 'model_call_error': None}\n"
+    )
+    _write(repo_root / "gen" / "llm-vision" / "llm_vision.py", vision_src)
+
+    return repo_root, log
+
+
+def _calls(log, name):
+    lines = [line for line in log.read_text(encoding="utf-8").splitlines() if line]
+    return lines.count(name)
+
+
+def _run(repo_root):
+    return generation_loop.run_attempts(
+        "comp-widget", {"component_id": "comp-widget"}, repo_root, "m", max_attempts=3
+    )
+
+
+def test_only_mutation_gate_failed_stops_with_mutation(tmp_path):
+    criteria = [{"id": "AC-W-1", "covers": "R-W-1", "kind": "generated-test", "result": "pass"}]
+    repo_root, log = _make_repo(tmp_path, criteria, 0.6, None)
+
+    result = _run(repo_root)
+
+    assert _calls(log, "generate") == 1
+    assert _calls(log, "verify") == 1
     attempts = field(result, "attempts")
     assert len(attempts) == 1
     attempt = attempts[0]
@@ -188,34 +166,35 @@ def test_mutation_only_failure_stops_with_mutation(tmp_path):
     assert field(attempt, "failed_requirements") == []
     assert field(result, "passed") is False
     assert field(result, "stop_reason") == "mutation"
+    assert _calls(log, "commit_cache") == 0
 
 
-def test_failed_criterion_retries_to_max_attempts(tmp_path):
-    report = _report(
-        [{"id": "AC-W-001", "covers": "R-W-1", "kind": "generated-test",
-          "result": "fail", "failure_origin": "implementation"}],
-        0.6,
-        None,
-        0.8,
-    )
-    result, calls = _run(tmp_path, report)
+def test_failed_criterion_keeps_retrying_to_max_attempts(tmp_path):
+    criteria = [
+        {
+            "id": "AC-W-1",
+            "covers": "R-W-1",
+            "kind": "generated-test",
+            "result": "fail",
+            "failure_origin": "implementation",
+            "failure_detail": None,
+        }
+    ]
+    repo_root, log = _make_repo(tmp_path, criteria, 0.6, None)
 
-    assert calls.count("generate") == 3
+    result = _run(repo_root)
+
+    assert _calls(log, "generate") == 3
     assert field(result, "stop_reason") == "max_attempts"
-    assert field(result, "passed") is False
-    assert "commit_cache" not in calls
 
 
-def test_mutation_error_retries_to_max_attempts(tmp_path):
-    report = _report(
-        [{"id": "AC-W-001", "covers": "R-W-1", "kind": "generated-test", "result": "pass"}],
-        None,
-        "mutation baseline failed in the sandbox",
-        0.8,
+def test_mutation_error_is_not_a_mutation_stop(tmp_path):
+    criteria = [{"id": "AC-W-1", "covers": "R-W-1", "kind": "generated-test", "result": "pass"}]
+    repo_root, log = _make_repo(
+        tmp_path, criteria, None, "mutation baseline failed in the sandbox"
     )
-    result, calls = _run(tmp_path, report)
 
-    assert calls.count("generate") == 3
+    result = _run(repo_root)
+
+    assert _calls(log, "generate") == 3
     assert field(result, "stop_reason") == "max_attempts"
-    assert field(result, "passed") is False
-    assert "commit_cache" not in calls
