@@ -17,4 +17,5 @@
   `` `<token>` appears in <criterion_id> but not in what its test author sees``.
   Findings are ordered by criterion id, then by the token's first
   position. A token in a `Given` step, or outside the block, is never
-  reported: the criterion supplies it.
+  reported: the criterion supplies it. This check needs no model;
+  `degraded` is `true` exactly when `check` got no `model`.

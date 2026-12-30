@@ -4,8 +4,9 @@ Covers: R-REVIEW-007
 Kind: generated-test
 
 ```gherkin
-Given a lint-clean synthetic corpus whose AC-FOO-001 mentions `--fast`,
-  which nothing else in the bundle mentions
+Given testing.md's synthetic corpus whose AC-FOO-001 Then step also names
+  `--fast` in backticks, a word nothing else in its bundle holds, so that
+  this one token is the corpus's only finding
 When main(["comp-foo", "--format=json", "--repo-root=<repo_root>"]) is
   called
 Then it returns 0 and stdout parses as JSON whose findings has one entry

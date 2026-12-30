@@ -6,7 +6,8 @@
   `the model could not be called (<category>): <message>`, with the
   error's own `category` and `message`, leave that criterion's
   `writable` entry `null`, and make no `complete` call for any later
-  criterion: each later criterion keeps its deterministic checks, gets a
+  criterion, one that comes after it in `criteria_checked`, which is
+  sorted by id: each later criterion keeps its deterministic checks, gets a
   `writable` entry `null`, and adds no model finding. `main` returns `1`
   when any finding is `model_call_error`, since the model never checked
   the criteria (`D416`).
