@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:2ced13e34dda9b12e79037f5fff9adc4e741be4236b95607b325c154db508409",
+  "spec_bundle_hash": "sha256:315c1de6e173e93f5115591f25c0de42b070bc8c42e5c8670edf46fe74e1a7c2",
   "spec_bundle_parts": {
-    "spec": "sha256:3a6633568b605e9cadd531bbeca0ae684144d14462e1114a6190135a8981975d",
-    "dependency_code": "sha256:f3d01169666368a80459085c9d300307e741931abdb2a094efb3c5c762fbe478"
+    "spec": "sha256:33def7f2a44f0300382e17bf8df5beb822f05506a5d252b11b7c13ddde450c6a",
+    "dependency_code": "sha256:14795a50e2dc1e77da106ea4c2c0bbbf67e11c6d960b3de74a78d658127cd2d9"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -62,7 +62,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T20:03:31Z",
+  "generated_at": "2026-12-30T23:14:04Z",
   "verification_run_id": "component-gate-runner-attempt-2",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -467,17 +467,17 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359
+        "line": 22443
       },
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368
+        "line": 22452
       },
       {
         "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370
+        "line": 22454
       },
       {
         "rule_id": "AWS Access Key",
