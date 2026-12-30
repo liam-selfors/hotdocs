@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:22b5b5c30822280a276912080750527d48931bbcdb10947f94d23cffcee79b99
+# hotdocs-criterion: sha256:788324690a7ebf9e06951c562d023e7827351ade74c988be3d85cb9f059abb73
 import pytest
 
 import hotdocs_cli

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:aa0fc400fae4600dd9b74b03acba8ae0c9c8fc3a6a57d7132e2de687aafc9464
+# hotdocs-criterion: sha256:e823618422019b558e70b977dd5d14ca068191fbef586ad69ddff9c49d2127a1
 import inspect
 import os
 

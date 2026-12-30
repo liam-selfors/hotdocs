@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:96d81bf4ecd2fb309b8422d26dd75e3190192318b0622201ec8195a0d9654644
+# hotdocs-criterion: sha256:92e5bc1ed07acb97be869c537835e8ffce957d403906cd99e67f1c94d5279f09
 import json
 import os
 

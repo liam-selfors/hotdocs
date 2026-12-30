@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9d91c18883d4037836033f4feac9adce44b805718d024ec844d90b6faed669e3
+# hotdocs-criterion: sha256:a3cdd25545b7d1ef8cdfd122fad1f82e383f67b31ebf7398c80ce1e8d34f6146
 """AC-CLI-007: a verb's --help / -h is answered with the verb's help (R-CLI-007)."""
 
 import json

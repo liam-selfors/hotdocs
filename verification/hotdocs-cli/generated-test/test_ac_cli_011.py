@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:269893d1a4c7bd8c5713f905e69fc5f69b2396506d4a0ad702e6c13ffd78d6b1
+# hotdocs-criterion: sha256:039e1c128a9a5f4c67db152c7469a61a1eb788f279cd907dc60e788b9c9c46f9
 import os
 import signal
 import subprocess

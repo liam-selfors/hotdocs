@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9fb65de1265fad85d27f0254189d4c34bcdb7ad3f01ae63e66a7647493fe5874",
+  "spec_bundle_hash": "sha256:77435a19184f3f95b6abe8a87cfa89cb0125b18f58b0e0e9bcb12dc15d8bbb7a",
   "spec_bundle_parts": {
     "spec": "sha256:2c49db3b0c6a4df383fff7ff4019f63a6f5734670f9e182007f565cdbbfad861",
-    "dependency_code": "sha256:eaa79f5f99d40fe932147a55a2ecbe12827f44aaaec341d0e393d62b23890a98"
+    "dependency_code": "sha256:afd4a0c0b8e980655368238e464545a242c942b6165abdfe2fe68b1522ed21e8"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T23:30:03Z",
+  "generated_at": "2026-12-30T20:31:16Z",
   "verification_run_id": "hotdocs-cli-attempt-1",
   "verification_report": {
     "component_id": "comp-hotdocs-cli",
@@ -171,17 +171,17 @@
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-hotdocs-cli",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-hotdocs-cli",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -320,11 +320,6 @@
         "line": 10370
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -370,6 +365,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -524,21 +523,21 @@
   "drivers": [],
   "code_files": {
     "gen/hotdocs-cli/hotdocs_cli.py": "sha256:40fbf7ab11bf75e91aedb0a2a49f72763562ed2742b5b4c290809ebfafcd8058",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_001.py": "sha256:a4e1f10346f7fae361ab461216078b1cb34046a9bd2179e299935a7456c834a5",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_002.py": "sha256:e67b902e7257846cbc5d5569fa88c3786aeae9b6b2707a018c699cfa35efabdc",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_003.py": "sha256:ddc155dd7b855106004c45a39eb63e560a535f14012c8df0daed6bca4205e2ca",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_004.py": "sha256:6386e616883102d0b65fafd84002cd372a799483009b15041b2e5c389a520677",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_005.py": "sha256:f69b3c382cb304d22d53b93853953acdbbef10613de8342e0be4a02ff6a95077",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_006.py": "sha256:2d5f2d0d69805c92eb0e6c88ad751500e70b917ef474460cfe2a8332451fc09c",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_007.py": "sha256:4bfe738a487adad50f18da8ac2aff22f84a38fac5043f86c7e30c133d28ddf1a",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_008.py": "sha256:58f3907e59b0394a423b66cdf7c58c2fa92e4b614f068107d108673b2fa9e71f",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_009.py": "sha256:dcc6e5a83076abc49c4e7cc6ff9985b460c02b516cd46c84b80cc5ea410772a7",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_010.py": "sha256:da95ae5c5d47ef5d8e30c29d9463de6c2d38f57c64d5f34cd39d0ffa0489bf1c",
-    "verification/hotdocs-cli/generated-test/test_ac_cli_011.py": "sha256:1879ec9a0b565e11561f16943675b46a84272b7d61d05696b9974a7521c1335f"
+    "verification/hotdocs-cli/generated-test/test_ac_cli_001.py": "sha256:95ab24fa5c68c9df002ebf793f9d604b9a4d7ba65ea4a8303ac915bbe0062d41",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_002.py": "sha256:60e1666708c47a213f36e7e5f48c62c52e21d3d8b4f8ab21ba365b6d10279e32",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_003.py": "sha256:a4a75a44268772e2c605bac0b95cb1ccb7bf26065f6cb2265ec82acde5b6c077",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_004.py": "sha256:705ccd01b44eb8ef3065b7eb5c75f743db76ae4c2c95d9e461961a10d79e912b",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_005.py": "sha256:4e45aa73b824fa86a1a3abfd25d25eb20f893249db48a04be8f2a00ee61e7017",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_006.py": "sha256:37d58aae3c8975cc8b9b24cd6e7c96a67c73a9ae130aab69784f69c2bf9b1f9f",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_007.py": "sha256:15eb6f9d644a3975be0a0fd9fb8b62c30d4a8e063af2f3ddb720d2c112877018",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_008.py": "sha256:5bbdd2e94dde65feb133314b9160f62d13eb45afeb8ed428b05fa70894056889",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_009.py": "sha256:cbd69b0d56f30c75a5d79bdf94d377f78c5bbc881cd41bdbc6a54ed339846b47",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_010.py": "sha256:cf683b375a4bd09cb1dfd5f28f38bde8eb729c5b80df9e547c23cfe80a99a464",
+    "verification/hotdocs-cli/generated-test/test_ac_cli_011.py": "sha256:eb56b42f5bc7574a6acf50e4fafdd0fe25a336c471ec351ebca9d0468e469692"
   },
   "depends_on": [
     "comp-llm-endpoint"
   ],
-  "indirect_code": null,
-  "testing_hash": null
+  "indirect_code": {},
+  "testing_hash": "sha256:e12b21fa6c0f7e6ffbb3a709a248f70ffdabcf2b1dba92d2b00c1ea299a411a8"
 }
