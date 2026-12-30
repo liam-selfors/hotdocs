@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:6dc97757a9c972e3b3885f03770b55d83fbfea6ea3e039ae145ba0b00f052765",
+  "spec_bundle_hash": "sha256:de9c419b9d87318ea73d056a48886e3c2ab9d3fcd050f7010e419fc0b5f41737",
   "spec_bundle_parts": {
-    "spec": "sha256:c4be7bd0d263c5b9c2052aaa8d43b8c463dbea42e216019d3c4102cecfec3ae5",
-    "dependency_code": "sha256:6a19c5cc58e0ab614c33f6827e980d4351f0fe9b0cfec7a9af6ab593d64bafdd"
+    "spec": "sha256:86d658dd9bd747029e57b53402671eeff38951ccf9f7745f66dbe7acffe7b55d",
+    "dependency_code": "sha256:bdc57a9ade4d9238935910ada747af0d65926ce8b6e7ff7895cda67272629d5c"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T19:59:43Z",
+  "generated_at": "2026-12-30T23:15:50Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -36,169 +36,85 @@
         "id": "AC-UI-001",
         "covers": "R-UI-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-002",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-003",
         "covers": "R-UI-003",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-004",
         "covers": "R-UI-004",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-005",
         "covers": "R-UI-005",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-006",
         "covers": "R-UI-006",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-007",
         "covers": "R-UI-007",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-008",
         "covers": "R-UI-008",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-009",
         "covers": "R-UI-009",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-010",
         "covers": "R-UI-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-011",
         "covers": "R-UI-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-012",
         "covers": "R-UI-010",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-013",
         "covers": "R-UI-002",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       },
       {
         "id": "AC-UI-014",
         "covers": "R-UI-001",
         "kind": "generated-test",
-        "result": "pass",
-        "test_authoring": {
-          "model": "claude-opus-5-5",
-          "seed": 0,
-          "prompt_version": "v12",
-          "cache_hit": false
-        }
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -416,22 +332,17 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359
+        "line": 22443
       },
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368
+        "line": 22452
       },
       {
         "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
+        "line": 22454
       },
       {
         "rule_id": "AWS Access Key",
@@ -479,6 +390,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
