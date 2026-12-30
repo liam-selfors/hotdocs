@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T16:15:00Z",
+  "generated_at": "2026-12-30T19:59:43Z",
   "verification_run_id": "provenance-tracker-ui-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker-ui",
@@ -691,7 +691,7 @@
     "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
     "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
     "license-scanner": "sha256:cbbdc58fbbab5c9ea1bfc3912d69f4e7745c7bf7aace8a5e2a058c0ec127f34b",
-    "llm-endpoint": "sha256:eaa79f5f99d40fe932147a55a2ecbe12827f44aaaec341d0e393d62b23890a98",
+    "llm-endpoint": "sha256:afd4a0c0b8e980655368238e464545a242c942b6165abdfe2fe68b1522ed21e8",
     "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
     "provenance-checker": "sha256:a030a17ff3be4fcad6f1f8b2a274e6f1a026a00b7d0440963169860ba6d8d5b9",
     "provenance-writer": "sha256:0bb1e8b23f2971ddd55c6d914221baef1875bbdb0d43c446d4a0f067ed85df38",
