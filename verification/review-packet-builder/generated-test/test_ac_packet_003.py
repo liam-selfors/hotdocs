@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:3c35e4fa5942cddaf52dd278078b4823c607c2861158309e2c09216d8f19d143
-"""AC-PACKET-003: regenerated_components lists exactly the keys of
-provenance-tracker's VerifyReport.components."""
-
+# hotdocs-criterion: sha256:4b5c6d38df71f2f8e53ca5da9cfaf74da5dcaa1b3fc27960889b9466050f03b1
 import subprocess
 from pathlib import Path
 
@@ -14,64 +11,88 @@ def field(value, name):
 
 def _git(repo_root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
-        + list(args),
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"] + list(args),
         cwd=str(repo_root),
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
 
 
-def _component_entry(component_id):
+def _v(component_id):
     return {
-        "hit": True,
-        "reason": None,
-        "verification_report": {
-            "overall": "pass",
-            "mutation_score": 1.0,
-            "criteria": [],
-        },
-        "license_scan": {
-            "component_id": component_id,
-            "evaluated": True,
-            "blocked": False,
-            "matches": [],
-        },
-        "secret_scan": None,
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
     }
 
 
-def _report():
+def _l(component_id):
     return {
-        "components": {
-            "comp-foo": _component_entry("comp-foo"),
-            "comp-bar": _component_entry("comp-bar"),
-        },
-        "scope": "blast-radius",
-        "ready": True,
-        "capabilities": {},
-        "secret_scan": {"scope": "full", "flagged": False, "matches": []},
-        "not_ready_reasons": [],
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
         "notes": [],
     }
 
 
-def _write_tracker_stand_in(repo_root, log_path):
+def _write_tracker(repo_root, report):
     tracker_dir = repo_root / "gen" / "provenance-tracker"
     tracker_dir.mkdir(parents=True, exist_ok=True)
     source = (
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "REPORT = " + repr(_report()) + "\n"
+        "REPORT = " + repr(report) + "\n"
         "\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
-        "                    llm_backend=None, *, rerun_on_env_drift=False,\n"
-        "                    rerun=None):\n"
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write('check_readiness\\n')\n"
-        "    import copy\n"
-        "    return copy.deepcopy(REPORT)\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    return REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
@@ -80,32 +101,35 @@ def _write_tracker_stand_in(repo_root, log_path):
     (tracker_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
 
-def _build_repo(repo_root, log_path):
-    repo_root.mkdir(parents=True, exist_ok=True)
+def test_ac_packet_003_regenerated_components_are_report_components(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     _git(repo_root, "init", "-b", "main")
-    specs_dir = repo_root / "specs" / "components" / "foo"
+
+    report = {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {
+            "comp-foo": _hit("comp-foo"),
+            "comp-bar": _hit("comp-bar"),
+        },
+        "capabilities": {},
+        "secret_scan": _s(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+    _write_tracker(repo_root, report)
+
+    specs_dir = repo_root / "specs"
     specs_dir.mkdir(parents=True, exist_ok=True)
-    (specs_dir / "notes.md").write_text("original\n", encoding="utf-8")
-    _write_tracker_stand_in(repo_root, log_path)
+    (specs_dir / "README.md").write_text("# Specs\n", encoding="utf-8")
+
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-m", "initial")
-    _git(repo_root, "checkout", "-b", "work")
-    (specs_dir / "notes.md").write_text("original\nchanged\n", encoding="utf-8")
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-m", "change")
-
-
-def test_ac_packet_003_regenerated_components_are_report_component_keys(tmp_path):
-    repo_root = tmp_path / "repo"
-    log_path = tmp_path / "tracker_calls.log"
-    _build_repo(repo_root, log_path)
 
     packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
-    assert log_path.is_file(), "provenance-tracker stand-in was never called"
-    assert "check_readiness" in log_path.read_text(encoding="utf-8")
-
     regenerated = list(field(packet, "regenerated_components"))
-    assert sorted(regenerated) == ["comp-bar", "comp-foo"]
-    assert len(regenerated) == 2
     assert regenerated == ["comp-foo", "comp-bar"]
+    assert len(regenerated) == 2
+    assert sorted(regenerated) == sorted(["comp-foo", "comp-bar"])

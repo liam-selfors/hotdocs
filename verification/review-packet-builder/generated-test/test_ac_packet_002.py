@@ -1,6 +1,6 @@
-# hotdocs-criterion: sha256:bdb84a0442d2385fe352ac56435a0d5f3344989709a2196d1e7378b81c47d747
+# hotdocs-criterion: sha256:9cc8b3a0c58e8c8af8aca307a479dad0574492685c12dfeafe08b694fdd5f3ee
 """AC-PACKET-002: a PR adding one new requirement R-FOO-002 lists it in
-changed_requirements (R-PACKET-002)."""
+the packet's changed_requirements (R-PACKET-002)."""
 
 import subprocess
 from pathlib import Path
@@ -12,97 +12,179 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-PLAIN_REPORT = {
-    "components": {
-        "comp-foo": {
-            "hit": True,
-            "reason": None,
-            "verification_report": {"overall": "pass", "mutation_score": 1.0, "criteria": []},
-            "license_scan": {"component_id": "comp-foo", "evaluated": True, "blocked": False, "matches": []},
-            "secret_scan": None,
-        },
-    },
-    "scope": "blast-radius",
-    "ready": True,
-    "capabilities": {},
-    "secret_scan": {"scope": "full", "flagged": False, "matches": []},
-    "not_ready_reasons": [],
-    "notes": [],
-}
-
-
-def git(repo_root, *args):
+def _git(repo_root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
-         "-c", "commit.gpgsign=false", *args],
-        cwd=str(repo_root), check=True, capture_output=True, text=True,
+        [
+            "git",
+            "-c", "user.name=Test User",
+            "-c", "user.email=test@example.com",
+            "-c", "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=str(repo_root),
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     )
 
 
-def write(path, text):
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def write_tracker_stand_in(repo_root):
+def _verification_report(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
+
+
+def _license_scan(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _verification_report(component_id),
+        "license_scan": _license_scan(component_id),
+        "secret_scan": _secret_scan(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _plain_report():
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": _hit("comp-foo")},
+        "capabilities": {},
+        "secret_scan": _secret_scan(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+def _write_tracker_stand_in(repo_root, log_path):
     source = (
-        "REPORT = " + repr(PLAIN_REPORT) + "\n"
+        "from pathlib import Path\n"
+        "\n"
+        "_LOG = " + repr(str(log_path)) + "\n"
+        "_REPORT = " + repr(_plain_report()) + "\n"
         "\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
-        "                    *, rerun_on_env_drift=False, rerun=None):\n"
-        "    import copy\n"
-        "    return copy.deepcopy(REPORT)\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
+        "                    llm_backend=None, *, rerun_on_env_drift=False, rerun=None):\n"
+        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('check_readiness\\n')\n"
+        "    return _REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
+    _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
 
 
-def build_repo(repo_root):
-    subprocess.run(["git", "init", "-b", "main"], cwd=str(repo_root), check=True,
-                   capture_output=True, text=True)
-    comp = repo_root / "specs" / "components" / "foo"
-    write(
-        comp / "component.md",
+def _build_repo(repo_root, log_path):
+    repo_root.mkdir(parents=True, exist_ok=True)
+    _git(repo_root, "init", "-b", "main")
+
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    _write(
+        comp_dir / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
         "status: draft\n"
-        "owners: [team-foo]\n"
-        "depends_on: []\n"
+        "owners: [pipeline-team]\n"
         "sealed: true\n"
         "source_path: legacy/foo/\n"
         "---\n"
         "\n"
         "# Foo\n",
     )
-    write(comp / "requirements" / "R-FOO-001.md",
-          "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do one thing.\n")
-    write(comp / "acceptance" / "AC-FOO-001.md",
-          "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: llm-judge\n\nFoo does one thing.\n")
-    write_tracker_stand_in(repo_root)
-    git(repo_root, "add", "-A")
-    git(repo_root, "commit", "-m", "initial")
+    _write(
+        comp_dir / "requirements" / "R-FOO-001.md",
+        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do the first thing.\n",
+    )
+    _write(
+        comp_dir / "acceptance" / "AC-FOO-001.md",
+        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n",
+    )
+    _write_tracker_stand_in(repo_root, log_path)
+    _git(repo_root, "add", "-A")
+    _git(repo_root, "commit", "-m", "base")
 
-    git(repo_root, "checkout", "-b", "work")
-    write(comp / "requirements" / "R-FOO-002.md",
-          "# R-FOO-002\n\n**R-FOO-002** — Foo MUST do a second thing.\n")
-    write(comp / "acceptance" / "AC-FOO-002.md",
-          "# AC-FOO-002\n\nCovers: R-FOO-002\nKind: llm-judge\n\nFoo does a second thing.\n")
-    git(repo_root, "add", "-A")
-    git(repo_root, "commit", "-m", "add R-FOO-002")
+    _git(repo_root, "checkout", "-b", "work")
+    _write(
+        comp_dir / "requirements" / "R-FOO-002.md",
+        "# R-FOO-002\n\n**R-FOO-002** — Foo MUST do the second thing.\n",
+    )
+    _write(
+        comp_dir / "acceptance" / "AC-FOO-002.md",
+        "# AC-FOO-002\n\nCovers: R-FOO-002\nKind: compiled\n",
+    )
+    _git(repo_root, "add", "-A")
+    _git(repo_root, "commit", "-m", "add R-FOO-002")
 
 
-def test_ac_packet_002_new_requirement_listed_in_changed_requirements(tmp_path):
+def test_ac_packet_002_changed_requirements_includes_new_requirement(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_repo(repo_root)
+    log_path = tmp_path / "tracker-calls.log"
+    _build_repo(repo_root, log_path)
 
-    changed_ids = ["comp-foo", "R-FOO-002", "AC-FOO-002"]
-    packet = review_packet_builder.build_review_packet(changed_ids, repo_root)
+    packet = review_packet_builder.build_review_packet(
+        ["comp-foo", "R-FOO-002", "AC-FOO-002"], repo_root
+    )
 
     changed_requirements = field(packet, "changed_requirements")
     assert "R-FOO-002" in list(changed_requirements)
+
+    assert log_path.is_file()
+    assert "check_readiness" in log_path.read_text(encoding="utf-8").splitlines()

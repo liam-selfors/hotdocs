@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:8cf91b0c5a56ebd80b20a3fd8bb2ccdcbbca5403b167151554b91c911ab2db2a
+# hotdocs-criterion: sha256:a7b4eb3978e7424d5ec08c0a6cb24a189aa05877b941be4ab94dd6301a66390d
 import importlib.util
 import subprocess
 import sys
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import review_packet_builder
 
-# Read once, at import time, from the normally imported module's own file;
-# never from a copy, which a test may delete.
-_SOURCE_BYTES = Path(review_packet_builder.__file__).resolve().read_bytes()
+# The component's own source, read once at import time from the normally
+# imported module's file (never from a copy, which a test may delete).
+_ORIGINAL_SOURCE = Path(review_packet_builder.__file__).read_bytes()
 
 
 def load_module(path, module_name):
@@ -25,77 +25,140 @@ def field(value, name):
 
 def _git(repo_root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
-        + list(args),
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
         cwd=str(repo_root),
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
 
 
 def _make_repo(repo_root):
-    repo_root.mkdir(parents=True)
+    repo_root.mkdir(parents=True, exist_ok=True)
     _git(repo_root, "init", "-b", "main")
     (repo_root / "README.md").write_text("fixture\n", encoding="utf-8")
     _git(repo_root, "add", "README.md")
     _git(repo_root, "commit", "-m", "initial")
-    assert not (repo_root / "gen").exists()
 
 
-def _report_literal(hit):
-    entry = (
-        "{"
-        + "'hit': " + repr(bool(hit)) + ", "
-        + "'reason': " + repr(None if hit else "code differs") + ", "
-        + "'verification_report': {'overall': 'pass', 'mutation_score': 1.0, 'criteria': []}, "
-        + "'license_scan': {'component_id': 'comp-tool', 'evaluated': True, 'blocked': False, 'matches': []}, "
-        + "'secret_scan': None"
-        + "}"
-    )
-    return (
-        "{"
-        + "'components': {'comp-tool': " + entry + "}, "
-        + "'scope': 'blast-radius', "
-        + "'ready': " + repr(bool(hit)) + ", "
-        + "'capabilities': {}, "
-        + "'secret_scan': {'scope': 'full', 'flagged': False, 'matches': []}, "
-        + "'not_ready_reasons': " + repr([] if hit else ["comp-tool: code differs"]) + ", "
-        + "'notes': []"
-        + "}"
-    )
+def _v(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
 
 
-def _write_tracker(path, hit, log_path, label):
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _miss():
+    return {
+        "hit": False,
+        "reason": "code differs",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _report(component_result):
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-tool": component_result},
+        "capabilities": {},
+        "secret_scan": _s(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+def _write_tracker(directory, report, log_path, tag):
+    directory.mkdir(parents=True, exist_ok=True)
     source = (
-        "def _log(line):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(line + '\\n')\n"
+        "REPORT = " + repr(report) + "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "TAG = " + repr(tag) + "\n"
         "\n"
         "\n"
         "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
         "                    *, rerun_on_env_drift=False, rerun=None):\n"
-        "    _log(" + repr(label + " check_readiness") + ")\n"
-        "    return " + _report_literal(hit) + "\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(TAG + '\\n')\n"
+        "    return REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
-        "    _log(" + repr(label + " last_requirement_failures") + ")\n"
         "    return []\n"
     )
-    path.write_text(source, encoding="utf-8")
+    (directory / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
 
-def _make_tool_root(t, log_path):
-    copy_path = t / "gen" / "review-packet-builder" / "review_packet_builder.py"
-    copy_path.parent.mkdir(parents=True)
-    copy_path.write_bytes(_SOURCE_BYTES)
+def _setup_tool_root(tool_root, log_path):
+    rpb_dir = tool_root / "gen" / "review-packet-builder"
+    rpb_dir.mkdir(parents=True, exist_ok=True)
+    copy_path = rpb_dir / "review_packet_builder.py"
+    copy_path.write_bytes(_ORIGINAL_SOURCE)
     _write_tracker(
-        t / "gen" / "provenance-tracker" / "provenance_tracker.py",
-        True,
-        log_path,
-        "tool",
+        tool_root / "gen" / "provenance-tracker", _report(_hit("comp-tool")), log_path, "tool"
     )
     return copy_path
 
@@ -105,53 +168,41 @@ def _run_copy(copy_path, repo_root):
         name: sys.modules.get(name)
         for name in ("review_packet_builder", "provenance_tracker")
     }
+    sys.modules.pop("provenance_tracker", None)
     try:
         copy = load_module(copy_path, "review_packet_builder")
         return copy.build_review_packet(["comp-tool"], repo_root)
     finally:
-        for name, mod in saved.items():
-            if mod is None:
+        for name, module in saved.items():
+            if module is None:
                 sys.modules.pop(name, None)
             else:
-                sys.modules[name] = mod
-
-
-def _read_log(log_path):
-    if not log_path.exists():
-        return []
-    return [l for l in log_path.read_text(encoding="utf-8").splitlines() if l]
+                sys.modules[name] = module
 
 
 def test_tool_root_tracker_used_when_repo_has_no_gen(tmp_path):
-    t = tmp_path / "toolroot"
     log_path = tmp_path / "calls.log"
-    copy_path = _make_tool_root(t, log_path)
+    copy_path = _setup_tool_root(tmp_path / "tool", log_path)
     repo_root = tmp_path / "repo"
     _make_repo(repo_root)
+    assert not (repo_root / "gen").exists()
 
     packet = _run_copy(copy_path, repo_root)
 
-    assert dict(field(packet, "provenance_hit_status")) == {"comp-tool": True}
-    calls = _read_log(log_path)
-    assert "tool check_readiness" in calls
+    assert field(packet, "provenance_hit_status") == {"comp-tool": True}
+    assert log_path.read_text(encoding="utf-8").splitlines() == ["tool"]
 
 
 def test_repo_root_tracker_preferred_when_present(tmp_path):
-    t = tmp_path / "toolroot"
     log_path = tmp_path / "calls.log"
-    copy_path = _make_tool_root(t, log_path)
+    copy_path = _setup_tool_root(tmp_path / "tool", log_path)
     repo_root = tmp_path / "repo"
     _make_repo(repo_root)
     _write_tracker(
-        repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py",
-        False,
-        log_path,
-        "repo",
+        repo_root / "gen" / "provenance-tracker", _report(_miss()), log_path, "repo"
     )
 
     packet = _run_copy(copy_path, repo_root)
 
-    assert dict(field(packet, "provenance_hit_status")) == {"comp-tool": False}
-    calls = _read_log(log_path)
-    assert "repo check_readiness" in calls
-    assert "tool check_readiness" not in calls
+    assert field(packet, "provenance_hit_status") == {"comp-tool": False}
+    assert log_path.read_text(encoding="utf-8").splitlines() == ["repo"]
