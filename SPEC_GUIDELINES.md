@@ -65,6 +65,8 @@ notes/                 # brainstorming — non-normative, not read by the pipeli
   just a storage convention: letting a gate's decision depend on local,
   uncommitted history would break every determinism/purity requirement
   elsewhere in this document (e.g. `impact-analyzer`'s R-IMPACT-006).
+  One exception: a saved spec check that found a contradiction **MAY** stop
+  `hotdocs generate`, but it **MUST NOT** make any check pass (`D430`).
 - `tools/` is committed (unlike `.hotdocs/`) but otherwise occupies the
   same "outside the methodology" position: a script here **MUST NOT** be
   invoked by any gate, and **MUST NOT** write to
