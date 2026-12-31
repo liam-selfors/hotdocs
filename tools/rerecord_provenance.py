@@ -5,18 +5,22 @@ For each named component (default: every unsealed one) this:
 
 1. requires the manifest's `spec_bundle_hash` to equal the bundle's
    current hash, so the spec and its dependencies are what the code was
-   generated from;
+   generated from, and every file the manifest records to be the one
+   recorded: the code byte for byte, and each generated test apart from
+   its `# hotdocs-criterion` line;
 2. re-verifies the code in `gen/<slug>/` with `verifier-orchestrator`, in
    the real repo, against the component's committed generated tests
    (no model call; an `llm-judge` criterion reports `skipped`);
 3. re-runs the license and secret scans;
 4. writes a new manifest through `provenance-writer`, carrying the
-   original generation's model, prompt version and retry feedback, and
-   the code as it is on disk;
+   original generation's model, prompt version, retry feedback, mode and
+   attempts, and each test's authoring record. Everything else, the
+   mutation score and the hashes included, is from this run and the
+   files as they are on disk;
 5. confirms `provenance-checker` reads it back as a hit.
 
-It writes nothing for a component whose hash changed or whose fresh
-verification does not pass. Usage:
+It writes nothing for a component whose hash or files changed, or whose
+fresh verification does not pass or measures no mutation score. Usage:
 
     python tools/rerecord_provenance.py [comp-<slug> ...]
 
@@ -32,9 +36,11 @@ hash its old code put in the bundle can never equal the one its new code
 computes, though the inputs are the same. The swapped-in code is fully
 re-verified and recorded under the hash it computes itself.
 """
+import hashlib
 import importlib.util
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -80,25 +86,64 @@ def _code_files(slug: str) -> dict:
     return files
 
 
-def _carry_test_authoring(slug: str, manifest: dict, report) -> None:
+HEADER = b"# hotdocs-criterion:"
+
+
+def _sha(data: bytes) -> str:
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def _body(data: bytes) -> bytes:
+    """A generated test without its criterion header line."""
+    first, _, rest = data.partition(b"\n")
+    return rest if first.startswith(HEADER) else data
+
+
+def _committed_version(rel: str, digest: str) -> bytes | None:
+    """The committed version of `rel` whose hash is `digest`."""
+    log = subprocess.run(["git", "log", "--format=%H", "--", rel], cwd=REPO, capture_output=True, text=True)
+    for commit in log.stdout.split():
+        shown = subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=REPO, capture_output=True)
+        if shown.returncode == 0 and _sha(shown.stdout) == digest:
+            return shown.stdout
+    return None
+
+
+def changed_since_record(component_id: str, manifest: dict, pw) -> list[str]:
+    """What keeps the manifest's facts about the original generation from
+    describing the files on disk; [] when nothing does."""
+    recorded = manifest.get("code_files")
+    if not recorded:
+        return ["the record holds no file hashes"]
+    current = pw.code_files(component_id, REPO)
+    tests = f"verification/{component_id.removeprefix('comp-')}/generated-test/"
+    found = []
+    for rel in sorted(set(recorded) | set(current)):
+        if rel not in current:
+            found.append(f"{rel} is missing")
+        elif rel not in recorded:
+            found.append(f"{rel} is new")
+        elif recorded[rel] != current[rel]:
+            old = _committed_version(rel, recorded[rel]) if rel.startswith(tests) else None
+            if old is None or _body(old) != _body((REPO / rel).read_bytes()):
+                found.append(f"{rel} changed")
+    return found
+
+
+def _carry_test_authoring(tests_dir: Path, manifest: dict, report, before: dict) -> None:
     """A fresh verification reuses the committed generated tests, so it
     records no `test_authoring`; carry the original record for each
-    criterion whose test file git shows unchanged since the manifest was
-    committed, since that record still describes the test in use."""
-    import subprocess
+    criterion whose test file this run left as it was, since that record
+    still describes the test in use."""
     old = {c["id"]: c.get("test_authoring")
            for c in manifest.get("verification_report", {}).get("criteria", [])}
-    test_dir = REPO / "verification" / slug / "generated-test"
     for criterion in _get(report, "criteria", []):
         record = old.get(criterion["id"])
         if not record or "test_authoring" in criterion:
             continue
-        test_file = test_dir / ("test_" + criterion["id"].lower().replace("-", "_") + ".py")
-        changed = subprocess.run(
-            ["git", "status", "--porcelain", "--", str(test_file)],
-            cwd=REPO, capture_output=True, text=True,
-        ).stdout.strip()
-        if test_file.is_file() and not changed:
+        name = "test_" + criterion["id"].lower().replace("-", "_") + ".py"
+        path = tests_dir / name
+        if name in before and path.is_file() and path.read_bytes() == before[name]:
             criterion["test_authoring"] = record
 
 
@@ -119,7 +164,19 @@ def rerecord(component_id: str, pc, pw, vo, lic, sec, author=None, rehash=False)
             print(f"{component_id}: SKIPPED -- spec_bundle_hash changed since generation; regenerate it")
             return False
         print(f"{component_id}: dependency code differs -- re-verifying the committed code (D379)")
+    changed = changed_since_record(component_id, manifest, pw)
+    if changed:
+        print(f"{component_id}: SKIPPED -- not the files the record describes: {'; '.join(changed)}")
+        return False
+    gate_versions = _get(key, "gate_versions")
+    generation = dict(manifest.get("generation") or {})
+    recorded_generator = generation.pop("generator_version", None)
+    if recorded_generator != _get(gate_versions, "generator"):
+        print(f"{component_id}: SKIPPED -- generated by {recorded_generator}, and a new record "
+              f"would name {_get(gate_versions, 'generator')}")
+        return False
     tests_dir = REPO / "verification" / slug / "generated-test"
+    before = {p.name: p.read_bytes() for p in tests_dir.glob("test_*.py")}
     backup = None
     if author is not None:
         backup = Path(tempfile.mkdtemp(prefix=f"rerecord_{slug}_")) / "generated-test"
@@ -133,7 +190,10 @@ def rerecord(component_id: str, pc, pw, vo, lic, sec, author=None, rehash=False)
         print(f"{component_id}: SKIPPED -- fresh verification is {_get(report, 'overall')} "
               f"(mutation {_get(report, 'mutation_score')}, not passing: {failing})")
         return False
-    _carry_test_authoring(slug, manifest, report)
+    if not isinstance(_get(report, "mutation_score"), (int, float)):
+        print(f"{component_id}: SKIPPED -- this run measured no mutation score")
+        return False
+    _carry_test_authoring(tests_dir, manifest, report, before)
     license_result = lic.scan(component_id, repo_root=REPO)
     secret_result = sec.scan(REPO)
     generation_result = {
@@ -146,8 +206,8 @@ def rerecord(component_id: str, pc, pw, vo, lic, sec, author=None, rehash=False)
         "model_call_error": None,
         "refused": None,
         "retry_feedback": manifest.get("retry_feedback"),
+        **generation,
     }
-    gate_versions = _get(key, "gate_versions")
     pw.write_provenance(component_id, {
         "component_id": component_id,
         "generation_result": generation_result,
@@ -155,7 +215,10 @@ def rerecord(component_id: str, pc, pw, vo, lic, sec, author=None, rehash=False)
         "license_scan_result": license_result,
         "secret_scan_result": secret_result,
         "provenance_hit": False,
-        "attempts": 1,
+        "attempts": manifest.get("attempts"),
+        "attempt_history": manifest.get("attempt_history"),
+        "indirect_code": _get(key, "indirect_code"),
+        "testing_hash": _get(key, "testing_hash"),
         "gate_versions": gate_versions,
         **({"spec_bundle_parts": _get(key, "spec_bundle_parts")} if _get(key, "spec_bundle_parts") else {}),
     }, REPO)

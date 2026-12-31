@@ -1,7 +1,6 @@
-# hotdocs-criterion: sha256:06c595fe77aa0c11360267a9c2042e6e4670f7adc4ea8a145ae462aa89ce9db7
+# hotdocs-criterion: sha256:a04bf660e587811800bca30b2b67293ae898af49adc46c728bec9a9923b6a77a
 import importlib.util
 import os
-import shlex
 import stat
 import sys
 from pathlib import Path
@@ -21,6 +20,20 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+SANDBOX_EXEC_SCRIPT = (
+    "#!/bin/sh\n"
+    "log=\"$(dirname \"$0\")/sandbox-exec.log\"\n"
+    "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> \"$log\"\n"
+    "last=\"\"\n"
+    "for a in \"$@\"; do last=\"$a\"; done\n"
+    "if [ \"$last\" = \"/usr/bin/true\" ]; then\n"
+    "    exit 0\n"
+    "fi\n"
+    "shift 2\n"
+    "exec \"$@\"\n"
+)
+
+
 def _write_fixture(repo_root):
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
@@ -29,7 +42,7 @@ def _write_fixture(repo_root):
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [team]\n"
+        "owners: [qux-team]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
         "---\n"
@@ -41,37 +54,23 @@ def _write_fixture(repo_root):
     (code_dir / "qux.py").write_text("def a(x):\n    return x + 1\n")
 
 
-def _write_stand_in(bin_dir):
-    bin_dir.mkdir(parents=True)
-    log_path = bin_dir / "sandbox-exec.log"
-    script = (
-        "#!/bin/sh\n"
-        "printf 'cwd=%s\\t%s\\n' \"$(pwd -P)\" \"$*\" >> "
-        + shlex.quote(str(log_path))
-        + "\n"
-        "last=\n"
-        "for arg in \"$@\"; do last=\"$arg\"; done\n"
-        "if [ \"$last\" = /usr/bin/true ]; then\n"
-        "    exit 0\n"
-        "fi\n"
-        "shift 2\n"
-        "exec \"$@\"\n"
-    )
-    tool = bin_dir / "sandbox-exec"
-    tool.write_text(script)
-    tool.chmod(tool.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return log_path
+def _make_bin(base):
+    bin_dir = base / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "sandbox-exec"
+    script.write_text(SANDBOX_EXEC_SCRIPT)
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return bin_dir
 
 
 def test_ac_mut_024(tmp_path, monkeypatch):
-    base = tmp_path.resolve()
-    repo_root = base / "repo"
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_fixture(repo_root)
 
-    tests_dir = base / "tests"
+    tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_a.py"
+    test_file = tests_dir / "test_qux.py"
     test_file.write_text(
         "import qux\n"
         "\n"
@@ -80,13 +79,10 @@ def test_ac_mut_024(tmp_path, monkeypatch):
         "    assert qux.a(1) == 2\n"
     )
 
-    bin_dir = base / "bin"
-    log_path = _write_stand_in(bin_dir)
-
-    monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
-    monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
-    monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
-    monkeypatch.setattr(sys, "platform", "darwin")
+    tools_dir = tmp_path / "tools"
+    tools_dir.mkdir()
+    bin_dir = _make_bin(tools_dir)
+    log_path = bin_dir / "sandbox-exec.log"
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
@@ -98,20 +94,33 @@ def test_ac_mut_024(tmp_path, monkeypatch):
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True
+
+        monkeypatch.setenv(
+            "PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
+        )
+        monkeypatch.delenv("HOTDOCS_CONTAINED", raising=False)
+        monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
+        monkeypatch.setattr(sys, "platform", "darwin")
+
         result = mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file)], environment
+            "comp-qux", repo_root, [str(test_file.resolve())], environment
         )
     finally:
         environment.close()
 
-    assert field(result, "mutation_score") == 1.0
+    assert field(result, "mutation_score") == 1.0, (
+        "mutation_error: " + repr(field(result, "mutation_error"))
+    )
 
-    assert log_path.is_file()
-    lines = [line for line in log_path.read_text().splitlines() if line.strip()]
-    runs = [line for line in lines if not line.rstrip().endswith("/usr/bin/true")]
-    assert len(runs) >= 3, lines
+    assert log_path.is_file(), "the stand-in sandbox-exec was never started"
+    lines = [ln for ln in log_path.read_text().splitlines() if ln.strip()]
+    runs = [ln for ln in lines if not ln.rstrip().endswith("/usr/bin/true")]
+
+    assert len(runs) >= 3, "expected at least three non-probe lines, got: " + repr(lines)
     for line in runs:
-        assert "(deny file-write*)" in line, line
+        assert "(deny file-write*)" in line, "line lacks the write denial: " + repr(line)
         cwd_part = line.split("\t", 1)[0]
-        assert cwd_part.startswith("cwd="), line
-        assert cwd_part.endswith("/gen/qux"), line
+        assert cwd_part.startswith("cwd="), "malformed log line: " + repr(line)
+        assert cwd_part.rstrip().endswith("/gen/qux"), (
+            "run's cwd does not end /gen/qux: " + repr(line)
+        )

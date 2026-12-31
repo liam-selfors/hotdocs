@@ -1,10 +1,10 @@
-# hotdocs-criterion: sha256:007e7694772804e927d364a35713dff18a3906c403fabd2878cdd00af8e87efd
+# hotdocs-criterion: sha256:da82044987242936268b1292db6617a4cf2c7984fbf95c58a0e03df37ec074b8
 """AC-GRAPH-010: build_corpus_graph loads graph-query-engine by file path.
 
-Given a repo_root holding comp-a and no gen/ directory, with every sys.path
-entry that names graph-query-engine removed and graph_query_engine popped
-from sys.modules, build_corpus_graph(repo_root) still returns a graph whose
-nodes include comp-a.
+With no gen/ directory under repo_root, every sys.path entry naming
+graph-query-engine removed and graph_query_engine popped from sys.modules,
+build_corpus_graph(repo_root) still returns a graph whose nodes include
+comp-a. A bare `import graph_query_engine` would fail here.
 """
 
 import sys
@@ -23,12 +23,14 @@ def _write(path, text):
 
 
 def _build_fixture(repo_root):
-    component_md = (
+    comp_dir = repo_root / "specs" / "components" / "a"
+    _write(
+        comp_dir / "component.md",
         "---\n"
         + "id: comp-a\n"
         + "title: Component A\n"
         + "status: draft\n"
-        + "owners: [team-a]\n"
+        + "owners: [pipeline-team]\n"
         + "depends_on: []\n"
         + "realizes: []\n"
         + "uses_var: []\n"
@@ -40,9 +42,23 @@ def _build_fixture(repo_root):
         + "\n"
         + "## Purpose\n"
         + "\n"
-        + "A fixture component.\n"
+        + "A fixture component.\n",
     )
-    _write(repo_root / "specs" / "components" / "a" / "component.md", component_md)
+    _write(
+        comp_dir / "requirements" / "R-A-001.md",
+        "# R-A-001\n"
+        + "\n"
+        + "**R-A-001** — The component MUST exist.\n",
+    )
+    _write(
+        comp_dir / "acceptance" / "AC-A-001.md",
+        "# AC-A-001\n"
+        + "\n"
+        + "Covers: R-A-001\n"
+        + "Kind: llm-judge\n"
+        + "\n"
+        + "The component exists.\n",
+    )
 
 
 def test_ac_graph_010_loads_graph_query_engine_by_path(tmp_path, monkeypatch):
@@ -51,14 +67,20 @@ def test_ac_graph_010_loads_graph_query_engine_by_path(tmp_path, monkeypatch):
     _build_fixture(repo_root)
     assert not (repo_root / "gen").exists()
 
-    stripped_path = [p for p in sys.path if "graph-query-engine" not in str(p)]
-    monkeypatch.setattr(sys, "path", stripped_path)
+    filtered = [
+        entry
+        for entry in sys.path
+        if "graph-query-engine" not in str(entry)
+        and "graph_query_engine" not in str(entry)
+    ]
+    monkeypatch.setattr(sys, "path", filtered)
     monkeypatch.delitem(sys.modules, "graph_query_engine", raising=False)
 
-    assert not any("graph-query-engine" in str(p) for p in sys.path)
+    assert not any("graph-query-engine" in str(e) for e in sys.path)
     assert "graph_query_engine" not in sys.modules
 
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
 
     nodes = field(graph, "nodes")
     assert "comp-a" in nodes
+    assert field(nodes["comp-a"], "type") == "component"

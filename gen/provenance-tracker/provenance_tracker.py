@@ -1,9 +1,9 @@
-"""provenance-tracker: `hotdocs verify` readiness and `AttemptRecord` history.
+"""Provenance tracker: ``hotdocs verify`` readiness checks and attempt records.
 
-`check_readiness` answers "would a merge pass right now" over a blast
-radius or the whole corpus; `write_attempt_record` and
-`last_requirement_failures` keep and read the local-only history of
-`hotdocs generate` attempts under `.hotdocs/attempts/<component_id>/`.
+``check_readiness`` answers "would a merge pass right now" over a blast
+radius or the whole corpus.  ``write_attempt_record`` is called directly by
+component-gate-runner with plain values (never one of that component's own
+types), and ``last_requirement_failures`` reads those records back.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import enum
 import importlib.util
 import json
 import math
-import re
 import sys
 from collections.abc import Mapping
 from datetime import datetime, timezone
@@ -23,37 +22,43 @@ import yaml
 
 DASH = "\u2014"
 
-VERIFY_USAGE = (
-    "usage: hotdocs verify [--changed=<spec-id>...] [--model=<model-id>] "
-    "[--seed=<n>] [--rerun=<P-id>...] [--rerun-on-env-drift] "
-    "[--repo-root=<dir>] [--format=json|text]"
+USAGE = (
+    "usage: hotdocs verify [--changed=<spec-id>...] [--model=<model-id>] [--seed=<n>] "
+    "[--rerun=<P-id>...] [--rerun-on-env-drift] [--repo-root=<dir>] [--format=json|text]\n"
+    "       hotdocs track feedback <component-id> [--repo-root=<dir>]"
 )
-FEEDBACK_USAGE = "usage: hotdocs track feedback <component-id> [--repo-root=<dir>]"
-
-_FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)", re.S)
 
 
 # ---------------------------------------------------------------------------
-# JSON conversion (specs/architecture/json-values.md)
+# Value helpers
 # ---------------------------------------------------------------------------
+
+def _get(obj, key, default=None):
+    """Dual dict-or-attribute access."""
+    if obj is None:
+        return default
+    if isinstance(obj, Mapping):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 def to_json(value):
-    """Convert `value` to plain JSON values, by the first rule that applies."""
+    """Convert ``value`` to plain JSON values (specs/architecture/json-values.md)."""
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
         return value if math.isfinite(value) else repr(value)
     if isinstance(value, Mapping):
         return {
-            (key if isinstance(key, str) else str(key)): to_json(item)
-            for key, item in value.items()
+            (k if isinstance(k, str) else str(k)): to_json(v) for k, v in value.items()
         }
     if isinstance(value, (list, tuple)):
-        return [to_json(item) for item in value]
+        return [to_json(v) for v in value]
     if isinstance(value, (set, frozenset)):
-        items = [to_json(item) for item in value]
-        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True))
+        return sorted(
+            (to_json(v) for v in value),
+            key=lambda item: json.dumps(item, sort_keys=True),
+        )
     if isinstance(value, (bytes, bytearray)):
         return value.decode("utf-8", errors="replace")
     if isinstance(value, PurePath):
@@ -64,82 +69,37 @@ def to_json(value):
         return to_json(value.to_dict())
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return {
-            field.name: to_json(getattr(value, field.name))
-            for field in dataclasses.fields(value)
+            f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)
         }
     if hasattr(value, "__dict__"):
         return {
-            key: to_json(item)
-            for key, item in vars(value).items()
-            if not key.startswith("_") and not callable(item)
+            k: to_json(v)
+            for k, v in vars(value).items()
+            if not k.startswith("_") and not callable(v)
         }
     return repr(value)
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _get(obj, key, default=None):
-    """Dual dict-or-attribute access."""
-    if isinstance(obj, Mapping):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
 
 
 def _fields(obj):
     """A plain dict of a result's own fields."""
     if isinstance(obj, Mapping):
         return dict(obj)
-    return {key: item for key, item in vars(obj).items() if not key.startswith("_")}
+    if dataclasses.is_dataclass(obj):
+        return {f.name: getattr(obj, f.name) for f in dataclasses.fields(obj)}
+    return {k: v for k, v in vars(obj).items() if not k.startswith("_")}
 
 
-def _tool_root():
-    here = Path(__file__).resolve()
-    for parent in here.parents:
-        if parent.name == "gen":
-            return parent.parent
-    return here.parent
+def _stored(report):
+    """A report as stored: its ``to_dict()`` when it has one, else itself."""
+    to_dict = getattr(report, "to_dict", None)
+    if callable(to_dict):
+        return to_dict()
+    return report
 
 
-def _load_dependency(slug, repo_root):
-    """Load `gen/<slug>/` from `repo_root`, else from the tool root (D199)."""
-    module_name = slug.replace("-", "_")
-    base = Path(repo_root) / "gen" / slug
-    if not base.is_dir():
-        base = _tool_root() / "gen" / slug
-    path = base / f"{module_name}.py"
-    if not path.is_file():
-        path = base / module_name / "__init__.py"
-    spec = importlib.util.spec_from_file_location(
-        module_name,
-        path,
-        submodule_search_locations=[str(path.parent)] if path.name == "__init__.py" else None,
-    )
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def _frontmatter(path):
-    match = _FRONTMATTER.match(path.read_text(encoding="utf-8"))
-    data = yaml.safe_load(match.group(1)) if match else None
-    return data if isinstance(data, dict) else {}
-
-
-def _component_frontmatters(repo_root):
-    """The frontmatter of every `specs/components/*/component.md`, by path."""
-    paths = sorted((Path(repo_root) / "specs" / "components").glob("*/component.md"))
-    return [_frontmatter(path) for path in paths]
-
-
-def _realizes(frontmatter):
-    value = frontmatter.get("realizes") or []
-    if isinstance(value, str):
-        return [value]
-    return list(value)
+def _failing_rids(report):
+    results = _get(report, "requirement_results") or {}
+    return sorted(rid for rid, val in results.items() if val == "fail")
 
 
 def _changes(result):
@@ -151,62 +111,98 @@ def _changes(result):
     return "; ".join(changes)
 
 
-def _failing_requirements(report):
-    results = _get(report, "requirement_results") or {}
-    return sorted(rid for rid, verdict in results.items() if verdict == "fail")
+# ---------------------------------------------------------------------------
+# Dependency loading
+# ---------------------------------------------------------------------------
+
+def _tool_root():
+    here = Path(__file__).resolve()
+    return next(parent.parent for parent in here.parents if parent.name == "gen")
 
 
-def _miss_reason(cid, result):
-    """R-TRACK-017: the one entry a non-sealed component's miss adds."""
-    reason = _get(result, "reason")
-    if reason == "environment differs":
-        return (
-            f"{cid}: environment differs ({_changes(result)}) {DASH} "
-            f"hotdocs generate {cid} re-verifies the committed code"
-        )
-    if reason == "environment unavailable":
-        error = _get(result, "environment_error")
-        error = "unknown error" if error is None else error
-        return (
-            f"{cid}: environment unavailable ({error}) {DASH} the record was not "
-            "compared; run hotdocs verify again once the environment works"
-        )
-    reason = "unknown reason" if reason is None else reason
-    return (
-        f"{cid}: no provenance for current spec state ({reason}) {DASH} "
-        f"run hotdocs generate {cid}"
+def _load_dependency(slug, repo_root):
+    module_name = slug.replace("-", "_")
+    base = Path(repo_root) / "gen" / slug
+    if not base.is_dir():
+        base = _tool_root() / "gen" / slug
+    path = base / f"{module_name}.py"
+    locations = None
+    if not path.is_file():
+        path = base / module_name / "__init__.py"
+        locations = [str(path.parent)]
+    spec = importlib.util.spec_from_file_location(
+        module_name, str(path), submodule_search_locations=locations
     )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _hit_failures(result):
-    parts = []
-    report = _get(result, "verification_report")
-    if _get(report, "overall") != "pass":
-        fails = _failing_requirements(report)
-        parts.append("verification failed" + (f" ({', '.join(fails)})" if fails else ""))
-    if _get(_get(result, "license_scan"), "blocked") is True:
-        parts.append("license_scan blocked")
-    return "; ".join(parts)
+# ---------------------------------------------------------------------------
+# Corpus reads
+# ---------------------------------------------------------------------------
+
+def _frontmatter(path):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            data = yaml.safe_load("\n".join(lines[1:i]))
+            return data if isinstance(data, dict) else {}
+    return {}
 
 
-def _capability_reason(cap, scenario_report, failed_prefix):
-    entry = _get(scenario_report, cap)
-    if _get(entry, "overall") == "pass":
+def _component_index(root):
+    """Frontmatter of every specs/components/*/component.md, keyed by its id."""
+    index = {}
+    for path in sorted((Path(root) / "specs" / "components").glob("*/component.md")):
+        fm = _frontmatter(path)
+        if fm.get("id"):
+            index[fm["id"]] = fm
+    return index
+
+
+def _manifest(root, slug):
+    path = Path(root) / "gen" / slug / ".provenance.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _indirect_cause(cid, man_ic, key_ic, index):
+    if man_ic is None:
+        return "the record predates indirect dependency hashes"
+    visited = {cid.removeprefix("comp-")}
+
+    def walk(node_id, path):
+        for dep_id in (index.get(node_id) or {}).get("depends_on") or []:
+            slug = str(dep_id).removeprefix("comp-")
+            if slug in visited:
+                continue
+            visited.add(slug)
+            if slug in key_ic and man_ic.get(slug) != key_ic[slug]:
+                return slug, path
+            found = walk("comp-" + slug, path + [slug])
+            if found:
+                return found
         return None
-    scenarios = _get(entry, "scenarios") or []
-    if not scenarios:
-        return (
-            f"{cap}: has no capability scenarios; add a CS- scenario to its "
-            "file under specs/product/"
-        )
-    ids = ", ".join(_get(s, "id") for s in scenarios if _get(s, "result") == "fail")
-    return f"{failed_prefix}{ids}"
+
+    found = walk(cid, [])
+    if found:
+        dep, path = found
+        return f"{dep}, reached through {', '.join(path)}, changed its code since the record"
+    differing = {
+        s for s in set(key_ic) | set(man_ic) if key_ic.get(s) != man_ic.get(s)
+    }
+    dep = (sorted(s for s in differing if s not in key_ic) or sorted(differing))[0]
+    return f"{dep}, no longer reached, changed its code since the record"
 
 
 # ---------------------------------------------------------------------------
-# check_readiness (R-TRACK-009/010/011/012/016/017/018/019/020)
+# check_readiness
 # ---------------------------------------------------------------------------
-
 
 def check_readiness(
     repo_root,
@@ -218,6 +214,8 @@ def check_readiness(
     rerun_on_env_drift=False,
     rerun=None,
 ):
+    """Would a merge pass right now (R-TRACK-009/010/016)."""
+    root = Path(repo_root)
     loaded = {}
 
     def dep(slug):
@@ -225,48 +223,58 @@ def check_readiness(
             loaded[slug] = _load_dependency(slug, repo_root)
         return loaded[slug]
 
+    scope = "blast-radius" if changed_ids else "whole-corpus"
     components = {}
     capabilities = {}
     reasons = []
-    report = {
-        "scope": "blast-radius" if changed_ids else "whole-corpus",
-        "ready": False,
-        "components": components,
-        "capabilities": capabilities,
-        "secret_scan": None,
-        "not_ready_reasons": reasons,
-    }
-    frontmatters = _component_frontmatters(repo_root)
+    notes22 = []
+    notes24 = []
+    predate_indirect = 0
+    predate_testing = 0
+
+    index = _component_index(root)
 
     if changed_ids:
-        blast = dep("impact-analyzer").compute_blast_radius(list(changed_ids), repo_root)
-        error = _get(blast, "precondition_error")
+        report = dep("impact-analyzer").compute_blast_radius(changed_ids, repo_root)
+        error = _get(report, "precondition_error")
         if error is not None:
-            reasons.append(f"blast radius unavailable: {error}")
-            return report
-        scope = [_get(entry, "component_id") for entry in _get(blast, "impacted") or []]
+            return {
+                "scope": scope,
+                "ready": False,
+                "components": {},
+                "capabilities": {},
+                "secret_scan": None,
+                "not_ready_reasons": [f"blast radius unavailable: {error}"],
+                "notes": [],
+            }
+        component_ids = [
+            _get(entry, "component_id") for entry in _get(report, "impacted") or []
+        ]
     else:
-        scope = [fm["id"] for fm in frontmatters if fm.get("id") is not None]
+        component_ids = list(index)
 
     # -- components ---------------------------------------------------------
-    for cid in scope:
+    for cid in component_ids:
         checker = dep("provenance-checker")
+        slug = cid.removeprefix("comp-")
+
         if checker.current_sealed_key(cid, repo_root) is not None:
-            sealed = checker.check_sealed_provenance(cid, repo_root)
-            components[cid] = sealed
-            if not _get(sealed, "hit"):
+            result = checker.check_sealed_provenance(cid, repo_root)
+            components[cid] = result
+            if not _get(result, "hit"):
                 reasons.append(
-                    f"{cid}: sealed provenance {_get(sealed, 'reason')} {DASH} "
-                    f"run hotdocs generate {cid}"
+                    f"{cid}: sealed provenance {_get(result, 'reason')} "
+                    f"{DASH} run hotdocs generate {cid}"
                 )
             continue
+
         try:
             key = checker.current_provenance_key(cid, repo_root)
         except Exception as exc:
-            text = f"spec bundle unavailable: {exc}"
-            components[cid] = {"hit": False, "reason": text}
-            reasons.append(f"{cid}: {text}")
+            components[cid] = {"hit": False, "reason": f"spec bundle unavailable: {exc}"}
+            reasons.append(f"{cid}: spec bundle unavailable: {exc}")
             continue
+
         result = checker.check_provenance(
             cid,
             _get(key, "spec_bundle_hash"),
@@ -275,107 +283,262 @@ def check_readiness(
             _get(key, "spec_bundle_parts"),
         )
         components[cid] = result
-        if _get(result, "hit"):
-            failed = _hit_failures(result)
-            if failed:
-                reasons.append(f"{cid}: {failed}")
-            continue
-        if rerun_on_env_drift and _get(result, "reason") == "environment differs":
-            verification = dep("verifier-orchestrator").verify(cid, repo_root)
-            license_scan = dep("license-scanner").scan(cid, repo_root)
-            entry = _fields(result)
-            entry["rerun"] = {"verification_report": verification, "license_scan": license_scan}
-            components[cid] = entry
-            what = None
-            if _get(verification, "overall") != "pass":
-                fails = _failing_requirements(verification)
-                what = "verification" + (f" ({', '.join(fails)})" if fails else "")
-            elif _get(license_scan, "blocked") is True:
-                what = "license_scan"
-            if what:
+        reason = _get(result, "reason")
+        env_unavailable = reason == "environment unavailable"
+
+        if not _get(result, "hit") and not env_unavailable:
+            if reason == "environment differs":
+                changes = _changes(result)
+                if rerun_on_env_drift:
+                    report = dep("verifier-orchestrator").verify(cid, repo_root)
+                    scan = dep("license-scanner").scan(cid, repo_root)
+                    components[cid] = {
+                        **_fields(result),
+                        "rerun": {
+                            "verification_report": _stored(report),
+                            "license_scan": _stored(scan),
+                        },
+                    }
+                    if _get(report, "overall") != "pass":
+                        ids = _failing_rids(report)
+                        what = "verification" + (f" ({', '.join(ids)})" if ids else "")
+                        reasons.append(
+                            f"{cid}: environment differs ({changes}) {DASH} "
+                            f"failed when run again here: {what}"
+                        )
+                    elif _get(scan, "blocked") is True:
+                        reasons.append(
+                            f"{cid}: environment differs ({changes}) {DASH} "
+                            f"failed when run again here: license_scan"
+                        )
+                else:
+                    reasons.append(
+                        f"{cid}: environment differs ({changes}) {DASH} "
+                        f"hotdocs generate {cid} re-verifies the committed code"
+                    )
+            else:
+                shown = "unknown reason" if reason is None else reason
                 reasons.append(
-                    f"{cid}: environment differs ({_changes(result)}) {DASH} "
-                    f"failed when run again here: {what}"
+                    f"{cid}: no provenance for current spec state ({shown}) "
+                    f"{DASH} run hotdocs generate {cid}"
                 )
             continue
-        reasons.append(_miss_reason(cid, result))
 
-    # -- capabilities -------------------------------------------------------
-    def judge(cap, result):
-        capabilities[cap] = result
-        text = _capability_reason(
-            cap,
-            _get(result, "capability_scenario_report"),
-            f"{cap}: capability scenarios failed: ",
-        )
-        if text:
-            reasons.append(text)
+        # A hit, or an `environment unavailable` miss judged as a hit (R-TRACK-024).
+        verification = _get(result, "verification_report")
+        failed = []
+        if _get(verification, "overall") != "pass":
+            ids = _failing_rids(verification)
+            failed.append("verification failed" + (f" ({', '.join(ids)})" if ids else ""))
+        if _get(_get(result, "license_scan"), "blocked") is True:
+            failed.append("license_scan blocked")
+        if failed:
+            reasons.append(f"{cid}: " + "; ".join(failed))
+            continue
 
-    in_scope = set(scope)
-    cap_ids = {p for fm in frontmatters if fm.get("id") in in_scope for p in _realizes(fm)}
-    rerun_ids = set(rerun or [])
-    for cap in sorted(cap_ids | rerun_ids):
-        verifier = dep("capability-scenario-verifier")
-        if cap in rerun_ids:
-            judge(cap, verifier.run_capability_gates(
-                cap, repo_root, model, seed, llm_backend, rerun=True))
-            continue
-        checked = verifier.check_capability_provenance(cap, repo_root)
-        if _get(checked, "hit"):
-            judge(cap, checked)
-            continue
-        reason = _get(checked, "reason")
-        if reason == "environment differs" and rerun_on_env_drift:
-            scenario_report = verifier.rerun_capability_scenarios(cap, repo_root)
-            entry = _fields(checked)
-            entry["rerun"] = {"capability_scenario_report": scenario_report}
-            capabilities[cap] = entry
-            text = _capability_reason(
-                cap,
-                scenario_report,
-                f"{cap}: environment differs ({_changes(checked)}) {DASH} "
-                "scenarios failed when run again here: ",
-            )
-            if text:
-                reasons.append(text)
-            continue
-        if model is None:
-            capabilities[cap] = checked
-            if reason == "environment differs":
+        manifest = _manifest(root, slug)
+
+        # R-TRACK-023: testing hash.
+        man_th = manifest.get("testing_hash")
+        if man_th is not None:
+            if man_th != _get(key, "testing_hash"):
                 reasons.append(
-                    f"{cap}: environment differs ({_changes(checked)}) {DASH} pass "
-                    "--model for a fresh run, or --rerun-on-env-drift to run its "
-                    "committed tests here"
+                    f"{cid}: testing.md or a file on its Uses: line changed since the record "
+                    f"{DASH} hotdocs generate {cid} re-authors its stale tests"
+                )
+                continue
+        elif (root / "specs" / "components" / slug / "testing.md").is_file():
+            headers = dep("spec-bundle-assembler").criterion_headers(cid, repo_root)
+            stale = []
+            for crit_id, header in headers.items():
+                name = "test_" + crit_id.lower().replace("-", "_") + ".py"
+                path = root / "verification" / slug / "generated-test" / name
+                if (
+                    not path.is_file()
+                    or path.read_text(encoding="utf-8").split("\n", 1)[0] != header
+                ):
+                    stale.append(crit_id)
+            if stale:
+                reasons.append(
+                    f"{cid}: tests stale ({', '.join(sorted(stale))}) "
+                    f"{DASH} hotdocs generate {cid} re-authors them"
+                )
+                continue
+            predate_testing += 1
+
+        # R-TRACK-022: indirect dependency code.
+        man_ic = manifest.get("indirect_code")
+        key_ic = _get(key, "indirect_code") or {}
+        differs = bool(key_ic) if man_ic is None else man_ic != key_ic
+        error = _get(result, "environment_error")
+        error_text = "unknown error" if error is None else error
+
+        if differs:
+            cause = _indirect_cause(cid, man_ic, key_ic, index)
+            if env_unavailable:
+                reasons.append(
+                    f"{cid}: environment unavailable ({error_text}) {DASH} {cause}, "
+                    f"and its tests can't run again here; run hotdocs verify again "
+                    f"once the environment works"
+                )
+                continue
+            report = dep("verifier-orchestrator").verify(cid, repo_root, mutate=False)
+            components[cid] = {
+                **_fields(result),
+                "rerun": {"verification_report": _stored(report)},
+            }
+            criteria = _get(report, "criteria") or []
+            if _get(report, "overall") == "pass":
+                skipped = sum(1 for c in criteria if _get(c, "result") == "skipped")
+                if skipped:
+                    notes22.append(
+                        f"{cid}: ready on a rerun of its committed tests; {skipped} "
+                        f"criteria that need a model were not run (D437)"
+                    )
+                if man_ic is None:
+                    predate_indirect += 1
+                continue
+            fails = [c for c in criteria if _get(c, "result") == "fail"]
+            if fails and all(_get(c, "failure_origin") == "environment" for c in fails):
+                message = _get(_get(fails[0], "failure_detail"), "message")
+                message = "unknown" if message is None else message
+                reasons.append(
+                    f"{cid}: {len(fails)} tests fail in this environment ({message}) "
+                    f"{DASH} fix the environment and run hotdocs verify again"
+                )
+            elif fails:
+                reasons.append(
+                    f"{cid}: {len(fails)} tests fail; {cause} {DASH} "
+                    f"hotdocs generate --reverify-only {cid} settles it once they pass"
                 )
             else:
-                reasons.append(f"{cap}: needs a fresh run; pass --model")
+                reasons.append(
+                    f"{cid}: interface drift found; {cause} {DASH} "
+                    f"hotdocs generate {cid} regenerates it"
+                )
             continue
-        judge(cap, verifier.run_capability_gates(cap, repo_root, model, seed, llm_backend))
 
-    # -- repository secret scan (R-TRACK-016) -------------------------------
-    if scope:
+        if env_unavailable:
+            notes24.append(f"{cid}: ready, environment not rechecked here ({error_text})")
+
+    # -- capabilities ---------------------------------------------------------
+    in_scope = set(component_ids)
+    intersecting = {
+        pid
+        for comp_id, fm in index.items()
+        if comp_id in in_scope
+        for pid in fm.get("realizes") or []
+    }
+    rerun_ids = set(rerun or [])
+
+    def judge(pid, result):
+        entry = _get(_get(result, "capability_scenario_report"), pid)
+        if _get(entry, "overall") != "pass":
+            scenarios = _get(entry, "scenarios") or []
+            if not scenarios:
+                reasons.append(
+                    f"{pid}: has no capability scenarios; add a CS- scenario to its "
+                    f"file under specs/product/"
+                )
+            else:
+                ids = [_get(s, "id") for s in scenarios if _get(s, "result") == "fail"]
+                reasons.append(f"{pid}: capability scenarios failed: {', '.join(ids)}")
+
+    for pid in sorted(intersecting | rerun_ids):
+        verifier = dep("capability-scenario-verifier")
+        if pid in rerun_ids:
+            result = verifier.run_capability_gates(
+                pid, repo_root, model, seed, llm_backend, rerun=True
+            )
+            capabilities[pid] = result
+            judge(pid, result)
+            continue
+        result = verifier.check_capability_provenance(pid, repo_root)
+        reason = _get(result, "reason")
+        if _get(result, "hit"):
+            capabilities[pid] = result
+            judge(pid, result)
+        elif reason == "environment differs" and rerun_on_env_drift:
+            report = verifier.rerun_capability_scenarios(pid, repo_root)
+            capabilities[pid] = {
+                **_fields(result),
+                "rerun": {"capability_scenario_report": report},
+            }
+            entry = _get(report, pid)
+            if _get(entry, "overall") != "pass":
+                scenarios = _get(entry, "scenarios") or []
+                if not scenarios:
+                    reasons.append(
+                        f"{pid}: has no capability scenarios; add a CS- scenario to its "
+                        f"file under specs/product/"
+                    )
+                else:
+                    ids = [_get(s, "id") for s in scenarios if _get(s, "result") == "fail"]
+                    reasons.append(
+                        f"{pid}: environment differs ({_changes(result)}) {DASH} "
+                        f"scenarios failed when run again here: {', '.join(ids)}"
+                    )
+        elif model is None:
+            capabilities[pid] = result
+            if reason == "environment differs":
+                reasons.append(
+                    f"{pid}: environment differs ({_changes(result)}) {DASH} pass --model "
+                    f"for a fresh run, or --rerun-on-env-drift to run its committed tests here"
+                )
+            else:
+                reasons.append(f"{pid}: needs a fresh run; pass --model")
+        else:
+            result = verifier.run_capability_gates(pid, repo_root, model, seed, llm_backend)
+            capabilities[pid] = result
+            judge(pid, result)
+
+    # -- repository secret scan (R-TRACK-016) ---------------------------------
+    secret_scan = None
+    if component_ids:
         try:
-            scan = dep("secret-scanner").scan(repo_root)
+            scan_result = dep("secret-scanner").scan(repo_root)
         except Exception as exc:
             reasons.append(f"secret_scan unavailable: {type(exc).__name__}: {exc}")
         else:
-            to_dict = getattr(scan, "to_dict", None)
-            report["secret_scan"] = scan.to_dict() if callable(to_dict) else scan
-            if _get(scan, "flagged"):
-                matches = ", ".join(
-                    f"{_get(m, 'file')}:{_get(m, 'line')} {_get(m, 'rule_id')}"
-                    for m in _get(scan, "matches") or []
+            secret_scan = _stored(scan_result)
+            if _get(scan_result, "flagged"):
+                matches = _get(scan_result, "matches") or []
+                reasons.append(
+                    "secret_scan flagged: "
+                    + ", ".join(
+                        f"{_get(m, 'file')}:{_get(m, 'line')} {_get(m, 'rule_id')}"
+                        for m in matches
+                    )
                 )
-                reasons.append(f"secret_scan flagged: {matches}")
 
-    report["ready"] = not reasons
-    return report
+    notes = list(notes22)
+    if predate_indirect:
+        notes.append(
+            f"{predate_indirect} records predate indirect dependency hashes; hotdocs generate "
+            f"--reverify-only --all-stale refreshes them without a model"
+        )
+    if predate_testing:
+        notes.append(
+            f"{predate_testing} records predate testing hashes; hotdocs generate "
+            f"--reverify-only --all-stale refreshes them without a model, and verify is "
+            f"faster after that"
+        )
+    notes.extend(notes24)
+
+    return {
+        "scope": scope,
+        "ready": not reasons,
+        "components": components,
+        "capabilities": capabilities,
+        "secret_scan": secret_scan,
+        "not_ready_reasons": reasons,
+        "notes": notes,
+    }
 
 
 # ---------------------------------------------------------------------------
-# Attempt records (R-TRACK-004/007/008)
+# Attempt records
 # ---------------------------------------------------------------------------
-
 
 def write_attempt_record(
     component_id,
@@ -384,6 +547,12 @@ def write_attempt_record(
     spec_bundle_hash,
     repo_root,
 ):
+    """Write one AttemptRecord under .hotdocs/attempts/<component_id>/ and return it.
+
+    The inputs are plain values handed over by component-gate-runner; they
+    are converted to JSON values, and the returned record holds exactly the
+    converted form written to disk.
+    """
     now = datetime.now(timezone.utc)
     timestamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     attempt_id = f"{timestamp}-{now.microsecond:06d}"
@@ -398,27 +567,29 @@ def write_attempt_record(
     directory = Path(repo_root) / ".hotdocs" / "attempts" / component_id
     directory.mkdir(parents=True, exist_ok=True)
     with open(directory / f"{attempt_id}.json", "x", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, indent=2))
+        handle.write(json.dumps(record, indent=2, ensure_ascii=False))
     return record
 
 
 def last_requirement_failures(component_id, repo_root):
+    """Failing R-ids of the most recent attempt with a non-null verification."""
     directory = Path(repo_root) / ".hotdocs" / "attempts" / component_id
     for path in sorted(directory.glob("*.json"), reverse=True):
-        verification = json.loads(path.read_text(encoding="utf-8")).get("verification")
+        record = json.loads(path.read_text(encoding="utf-8"))
+        verification = record.get("verification")
         if verification is None:
             continue
         criteria = verification.get("criteria") or []
         failures = []
-        for rid, verdict in (verification.get("requirement_results") or {}).items():
-            if verdict != "fail":
+        for rid, value in (verification.get("requirement_results") or {}).items():
+            if value != "fail":
                 continue
-            unpassed = [
+            covering = [
                 c for c in criteria
                 if c.get("covers") == rid and c.get("result") != "pass"
             ]
-            if unpassed and all(
-                c.get("failure_origin") in ("test", "environment") for c in unpassed
+            if covering and all(
+                c.get("failure_origin") in ("test", "environment") for c in covering
             ):
                 continue
             failures.append(rid)
@@ -430,101 +601,100 @@ def last_requirement_failures(component_id, repo_root):
 # CLI
 # ---------------------------------------------------------------------------
 
-
 class _UsageError(Exception):
     pass
 
 
+_REPEATED = {"--changed", "--rerun"}
+
+
 def _parse(args, value_flags, bool_flags):
     opts = {}
-    positionals = []
+    positional = []
     i = 0
     while i < len(args):
-        token = args[i]
-        name, eq, value = token.partition("=")
-        if name in value_flags:
-            if not eq:
-                if i + 1 >= len(args) or args[i + 1].startswith("--"):
-                    raise _UsageError(f"{name} needs a value")
-                i += 1
-                value = args[i]
-            opts.setdefault(name, []).append(value)
-        elif token in bool_flags:
-            opts[token] = [True]
-        elif token.startswith("-"):
-            raise _UsageError(f"unknown argument {token}")
+        arg = args[i]
+        if arg.startswith("--"):
+            name, eq, value = arg.partition("=")
+            if name in bool_flags:
+                if eq:
+                    raise _UsageError(f"{name} takes no value")
+                opts[name] = True
+            elif name in value_flags:
+                if not eq:
+                    if i + 1 >= len(args) or args[i + 1].startswith("--"):
+                        raise _UsageError(f"{name} needs a value")
+                    i += 1
+                    value = args[i]
+                if name in _REPEATED:
+                    opts.setdefault(name, []).append(value)
+                else:
+                    opts[name] = value
+            else:
+                raise _UsageError(f"unknown argument: {arg}")
         else:
-            positionals.append(token)
+            positional.append(arg)
         i += 1
-    return opts, positionals
-
-
-def _last(opts, name, default=None):
-    return opts[name][-1] if name in opts else default
-
-
-def _usage_error(cause, usage):
-    print(f"usage error: {cause}", file=sys.stderr)
-    print(usage, file=sys.stderr)
-    return 2
+    return opts, positional
 
 
 def _main_verify(args):
-    opts, positionals = _parse(
+    opts, positional = _parse(
         args,
         {"--changed", "--model", "--seed", "--rerun", "--repo-root", "--format"},
         {"--rerun-on-env-drift"},
     )
-    if positionals:
-        raise _UsageError(f"unknown argument {positionals[0]}")
-    model = _last(opts, "--model")
+    if positional:
+        raise _UsageError(f"unknown argument: {positional[0]}")
+    model = opts.get("--model")
     if model is not None and (not model.strip() or model.startswith("-")):
         raise _UsageError(f"--model needs a model id, not {model!r}")
-    seed_text = _last(opts, "--seed", "0")
     try:
-        seed = int(seed_text)
+        seed = int(opts.get("--seed", "0"))
     except ValueError:
-        raise _UsageError(f"--seed must be an integer, not {seed_text!r}") from None
-    fmt = _last(opts, "--format", "text")
+        raise _UsageError(f"--seed must be an integer, not {opts['--seed']!r}") from None
+    fmt = opts.get("--format", "text")
     if fmt not in ("json", "text"):
         raise _UsageError(f"--format must be json or text, not {fmt!r}")
-    repo_root = Path(_last(opts, "--repo-root", "."))
-    reruns = opts.get("--rerun", [])
-    if reruns:
+    repo_root = Path(opts.get("--repo-root", "."))
+    rerun = opts.get("--rerun")
+    if rerun:
         if model is None:
             raise _UsageError("--rerun needs --model")
-        realized = {p for fm in _component_frontmatters(repo_root) for p in _realizes(fm)}
-        for cap in reruns:
-            if cap not in realized:
-                raise _UsageError(f"no component realizes {cap}")
+        realized = {
+            pid
+            for fm in _component_index(repo_root).values()
+            for pid in fm.get("realizes") or []
+        }
+        for pid in rerun:
+            if pid not in realized:
+                raise _UsageError(f"no component realizes {pid}")
+
     kwargs = {"rerun_on_env_drift": "--rerun-on-env-drift" in opts}
-    if reruns:
-        kwargs["rerun"] = reruns
-    report = check_readiness(
-        repo_root,
-        changed_ids=opts.get("--changed") or None,
-        model=model,
-        seed=seed,
-        **kwargs,
-    )
-    ready = bool(_get(report, "ready"))
+    if rerun:
+        kwargs["rerun"] = rerun
+    result = check_readiness(repo_root, opts.get("--changed"), model, seed, **kwargs)
+
+    ready = bool(_get(result, "ready"))
     if fmt == "json":
-        print(json.dumps(to_json(report), indent=2))
+        print(json.dumps(to_json(result), indent=2))
     else:
         print("ready" if ready else "not ready")
-        for reason in _get(report, "not_ready_reasons") or []:
+        for reason in _get(result, "not_ready_reasons") or []:
             print(reason)
+        for note in _get(result, "notes") or []:
+            print(f"note: {note}")
     return 0 if ready else 1
 
 
 def _main_feedback(args):
-    opts, positionals = _parse(args, {"--repo-root"}, set())
-    if not positionals:
+    opts, positional = _parse(args, {"--repo-root"}, set())
+    if not positional:
         raise _UsageError("missing <component-id>")
-    if len(positionals) > 1:
-        raise _UsageError(f"unknown argument {positionals[1]}")
+    if len(positional) > 1:
+        raise _UsageError(f"unknown argument: {positional[1]}")
     failures = last_requirement_failures(
-        positionals[0], Path(_last(opts, "--repo-root", "."))
+        positional[0], Path(opts.get("--repo-root", "."))
     )
     if failures:
         print(",".join(failures))
@@ -533,20 +703,13 @@ def _main_feedback(args):
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
-    if args[:1] == ["verify"]:
-        command, rest, usage = _main_verify, args[1:], VERIFY_USAGE
-    elif args[:2] == ["track", "feedback"]:
-        command, rest, usage = _main_feedback, args[2:], FEEDBACK_USAGE
-    else:
-        return _usage_error(
-            f"expected verify or track feedback, not {args[:2]!r}",
-            f"{VERIFY_USAGE}\n{FEEDBACK_USAGE}",
-        )
     try:
-        return command(rest)
+        if args[:1] == ["verify"]:
+            return _main_verify(args[1:])
+        if args[:2] == ["track", "feedback"]:
+            return _main_feedback(args[2:])
+        raise _UsageError("expected 'verify' or 'track feedback'")
     except _UsageError as exc:
-        return _usage_error(str(exc), usage)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+        print(f"usage error: {exc}", file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        return 2

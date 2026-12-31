@@ -1,16 +1,13 @@
-# hotdocs-criterion: sha256:f5786be5a51fa8da7a36543fc815b7ff5ebf0c7fe1b0233b13ed670c4ec7fc2e
-"""AC-GEN-012 (covers R-GEN-011): a hanging model call ends at the SDK's own
-default timeout with model_call_error set, after exactly one attempt; the
-generator never retries the llm-endpoint call itself."""
+# hotdocs-criterion: sha256:5719b690b4cf7f7f3696e92ce65655406dc7ea9cbdd81a93a7b2705c3a06322c
+"""AC-GEN-012: a timeout from llm-endpoint is returned after exactly one call,
+with no retry, no files and nothing written under gen/ (R-GEN-011)."""
 
-import threading
-import time
 from pathlib import Path
 
 import generator
 
 
-FAKE_PYTHON_ADAPTER = (
+PYTHON_ADAPTER = (
     "from pathlib import Path\n"
     "\n"
     "KIND = \"python\"\n"
@@ -25,99 +22,92 @@ FAKE_PYTHON_ADAPTER = (
 )
 
 
+class Bundle(dict):
+    """A SpecBundle stand-in that reads both as a mapping and by attribute."""
+
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError as exc:
+            raise AttributeError(name) from exc
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _plant_repo(repo_root):
-    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
-    adapter.parent.mkdir(parents=True, exist_ok=True)
-    adapter.write_text(FAKE_PYTHON_ADAPTER, encoding="utf-8")
-    comp = repo_root / "specs" / "components" / "widget-maker" / "component.md"
-    comp.parent.mkdir(parents=True, exist_ok=True)
-    comp.write_text(
-        "---\n"
-        "id: comp-widget-maker\n"
-        "title: Widget Maker\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "sealed: false\n"
-        "---\n"
-        "\n"
-        "# Widget Maker\n",
-        encoding="utf-8",
+def make_bundle():
+    return Bundle(
+        component_id="comp-widget-maker",
+        spec_bundle_hash="sha256:" + "a" * 64,
+        spec="# Widget Maker\n\nMakes widgets.",
+        interface="# Library\n\nVALUE: int",
+        constraints="None.",
+        dependency_interfaces={},
+        dependency_context={},
+        dependency_usage={},
+        vars={},
+        glossary="",
+        hint_code=None,
+        spec_bundle_parts={},
+        indirect_code={},
+        testing_hash="",
     )
 
 
-def _bundle():
-    return {
-        "component_id": "comp-widget-maker",
-        "spec_bundle_hash": "sha256:" + "a1" * 32,
-        "spec": "# Widget Maker\n\nMakes widgets.",
-        "interface": "make_widget() -> str",
-        "constraints": "",
-        "dependency_interfaces": {},
-        "dependency_context": {},
-        "dependency_usage": {},
-        "vars": {},
-        "glossary": "",
-        "hint_code": None,
-        "spec_bundle_parts": {},
-    }
+def snapshot(root):
+    result = {}
+    if not root.exists():
+        return result
+    for p in sorted(root.rglob("*")):
+        if "__pycache__" in p.parts:
+            continue
+        rel = p.relative_to(root).as_posix()
+        result[rel] = p.read_bytes() if p.is_file() else None
+    return result
 
 
-def test_ac_gen_012_hang_times_out_once_without_retry(tmp_path, monkeypatch):
+def test_ac_gen_012_timeout_is_returned_after_one_call(tmp_path, monkeypatch):
     monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
+
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    _plant_repo(repo_root)
+    adapter = repo_root / "gen" / "kind-python" / "kind_python.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text(PYTHON_ADAPTER, encoding="utf-8")
 
-    call_log = tmp_path / "calls.log"
+    log_path = tmp_path / "calls.log"
+    log_path.write_text("", encoding="utf-8")
 
-    def hanging_backend(prompt, model, **params):
-        # One line per call attempt, recorded before the "hang".
-        with open(call_log, "a", encoding="utf-8") as fh:
+    error = {"category": "timeout", "message": "timed out"}
+
+    def mock_model(prompt, model, **params):
+        with open(log_path, "a", encoding="utf-8") as fh:
             fh.write("call\n")
-        # The model never answers; the SDK's own default timeout is what
-        # ends the wait, reported as a timeout model_call_error. The wait is
-        # shortened here so the test itself stays bounded.
-        time.sleep(0.5)
         return {
             "text": None,
             "model": model,
             "backend": "mock",
-            "model_call_error": {"category": "timeout", "message": "request timed out"},
+            "model_call_error": {"category": "timeout", "message": "timed out"},
         }
 
-    outcome = {}
+    gen_dir = repo_root / "gen"
+    before = snapshot(gen_dir)
 
-    def run():
-        try:
-            outcome["result"] = generator.generate(
-                _bundle(),
-                "claude-sonnet-5",
-                None,
-                repo_root=repo_root,
-                llm_backend=hanging_backend,
-            )
-        except BaseException as exc:  # surfaced below
-            outcome["error"] = exc
+    result = generator.generate(
+        make_bundle(),
+        "claude-sonnet-5",
+        None,
+        repo_root=repo_root,
+        llm_backend=mock_model,
+    )
 
-    worker = threading.Thread(target=run, daemon=True)
-    worker.start()
-    worker.join(timeout=120)
-
-    assert not worker.is_alive(), "generate did not complete: unbounded hang"
-    assert "error" not in outcome, "generate raised: " + repr(outcome.get("error"))
-
-    result = outcome["result"]
-    error = field(result, "model_call_error")
-    assert error is not None
-    assert field(result, "cache_hit") is False
+    assert field(result, "model_call_error") == error
     assert field(result, "files") == {}
-    assert field(result, "refused") is None
+    assert field(result, "cache_hit") is False
 
-    assert call_log.exists(), "the mock model was never called"
-    calls = [line for line in call_log.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(calls) == 1, "expected exactly one call attempt, got " + repr(len(calls))
+    after = snapshot(gen_dir)
+    assert after == before
+    assert not (gen_dir / "widget-maker").exists()
+
+    calls = [line for line in log_path.read_text(encoding="utf-8").splitlines() if line]
+    assert len(calls) == 1

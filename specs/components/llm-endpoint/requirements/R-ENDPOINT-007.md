@@ -29,4 +29,17 @@
   applies those entries to a bare name as it does with a default model.
   A `model` that is given MUST be a string with a non-space character.
   `claude-cli` takes no `base_url` or `api_key_env`, and only
-  `claude-cli` takes `auth`; any other `auth` value is invalid.
+  `claude-cli` takes `auth`; any other `auth` value is invalid. Any
+  table of the file other than `[llm]` belongs to another part of
+  hotdocs: `load_config` ignores it and `save_config` keeps it.
+
+  `save_config` MUST write the whole new text to a temporary file in the
+  target's own directory and then put it in the target's place with
+  `os.replace` (`D181`), read from the `os` module at the call, so a
+  test can patch it. A target that is a symbolic link is resolved
+  first, so the link stays and the file it names is replaced. When
+  writing or replacing raises, the exception propagates, an existing
+  target keeps its exact bytes, a missing one stays missing, and no
+  temporary file is left. An existing target's permission bits carry
+  over to the new file; a new file gets the mode a plain
+  `open(path, "w")` gives it.

@@ -1,6 +1,5 @@
-# hotdocs-criterion: sha256:1466dbbb8f30112dfdb41a85688723acd9db5482684a92ed79102da196fd75b5
+# hotdocs-criterion: sha256:17712d1b62884a04a11a0d2873c267c74a04d87a71afb89d4f5cadf229489d2e
 import os
-import re
 import subprocess
 from pathlib import Path
 
@@ -11,95 +10,50 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-GIT_ENV = dict(os.environ)
-GIT_ENV.update(
-    {
-        "GIT_AUTHOR_NAME": "Test Author",
-        "GIT_AUTHOR_EMAIL": "author@example.invalid",
-        "GIT_COMMITTER_NAME": "Test Author",
-        "GIT_COMMITTER_EMAIL": "author@example.invalid",
-    }
-)
+# ---------------------------------------------------------------------------
+# Stand-in values (stand-in-shapes.md)
+# ---------------------------------------------------------------------------
 
-
-def git(repo, *args):
-    return subprocess.run(
-        ["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"] + list(args),
-        cwd=str(repo),
-        check=True,
-        capture_output=True,
-        text=True,
-        env=GIT_ENV,
-    )
-
-
-def commit(repo, message):
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", message)
-
-
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def component_md(component_id, title, sealed_line, body):
-    text = "---\n"
-    text += "id: " + component_id + "\n"
-    text += "title: " + title + "\n"
-    text += "status: draft\n"
-    text += "owners: [team-a]\n"
-    if sealed_line is not None:
-        text += sealed_line + "\n"
-        if sealed_line.strip() == "sealed: true":
-            text += "source_path: legacy/" + component_id[len("comp-"):] + "/\n"
-    text += "---\n\n"
-    text += "# " + title + "\n\n"
-    text += body + "\n"
-    return text
-
-
-def write_unit_files(repo, slug, prefix):
-    rid = "R-" + prefix + "-001"
-    acid = "AC-" + prefix + "-001"
-    base = repo / "specs" / "components" / slug
-    write(
-        base / "requirements" / (rid + ".md"),
-        "# " + rid + "\n\n**" + rid + "** — The component MUST work.\n",
-    )
-    write(
-        base / "acceptance" / (acid + ".md"),
-        "# " + acid + "\n\nCovers: " + rid + "\nKind: llm-judge\n\nThe component works.\n",
-    )
-
-
-def verification_report(component_id, prefix):
-    rid = "R-" + prefix + "-001"
-    acid = "AC-" + prefix + "-001"
+def _v(component_id):
     return {
         "component_id": component_id,
-        "criteria": [
-            {"id": acid, "covers": rid, "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {rid: "pass"},
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
         "interface_drift_findings": [],
-        "mutation_score": None,
+        "mutation_score": 1.0,
         "mutation_error": None,
-        "mutation_threshold": None,
-        "mutation_mutants": None,
-        "mutation_killed": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
 
 
-def secret_scan_result():
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+        "gate_version": "ss@1",
         "flagged": False,
         "matches": [],
         "allowed": [],
@@ -111,208 +65,200 @@ def secret_scan_result():
     }
 
 
-def provenance_check_result(component_id, prefix):
+def _hit(component_id):
     return {
         "hit": True,
         "reason": None,
-        "verification_report": verification_report(component_id, prefix),
-        "license_scan": {"blocked": False, "matches": []},
-        "secret_scan": secret_scan_result(),
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
         "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
-def write_tracker_stand_in(repo, components):
-    report = {
+def _plain_report():
+    return {
         "scope": "blast-radius",
         "ready": True,
-        "components": {
-            cid: provenance_check_result(cid, prefix) for cid, prefix in components
-        },
+        "components": {"comp-foo": _hit("comp-foo")},
         "capabilities": {},
-        "secret_scan": secret_scan_result(),
+        "secret_scan": _s(),
         "not_ready_reasons": [],
+        "notes": [],
     }
-    source = ""
-    source += "REPORT = " + repr(report) + "\n\n\n"
-    source += "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
-    source += "                    *, rerun_on_env_drift=False, rerun=None):\n"
-    source += "    import copy\n"
-    source += "    result = copy.deepcopy(REPORT)\n"
-    source += "    if changed_ids is None:\n"
-    source += "        result['scope'] = 'whole-corpus'\n"
-    source += "    return result\n\n\n"
-    source += "def last_requirement_failures(component_id, repo_root):\n"
-    source += "    return []\n"
-    write(repo / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
 
 
-def init_repo(repo):
-    repo.mkdir(parents=True, exist_ok=True)
-    git(repo, "init", "-q")
-    git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
-
-
-def build_sealed_only_repo(repo):
-    """Main holds an unrelated base commit; the feature branch first commits
-    specs/components/foo/component.md without sealed, then a second commit
-    changes it to sealed: true. No .overrides.json anywhere."""
-    init_repo(repo)
-    write(repo / "README.md", "# fixture\n")
-    write_tracker_stand_in(repo, [("comp-foo", "FOO")])
-    commit(repo, "base")
-    git(repo, "checkout", "-q", "-b", "feature")
-
-    write(
-        repo / "specs" / "components" / "foo" / "component.md",
-        component_md("comp-foo", "Foo", None, "Foo does things."),
+def _write_stand_in(repo_root):
+    path = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    src = (
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    return " + repr(_plain_report()) + "\n"
+        "\n"
+        "\n"
+        "def last_requirement_failures(component_id, repo_root):\n"
+        "    return []\n"
     )
-    write_unit_files(repo, "foo", "FOO")
-    commit(repo, "add foo unsealed")
+    path.write_text(src, encoding="utf-8")
 
-    write(
-        repo / "specs" / "components" / "foo" / "component.md",
-        component_md("comp-foo", "Foo", "sealed: true", "Foo does things."),
-    )
-    commit(repo, "seal foo")
 
+# ---------------------------------------------------------------------------
+# Git helpers
+# ---------------------------------------------------------------------------
+
+class _Repo:
+    def __init__(self, root):
+        self.root = root
+        self.n = 0
+        root.mkdir(parents=True, exist_ok=True)
+        self.git("init", "-q", "-b", "main")
+
+    def _env(self):
+        env = dict(os.environ)
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"):
+            env.pop(key, None)
+        stamp = str(1767225600 + self.n * 60) + " +0000"
+        env["GIT_AUTHOR_DATE"] = stamp
+        env["GIT_COMMITTER_DATE"] = stamp
+        return env
+
+    def git(self, *args):
+        cmd = [
+            "git",
+            "-c", "user.name=Test User",
+            "-c", "user.email=test@example.invalid",
+            "-c", "commit.gpgsign=false",
+            "-c", "core.hooksPath=/dev/null",
+        ] + list(args)
+        return subprocess.run(
+            cmd, cwd=str(self.root), check=True, capture_output=True,
+            text=True, env=self._env(),
+        )
+
+    def commit(self, message):
+        self.n += 1
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+
+
+def _component_md(slug, title, sealed, body="Body text.\n"):
+    lines = [
+        "---",
+        "id: comp-" + slug,
+        "title: " + title,
+        "status: draft",
+        "owners: [pipeline-team]",
+        "source_path: legacy/" + slug + "/",
+    ]
+    if sealed is True:
+        lines.append("sealed: true")
+    elif sealed is False:
+        lines.append("sealed: false")
+    lines.append("---")
+    lines.append("")
+    lines.append("# " + title)
+    lines.append("")
+    return "\n".join(lines) + "\n" + body
+
+
+def _write(root, rel, text):
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _build_sealed_only_repo(tmp_path):
+    root = tmp_path / "repo"
+    repo = _Repo(root)
+    _write_stand_in(root)
+    _write(root, "specs/components/foo/component.md", _component_md("foo", "Foo", None))
+    repo.commit("base: foo unsealed")
+    repo.git("checkout", "-q", "-b", "work")
+    _write(root, "specs/components/foo/component.md", _component_md("foo", "Foo", True))
+    repo.commit("seal foo")
+    return root
+
+
+def _section(output, heading):
+    lines = output.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if line.rstrip() == heading:
+            start = i
+            break
+    assert start is not None, "heading " + repr(heading) + " not found in output:\n" + output
+    body = []
+    for line in lines[start + 1:]:
+        if line.startswith("## ") or line.startswith("### "):
+            break
+        body.append(line)
+    return body
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
 
 def test_sealed_transition_appears_in_exemption_changes(tmp_path):
-    repo = tmp_path / "repo"
-    build_sealed_only_repo(repo)
+    root = _build_sealed_only_repo(tmp_path)
 
-    packet = review_packet_builder.build_review_packet(["comp-foo"], repo)
+    packet = review_packet_builder.build_review_packet(["comp-foo"], root)
 
-    exemption_changes = field(packet, "exemption_changes")
-    sealed = list(field(exemption_changes, "sealed"))
-    pinned = list(field(exemption_changes, "pinned_overrides"))
-    assert "comp-foo" in sealed, sealed
-    assert "comp-foo" not in pinned, pinned
+    exemption = field(packet, "exemption_changes")
+    sealed = list(field(exemption, "sealed"))
+    assert "comp-foo" in sealed
 
 
-def _exemption_section(markdown):
-    lines = markdown.splitlines()
-    start = None
-    level = None
-    for i, line in enumerate(lines):
-        m = re.match(r"^(#+)\s*(.*)$", line.strip())
-        if m and "exemption changes" in m.group(2).lower():
-            start = i
-            level = len(m.group(1))
-            break
-    assert start is not None, "no Exemption Changes heading in:\n" + markdown
-    section = []
-    for line in lines[start + 1:]:
-        m = re.match(r"^(#+)\s", line.strip())
-        if m and len(m.group(1)) <= level:
-            break
-        section.append(line)
-    return "\n".join(section)
+def test_sealed_only_pr_markdown_distinguishes_sealed_and_pinned(tmp_path, capsys):
+    root = _build_sealed_only_repo(tmp_path)
 
-
-def _split_sealed_and_pinned(section):
-    lower = section.lower()
-    pinned_idx = lower.find("pinned overrides")
-    if pinned_idx == -1:
-        pinned_idx = lower.find("pinned")
-    assert pinned_idx != -1, "no Pinned Overrides label in section:\n" + section
-    sealed_idx = -1
-    for m in re.finditer(r"sealed", lower):
-        if pinned_idx <= m.start() < pinned_idx + len("pinned overrides"):
-            continue
-        sealed_idx = m.start()
-        break
-    assert sealed_idx != -1, "no Sealed label in section:\n" + section
-
-    def segment(begin, other):
-        # A label's segment runs to the other label (if it follows) or the
-        # next heading, else to the end of the section.
-        end = len(section)
-        if other > begin:
-            end = other
-        rest = section[begin:end]
-        rest_lines = rest.splitlines()
-        kept = [rest_lines[0]] if rest_lines else []
-        for line in rest_lines[1:]:
-            if re.match(r"^#+\s", line.strip()):
-                break
-            kept.append(line)
-        return "\n".join(kept)
-
-    return segment(sealed_idx, pinned_idx), segment(pinned_idx, sealed_idx)
-
-
-def test_markdown_lists_sealed_component_and_empty_pinned_overrides(tmp_path, capsys):
-    repo = tmp_path / "repo"
-    build_sealed_only_repo(repo)
-
-    code = review_packet_builder.main(
-        ["review-packet", "build", "--changed=comp-foo", "--repo-root=" + str(repo)]
+    rc = review_packet_builder.main(
+        ["review-packet", "build", "--changed=comp-foo", "--repo-root=" + str(root)]
     )
     captured = capsys.readouterr()
-    assert code == 0, captured.err
-    markdown = captured.out
+    assert rc == 0, captured.err
 
-    section = _exemption_section(markdown)
-    sealed_text, pinned_text = _split_sealed_and_pinned(section)
+    body = _section(captured.out, "## Exemption Changes")
+    sealed_lines = [line for line in body if line.startswith("**Sealed:**")]
+    pinned_lines = [line for line in body if line.startswith("**Pinned Overrides:**")]
 
-    assert "comp-foo" in sealed_text, "Sealed part:\n" + sealed_text
-    assert "comp-foo" not in pinned_text, "Pinned Overrides part:\n" + pinned_text
-    assert "comp-" not in pinned_text, "Pinned Overrides part:\n" + pinned_text
-    assert sealed_text.strip() != pinned_text.strip()
+    assert sealed_lines, "no **Sealed:** line in section: " + repr(body)
+    assert pinned_lines, "no **Pinned Overrides:** line in section: " + repr(body)
+    assert any("comp-foo" in line for line in sealed_lines), repr(sealed_lines)
+    for line in pinned_lines:
+        assert "comp-" not in line, repr(line)
 
 
-def test_no_false_sealed_or_pinned_entries(tmp_path):
-    repo = tmp_path / "repo"
-    init_repo(repo)
+def test_non_transitions_and_deleted_override_are_excluded(tmp_path):
+    root = tmp_path / "repo"
+    repo = _Repo(root)
+    _write_stand_in(root)
+    _write(root, "specs/components/born/component.md", _component_md("born", "Born", True))
+    _write(root, "specs/components/flip/component.md", _component_md("flip", "Flip", None))
+    _write(root, "gen/old/.overrides.json", "{}\n")
+    repo.commit("base: born sealed, flip unsealed, old override")
 
-    write(repo / "README.md", "# fixture\n")
-    write_tracker_stand_in(
-        repo, [("comp-alpha", "ALPHA"), ("comp-beta", "BETA")]
+    repo.git("checkout", "-q", "-b", "work")
+    _write(
+        root, "specs/components/born/component.md",
+        _component_md("born", "Born", True, body="Edited body text, still sealed.\n"),
     )
-    # Override file present at the PR diff-base (main), deleted in this PR.
-    write(repo / "gen" / "old" / ".overrides.json", '{"files": ["old.py"]}\n')
-    commit(repo, "base")
-    git(repo, "checkout", "-q", "-b", "feature")
+    repo.commit("edit born, still sealed")
+    _write(root, "specs/components/flip/component.md", _component_md("flip", "Flip", False))
+    repo.commit("flip gets sealed: false")
+    (root / "gen" / "old" / ".overrides.json").unlink()
+    repo.commit("delete old override")
 
-    # alpha: sealed from birth, later edited while still sealed.
-    write(
-        repo / "specs" / "components" / "alpha" / "component.md",
-        component_md("comp-alpha", "Alpha", "sealed: true", "Alpha does things."),
-    )
-    write_unit_files(repo, "alpha", "ALPHA")
-    # beta: first committed with no sealed line.
-    write(
-        repo / "specs" / "components" / "beta" / "component.md",
-        component_md("comp-beta", "Beta", None, "Beta does things."),
-    )
-    write_unit_files(repo, "beta", "BETA")
-    commit(repo, "add alpha and beta")
+    packet = review_packet_builder.build_review_packet(["comp-foo"], root)
 
-    write(
-        repo / "specs" / "components" / "alpha" / "component.md",
-        component_md("comp-alpha", "Alpha", "sealed: true", "Alpha does more things."),
-    )
-    commit(repo, "edit alpha")
+    exemption = field(packet, "exemption_changes")
+    sealed = list(field(exemption, "sealed"))
+    pinned = list(field(exemption, "pinned_overrides"))
 
-    write(
-        repo / "specs" / "components" / "beta" / "component.md",
-        component_md("comp-beta", "Beta", "sealed: false", "Beta does things."),
-    )
-    commit(repo, "beta sealed false")
-
-    (repo / "gen" / "old" / ".overrides.json").unlink()
-    commit(repo, "delete old overrides")
-
-    packet = review_packet_builder.build_review_packet(
-        ["comp-alpha", "comp-beta"], repo
-    )
-
-    exemption_changes = field(packet, "exemption_changes")
-    sealed = list(field(exemption_changes, "sealed"))
-    pinned = list(field(exemption_changes, "pinned_overrides"))
-
-    assert "comp-alpha" not in sealed, sealed
-    assert "comp-beta" not in sealed, sealed
-    assert "comp-old" not in pinned, pinned
-    assert "old" not in pinned, pinned
+    assert "comp-born" not in sealed, repr(sealed)
+    assert "comp-flip" not in sealed, repr(sealed)
+    assert "comp-old" not in pinned, repr(pinned)

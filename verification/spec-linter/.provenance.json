@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T12:39:45Z",
+  "generated_at": "2026-12-30T20:38:31Z",
   "verification_run_id": "spec-linter-attempt-1",
   "verification_report": {
     "component_id": "comp-spec-linter",
@@ -1153,5 +1153,17 @@
     "verification/spec-linter/generated-test/test_ac_lint_054.py": "sha256:266992bc4e3ac847f265bf0ed8391cddd47067af39a5c50fca30db4385ab76ef",
     "verification/spec-linter/generated-test/test_ac_lint_055.py": "sha256:156de59de4b7b836d6dcdfc489a6811a2253a33961db8e1f15a651b0dd6bdf79",
     "verification/spec-linter/generated-test/test_ac_lint_056.py": "sha256:6fb6e525cd8e3d868c0dca96240ea38e369555aab75c0f87d2bb2fe06d3867e6"
-  }
+  },
+  "depends_on": [
+    "comp-citation-checker",
+    "comp-corpus-loader",
+    "comp-graph-query-engine",
+    "comp-kind-sql",
+    "comp-size-checker",
+    "comp-upstream-linker"
+  ],
+  "indirect_code": {
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86"
+  },
+  "testing_hash": "sha256:a29bd1b9dc9cb04f089bcd8189815ee3e8896ec3ac3c4732b54d2cb4f11c67ac"
 }

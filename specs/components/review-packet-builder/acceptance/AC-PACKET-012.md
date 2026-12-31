@@ -6,7 +6,9 @@ Kind: generated-test
 ```gherkin
 Given argv ["review-packet", "build", "--changed=R-FOO-001",
   "--repo-root=<a real repo with a provenance-tracker fake
-  installed>", "--format=json"]
+  installed>", "--format=json"], the fake reporting comp-foo with the
+  verification_report {"z": 1, "overall": "pass", "mutation_score":
+  0.9, "a": 2}, keys in that order
 When main(argv) runs
 Then it returns 0 and prints a JSON packet whose verification_results
   and residual_risk fields are rendered with real content, and whose
@@ -39,9 +41,8 @@ Given argv ["review-packet", "build", "--changed=R-FOO-001",
 When main(argv) runs
 Then it returns 1
 
-Given the first scenario's repo, whose one verification result is
-  {"z": 1, "a": 2}
+Given the first scenario's repo
 When main runs once with --format=json and once with no --format
-Then in each printed output the text "a" appears before "z" within
-  that result
+Then in each printed output the key "a" appears before the key "z"
+  within that verification result
 ```

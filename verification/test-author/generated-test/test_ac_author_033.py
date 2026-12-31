@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:84086d623972a1ac86d7560ce597f99aacf215f74c4b00740077e7d7332d94aa
+# hotdocs-criterion: sha256:0dde3096083de4b9293f67fe837f55a846c5f38cb85fbb14dc51de96c044ea03
 import re
 
 import test_author
@@ -16,23 +16,19 @@ def make_bundle():
         "component_id": "comp-widget-maker",
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget, When made, Then it exists.",
-        "requirement_text": "R-WIDGET-MAKER-001 - make widgets.",
-        "interface": "make_widget(name: str) -> dict",
+        "criterion_text": "Given a widget When made Then it exists",
+        "requirement_text": "R-WIDGET-MAKER-001 widgets are made.",
+        "interface": "make_widget() -> dict",
         "glossary": "",
         "dependency_interfaces": {},
     }
 
 
-def plant_probe_stand_in(repo_root, log_path):
+def plant_probe(repo_root):
+    log_path = repo_root / "probe_calls.log"
     probe_dir = repo_root / "gen" / "test-probe"
     probe_dir.mkdir(parents=True, exist_ok=True)
-    source = (
-        "import json\n"
-        "\n"
-        "LOG = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
+    src = (
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
@@ -41,33 +37,28 @@ def plant_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
+        "        return {'ok': self.ok, 'findings': list(self.findings),\n"
+        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(test_source) + '\\n')\n"
+        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('call\\n')\n"
         "    return _Report()\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(src, encoding="utf-8")
+    return log_path
 
 
-def last_nonce(prompt):
+def nonce_of(prompt):
     return re.findall(NONCE_RE, prompt)[-1]
 
 
-def make_mock(replies_for_call):
-    prompts = []
-
-    def backend(prompt, model, **params):
+def make_mock(replies_fn, prompts):
+    def mock(prompt, model, **params):
         prompts.append(prompt)
-        nonce = last_nonce(prompt)
-        text = replies_for_call(len(prompts), nonce)
+        n = nonce_of(prompt)
+        text = replies_fn(len(prompts), n)
         return {
             "text": text,
             "model": model,
@@ -75,70 +66,71 @@ def make_mock(replies_for_call):
             "model_call_error": None,
         }
 
-    return backend, prompts
+    return mock
 
 
-def verification_files(repo_root):
-    vdir = repo_root / "verification"
-    if not vdir.exists():
+def files_under(path):
+    if not path.exists():
         return []
-    return [p for p in vdir.rglob("*") if p.is_file()]
+    return [p for p in path.rglob("*") if p.is_file()]
 
 
-def test_missing_markers_then_repaired(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo_repaired"
+def test_missing_markers_repaired_once(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    plant_probe_stand_in(repo_root, tmp_path / "probe_log_repaired.txt")
+    plant_probe(repo_root)
 
-    def replies(call_number, nonce):
-        if call_number == 1:
+    prompts = []
+
+    def replies(call_no, n):
+        if call_no == 1:
             return "no markers here"
-        return (
-            "-----BEGIN FILE " + nonce + "-----\nimport x\n-----END FILE "
-            + nonce + "-----"
-        )
+        return "-----BEGIN FILE " + n + "-----\nimport x\n-----END FILE " + n + "-----"
 
-    backend, prompts = make_mock(replies)
+    mock = make_mock(replies, prompts)
 
     result = test_author.author_test(
-        make_bundle(), "mock", repo_root=repo_root, llm_backend=backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock
     )
 
     assert field(result, "model_call_error") is None
     assert field(result, "repair_attempts") == 1
     assert len(prompts) >= 2
 
-    n1 = last_nonce(prompts[0])
+    n1 = nonce_of(prompts[0])
     expected_line = (
         "Your reply held no BEGIN FILE / END FILE marker pair with the nonce "
-        + n1 + "."
+        + n1
+        + "."
     )
     assert expected_line in prompts[1].splitlines()
 
 
-def test_missing_markers_every_call(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo_failing"
+def test_missing_markers_every_call_gives_error(tmp_path, monkeypatch):
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
-    plant_probe_stand_in(repo_root, tmp_path / "probe_log_failing.txt")
+    plant_probe(repo_root)
 
-    def replies(call_number, nonce):
+    prompts = []
+
+    def replies(call_no, n):
         return "no markers here"
 
-    backend, prompts = make_mock(replies)
+    mock = make_mock(replies, prompts)
 
     result = test_author.author_test(
-        make_bundle(), "mock", repo_root=repo_root, llm_backend=backend
+        make_bundle(), "mock", repo_root=repo_root, llm_backend=mock
     )
 
-    error = field(result, "model_call_error")
-    assert error is not None
-    assert field(error, "category") == "missing_file_markers"
-    assert field(error, "message") == (
-        "model reply held no matching BEGIN/END FILE markers; "
-        "reply began: 'no markers here'"
+    err = field(result, "model_call_error")
+    assert err is not None
+    assert field(err, "category") == "missing_file_markers"
+    assert field(err, "message") == (
+        "model reply held no matching BEGIN/END FILE markers; reply began: "
+        "'no markers here'"
     )
     assert field(result, "repair_attempts") == 2
     assert field(result, "file") is None
-    assert verification_files(repo_root) == []
+    assert files_under(repo_root / "verification") == []

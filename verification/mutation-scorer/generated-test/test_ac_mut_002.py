@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:734bd3714b4e70a491492ff83b40b34a289fd946376cea085ed90cadcaa10a7d
+# hotdocs-criterion: sha256:37b7c3b1fcb5f171426d2c12cbee87edc64507a773e796a6bd1d951dc9da6231
 import importlib.util
 import sys
 from pathlib import Path
@@ -18,7 +18,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _run_environment():
+def load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -27,53 +27,48 @@ def _run_environment():
     return load_module(path, "run_environment")
 
 
-def _component_md(assets_line):
+def describe(result):
+    try:
+        return repr(result.to_dict())
+    except Exception:
+        return repr(result)
+
+
+def write_component(repo_root, assets_line=None):
     text = (
         "---\n"
         "id: comp-qux\n"
         "title: Qux\n"
         "status: draft\n"
-        "owners: [qux-team]\n"
+        "owners: [qa]\n"
         "sealed: true\n"
         "source_path: legacy/qux/\n"
     )
-    if assets_line:
-        text = text + assets_line + "\n"
-    text = text + "---\n\n# Qux\n"
-    return text
+    if assets_line is not None:
+        text += assets_line + "\n"
+    text += "---\n\n# Qux\n"
+    path = repo_root / "specs" / "components" / "qux" / "component.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
 
 
-def _make_repo(root, code, assets_line=None):
-    comp = root / "specs" / "components" / "qux"
-    comp.mkdir(parents=True)
-    (comp / "component.md").write_text(_component_md(assets_line))
-    gen = root / "gen" / "qux"
-    gen.mkdir(parents=True)
-    (gen / "qux.py").write_text(code)
-    return root
+def write_code(repo_root, source):
+    path = repo_root / "gen" / "qux" / "qux.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(source)
 
 
-def _write_tests(directory, files):
-    directory.mkdir(parents=True, exist_ok=True)
+def write_tests(tests_dir, files):
+    tests_dir.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, body in files:
-        p = directory / name
-        p.write_text(body)
-        paths.append(str(p.resolve()))
+    for name, source in files:
+        path = tests_dir / name
+        path.write_text(source)
+        paths.append(str(path.resolve()))
     return paths
 
 
-def _score(repo_root, tests):
-    run_environment = _run_environment()
-    env = run_environment.prepare("comp-qux", repo_root)
-    try:
-        assert field(env, "ok"), field(env, "failure_message")
-        return mutation_scorer.score("comp-qux", repo_root, tests, env)
-    finally:
-        env.close()
-
-
-FAKE_ADAPTER = (
+FAKE_KIND_SOURCE = (
     "from pathlib import Path\n"
     "\n"
     "KIND = 'fake'\n"
@@ -93,16 +88,17 @@ FAKE_ADAPTER = (
     "\n"
     "\n"
     "def guidance():\n"
-    "    return {'generator': 'fake', 'test_author': 'fake'}\n"
+    "    return {'generator': '', 'test_author': ''}\n"
     "\n"
     "\n"
     "def asset_runner(asset_file):\n"
-    "    asset_file = Path(asset_file)\n"
+    "    path = Path(asset_file)\n"
     "\n"
     "    def run(entry, args):\n"
-    "        for line in asset_file.read_text().splitlines():\n"
-    "            if line.startswith(entry + '='):\n"
-    "                return int(line[len(entry) + 1:])\n"
+    "        for line in path.read_text().splitlines():\n"
+    "            key, _, value = line.partition('=')\n"
+    "            if key.strip() == entry:\n"
+    "                return int(value.strip())\n"
     "        raise KeyError(entry)\n"
     "\n"
     "    return run\n"
@@ -113,119 +109,186 @@ FAKE_ADAPTER = (
     "\n"
     "\n"
     "def apply_site(asset_file, site):\n"
-    "    asset_file = Path(asset_file)\n"
-    "    number = int(site['description'].split(':')[0])\n"
-    "    lines = asset_file.read_text().splitlines()\n"
-    "    key, value = lines[number - 1].split('=', 1)\n"
-    "    lines[number - 1] = key + '=' + str(int(value) + 1)\n"
-    "    asset_file.write_text('\\n'.join(lines) + '\\n')\n"
+    "    path = Path(asset_file)\n"
+    "    number = int(site['description'].split(':', 1)[0])\n"
+    "    lines = path.read_text().splitlines()\n"
+    "    key, _, value = lines[number - 1].partition('=')\n"
+    "    lines[number - 1] = key + '=' + str(int(value.strip()) + 1)\n"
+    "    path.write_text('\\n'.join(lines) + '\\n')\n"
 )
 
 
-def _make_fake_repo(root):
-    _make_repo(root, "def qux():\n    return None\n",
-               "assets: [fake:data/table.txt]")
-    arch = root / "specs" / "architecture"
-    arch.mkdir(parents=True)
-    (arch / "asset-kind-fake.md").write_text("# Fake kind\n\nA fake kind for tests.\n")
-    kind_dir = root / "gen" / "kind-fake"
-    kind_dir.mkdir(parents=True)
-    (kind_dir / "kind_fake.py").write_text(FAKE_ADAPTER)
-    data = root / "gen" / "qux" / "data"
-    data.mkdir(parents=True)
-    (data / "table.txt").write_text("a=1\nb=2\n")
-    return root
+def write_fake_kind(repo_root):
+    definition = repo_root / "specs" / "architecture" / "asset-kind-fake.md"
+    definition.parent.mkdir(parents=True, exist_ok=True)
+    definition.write_text("# Asset kind: fake\n\nA fake kind for tests.\n")
+    adapter = repo_root / "gen" / "kind-fake" / "kind_fake.py"
+    adapter.parent.mkdir(parents=True, exist_ok=True)
+    adapter.write_text(FAKE_KIND_SOURCE)
+    table = repo_root / "gen" / "qux" / "data" / "table.txt"
+    table.parent.mkdir(parents=True, exist_ok=True)
+    table.write_text("a=1\nb=2\n")
+
+
+def run_score(repo_root, tests):
+    run_environment = load_run_environment()
+    environment = run_environment.prepare("comp-qux", repo_root)
+    try:
+        assert field(environment, "ok") is True, repr(
+            field(environment, "failure_message")
+        )
+        return mutation_scorer.score("comp-qux", repo_root, tests, environment)
+    finally:
+        environment.close()
+
+
+QUX_THREE = (
+    "def g(a, b):\n"
+    "    return a < b\n"
+    "\n"
+    "\n"
+    "def h(a, b):\n"
+    "    return a // b\n"
+    "\n"
+    "\n"
+    "def m(k, d):\n"
+    "    return k in d\n"
+    "\n"
+    "\n"
+    "def do_the_thing(x):\n"
+    "    return x\n"
+)
 
 
 def test_three_mutants_one_killed_survivors_in_site_order(tmp_path):
-    code = (
-        "def g(a, b):\n"
-        "    return a < b\n"
-        "\n"
-        "\n"
-        "def h(a, b):\n"
-        "    return a // b\n"
-        "\n"
-        "\n"
-        "def m(k, d):\n"
-        "    return k in d\n"
-        "\n"
-        "\n"
-        "def do_the_thing(x):\n"
-        "    return x\n"
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+    write_code(repo_root, QUX_THREE)
+    tests = write_tests(
+        tmp_path / "tests",
+        [
+            (
+                "test_kills_g.py",
+                "import qux\n"
+                "\n"
+                "\n"
+                "def test_g():\n"
+                "    assert qux.g(1, 2) is True\n",
+            )
+        ],
     )
-    repo_root = _make_repo(tmp_path / "repo", code)
-    tests = _write_tests(tmp_path / "tests", [
-        ("test_qux_g.py",
-         "import qux\n"
-         "\n"
-         "\n"
-         "def test_g():\n"
-         "    assert qux.g(1, 2) is True\n"
-         "    assert qux.g(2, 1) is False\n"),
-    ])
-    result = _score(repo_root, tests)
-    assert field(result, "mutation_error") is None, field(result, "mutation_error")
-    assert field(result, "mutants") == 3
-    assert field(result, "killed") == 1
-    assert field(result, "mutation_score") == 1 / 3
+
+    result = run_score(repo_root, tests)
+    info = describe(result)
+
+    assert field(result, "mutants") == 3, info
+    assert field(result, "killed") == 1, info
+    assert field(result, "mutation_score") == 1 / 3, info
     survivors = field(result, "survivors")
-    assert len(survivors) == 2, survivors
-    assert survivors[0].startswith("qux.py:"), survivors
-    assert "a // b -> a % b" in survivors[0], survivors
+    assert len(survivors) == 2, info
+    assert survivors[0].startswith("qux.py:"), info
+    assert "a // b -> a % b" in survivors[0], info
 
 
-def test_two_functions_fully_tested_score_one(tmp_path):
-    code = (
-        "def f1(a, b):\n"
-        "    return a < b\n"
-        "\n"
-        "\n"
-        "def f2(a, b):\n"
-        "    return a > b\n"
+QUX_TWO = (
+    "def f1(a, b):\n"
+    "    return a < b\n"
+    "\n"
+    "\n"
+    "def f2(a, b):\n"
+    "    return a > b\n"
+)
+
+
+def test_two_functions_each_fully_tested_score_one(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root)
+    write_code(repo_root, QUX_TWO)
+    tests = write_tests(
+        tmp_path / "tests",
+        [
+            (
+                "test_f1.py",
+                "import qux\n"
+                "\n"
+                "\n"
+                "def test_f1():\n"
+                "    assert qux.f1(1, 2) is True\n"
+                "    assert qux.f1(2, 1) is False\n"
+                "    assert qux.f1(1, 1) is False\n",
+            ),
+            (
+                "test_f2.py",
+                "import qux\n"
+                "\n"
+                "\n"
+                "def test_f2():\n"
+                "    assert qux.f2(2, 1) is True\n"
+                "    assert qux.f2(1, 2) is False\n"
+                "    assert qux.f2(1, 1) is False\n",
+            ),
+        ],
     )
-    repo_root = _make_repo(tmp_path / "repo", code)
-    tests = _write_tests(tmp_path / "tests", [
-        ("test_qux_f1.py",
-         "import qux\n"
-         "\n"
-         "\n"
-         "def test_f1():\n"
-         "    assert qux.f1(1, 2) is True\n"
-         "    assert qux.f1(1, 1) is False\n"
-         "    assert qux.f1(2, 1) is False\n"),
-        ("test_qux_f2.py",
-         "import qux\n"
-         "\n"
-         "\n"
-         "def test_f2():\n"
-         "    assert qux.f2(2, 1) is True\n"
-         "    assert qux.f2(1, 1) is False\n"
-         "    assert qux.f2(1, 2) is False\n"),
-    ])
-    result = _score(repo_root, tests)
-    assert field(result, "mutation_error") is None, field(result, "mutation_error")
-    assert field(result, "mutation_score") == 1.0
+
+    result = run_score(repo_root, tests)
+
+    assert field(result, "mutation_score") == 1.0, describe(result)
 
 
-def test_asset_sites_count_in_the_score(tmp_path):
-    repo_root = _make_fake_repo(tmp_path / "repo_a")
-    tests = _write_tests(tmp_path / "tests_a", [
-        ("test_qux_asset_a.py",
-         "def test_a(asset_runner):\n"
-         "    assert asset_runner('data/table.txt')('a', []) == 1\n"),
-    ])
-    result = _score(repo_root, tests)
-    assert field(result, "mutation_error") is None, field(result, "mutation_error")
-    assert field(result, "mutation_score") == 0.5
+QUX_NONE = "def qux():\n    return None\n"
 
-    repo_root_b = _make_fake_repo(tmp_path / "repo_b")
-    tests_b = _write_tests(tmp_path / "tests_b", [
-        ("test_qux_asset_ab.py",
-         "def test_ab(asset_runner):\n"
-         "    assert asset_runner('data/table.txt')('a', []) == 1\n"
-         "    assert asset_runner('data/table.txt')('b', []) == 2\n"),
-    ])
-    result_b = _score(repo_root_b, tests_b)
-    assert field(result_b, "mutation_error") is None, field(result_b, "mutation_error")
-    assert field(result_b, "mutation_score") == 1.0
+
+def asset_setup(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_component(repo_root, "assets: [fake:data/table.txt]")
+    write_code(repo_root, QUX_NONE)
+    write_fake_kind(repo_root)
+    return repo_root
+
+
+def test_asset_sites_weak_suite_scores_half(tmp_path):
+    repo_root = asset_setup(tmp_path)
+    tests = write_tests(
+        tmp_path / "tests",
+        [
+            (
+                "test_table_a.py",
+                "import qux\n"
+                "\n"
+                "\n"
+                "def test_a(asset_runner):\n"
+                "    assert qux.qux() is None\n"
+                "    assert asset_runner('data/table.txt')('a', []) == 1\n",
+            )
+        ],
+    )
+
+    result = run_score(repo_root, tests)
+
+    assert field(result, "mutation_score") == 0.5, describe(result)
+
+
+def test_asset_sites_full_suite_scores_one(tmp_path):
+    repo_root = asset_setup(tmp_path)
+    tests = write_tests(
+        tmp_path / "tests",
+        [
+            (
+                "test_table_ab.py",
+                "import qux\n"
+                "\n"
+                "\n"
+                "def test_ab(asset_runner):\n"
+                "    assert qux.qux() is None\n"
+                "    assert asset_runner('data/table.txt')('a', []) == 1\n"
+                "    assert asset_runner('data/table.txt')('b', []) == 2\n",
+            )
+        ],
+    )
+
+    result = run_score(repo_root, tests)
+
+    assert field(result, "mutation_score") == 1.0, describe(result)

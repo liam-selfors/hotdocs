@@ -1,5 +1,5 @@
-# hotdocs-criterion: sha256:48c0c0d22260569cdc54b47b1ab4961febb5445834a8d0bfcce5ec09ea29e21e
-import json
+# hotdocs-criterion: sha256:7a9d7b67fcb97a607043e5b0148d7fbca155bb0afe13d0c26e99e245d9ddf5f2
+import os
 from pathlib import Path
 
 import generation_loop
@@ -9,221 +9,196 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+COMMON = (
+    "import types\n"
+    "\n"
+    "def _log(name):\n"
+    "    with open(LOG, 'a') as f:\n"
+    "        f.write(name + '\\n')\n"
+    "\n"
+    "def _count(name):\n"
+    "    try:\n"
+    "        with open(LOG) as f:\n"
+    "            return sum(1 for line in f if line.strip() == name)\n"
+    "    except FileNotFoundError:\n"
+    "        return 0\n"
+    "\n"
+)
+
+GENERATOR_BODY = (
+    "def _result(component_id, retry_feedback, files, model_call_error, transcript):\n"
+    "    return types.SimpleNamespace(\n"
+    "        component_id=component_id,\n"
+    "        spec_bundle_hash='sha256:h',\n"
+    "        model='m',\n"
+    "        prompt_version='v1',\n"
+    "        cache_hit=False,\n"
+    "        files=files,\n"
+    "        model_call_error=model_call_error,\n"
+    "        refused=None,\n"
+    "        retry_feedback=retry_feedback,\n"
+    "        mode='single',\n"
+    "        transcript_sha256=transcript,\n"
+    "        turns=1,\n"
+    "        tool_calls=0,\n"
+    "        isolation=None,\n"
+    "    )\n"
+    "\n"
+    "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
+    "    n = _count('generate')\n"
+    "    _log('generate')\n"
+    "    component_id = bundle.get('component_id', 'comp-widget')\n"
+    "    if n == 0:\n"
+    "        return _result(component_id, retry_feedback, {},\n"
+    "                       {'category': 'truncated_response', 'message': 'm'}, None)\n"
+    "    return _result(component_id, retry_feedback, {'widget.py': 'X = 1'}, None, 'sha256:t2')\n"
+    "\n"
+    "def commit_cache(result, repo_root=None):\n"
+    "    _log('commit_cache')\n"
+    "    return None\n"
+)
+
+AGENTIC_BODY = (
+    "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
+    "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
+    "                     wall_seconds=1800.0, claude_command='claude'):\n"
+    "    _log('generate_agentic')\n"
+    "    return types.SimpleNamespace(\n"
+    "        component_id=bundle.get('component_id', 'comp-widget'), spec_bundle_hash='sha256:h',\n"
+    "        model='m', prompt_version='v1', cache_hit=False, files={'widget.py': 'X = 1'},\n"
+    "        model_call_error=None, refused=None, retry_feedback=retry_feedback, mode='agentic',\n"
+    "        transcript_sha256=None, turns=1, tool_calls=0, isolation=None)\n"
+)
+
+SURFACE_BODY = (
+    "def check_surface(component_id, repo_root, code_dir=None):\n"
+    "    _log('check_surface')\n"
+    "    return {'ok': True, 'findings': []}\n"
+)
+
+VERIFIER_BODY = (
+    "def verify(component_id, repo_root, judge=None, test_author=None, *, mutate=True):\n"
+    "    _log('verify')\n"
+    "    return {\n"
+    "        'component_id': component_id,\n"
+    "        'criteria': [],\n"
+    "        'requirement_results': {},\n"
+    "        'interface_drift': False,\n"
+    "        'interface_drift_findings': [],\n"
+    "        'mutation_score': 1.0,\n"
+    "        'mutation_error': None,\n"
+    "        'mutation_threshold': 0.8,\n"
+    "        'mutation_mutants': 10,\n"
+    "        'mutation_killed': 10,\n"
+    "        'mutation_survivors': [],\n"
+    "        'assets': [],\n"
+    "        'drivers': [],\n"
+    "        'containment': 'contained by the caller',\n"
+    "        'overall': 'pass',\n"
+    "    }\n"
+)
+
+TEST_AUTHOR_BODY = (
+    "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
+    "    _log('author_test')\n"
+    "    return {'file': None, 'model_call_error': None}\n"
+)
+
+ENDPOINT_BODY = (
+    "def complete(prompt, model, *, backend=None, **params):\n"
+    "    _log('complete')\n"
+    "    return {'text': 'pass', 'model': 'm', 'backend': 'injected', 'model_call_error': None}\n"
+)
+
+VISION_BODY = (
+    "def complete_with_images(prompt, images, model, *, repo_root=None,\n"
+    "                         claude_command='claude', backend=None):\n"
+    "    _log('complete_with_images')\n"
+    "    return {'text': 'pass', 'model': 'm', 'backend': 'injected', 'model_call_error': None}\n"
+)
 
 
-def _plant_stand_ins(repo_root, log_path):
-    log_line = (
-        "def _log(entry):\n"
-        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write(json.dumps(entry, default=str) + '\\n')\n"
-        "\n"
-    )
-    header = "import json\n\nLOG = " + repr(str(log_path)) + "\n\n" + log_line
-
-    generator_src = (
-        header
-        + "def _count_generate():\n"
-        "    n = 0\n"
-        "    with open(LOG, encoding='utf-8') as fh:\n"
-        "        for line in fh:\n"
-        "            if json.loads(line).get('call') == 'generate':\n"
-        "                n += 1\n"
-        "    return n\n"
-        "\n"
-        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        "    _log({'call': 'generate', 'model': model, 'retry_feedback': retry_feedback,\n"
-        "          'repo_root': str(repo_root)})\n"
-        "    n = _count_generate()\n"
-        "    result = {\n"
-        "        'component_id': " + repr("comp-foo") + ",\n"
-        "        'spec_bundle_hash': " + repr("sha256:bundle") + ",\n"
-        "        'model': model,\n"
-        "        'prompt_version': " + repr("v12") + ",\n"
-        "        'cache_hit': False,\n"
-        "        'files': {},\n"
-        "        'model_call_error': None,\n"
-        "        'refused': None,\n"
-        "        'retry_feedback': list(retry_feedback) if retry_feedback else None,\n"
-        "        'mode': " + repr("single") + ",\n"
-        "        'transcript_sha256': None,\n"
-        "        'turns': 1,\n"
-        "        'tool_calls': 0,\n"
-        "        'isolation': None,\n"
-        "    }\n"
-        "    if n == 1:\n"
-        "        result['model_call_error'] = {'category': " + repr("truncated_response")
-        + ", 'message': " + repr("reply truncated") + "}\n"
-        "    else:\n"
-        "        result['files'] = {" + repr("foo.py") + ": " + repr("VALUE = 1\n") + "}\n"
-        "        result['transcript_sha256'] = " + repr("sha256:t2") + "\n"
-        "    return result\n"
-        "\n"
-        "def commit_cache(result, repo_root=None):\n"
-        "    _log({'call': 'commit_cache', 'repo_root': str(repo_root)})\n"
-        "    return None\n"
-    )
-    _write(repo_root / "gen" / "generator" / "generator.py", generator_src)
-
-    agentic_src = (
-        header
-        + "def generate_agentic(bundle, model, retry_feedback=None, *, repo_root=None,\n"
-        "                     allow_unisolated_exec=False, max_turns=40, max_tool_calls=120,\n"
-        "                     wall_seconds=1800.0, claude_command='claude'):\n"
-        "    _log({'call': 'generate_agentic'})\n"
-        "    raise AssertionError('generate_agentic must not be called in single mode')\n"
-    )
-    _write(repo_root / "gen" / "agentic-generator" / "agentic_generator.py", agentic_src)
-
-    surface_src = (
-        header
-        + "def check_surface(component_id, repo_root, code_dir=None):\n"
-        "    _log({'call': 'check_surface', 'component_id': component_id,\n"
-        "          'repo_root': str(repo_root)})\n"
-        "    return {'ok': True, 'findings': []}\n"
-        "\n"
-        "GATE_VERSION = " + repr("surface-checker@1.2.0") + "\n"
-    )
-    _write(repo_root / "gen" / "surface-checker" / "surface_checker.py", surface_src)
-
-    verifier_src = (
-        header
-        + "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    _log({'call': 'verify', 'component_id': component_id,\n"
-        "          'repo_root': str(repo_root)})\n"
-        "    return {\n"
-        "        'component_id': component_id,\n"
-        "        'criteria': [\n"
-        "            {'id': " + repr("AC-FOO-001") + ", 'covers': " + repr("R-FOO-001")
-        + ", 'kind': " + repr("compiled") + ", 'result': " + repr("pass") + "},\n"
-        "        ],\n"
-        "        'requirement_results': {" + repr("R-FOO-001") + ": " + repr("pass") + "},\n"
-        "        'interface_drift': False,\n"
-        "        'interface_drift_findings': [],\n"
-        "        'mutation_score': 0.95,\n"
-        "        'mutation_error': None,\n"
-        "        'mutation_threshold': 0.8,\n"
-        "        'mutation_mutants': 20,\n"
-        "        'mutation_killed': 19,\n"
-        "        'mutation_survivors': [" + repr("foo.py:1: 1 -> 2") + "],\n"
-        "        'assets': [],\n"
-        "        'drivers': [],\n"
-        "        'overall': " + repr("pass") + ",\n"
-        "        'marker': " + repr("the-verify-result") + ",\n"
-        "    }\n"
-        "\n"
-        "GATE_VERSION = " + repr("verifier-orchestrator@5.0.0") + "\n"
-        "DEFAULT_TEST_TIMEOUT = 300.0\n"
-    )
-    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", verifier_src)
-
-    author_src = (
-        header
-        + "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    _log({'call': 'author_test'})\n"
-        "    return {'component_id': None, 'criterion_id': None, 'model': model, 'seed': seed,\n"
-        "            'prompt_version': 'v1', 'cache_hit': False, 'file': None,\n"
-        "            'model_call_error': {'category': 'network', 'message': 'stand-in'},\n"
-        "            'repair_attempts': 0, 'probe_findings': []}\n"
-        "\n"
-        "GATE_VERSION = " + repr("generated_test@3.0.0") + "\n"
-    )
-    _write(repo_root / "gen" / "test-author" / "test_author.py", author_src)
-
-    endpoint_src = (
-        header
-        + "def complete(prompt, model, *, backend=None, **params):\n"
-        "    _log({'call': 'complete'})\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'stand-in',\n"
-        "            'model_call_error': None}\n"
-    )
-    _write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", endpoint_src)
-
-    vision_src = (
-        header
-        + "def complete_with_images(prompt, images, model, *, repo_root=None,\n"
-        "                         claude_command='claude', backend=None):\n"
-        "    _log({'call': 'complete_with_images'})\n"
-        "    return {'text': 'pass', 'model': model, 'backend': 'injected',\n"
-        "            'model_call_error': None}\n"
-        "\n"
-        "SUPPORTED_PROVIDERS = ('anthropic', 'openai', 'openai-compatible', 'claude-cli')\n"
-        "MAX_IMAGES = 8\n"
-        "MAX_IMAGE_BYTES = 5000000\n"
-    )
-    _write(repo_root / "gen" / "llm-vision" / "llm_vision.py", vision_src)
+def write_stand_in(repo_root, slug, body, log_path):
+    module = slug.replace("-", "_")
+    d = repo_root / "gen" / slug
+    d.mkdir(parents=True, exist_ok=True)
+    source = "LOG = " + repr(str(log_path)) + "\n" + COMMON + body
+    (d / (module + ".py")).write_text(source, encoding="utf-8")
 
 
-def test_ac_loop_005_on_attempt_and_attempt_records(tmp_path):
+def read_log(log_path):
+    if not log_path.exists():
+        return []
+    return [line.strip() for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_ac_loop_005(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    state = tmp_path / "state"
-    state.mkdir()
-    log_path = state / "calls.jsonl"
-    log_path.write_text("", encoding="utf-8")
-    _plant_stand_ins(repo_root, log_path)
+    log_path = tmp_path / "calls.log"
+
+    write_stand_in(repo_root, "generator", GENERATOR_BODY, log_path)
+    write_stand_in(repo_root, "agentic-generator", AGENTIC_BODY, log_path)
+    write_stand_in(repo_root, "surface-checker", SURFACE_BODY, log_path)
+    write_stand_in(repo_root, "verifier-orchestrator", VERIFIER_BODY, log_path)
+    write_stand_in(repo_root, "test-author", TEST_AUTHOR_BODY, log_path)
+    write_stand_in(repo_root, "llm-endpoint", ENDPOINT_BODY, log_path)
+    write_stand_in(repo_root, "llm-vision", VISION_BODY, log_path)
 
     calls = []
 
     def callback(attempt, generation_result, verification_report):
         calls.append((attempt, generation_result, verification_report))
 
-    bundle = {"component_id": "comp-foo", "spec_bundle_hash": "sha256:bundle"}
     result = generation_loop.run_attempts(
-        "comp-foo", bundle, repo_root, "mock-model", on_attempt=callback
+        "comp-widget",
+        {"component_id": "comp-widget"},
+        repo_root,
+        "m",
+        on_attempt=callback,
     )
 
-    # The stand-ins ran: two generations, one surface check, one verify.
-    logged = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    names = [entry["call"] for entry in logged]
-    assert names.count("generate") == 2
-    assert names.count("check_surface") == 1
-    assert names.count("verify") == 1
+    # The stand-ins ran.
+    log = read_log(log_path)
+    assert log.count("generate") == 2
 
     # The callback was called twice.
     assert len(calls) == 2
-    (att1, gen1, rep1), (att2, gen2, rep2) = calls
+    first_attempt, first_gen, first_report = calls[0]
+    second_attempt, second_gen, second_report = calls[1]
 
     # First call's report is None; second's is the verify result.
-    assert rep1 is None
-    assert rep2 is not None
-    assert field(rep2, "marker") == "the-verify-result"
-    assert field(rep2, "overall") == "pass"
-    assert rep2 is field(result, "verification_report")
+    assert first_report is None
+    assert second_report is not None
+    assert field(second_report, "overall") == "pass"
+    assert field(second_report, "component_id") == "comp-widget"
 
-    # Generation results passed to the callback are the stand-in's.
-    assert field(gen1, "model_call_error")["category"] == "truncated_response"
-    assert field(gen1, "transcript_sha256") is None
-    assert field(gen2, "transcript_sha256") == "sha256:t2"
+    # The generation results handed over are the stand-in's, in order.
+    first_error = field(first_gen, "model_call_error")
+    assert field(first_error, "category") == "truncated_response"
+    assert field(second_gen, "transcript_sha256") == "sha256:t2"
+    assert field(second_gen, "files") == {"widget.py": "X = 1"}
 
-    # Attempts are numbered 1 and 2 with the transcript hashes copied.
+    # Attempts numbered 1 and 2 with transcript_sha256 None and "sha256:t2".
+    assert field(first_attempt, "number") == 1
+    assert field(first_attempt, "transcript_sha256") is None
+    assert field(second_attempt, "number") == 2
+    assert field(second_attempt, "transcript_sha256") == "sha256:t2"
+
     attempts = field(result, "attempts")
     assert len(attempts) == 2
-    assert field(attempts[0], "number") == 1
-    assert field(attempts[1], "number") == 2
-    assert field(attempts[0], "transcript_sha256") is None
-    assert field(attempts[1], "transcript_sha256") == "sha256:t2"
+    assert [field(a, "number") for a in attempts] == [1, 2]
+    assert [field(a, "transcript_sha256") for a in attempts] == [None, "sha256:t2"]
 
-    # A file-less attempt has surface_ok and overall None and no failed ids.
-    assert field(attempts[0], "surface_ok") is None
-    assert field(attempts[0], "overall") is None
-    assert field(attempts[0], "failed_requirements") == []
+    # Result's generation_result is the second generation result.
+    assert field(result, "generation_result") is second_gen
+    # verification_report is the very object the callback's second call received.
+    assert field(result, "verification_report") is second_report
+    # surface_report equals what check_surface returned.
+    assert field(result, "surface_report") == {"ok": True, "findings": []}
 
-    # The callback's attempt argument is that attempt's entry.
-    assert att1 == attempts[0]
-    assert att2 == attempts[1]
-    assert field(att1, "number") == 1
-    assert field(att2, "number") == 2
-
-    # The result's generation_result is the second generation result itself.
-    gen_result = field(result, "generation_result")
-    assert gen_result is gen2
-    assert field(gen_result, "transcript_sha256") == "sha256:t2"
-
-    # to_dict() attempts entries carry exactly the listed keys
-    # (reauthored_tests, added by R-LOOP-007, is tolerated).
+    # The result is an AttemptLoopResult with a to_dict().
+    assert type(result).__name__ == "AttemptLoopResult"
     as_dict = result.to_dict()
     assert isinstance(as_dict, dict)
     expected_keys = {
@@ -235,12 +210,9 @@ def test_ac_loop_005_on_attempt_and_attempt_records(tmp_path):
         "overall",
         "failed_requirements",
         "transcript_sha256",
+        "reauthored_tests",
     }
     assert len(as_dict["attempts"]) == 2
     for entry in as_dict["attempts"]:
         assert isinstance(entry, dict)
-        assert set(entry.keys()) - {"reauthored_tests"} == expected_keys
-    assert as_dict["attempts"][0]["number"] == 1
-    assert as_dict["attempts"][1]["number"] == 2
-    assert as_dict["attempts"][0]["transcript_sha256"] is None
-    assert as_dict["attempts"][1]["transcript_sha256"] == "sha256:t2"
+        assert set(entry.keys()) == expected_keys

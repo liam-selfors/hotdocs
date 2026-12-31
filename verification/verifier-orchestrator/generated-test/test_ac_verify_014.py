@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:df2220a738243efd4d50db0006cb5f8bc333c3967142c028dbf948fe525fa031
+# hotdocs-criterion: sha256:a48b900e1a85c39257d62f003e73559ae9ec4ecefa97ce4e43413408689dd98c
 """AC-VERIFY-014: two repo_roots holding a component of the same slug but
 different code, verified in turn in one process, each get results that
-reflect their own repo_root's code (R-VERIFY-013)."""
+reflect their own code (R-VERIFY-013: modules cached by (repo_root, name))."""
 
 import shutil
 from pathlib import Path
@@ -9,9 +9,10 @@ from pathlib import Path
 import verifier_orchestrator
 
 
-COMPONENT_ID = "comp-qux"
-SLUG = "qux"
-CRITERION_ID = "AC-QUX-001"
+SLUG = "dup-slug"
+COMPONENT_ID = "comp-" + SLUG
+MODULE_NAME = "dup_slug"
+CRITERION_ID = "AC-DUP-001"
 
 
 def field(value, name):
@@ -19,172 +20,160 @@ def field(value, name):
 
 
 def write(path, text):
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
 def live_root():
-    return (
-        Path(verifier_orchestrator.__file__).resolve().parents[1]
-        / "spec-bundle-assembler"
-    ).resolve().parents[1]
+    vo_file = Path(verifier_orchestrator.__file__).resolve()
+    return (vo_file.parents[1] / "spec-bundle-assembler").resolve().parents[1]
 
 
-def interface_text():
-    return (
-        "# Library\n"
-        "\n"
-        "```\n"
-        "compute(x)\n"
-        "```\n"
-        "\n"
-        "`compute` returns an object whose `value` attribute is `1`.\n"
+def copy_compiler(repo_root):
+    src = live_root() / "pipeline" / "criterion-compiler"
+    assert src.is_dir(), "real criterion-compiler not found at " + str(src)
+    shutil.copytree(
+        src,
+        repo_root / "pipeline" / "criterion-compiler",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
     )
 
 
-def requirement_text():
-    return (
-        "# R-QUX-001\n"
-        "\n"
-        "**R-QUX-001** \u2014 `compute(x)` MUST return an object whose `value`\n"
-        "  attribute is `1`.\n"
-    )
+CRITERION_TEXT = (
+    "# " + CRITERION_ID + "\n"
+    "\n"
+    "Covers: R-DUP-001\n"
+    "Kind: compiled\n"
+    "\n"
+    "```gherkin\n"
+    "Given a seed is 3\n"
+    "When widget_value is invoked with [seed]\n"
+    "Then value equals 4\n"
+    "```\n"
+)
 
+REQUIREMENT_TEXT = (
+    "# R-DUP-001\n"
+    "\n"
+    "**R-DUP-001** \u2014 `widget_value(x)` MUST return an object whose\n"
+    "`value` is `x` plus one; `widget_extra(z)` MUST return `z`.\n"
+)
 
-def criterion_text():
-    return (
-        "# AC-QUX-001\n"
-        "\n"
-        "Covers: R-QUX-001\n"
-        "Kind: compiled\n"
-        "\n"
-        "```gherkin\n"
-        "Given a seed is 0\n"
-        "When compute is invoked with [seed]\n"
-        "Then value equals 1\n"
-        "```\n"
-    )
+INTERFACE_TEXT = (
+    "# Library\n"
+    "\n"
+    "```\n"
+    "widget_value(x)\n"
+    "widget_extra(z)\n"
+    "```\n"
+    "\n"
+    "`widget_value` returns an object with attribute `value`.\n"
+)
 
 
 def assembler_source():
-    bundle_fields = (
-        "        'component_id': component_id,\n"
-        "        'criterion_id': criterion_id,\n"
-        "        'covers': " + repr("R-QUX-001") + ",\n"
-        "        'criterion_text': " + repr(criterion_text()) + ",\n"
-        "        'requirement_text': " + repr(requirement_text()) + ",\n"
-        "        'interface': " + repr(interface_text()) + ",\n"
-        "        'glossary': " + repr("") + ",\n"
-        "        'dependency_interfaces': dict(),\n"
-        "        'testing': " + repr("") + ",\n"
-        "        'fixtures': dict(),\n"
-    )
+    bundle = {
+        "component_id": COMPONENT_ID,
+        "criterion_id": CRITERION_ID,
+        "covers": "R-DUP-001",
+        "criterion_text": CRITERION_TEXT,
+        "requirement_text": REQUIREMENT_TEXT,
+        "interface": INTERFACE_TEXT,
+        "glossary": "Glossary.",
+        "dependency_interfaces": {},
+        "testing": "",
+        "fixtures": {},
+    }
     return (
-        "class PreconditionFailure(Exception):\n"
-        "    pass\n"
-        "\n"
-        "\n"
         "def assemble_criterion(component_id, criterion_id, repo_root):\n"
-        "    return dict(**{\n"
-        + bundle_fields
-        + "    })\n"
+        "    bundle = dict(" + repr(bundle) + ")\n"
+        "    bundle['component_id'] = component_id\n"
+        "    bundle['criterion_id'] = criterion_id\n"
+        "    return bundle\n"
     )
 
 
-def probe_source():
-    return (
-        "class _Report:\n"
-        "    def __init__(self):\n"
-        "        self.ok = True\n"
-        "        self.findings = []\n"
-        "\n"
-        "    def to_dict(self):\n"
-        "        return dict(ok=True, findings=[])\n"
-        "\n"
-        "\n"
-        "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    return _Report()\n"
-    )
+PROBE_SOURCE = (
+    "class _Report:\n"
+    "    def __init__(self):\n"
+    "        self.ok = True\n"
+    "        self.findings = []\n"
+    "\n"
+    "    def to_dict(self):\n"
+    "        return {'ok': True, 'findings': []}\n"
+    "\n"
+    "\n"
+    "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
+    "    return _Report()\n"
+)
 
 
-def code_matching_interface():
-    return (
-        "class Result:\n"
+def code_source(increment, with_extra):
+    src = (
+        "class Outcome:\n"
         "    def __init__(self, value):\n"
         "        self.value = value\n"
         "\n"
         "\n"
-        "def compute(x):\n"
-        "    return Result(1)\n"
+        "def widget_value(x):\n"
+        "    return Outcome(x + " + repr(increment) + ")\n"
     )
+    if with_extra:
+        src += (
+            "\n"
+            "\n"
+            "def widget_extra(z):\n"
+            "    return z\n"
+        )
+    return src
 
 
-def code_drifting_from_interface():
-    # No `compute` at all: the documented callable is missing, so this
-    # repo_root's code drifts and its compiled criterion cannot pass.
-    return (
-        "class Result:\n"
-        "    def __init__(self, value):\n"
-        "        self.value = value\n"
-        "\n"
-        "\n"
-        "def calculate(x):\n"
-        "    return Result(2)\n"
-    )
-
-
-def build_fixture(repo_root, code):
+def build_fixture(repo_root, increment, with_extra):
+    repo_root.mkdir(parents=True, exist_ok=True)
     comp = repo_root / "specs" / "components" / SLUG
     write(
         comp / "component.md",
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Dup Slug\n"
         "status: draft\n"
         "owners: [test-team]\n"
         "depends_on: []\n"
-        "realizes: [P-QUX]\n"
+        "realizes: [P-DUP]\n"
         "---\n"
         "\n"
-        "# Qux\n"
+        "# Dup Slug\n"
         "\n"
         "## Purpose\n"
         "\n"
-        "Computes a value.\n",
+        "A fixture component for AC-VERIFY-014.\n",
     )
-    write(comp / "constraints.md", "# Constraints\n\nNone.\n")
-    write(comp / "interface" / "library.md", interface_text())
-    write(comp / "requirements" / "R-QUX-001.md", requirement_text())
-    write(comp / "acceptance" / "AC-QUX-001.md", criterion_text())
+    write(comp / "requirements" / "R-DUP-001.md", REQUIREMENT_TEXT)
+    write(comp / "interface" / "library.md", INTERFACE_TEXT)
+    write(comp / "constraints.md", "No constraints.\n")
+    write(comp / "acceptance" / (CRITERION_ID + ".md"), CRITERION_TEXT)
     write(
-        repo_root / "specs" / "product" / "P-QUX.md",
+        repo_root / "specs" / "product" / "dup.md",
         "---\n"
-        "id: P-QUX\n"
-        "title: Qux capability\n"
+        "id: P-DUP\n"
+        "title: Dup capability\n"
         "status: draft\n"
         "owners: [test-team]\n"
         "---\n"
         "\n"
-        "# Qux capability\n"
+        "# Dup capability\n"
         "\n"
-        "A user can compute a value.\n",
+        "A capability the fixture component realizes.\n",
     )
-    write(repo_root / "specs" / "glossary.md", "# Glossary\n")
+    write(repo_root / "specs" / "glossary.md", "# Glossary\n\nGlossary.\n")
 
-    # The code under test, differing between the two repo_roots.
-    write(repo_root / "gen" / SLUG / "qux.py", code)
-
-    # Stand-in dependencies at the paths verify loads them from.
-    write(
-        repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-        assembler_source(),
-    )
-    write(repo_root / "gen" / "test-probe" / "test_probe.py", probe_source())
-
-    # The real criterion compiler, copied into repo_root (D339).
-    src = live_root() / "pipeline" / "criterion-compiler"
-    dst = repo_root / "pipeline" / "criterion-compiler"
-    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+    write(repo_root / "gen" / SLUG / (MODULE_NAME + ".py"),
+          code_source(increment, with_extra))
+    write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
+          assembler_source())
+    write(repo_root / "gen" / "test-probe" / "test_probe.py", PROBE_SOURCE)
+    copy_compiler(repo_root)
 
 
 def criterion_result(report):
@@ -194,38 +183,33 @@ def criterion_result(report):
     return field(matches[0], "result")
 
 
-def assert_matching(report):
-    assert field(report, "component_id") == COMPONENT_ID
-    assert field(report, "interface_drift") is False, field(
-        report, "interface_drift_findings"
-    )
+def check_a(report):
+    assert field(report, "interface_drift") is False, field(report, "interface_drift_findings")
     assert list(field(report, "interface_drift_findings")) == []
     assert criterion_result(report) == "pass", field(report, "criteria")
 
 
-def assert_drifting(report):
-    assert field(report, "component_id") == COMPONENT_ID
+def check_b(report):
     assert field(report, "interface_drift") is True
     findings = list(field(report, "interface_drift_findings"))
     assert findings, findings
-    assert any("compute" in f for f in findings), findings
+    assert any("widget_extra" in f for f in findings), findings
     assert criterion_result(report) == "fail", field(report, "criteria")
 
 
-def test_same_slug_in_two_repo_roots_never_share_a_module(tmp_path):
+def test_same_slug_in_two_repo_roots_never_shares_modules(tmp_path):
     root_a = tmp_path / "root_a"
     root_b = tmp_path / "root_b"
-    root_a.mkdir()
-    root_b.mkdir()
-    build_fixture(root_a, code_matching_interface())
-    build_fixture(root_b, code_drifting_from_interface())
+    # A: widget_value(3).value == 4 and every documented callable exists.
+    build_fixture(root_a, 1, True)
+    # B: same slug, widget_value(3).value == 103, widget_extra missing.
+    build_fixture(root_b, 100, False)
 
-    report_a = verifier_orchestrator.verify(COMPONENT_ID, root_a)
-    assert_matching(report_a)
+    report_a1 = verifier_orchestrator.verify(COMPONENT_ID, root_a, mutate=False)
+    check_a(report_a1)
 
-    report_b = verifier_orchestrator.verify(COMPONENT_ID, root_b)
-    assert_drifting(report_b)
+    report_b = verifier_orchestrator.verify(COMPONENT_ID, root_b, mutate=False)
+    check_b(report_b)
 
-    # And back again: root_b's module must not have replaced root_a's.
-    report_a_again = verifier_orchestrator.verify(COMPONENT_ID, root_a)
-    assert_matching(report_a_again)
+    report_a2 = verifier_orchestrator.verify(COMPONENT_ID, root_a, mutate=False)
+    check_a(report_a2)

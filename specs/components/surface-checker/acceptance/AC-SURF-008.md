@@ -3,6 +3,9 @@
 Covers: R-SURF-007
 Kind: generated-test
 
+In every message, `<n>` is the 1-based line of that use in the file as
+the test wrote it (`testing.md`, "Line numbers").
+
 ```gherkin
 Given a repo_root whose comp-widget has depends_on [comp-bar, comp-baz],
   gen/bar/bar.py defining fetch_one and helper,
@@ -17,7 +20,7 @@ Given a repo_root whose comp-widget has depends_on [comp-bar, comp-baz],
   uses "mod.baz_only()"
 When check_surface("comp-widget", repo_root) is called
 Then findings is exactly one finding, kind "dependency_undocumented",
-  message "bar does not document helper, which the candidate uses": no
+  message "bar does not document helper, which the candidate uses at widget.py:<n>": no
   finding names baz_only against bar or fetch_one or helper against baz,
   and baz, having no interface files, gets no dependency_undocumented
   finding

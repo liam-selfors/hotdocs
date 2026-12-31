@@ -1,7 +1,7 @@
 {
-  "spec_bundle_hash": "sha256:36deb34437255656af0cfa63eecfe00046ef637a620975aabf4e9e43fc967eba",
+  "spec_bundle_hash": "sha256:19a8680813b2debfc008abed3ee580a4f4d458f5356f7ef4d5fe74b119889c39",
   "spec_bundle_parts": {
-    "spec": "sha256:36deb34437255656af0cfa63eecfe00046ef637a620975aabf4e9e43fc967eba",
+    "spec": "sha256:19a8680813b2debfc008abed3ee580a4f4d458f5356f7ef4d5fe74b119889c39",
     "dependency_code": "sha256:c92a94e1a5dc05f61ea3cafa3ab0d83b65ff7fc7322ac17584e5be5273d1b7b3"
   },
   "model_pin": "claude-opus-5-5",
@@ -11,12 +11,21 @@
     "mode": "single",
     "generator_version": "generator@3.2.0+v12",
     "transcript_sha256": null,
-    "turns": null,
-    "tool_calls": null,
+    "turns": 1,
+    "tool_calls": 0,
     "isolation": null
   },
   "attempts": 1,
-  "attempt_history": [],
+  "attempt_history": [
+    {
+      "number": 1,
+      "outcome": "passed",
+      "retry_feedback": [],
+      "error_category": null,
+      "failed_requirements": [],
+      "transcript_sha256": null
+    }
+  ],
   "pipeline_version": "v1",
   "gate_versions": {
     "compiler": "criterion-compiler@1.0.0",
@@ -27,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T00:18:18Z",
+  "generated_at": "2026-12-30T20:05:41Z",
   "verification_run_id": "surface-checker-attempt-1",
   "verification_report": {
     "component_id": "comp-surface-checker",
@@ -79,6 +88,24 @@
         "covers": "R-SURF-007",
         "kind": "generated-test",
         "result": "pass"
+      },
+      {
+        "id": "AC-SURF-009",
+        "covers": "R-SURF-008",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SURF-010",
+        "covers": "R-SURF-008",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-SURF-011",
+        "covers": "R-SURF-002",
+        "kind": "generated-test",
+        "result": "pass"
       }
     ],
     "requirement_results": {
@@ -88,23 +115,25 @@
       "R-SURF-004": "pass",
       "R-SURF-005": "pass",
       "R-SURF-006": "pass",
-      "R-SURF-007": "pass"
+      "R-SURF-007": "pass",
+      "R-SURF-008": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.9222222222222223,
+    "mutation_score": 0.9175257731958762,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 90,
-    "mutation_killed": 83,
+    "mutation_mutants": 97,
+    "mutation_killed": 89,
     "mutation_survivors": [
-      "surface_checker.py:87: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
-      "surface_checker.py:66: parent.name == 'gen' -> parent.name != 'gen'",
-      "surface_checker.py:140: False -> True",
-      "surface_checker.py:142: False -> True",
-      "surface_checker.py:246: ln.startswith('Implements:') and 'specs/architecture/cli-conventions.md' in ln -> ln.startswith('Implements:') or 'specs/architecture/cli-conventions.md' in ln",
-      "surface_checker.py:341: False -> True",
-      "surface_checker.py:219: True -> False"
+      "surface_checker.py:331: proc is None or proc.returncode != 0 -> proc is None and proc.returncode != 0",
+      "surface_checker.py:354: False -> True",
+      "surface_checker.py:232: asname and name == module -> asname or name == module",
+      "surface_checker.py:234: not asname and (name == module or name.startswith(module + '.')) -> not asname or (name == module or name.startswith(module + '.'))",
+      "surface_checker.py:356: line.startswith('Implements:') and 'specs/architecture/cli-conventions.md' in line -> line.startswith('Implements:') or 'specs/architecture/cli-conventions.md' in line",
+      "surface_checker.py:74: p.name == 'gen' -> p.name != 'gen'",
+      "surface_checker.py:92: True -> False",
+      "surface_checker.py:186: d is not None -> d is None"
     ],
     "assets": [
       {
@@ -135,20 +164,21 @@
       }
     ],
     "drivers": [],
+    "containment": "contained by the caller",
     "overall": "pass"
   },
   "license_scan": {
-    "component_id": "comp-surface-checker",
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
-    "evaluated": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
+    "cache_hit": true,
+    "component_id": "comp-surface-checker",
+    "evaluated": false,
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notified": false,
     "notification_delivery_error": null,
-    "cache_hit": false
+    "notified": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null
   },
   "secret_scan": {
     "scope": "full",
@@ -287,11 +317,6 @@
         "line": 10370
       },
       {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
-      },
-      {
         "rule_id": "AWS Access Key",
         "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
         "line": 13
@@ -337,6 +362,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -490,14 +519,20 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/surface-checker/surface_checker.py": "sha256:c8463b909f2a1ffdbac5fc614319ecac7a2ac620344e5678290b42511165de96",
-    "verification/surface-checker/generated-test/test_ac_surf_001.py": "sha256:c31720b3eb1e9ad64f6d120c1e998b09343b1650060f96a89172b245f1ce2df9",
-    "verification/surface-checker/generated-test/test_ac_surf_002.py": "sha256:593d7d9824fafcaef34f45ff6bb1ba7fcad86b3a984874f452932b73f2803fd0",
-    "verification/surface-checker/generated-test/test_ac_surf_003.py": "sha256:81369ba9d4bb16d0ecc53ad40996d0c17844dabf829681792afd6f328eb5e3e7",
-    "verification/surface-checker/generated-test/test_ac_surf_004.py": "sha256:bc5dc50300a64b6a83308d8d239152b4d25a1649f13ef4f0496d166d6d06900c",
-    "verification/surface-checker/generated-test/test_ac_surf_005.py": "sha256:c5598f1cf567c505c03589be3876afe350d97964255fe6982e872ffce38c7045",
-    "verification/surface-checker/generated-test/test_ac_surf_006.py": "sha256:a1aa5dda90452c272136dfdcdb49a39a9ffa6605511898d675a31d72d329c36d",
-    "verification/surface-checker/generated-test/test_ac_surf_007.py": "sha256:3263c04f64e8d80678a7cb97fc799e3cd359fbf656edb621377ce620c3d003cb",
-    "verification/surface-checker/generated-test/test_ac_surf_008.py": "sha256:262b96770a06247f208551e9cadf0a173f7a875f92f41a162c264a1990e85cfa"
-  }
+    "gen/surface-checker/surface_checker.py": "sha256:8a2cd824783d3b6acb6db1f852abaeb31bdc737d2868328c83e55b185ff2d3ff",
+    "verification/surface-checker/generated-test/test_ac_surf_001.py": "sha256:3f564f1faffc82bc4dfa9ba46351f5ecc7ef1cd93f39e967c29a0c9037e925b9",
+    "verification/surface-checker/generated-test/test_ac_surf_002.py": "sha256:c0c359c74154faab6ea7d5067376550fedd5a4f5af5881e9c29ac90e44973b92",
+    "verification/surface-checker/generated-test/test_ac_surf_003.py": "sha256:b6750875981785aae19d46ce0e6e46fd8eeae77b20cd956912e91294d94d1050",
+    "verification/surface-checker/generated-test/test_ac_surf_004.py": "sha256:88a40b001c8e96515591db265993ac65427432b2d4ccfe49d8b5493d55e5245d",
+    "verification/surface-checker/generated-test/test_ac_surf_005.py": "sha256:8aa299ce8190e13b82fda2fef147d0e2468c87c34a3349c0ea884f1319dff447",
+    "verification/surface-checker/generated-test/test_ac_surf_006.py": "sha256:640e3815ad6fb7b3ae53511942580a35a5c2d1346f3a1e71d52a1d355695b7ee",
+    "verification/surface-checker/generated-test/test_ac_surf_007.py": "sha256:1931b17cf3877c498fa6fcd7bc144034f6a7760d388b93778045f8cafadd4256",
+    "verification/surface-checker/generated-test/test_ac_surf_008.py": "sha256:95aea1f0d7086262bc0d05ee405e06f664dd4c829ca2bc11c043fa3318c4796a",
+    "verification/surface-checker/generated-test/test_ac_surf_009.py": "sha256:3e6875703277227c9af1aa2c0b8ab9f711da3a0ffe22d4888bdc7e91e5cdbeb9",
+    "verification/surface-checker/generated-test/test_ac_surf_010.py": "sha256:a20379710aa2eb1c7b2782896511d010d583d4a9e35a1b9253de9a5b252ee8e1",
+    "verification/surface-checker/generated-test/test_ac_surf_011.py": "sha256:2c8cfffc6494dc6c112991b6c4b8c35a23aff717be9e98d534c16b9824759da7"
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:307e4075e7ff8141017451c6df6552d6f407f6b5e791c298041d479890aafaa2"
 }

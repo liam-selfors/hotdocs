@@ -123,7 +123,9 @@ regenerates only code that fails today's checks.
 
 `generate` makes up to three attempts: when a candidate fails, the next
 attempt is told which requirement ids failed (never the tests
-themselves). `--max-attempts=1` makes one. With `--mode=agentic` the model
+themselves). A test that fails the same way twice is written again once
+from the spec, and when the same failure comes back `generate` stops
+early. `--max-attempts=1` makes one. With `--mode=agentic` the model
 instead works in a sandbox: it writes the module, imports it, writes and
 runs its own tests, and revises before finishing. Agentic mode needs a
 provider with tool use (`anthropic`, `openai`, `openai-compatible` or
@@ -335,7 +337,7 @@ A CI runner rarely has the generating machine's exact interpreter and
 tools, and should not write provenance. Gate CI on
 `hotdocs verify --rerun-on-env-drift`: a component whose only miss is
 `environment differs` is run again on the runner, with its committed
-tests, mutation and the license scan, and is ready when they pass. A
+tests and mutation, and is ready when they pass. A
 capability whose only miss is its environment runs its committed scenario
 tests again the same way, a model-judged scenario keeping its recorded
 verdict. Nothing is recorded and no model is called, even when
@@ -410,6 +412,10 @@ folder. Two things follow:
   isn't run. On Ubuntu 24.04, which blocks unprivileged user
   namespaces, installing bubblewrap (`bwrap`) may give you the box. If
   you run hotdocs inside a box of your own, set `HOTDOCS_CONTAINED=1`.
+
+Ctrl+C, closing the terminal and SIGTERM (a cancelled job, for example)
+all end the test runs that are going before hotdocs itself stops. After
+SIGTERM it exits with 143, after a closed terminal with 129.
 
 ## 7. Known limits
 

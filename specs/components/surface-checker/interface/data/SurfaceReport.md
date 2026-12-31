@@ -4,7 +4,7 @@
 {
   "ok": false,
   "findings": [
-    {"kind": "dependency_name", "message": "bar has no fetch_all, which the candidate uses"}
+    {"kind": "dependency_name", "message": "bar has no fetch_all, which the candidate uses at widget.py:12"}
   ]
 }
 ```

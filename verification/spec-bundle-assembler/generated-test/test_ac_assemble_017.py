@@ -1,8 +1,4 @@
-# hotdocs-criterion: sha256:0078251f4bd2252d900714cd8d73802784449e4c9bf2688b3b420e6b4f7b7f16
-"""AC-ASSEMBLE-017: with no <repo_root>/gen/ at all, assemble and
-assemble_criterion fall back to the tool root's spec-linter and
-graph-query-engine (R-ASSEMBLE-015) and never create repo_root/gen."""
-
+# hotdocs-criterion: sha256:57532c3d3f4183fb40f435dec00391e5b9932df8617f256e296b05a36b1f4f7a
 import importlib.util
 import sys
 from pathlib import Path
@@ -71,21 +67,8 @@ def _tool_gen():
     return next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
 
 
-def _has_module(base, module_name):
-    return (base / (module_name + ".py")).is_file() or (base / module_name / "__init__.py").is_file()
-
-
-def test_ac_assemble_017_falls_back_to_tool_root_without_gen(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_fixture(repo_root, component_files("foo"))
-
-    assert not (repo_root / "gen").exists()
-
+def _lint_clean(repo_root):
     gen = _tool_gen()
-    assert _has_module(gen / "spec-linter", "spec_linter")
-    assert _has_module(gen / "graph-query-engine", "graph_query_engine")
-
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
     spec = importlib.util.spec_from_file_location("spec_linter", path)
@@ -94,20 +77,34 @@ def test_ac_assemble_017_falls_back_to_tool_root_without_gen(tmp_path):
     spec.loader.exec_module(spec_linter)
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
+
+def test_ac_assemble_017_falls_back_to_tool_root_without_gen(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_fixture(repo_root, component_files("foo"))
+
+    # The tool root provides both dependencies the fallback must find.
+    tool_gen = _tool_gen()
+    assert (tool_gen / "spec-linter").is_dir()
+    assert (tool_gen / "graph-query-engine").is_dir()
+
+    assert not (repo_root / "gen").exists()
+    _lint_clean(repo_root)
     assert not (repo_root / "gen").exists()
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
     assert field(bundle, "component_id") == "comp-foo"
-    assert "`foo(x)` MUST return `2 * x`" in field(bundle, "spec")
     assert "foo(x: int) -> int" in field(bundle, "interface")
-    assert "Foo" in field(bundle, "glossary")
+    assert "MUST return `2 * x`" in field(bundle, "spec")
+    assert "a test term" in field(bundle, "glossary")
+    assert field(bundle, "dependency_interfaces") == {}
 
-    crit = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert field(crit, "component_id") == "comp-foo"
-    assert field(crit, "criterion_id") == "AC-FOO-001"
-    assert field(crit, "covers") == "R-FOO-001"
-    assert "When foo(x) is called" in field(crit, "criterion_text")
-    assert "`foo(x)` MUST return `2 * x`" in field(crit, "requirement_text")
-    assert "foo(x: int) -> int" in field(crit, "interface")
+    criterion = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+    assert field(criterion, "component_id") == "comp-foo"
+    assert field(criterion, "criterion_id") == "AC-FOO-001"
+    assert field(criterion, "covers") == "R-FOO-001"
+    assert "Given x = 2" in field(criterion, "criterion_text")
+    assert "MUST return `2 * x`" in field(criterion, "requirement_text")
+    assert "foo(x: int) -> int" in field(criterion, "interface")
 
     assert not (repo_root / "gen").exists()

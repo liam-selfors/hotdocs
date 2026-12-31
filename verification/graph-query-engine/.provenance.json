@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:50:58Z",
+  "generated_at": "2026-12-30T20:33:05Z",
   "verification_run_id": "graph-query-engine-attempt-1",
   "verification_report": {
     "component_id": "comp-graph-query-engine",
@@ -618,5 +618,10 @@
     "verification/graph-query-engine/generated-test/test_ac_gqe_018.py": "sha256:79e81f49b1361f91aa268b6329290ed51571ab1116c2dc57f6236401aa64004d",
     "verification/graph-query-engine/generated-test/test_ac_gqe_019.py": "sha256:9ae5051aaceac238128215f188bb6e3f977435db4ba830a333d8d6a16636768d",
     "verification/graph-query-engine/generated-test/test_ac_gqe_020.py": "sha256:b9b16f0b5399936d910076d439511bae20b503cb3fa5d0dafeb0d692faf9dde0"
-  }
+  },
+  "depends_on": [
+    "comp-kind-sql"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:ad12d5c1352ec0ea7fc8de7c8c3c9dcdf5e64d987a62069a818debf8500e6494"
 }

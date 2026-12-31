@@ -15,5 +15,7 @@ And with model_call_error {"category": "network", "message": "down"} it
 When main runs ["comp-foo"], or the valid call plus "--format=xml",
   "--seed=x", "--bogus" or a final "--model"
 Then each returns 2, stdout is empty, and stderr starts "usage error: "
-  plus that case's cause
+  plus that case's cause, which for ["comp-foo"] is
+  "expected <component-id> and <criterion-id>": the positional arguments
+  are counted before a missing --model is reported
 ```

@@ -1,4 +1,4 @@
-"""Surface checker: cheap pre-verification rejection of a generated candidate."""
+"""Surface checker: rejects a generated candidate cheaply before verification."""
 
 from __future__ import annotations
 
@@ -15,40 +15,40 @@ GATE_VERSION = "surface-checker@1.2.0"
 
 _TIMEOUT = 60
 _PROVISION_TIMEOUT = 600
+_LOADER_CALLS = ("import_module", "module_from_spec", "exec_module")
 
-_ADAPTER_SCRIPT = r"""
-import sys, json, importlib.util
+_ADAPTER_SCRIPT = """
+import importlib.util, json, sys
 from pathlib import Path
-path, mode, arg = sys.argv[1], sys.argv[2], sys.argv[3]
-spec = importlib.util.spec_from_file_location(Path(path).stem, path)
+path, op, arg = sys.argv[1], sys.argv[2], sys.argv[3]
+name = Path(path).stem
+spec = importlib.util.spec_from_file_location(name, path)
 mod = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = mod
+sys.modules[name] = mod
 spec.loader.exec_module(mod)
-def get(o, k):
-    return o.get(k) if isinstance(o, dict) else getattr(o, k, None)
-if mode == "provision":
-    r = mod.provision(Path(arg))
-    print(json.dumps({k: get(r, k) for k in ("ok", "reason", "interpreter")}))
+r = getattr(mod, op)(Path(arg))
+def g(k):
+    return r.get(k) if isinstance(r, dict) else getattr(r, k, None)
+if op == "surface":
+    print(json.dumps(list(g("names"))))
 else:
-    r = mod.surface(Path(arg))
-    print(json.dumps(list(get(r, "names"))))
+    print(json.dumps({"ok": bool(g("ok")), "reason": g("reason"), "interpreter": g("interpreter")}))
 """
 
-_DEP_SCRIPT = r"""
-import sys, json, importlib
-m = importlib.import_module(sys.argv[1])
+_DEP_SCRIPT = """
+import importlib, json, sys
+modname = sys.argv[1]
 names = json.loads(sys.argv[2])
-has = []
-for n in names:
-    ok = hasattr(m, n)
-    if not ok:
-        try:
-            importlib.import_module(sys.argv[1] + "." + n)
-            ok = True
-        except Exception:
-            ok = False
-    has.append(ok)
-print(json.dumps(has))
+m = importlib.import_module(modname)
+def has(n):
+    if hasattr(m, n):
+        return True
+    try:
+        importlib.import_module(modname + "." + n)
+        return True
+    except Exception:
+        return False
+print(json.dumps([n for n in names if not has(n)]))
 """
 
 
@@ -61,307 +61,413 @@ class SurfaceReport:
         return {"ok": self.ok, "findings": [dict(f) for f in self.findings]}
 
 
+def _finding(kind: str, message: str) -> dict:
+    return {"kind": kind, "message": message}
+
+
+def _report(findings: list) -> SurfaceReport:
+    return SurfaceReport(ok=not findings, findings=findings)
+
+
 def _tool_root() -> Path:
-    for parent in Path(__file__).resolve().parents:
-        if parent.name == "gen":
-            return parent.parent
-    return Path(__file__).resolve().parent
+    here = Path(__file__).resolve()
+    return next((p.parent for p in here.parents if p.name == "gen"), here.parent)
 
 
 def _last_line(text: str) -> str:
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    return lines[-1] if lines else ""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (lines or [""])[-1]
 
 
-def _env(pythonpath: Path) -> dict:
+def _run(cmd: list, pythonpath: Path, timeout: int):
     env = dict(os.environ)
     env["PYTHONPATH"] = str(pythonpath)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    return env
+    try:
+        return subprocess.run(
+            cmd,
+            env=env,
+            cwd=str(pythonpath),
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return None
 
 
-def _frontmatter(path: Path) -> list:
+def _frontmatter(path: Path) -> dict:
     if not path.is_file():
-        return []
+        return {}
     lines = path.read_text(encoding="utf-8").splitlines()
-    if not lines or lines[0].strip() != "---":
-        return []
-    out = []
-    for ln in lines[1:]:
-        if ln.strip() == "---":
+    result = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
             break
-        out.append(ln)
-    return out
+        key, _, value = line.partition(":")
+        result.setdefault(key.strip(), value.strip())
+    return result
 
 
-def _inline_list(lines: list, key: str) -> list:
-    for ln in lines:
-        if ln.startswith(key + ":"):
-            text = ln[ln.find("[") + 1:ln.rfind("]")] if "[" in ln else ""
-            return [i.strip().strip("'\"") for i in text.split(",") if i.strip()]
-    return []
+def _inline_list(value: str) -> list:
+    inner = value.partition("[")[2].partition("]")[0]
+    items = [item.strip().strip("\"'") for item in inner.split(",")]
+    return [item for item in items if item]
 
 
-def _scalar(lines: list, key: str) -> str:
-    for ln in lines:
-        if ln.startswith(key + ":"):
-            return ln.split(":", 1)[1].strip().strip("'\"")
-    return ""
-
-
-def _adapter_path(repo_root: Path, kind: str) -> Path | None:
+def _adapter(kind: str, repo_root: Path, tool_root: Path):
     rel = Path("gen") / f"kind-{kind}" / f"kind_{kind.replace('-', '_')}.py"
-    for base in (repo_root, _tool_root()):
-        candidate = base / rel
-        if candidate.is_file():
-            return candidate
+    for base in (repo_root, tool_root):
+        if (base / rel).is_file():
+            return base / rel
     return None
 
 
-def _run_adapter(adapter: Path, mode: str, arg: Path, timeout: int):
-    """Returns (parsed_stdout, error) where error is None, 'timeout' or a stderr line."""
-    try:
-        proc = subprocess.run(
-            [sys.executable, "-c", _ADAPTER_SCRIPT, str(adapter), mode, str(arg)],
-            capture_output=True, text=True, timeout=timeout,
-            env=_env(adapter.parent),
-        )
-    except subprocess.TimeoutExpired:
-        return None, "timeout"
+def _provision(adapter: Path, repo_root: Path, timeout: int):
+    proc = _run(
+        [sys.executable, "-c", _ADAPTER_SCRIPT, str(adapter), "provision", str(repo_root)],
+        adapter.parent,
+        timeout,
+    )
+    if proc is None:
+        return None, "timed out"
     if proc.returncode != 0:
         return None, _last_line(proc.stderr)
     return json.loads(_last_line(proc.stdout)), None
 
 
-def _provision(repo_root: Path, kind: str, adapter: Path):
-    """Returns (ok, reason, interpreter)."""
-    result, err = _run_adapter(adapter, "provision", repo_root, _PROVISION_TIMEOUT)
-    if err == "timeout":
-        return False, f"{kind} environment: timed out", None
-    if err is not None:
-        return False, f"{kind} environment: {err}", None
-    if not result.get("ok"):
-        return False, result.get("reason"), None
-    return True, None, result.get("interpreter")
+# ---------------------------------------------------------------- scopes
 
 
-def _innermost_scopes(tree: ast.AST):
-    """Yield (node, scope) for every node; scope is innermost def or None."""
-    stack = [(tree, None)]
+def _target_names(node) -> list:
+    if isinstance(node, ast.Name):
+        return [node.id]
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return [n for elt in node.elts for n in _target_names(elt)]
+    if isinstance(node, ast.Starred):
+        return _target_names(node.value)
+    return []
+
+
+def _call_name(func) -> str:
+    if isinstance(func, ast.Name):
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return ""
+
+
+def _is_loading(value) -> bool:
+    for node in ast.walk(value):
+        if isinstance(node, ast.Call):
+            name = _call_name(node.func)
+            if name in _LOADER_CALLS or name.startswith("_load"):
+                return True
+    return False
+
+
+def _strings(value) -> set:
+    return {
+        n.value
+        for n in ast.walk(value)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    }
+
+
+def _walk_scope(nodes):
+    stack = list(nodes)
     while stack:
-        node, scope = stack.pop()
-        for child in ast.iter_child_nodes(node):
-            child_scope = child if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else scope
-            yield child, scope
-            stack.append((child, child_scope))
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            stack.extend(node.decorator_list)
+            stack.extend(node.args.defaults)
+            stack.extend(d for d in node.args.kw_defaults if d is not None)
+        else:
+            stack.extend(ast.iter_child_nodes(node))
 
 
-_CALL_RE = re.compile(r"importlib\.import_module\(|module_from_spec\(|exec_module\(|\b_load\w*\(")
+class _Scope:
+    def __init__(self, body, args):
+        self.imports = []
+        self.loading = []
+        self.binds = set()
+        self.uses = []
+        if args is not None:
+            for a in args.posonlyargs + args.args + args.kwonlyargs:
+                self.binds.add(a.arg)
+            for a in (args.vararg, args.kwarg):
+                if a is not None:
+                    self.binds.add(a.arg)
+        for node in _walk_scope(body):
+            self._visit(node)
+
+    def _visit(self, node):
+        if isinstance(node, ast.Import):
+            self.imports.extend((a.name, a.asname) for a in node.names)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [n for t in targets for n in _target_names(t)]
+            self.binds.update(names)
+            if node.value is not None and _is_loading(node.value):
+                strings = _strings(node.value)
+                self.loading.extend((n, strings) for n in names)
+        elif isinstance(node, ast.AugAssign):
+            self.binds.update(_target_names(node.target))
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            self.binds.update(_target_names(node.target))
+        elif isinstance(node, ast.withitem):
+            self.binds.update(_target_names(node.optional_vars))
+        elif isinstance(node, ast.ExceptHandler):
+            self.binds.update([node.name] if node.name else [])
+        elif isinstance(node, ast.NamedExpr):
+            self.binds.update(_target_names(node.target))
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            self.uses.append((node.value.id, node.attr, node.lineno))
+
+    def loads(self, slug: str, module: str) -> set:
+        names = set()
+        for name, asname in self.imports:
+            if asname and name == module:
+                names.add(asname)
+            if not asname and (name == module or name.startswith(module + ".")):
+                names.add(module)
+        for name, strings in self.loading:
+            if name == module or slug in strings or module in strings:
+                names.add(name)
+        return names
 
 
-def _uses(code_dir: Path, dep_slug: str, dep_mod: str) -> set:
-    quoted = re.compile(r"""(['"])(?:%s|%s)\1""" % (re.escape(dep_slug), re.escape(dep_mod)))
-    names = set()
-    for path in sorted(code_dir.rglob("*.py")):
-        if "__pycache__" in path.parts:
+def _is_dep(scope, file_scope, name, slug, module) -> bool:
+    if name in scope.loads(slug, module):
+        return True
+    if name in scope.binds:
+        return False
+    if scope is not file_scope:
+        return _is_dep(file_scope, file_scope, name, slug, module)
+    return name == module
+
+
+def _parsed_files(code_dir: Path) -> list:
+    files = []
+    for path in code_dir.rglob("*.py"):
+        rel = path.relative_to(code_dir)
+        if "__pycache__" in rel.parts:
             continue
-        src = path.read_text(encoding="utf-8")
+        files.append((rel.as_posix(), path))
+    result = []
+    for rel, path in sorted(files):
         try:
-            tree = ast.parse(src)
-        except SyntaxError:
+            tree = ast.parse(path.read_bytes())
+        except (SyntaxError, ValueError):
             continue
-        aliases = set()
-        uses = []
-        for node, scope in _innermost_scopes(tree):
-            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-                rhs = ast.get_source_segment(src, node.value) or ""
-                if _CALL_RE.search(rhs) and quoted.search(rhs):
-                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                    for t in targets:
-                        if isinstance(t, ast.Name):
-                            aliases.add((t.id, scope))
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-                uses.append((node.value.id, node.attr, scope))
-        for alias, attr, scope in uses:
-            if attr.startswith("__"):
-                continue
-            if alias == dep_mod or (alias, scope) in aliases or (alias, None) in aliases:
-                names.add(attr)
-    return names
+        file_scope = _Scope(tree.body, None)
+        scopes = [file_scope] + [
+            _Scope(n.body, n.args)
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+        ]
+        result.append((rel, file_scope, scopes))
+    return result
 
 
-def _documented_text(repo_root: Path, dep_slug: str) -> str | None:
-    for base in (repo_root, _tool_root()):
-        files = sorted((base / "specs" / "components" / dep_slug / "interface").rglob("*.md"))
+def _uses(parsed: list, slug: str, module: str) -> dict:
+    found = {}
+    for rel, file_scope, scopes in parsed:
+        for scope in scopes:
+            for alias, attr, line in scope.uses:
+                if attr.startswith("__"):
+                    continue
+                if _is_dep(scope, file_scope, alias, slug, module):
+                    found[attr] = min(found.get(attr, (rel, line)), (rel, line))
+    return found
+
+
+def _interface_docs(dep_slug: str, repo_root: Path, tool_root: Path):
+    for base in (repo_root, tool_root):
+        d = base / "specs" / "components" / dep_slug / "interface"
+        files = sorted(d.rglob("*.md")) if d.is_dir() else []
         if files:
             return "\n".join(f.read_text(encoding="utf-8") for f in files)
     return None
 
 
-def _dependency_findings(repo_root: Path, code_dir: Path, deps: list, interpreter) -> list:
+def _stated_names(text: str) -> set:
+    names = set()
+    inside = False
+    for line in text.splitlines():
+        if line.startswith("```"):
+            if inside:
+                break
+            inside = True
+            continue
+        if inside:
+            names.update(re.findall(r"\S+", line.partition("(")[0])[-1:])
+    return names
+
+
+# ---------------------------------------------------------------- checks
+
+
+def _check_dependencies(parsed, repo_root, tool_root, comp_fm, interpreter) -> list:
     findings = []
-    for dep in deps:
+    for dep in _inline_list(comp_fm.get("depends_on", "")):
         dep_slug = dep[len("comp-"):] if dep.startswith("comp-") else dep
-        dep_mod = dep_slug.replace("-", "_")
-        fm = _frontmatter(repo_root / "specs" / "components" / dep_slug / "component.md")
-        if _scalar(fm, "sealed") == "true":
-            dep_dir = repo_root / _scalar(fm, "source_path")
+        dep_module = dep_slug.replace("-", "_")
+        dep_fm = _frontmatter(repo_root / "specs" / "components" / dep_slug / "component.md")
+        if dep_fm.get("sealed", "").lower() == "true":
+            dep_dir = repo_root / dep_fm.get("source_path", "").strip("\"'")
         else:
             dep_dir = repo_root / "gen" / dep_slug
         if not dep_dir.is_dir():
             continue
-        names = sorted(_uses(code_dir, dep_slug, dep_mod))
-        if not names:
+        uses = _uses(parsed, dep_slug, dep_module)
+        proc = _run(
+            [interpreter, "-c", _DEP_SCRIPT, dep_module, json.dumps(sorted(uses))],
+            dep_dir,
+            _TIMEOUT,
+        )
+        if proc is None or proc.returncode != 0:
             continue
-        try:
-            proc = subprocess.run(
-                [interpreter, "-c", _DEP_SCRIPT, dep_mod, json.dumps(names)],
-                capture_output=True, text=True, timeout=_TIMEOUT, env=_env(dep_dir),
-            )
-        except subprocess.TimeoutExpired:
-            continue
-        if proc.returncode != 0:
-            continue
-        has = json.loads(_last_line(proc.stdout))
-        doc = _documented_text(repo_root, dep_slug)
-        for name, present in zip(names, has):
-            if not present:
-                findings.append({
-                    "kind": "dependency_name",
-                    "message": f"{dep_slug} has no {name}, which the candidate uses",
-                })
-            elif doc is not None and not re.search(r"\b" + re.escape(name) + r"\b", doc):
-                findings.append({
-                    "kind": "dependency_undocumented",
-                    "message": f"{dep_slug} does not document {name}, which the candidate uses",
-                })
+        missing = set(json.loads(_last_line(proc.stdout)))
+        docs = _interface_docs(dep_slug, repo_root, tool_root)
+        for name in sorted(uses):
+            rel, line = uses[name]
+            where = f"which the candidate uses at {rel}:{line}"
+            if name in missing:
+                findings.append(
+                    _finding("dependency_name", f"{dep_slug} has no {name}, {where}")
+                )
+            elif docs is not None and not re.search(rf"\b{re.escape(name)}\b", docs):
+                findings.append(
+                    _finding(
+                        "dependency_undocumented",
+                        f"{dep_slug} does not document {name}, {where}",
+                    )
+                )
     return findings
 
 
-def _cli_findings(repo_root: Path, slug: str, module: str, code_dir: Path, interpreter) -> list:
-    lib = repo_root / "specs" / "components" / slug / "interface" / "library.md"
-    if not lib.is_file():
-        return []
-    implements = any(
-        ln.startswith("Implements:") and "specs/architecture/cli-conventions.md" in ln
-        for ln in lib.read_text(encoding="utf-8").splitlines()
+def _implements_cli(library_md: Path) -> bool:
+    if not library_md.is_file():
+        return False
+    return any(
+        line.startswith("Implements:") and "specs/architecture/cli-conventions.md" in line
+        for line in library_md.read_text(encoding="utf-8").splitlines()
     )
-    if not implements:
-        return []
-    code = f'import sys, {module}; sys.exit({module}.main(["--hotdocs-smoke-unknown"]))'
-    try:
-        proc = subprocess.run(
-            [interpreter, "-c", code],
-            capture_output=True, text=True, timeout=_TIMEOUT, env=_env(code_dir),
-        )
-    except subprocess.TimeoutExpired:
-        return [{"kind": "cli_usage", "message": "timeout"}]
+
+
+def _check_cli(module: str, code_dir: Path, interpreter: str) -> list:
+    code = (
+        f"import sys, {module}; "
+        f"sys.exit({module}.main(['--hotdocs-smoke-unknown']))"
+    )
+    proc = _run([interpreter, "-c", code], code_dir, _TIMEOUT)
+    if proc is None:
+        return [_finding("cli_usage", "timeout")]
     parts = []
     if proc.returncode != 2:
         parts.append(f"exit {proc.returncode}")
-    lines = proc.stderr.splitlines()
-    if not (lines and lines[0].startswith("usage error: ")):
+    if not (proc.stderr.splitlines() or [""])[0].startswith("usage error: "):
         parts.append("no usage error line")
     if "Traceback" in proc.stderr:
         parts.append("traceback")
-    if parts:
-        return [{"kind": "cli_usage", "message": ", ".join(parts)}]
-    return []
+    return [_finding("cli_usage", ", ".join(parts))] if parts else []
 
 
-def _stated_names(text: str) -> list:
-    lines = text.splitlines()
-    start = next((i for i, ln in enumerate(lines) if ln.startswith("```")), None)
-    if start is None:
-        return []
-    names = []
-    for ln in lines[start + 1:]:
-        if ln.startswith("```"):
-            break
-        if not ln.strip():
-            continue
-        tokens = ln.split("(", 1)[0].split()
-        if tokens:
-            names.append(tokens[-1])
-    return names
-
-
-def _asset_findings(repo_root: Path, slug: str, code_dir: Path, assets: list) -> list:
+def _check_assets(slug, repo_root, tool_root, code_dir, comp_fm) -> list:
     findings = []
     provisioned = {}
-    for item in assets:
+    for item in _inline_list(comp_fm.get("assets", "")):
         kind, _, path = item.partition(":")
-        kind, path = kind.strip(), path.strip()
-
-        def err(message):
-            findings.append({"kind": "asset_error", "message": message})
-
-        adapter = _adapter_path(repo_root, kind)
+        adapter = _adapter(kind, repo_root, tool_root)
         if adapter is None:
-            err(f"unknown asset kind: {kind}")
+            findings.append(_finding("asset_error", f"unknown asset kind: {kind}"))
             continue
         if kind not in provisioned:
-            provisioned[kind] = _provision(repo_root, kind, adapter)
-        ok, reason, _ = provisioned[kind]
-        if not ok:
-            err(f"{path}: {reason}")
+            provisioned[kind] = _provision(adapter, repo_root, _TIMEOUT)
+        data, err = provisioned[kind]
+        if err is not None or not data["ok"]:
+            reason = err if err is not None else data["reason"]
+            findings.append(_finding("asset_error", f"{path}: {reason}"))
             continue
         asset_file = code_dir / path
         if not asset_file.is_file():
-            err(f"{path}: no such asset file")
+            findings.append(_finding("asset_error", f"{path}: no such asset file"))
             continue
         file_name = path.rsplit("/", 1)[-1]
-        iface = repo_root / "specs" / "components" / slug / "interface" / "assets" / f"{file_name}.md"
+        iface = (
+            repo_root / "specs" / "components" / slug / "interface" / "assets" / f"{file_name}.md"
+        )
         if not iface.is_file():
-            err(f"{path}: no interface file interface/assets/{file_name}.md")
+            findings.append(
+                _finding(
+                    "asset_error",
+                    f"{path}: no interface file interface/assets/{file_name}.md",
+                )
+            )
             continue
-        provided, failure = _run_adapter(adapter, "surface", asset_file, _TIMEOUT)
-        if failure is not None:
-            err(f"{path}: surface failed: {failure}")
+        proc = _run(
+            [sys.executable, "-c", _ADAPTER_SCRIPT, str(adapter), "surface", str(asset_file)],
+            adapter.parent,
+            _TIMEOUT,
+        )
+        if proc is None:
+            findings.append(_finding("asset_error", f"{path}: surface failed: timeout"))
             continue
-        provided = set(provided)
-        for name in sorted(set(_stated_names(iface.read_text(encoding="utf-8")))):
-            if name not in provided:
-                findings.append({
-                    "kind": "asset_name_missing",
-                    "message": f"{path} has no {name}, which its interface states",
-                })
+        if proc.returncode != 0:
+            findings.append(
+                _finding(
+                    "asset_error",
+                    f"{path}: surface failed: {_last_line(proc.stderr)}",
+                )
+            )
+            continue
+        provided = set(json.loads(_last_line(proc.stdout)))
+        stated = _stated_names(iface.read_text(encoding="utf-8"))
+        for name in sorted(stated - provided):
+            findings.append(
+                _finding(
+                    "asset_name_missing",
+                    f"{path} has no {name}, which its interface states",
+                )
+            )
     return findings
 
 
-def check_surface(component_id: str, repo_root: Path, code_dir: Path | None = None) -> SurfaceReport:
+def check_surface(
+    component_id: str, repo_root: Path, code_dir: Path | None = None
+) -> SurfaceReport:
     repo_root = Path(repo_root)
     slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
     module = slug.replace("-", "_")
     code_dir = Path(code_dir) if code_dir is not None else repo_root / "gen" / slug
+    tool_root = _tool_root()
 
-    # R-SURF-006: environment
-    adapter = _adapter_path(repo_root, "python")
+    adapter = _adapter("python", repo_root, tool_root)
     if adapter is None:
-        return SurfaceReport(False, [{"kind": "environment", "message": "unknown asset kind: python"}])
-    ok, reason, interpreter = _provision(repo_root, "python", adapter)
-    if not ok:
-        return SurfaceReport(False, [{"kind": "environment", "message": reason}])
+        return _report([_finding("environment", "unknown asset kind: python")])
+    data, err = _provision(adapter, repo_root, _PROVISION_TIMEOUT)
+    if err is not None:
+        return _report([_finding("environment", f"python environment: {err}")])
+    if not data["ok"]:
+        return _report([_finding("environment", data["reason"])])
+    interpreter = data["interpreter"]
 
-    # R-SURF-001: import
-    try:
-        proc = subprocess.run(
-            [interpreter, "-c", f"import {module}"],
-            capture_output=True, text=True, timeout=_TIMEOUT, env=_env(code_dir),
-        )
-        import_error = _last_line(proc.stderr) if proc.returncode != 0 else None
-    except subprocess.TimeoutExpired:
-        import_error = "timeout"
-    if import_error is not None:
-        return SurfaceReport(False, [{"kind": "import_error", "message": import_error}])
+    proc = _run([interpreter, "-c", f"import {module}"], code_dir, _TIMEOUT)
+    if proc is None:
+        return _report([_finding("import_error", "timeout")])
+    if proc.returncode != 0:
+        return _report([_finding("import_error", _last_line(proc.stderr))])
 
-    fm = _frontmatter(repo_root / "specs" / "components" / slug / "component.md")
-    findings = []
-    # R-SURF-002 / R-SURF-007
-    findings += _dependency_findings(repo_root, code_dir, _inline_list(fm, "depends_on"), interpreter)
-    # R-SURF-003
-    findings += _cli_findings(repo_root, slug, module, code_dir, interpreter)
-    # R-SURF-005
-    findings += _asset_findings(repo_root, slug, code_dir, _inline_list(fm, "assets"))
+    comp_dir = repo_root / "specs" / "components" / slug
+    comp_fm = _frontmatter(comp_dir / "component.md")
 
-    return SurfaceReport(not findings, findings)
+    findings = _check_dependencies(
+        _parsed_files(code_dir), repo_root, tool_root, comp_fm, interpreter
+    )
+    if _implements_cli(comp_dir / "interface" / "library.md"):
+        findings.extend(_check_cli(module, code_dir, interpreter))
+    findings.extend(_check_assets(slug, repo_root, tool_root, code_dir, comp_fm))
+    return _report(findings)

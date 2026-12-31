@@ -1,8 +1,7 @@
-"""Spec Bundle Assembler.
+"""Spec Bundle Assembler: assembles a component's generation input.
 
-Assembles one component's generation input (``SpecBundle``) and one
-acceptance criterion's test-authoring input (``CriterionBundle``) from the
-spec corpus at ``repo_root``.
+One assembly implementation, shared by canonical generation and hint-mode
+previews (`SpecBundle`), and by test authoring (`CriterionBundle`).
 """
 
 from __future__ import annotations
@@ -12,64 +11,62 @@ import hashlib
 import importlib.util
 import inspect
 import json
-import os
 import re
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
-import duckdb
-
-_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_BACKTICKED = re.compile(r"`([^`]+)`")
-_TARGET_CUT = {"Rationale", "Open questions", "Change log"}
-_CORPUS_WIDE = ("specs/glossary.md", "SPEC_GUIDELINES.md")
-_USAGE = (
+_DROPPED = ("Rationale", "Open questions", "Change log")
+_IDENT = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*")
+_TICKED = re.compile(r"`([^`]+)`")
+USAGE = (
     "usage: hotdocs assemble <component-id> [--mode=cold|hint] "
     "[--repo-root=<dir>] [--format=json|text]"
 )
-_CHOICES = {"--mode": ("cold", "hint"), "--format": ("json", "text"), "--repo-root": None}
 
 
 class PreconditionFailure(Exception):
-    """Assembly refused; its str is the message the requirement gives."""
+    """Raised for every refusal the requirements name."""
 
 
-class _UnknownComponent(LookupError):
-    pass
+class _UnknownComponent(KeyError):
+    """The component id names no component of the corpus."""
 
 
-class _ReadOnlyMapping(Mapping):
+class _BundleMapping:
     def __getitem__(self, key):
-        if key in self.__dataclass_fields__:
-            return getattr(self, key)
-        raise KeyError(key)
+        if key not in {f.name for f in dataclasses.fields(self)}:
+            raise KeyError(key)
+        return getattr(self, key)
 
-    def __iter__(self):
-        return iter(self.__dataclass_fields__)
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
-    def __len__(self):
-        return len(self.__dataclass_fields__)
 
-
-@dataclasses.dataclass
-class SpecBundle(_ReadOnlyMapping):
+@dataclass
+class SpecBundle(_BundleMapping):
     component_id: str
     spec_bundle_hash: str
     spec: str
     interface: str
     constraints: str
-    dependency_interfaces: dict = dataclasses.field(default_factory=dict)
-    dependency_context: dict = dataclasses.field(default_factory=dict)
-    dependency_usage: dict = dataclasses.field(default_factory=dict)
-    vars: dict = dataclasses.field(default_factory=dict)
+    dependency_interfaces: dict = field(default_factory=dict)
+    dependency_context: dict = field(default_factory=dict)
+    dependency_usage: dict = field(default_factory=dict)
+    vars: dict = field(default_factory=dict)
     glossary: str = ""
     hint_code: dict | None = None
-    spec_bundle_parts: dict = dataclasses.field(default_factory=dict)
+    spec_bundle_parts: dict = field(default_factory=dict)
+    indirect_code: dict = field(default_factory=dict)
+    testing_hash: str = ""
 
 
-@dataclasses.dataclass
-class CriterionBundle(_ReadOnlyMapping):
+@dataclass
+class CriterionBundle(_BundleMapping):
     component_id: str
     criterion_id: str
     covers: str
@@ -77,542 +74,609 @@ class CriterionBundle(_ReadOnlyMapping):
     requirement_text: str
     interface: str
     glossary: str
-    dependency_interfaces: dict = dataclasses.field(default_factory=dict)
+    dependency_interfaces: dict = field(default_factory=dict)
     testing: str = ""
-    fixtures: dict = dataclasses.field(default_factory=dict)
+    fixtures: dict = field(default_factory=dict)
 
 
-# ---------------------------------------------------------------- helpers
+# --------------------------------------------------------------------------
+# helpers
 
 
-def _g(obj, name, default=None):
-    if isinstance(obj, dict):
+def _get(obj, name, default=None):
+    if isinstance(obj, Mapping):
         return obj.get(name, default)
     return getattr(obj, name, default)
 
 
-def _body(doc):
-    return _g(doc, "body") or ""
+def _unquote(text):
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        return text[1:-1]
+    return text
 
 
-def _fm(component):
-    return _g(_g(component, "root"), "frontmatter") or {}
+def _frontmatter(comp):
+    return _get(_get(comp, "root"), "frontmatter") or {}
 
 
-def _items(frontmatter, key):
-    values = _g(frontmatter, key) or []
-    cleaned = (str(v).strip().strip("'\"").strip() for v in values)
-    return [v for v in cleaned if v]
+def _list(fm, key):
+    return [_unquote(str(item).strip()) for item in (_get(fm, key) or [])]
 
 
 def _join(texts):
-    return "\n\n".join(t for t in (x.strip() for x in texts) if t)
+    return "\n\n".join(t.strip() for t in texts if t.strip())
 
 
-def _cut(data, drop):
+def _read_text(path):
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _cut(text, keep):
     out = []
-    skipping = False
-    for line in data.splitlines(keepends=True):
-        if line.startswith(b"## "):
-            skipping = drop(line[3:].decode("utf-8", "replace").strip())
-        if not skipping:
+    keeping = True
+    for line in text.splitlines(keepends=True):
+        if line.startswith("## "):
+            keeping = keep(line[3:].strip())
+        if keeping:
             out.append(line)
-    return b"".join(out)
+    return "".join(out)
 
 
-def _drop_target(name):
-    return name in _TARGET_CUT
-
-
-def _drop_dependency(name):
-    return name != "Purpose"
-
-
-def _rel(path, base):
-    return path.relative_to(base).as_posix()
-
-
-def _md_files(directory):
-    return sorted(p for p in directory.rglob("*.md") if p.is_file())
-
-
-def _code_files(directory):
-    return sorted(
-        p
-        for p in directory.rglob("*")
-        if p.is_file()
-        and not p.name.startswith(".")
-        and "__pycache__" not in p.relative_to(directory).parts
-    )
-
-
-def _add(parts, key, path, drop=None):
-    if path.is_file():
-        data = path.read_bytes()
-        parts[key] = _cut(data, drop) if drop else data
-
-
-def _digest(mode, parts):
-    h = hashlib.sha256(mode.encode("utf-8") + b"\0")
-    for key in sorted(parts):
-        h.update(key.encode("utf-8") + b"\0" + parts[key] + b"\0")
+def _digest(mode, items):
+    h = hashlib.sha256()
+    h.update(mode.encode("utf-8") + b"\0")
+    for path in sorted(items):
+        h.update(path.encode("utf-8") + b"\0" + items[path] + b"\0")
     return "sha256:" + h.hexdigest()
 
 
-def _code_dir(component, slug):
-    source = _g(_fm(component), "source_path")
-    return source.rstrip("/") if source else f"gen/{slug}"
+def _add_file(out, root, rel, prefix=""):
+    path = root / rel
+    if path.is_file():
+        out[prefix + rel] = path.read_bytes()
 
 
-# ---------------------------------------------------------------- loading
+def _add_tree(out, root, rel_dir, pattern, prefix=""):
+    for path in sorted((root / rel_dir).rglob(pattern)):
+        if path.is_file():
+            out[prefix + path.relative_to(root).as_posix()] = path.read_bytes()
+
+
+def _code_files(root, rel_dir, prefix):
+    out = {}
+    directory = root / rel_dir
+    for path in sorted(directory.rglob("*")):
+        rel = path.relative_to(directory)
+        if path.is_file() and not path.name.startswith(".") and "__pycache__" not in rel.parts:
+            out[prefix + path.relative_to(root).as_posix()] = path.read_bytes()
+    return out
+
+
+def _interface_text(comp, root, slug):
+    data = _get(comp, "interface_data") or {}
+    guarantees = _get(comp, "interface_guarantees") or {}
+    bodies = [
+        _get(_get(comp, "interface_cli"), "body") or "",
+        _get(_get(comp, "interface_library"), "body") or "",
+    ]
+    bodies += [_get(data[k], "body") or "" for k in sorted(data)]
+    bodies += [_get(guarantees[k], "body") or "" for k in sorted(guarantees)]
+    assets = root / "specs" / "components" / slug / "interface" / "assets"
+    bodies += [p.read_text(encoding="utf-8") for p in sorted(assets.glob("*.md")) if p.is_file()]
+    return _join(bodies)
 
 
 def _tool_root():
-    here = Path(os.path.abspath(__file__))
-    return next(p for p in here.parents if p.name == "gen").parent
+    for parent in Path(__file__).resolve().parents:
+        if parent.name == "gen":
+            return parent.parent
+    return None
 
 
-def _exec_module(name, path, package_dir=None):
-    kwargs = {"submodule_search_locations": [str(package_dir)]} if package_dir else {}
-    spec = importlib.util.spec_from_file_location(name, path, **kwargs)
+def _module_location(directory, module):
+    package = directory / module
+    if (package / "__init__.py").is_file():
+        return package
+    single = directory / f"{module}.py"
+    if single.is_file():
+        return single
+    return None
+
+
+def _load_path(name, location):
+    location = Path(location)
+    for key in [k for k in sys.modules if k.startswith(name + ".")]:
+        del sys.modules[key]
+    if location.is_dir():
+        spec = importlib.util.spec_from_file_location(
+            name, location / "__init__.py", submodule_search_locations=[str(location)]
+        )
+    else:
+        spec = importlib.util.spec_from_file_location(name, location)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _module_file(directory, module):
-    package = directory / module / "__init__.py"
-    if package.is_file():
-        return package
-    flat = directory / f"{module}.py"
-    return flat if flat.is_file() else None
-
-
-def _load_path(module, path):
-    return _exec_module(module, path, path.parent if path.name == "__init__.py" else None)
-
-
-def _load_from(directory, module):
-    return _load_path(module, _module_file(directory, module))
-
-
-def _load_dep(root, slug, module):
-    directory = root / "gen" / slug
+def _load_dependency(repo_root, slug):
+    module = slug.replace("-", "_")
+    directory = repo_root / "gen" / slug
     if not directory.is_dir():
         directory = _tool_root() / "gen" / slug
-    return _load_from(directory, module)
+    return _load_path(module, _module_location(directory, module))
 
 
-def _adapter(root, prefix, name, unknown):
-    module = f"{prefix}_{name.replace('-', '_')}"
-    rel = f"gen/{prefix}-{name}/{module}.py"
-    path = root / rel
-    if not path.is_file():
-        path = _tool_root() / rel
-        if not path.is_file():
-            raise PreconditionFailure(f"{unknown}: {name}")
-    return name, rel, path.read_bytes(), _exec_module(module, path)
-
-
-# ---------------------------------------------------------------- usage cards
-
-
-def _card_header(module, shown):
-    return f"Importable as: `{module}` (module path `{shown}`)."
-
-
-def _card(mod, module, shown):
-    lines = [_card_header(module, shown)]
-    own = mod.__name__
-    for name in sorted(mod.__dict__):
-        obj = mod.__dict__[name]
-        origin = getattr(obj, "__module__", None) or ""
-        if (
-            name.startswith("_")
-            or not (inspect.isfunction(obj) or inspect.isclass(obj))
-            or not (origin == own or origin.startswith(own + "."))
-        ):
+def _card(module_name, directory, location, load_name):
+    lines = [f"Importable as: `{module_name}` (module path `{directory}`)."]
+    try:
+        module = _load_path(load_name, location)
+    except Exception:
+        return lines[0]
+    own = module.__name__
+    for name, obj in sorted(vars(module).items()):
+        if name.startswith("_"):
+            continue
+        if not (inspect.isfunction(obj) or inspect.isclass(obj)):
+            continue
+        owner = getattr(obj, "__module__", "") or ""
+        if owner != own and not owner.startswith(own + "."):
             continue
         try:
             signature = str(inspect.signature(obj))
-        except (TypeError, ValueError):
+        except Exception:
             continue
-        doc = (obj.__doc__ or "").strip().splitlines()
-        lines.append(f"- `{name}{signature}`" + (f" -- {doc[0].strip()}" if doc else ""))
+        line = f"- `{name}{signature}`"
+        doc = (obj.__doc__ or "").strip()
+        if doc:
+            line += " -- " + doc.splitlines()[0].strip()
+        lines.append(line)
     return "\n".join(lines)
 
 
-def _upstream_card(base, name, slug):
-    module = f"{name.replace('-', '_')}__{slug.replace('-', '_')}"
-    shown = f"gen/{name}--{slug}/"
-    saved = sys.dont_write_bytecode
+def _upstream_card(name, slug, root):
+    slug_ = slug.replace("-", "_")
+    module = f"{name.replace('-', '_')}__{slug_}"
+    old = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
-        return _card(_load_from(base / "gen" / slug, slug.replace("-", "_")), module, shown)
-    except Exception:
-        return _card_header(module, shown)
+        return _card(module, f"gen/{name}--{slug}/", _module_location(root / "gen" / slug, slug_), module)
     finally:
-        sys.dont_write_bytecode = saved
+        sys.dont_write_bytecode = old
 
 
-# ---------------------------------------------------------------- preconditions
+def _blocks(file, slugs):
+    if not file:
+        return True
+    file = str(file)
+    return (
+        file in ("specs/glossary.md", "SPEC_GUIDELINES.md")
+        or file.startswith("specs/architecture/")
+        or any(file.startswith(f"specs/components/{s}/") for s in slugs)
+    )
 
 
-def _closure(components, slug):
-    seen, todo = [], [slug]
-    while todo:
-        current = todo.pop()
-        if current not in seen:
-            seen.append(current)
-            todo += [
-                d.removeprefix("comp-")
-                for d in _items(_fm(components.get(current)), "depends_on")
-                if ":" not in d
-            ]
-    return seen
+def _header(bundle):
+    payload = json.dumps(
+        {k: bundle[k] for k in ("criterion_text", "requirement_text", "interface", "glossary", "testing")},
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return "# hotdocs-criterion: sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _check_lint(linter, root, components, slug):
-    prefixes = tuple(f"specs/components/{s}/" for s in _closure(components, slug))
-    prefixes += ("specs/architecture/",)
-    report = linter.lint(None, root)
-    blocking = []
-    for finding in _g(report, "findings"):
-        file = _g(finding, "file")
-        if _g(finding, "severity") == "fail" and (
-            not file or file in _CORPUS_WIDE or str(file).startswith(prefixes)
-        ):
-            blocking.append(finding)
-    if blocking:
-        first = blocking[0]
-        message = (
-            f"corpus is not lint-clean: {_g(first, 'file')}:{_g(first, 'line')}: "
-            f"{_g(first, 'rule_id')}: {_g(first, 'message')}"
-        )
-        if len(blocking) > 1:
-            message += f" (and {len(blocking) - 1} more)"
-        raise PreconditionFailure(message)
+# --------------------------------------------------------------------------
+# one call's state
 
 
-def _resolve_upstreams(root, linter, depends_on):
-    qualified = [d for d in depends_on if ":" in d]
-    if not qualified:
-        return {}
-    uplink = _load_dep(root, "upstream-linker", "upstream_linker")
-    try:
-        resolved = uplink.resolve(root)
-    except Exception as exc:
-        raise PreconditionFailure(str(exc)) from exc
-    corpora, found = {}, {}
-    for qid in qualified:
-        name, comp_id = qid.split(":", 1)
-        slug = comp_id.removeprefix("comp-")
-        entry = _g(resolved, name)
-        if entry is None:
-            raise PreconditionFailure(f"{qid}: hotdocs.toml declares no upstream {name}")
-        base = Path(_g(entry, "root"))
-        if not (base / "specs" / "components" / slug / "component.md").is_file():
-            raise PreconditionFailure(f"{qid}: upstream {name} has no component comp-{slug}")
-        if name not in corpora:
-            corpora[name] = linter.load_corpus(base)
-        found[qid] = (name, slug, base, corpora[name])
-    return found
-
-
-# ---------------------------------------------------------------- assembly state
-
-
-def _interface_docs(component, home):
-    docs = [_body(_g(component, "interface_cli")), _body(_g(component, "interface_library"))]
-    data = _g(component, "interface_data")
-    docs += [_body(data[k]) for k in sorted(data)]
-    guarantees = _g(component, "interface_guarantees")
-    docs += [_body(guarantees[k]) for k in sorted(guarantees)]
-    docs += [p.read_text(encoding="utf-8").strip() for p in sorted((home / "interface" / "assets").glob("*.md"))]
-    return docs
-
-
-def _owners(corpus):
-    owners = {}
-    for slug, component in _g(corpus, "components").items():
-        for stem, doc in _g(component, "interface_data").items():
-            owners.setdefault(stem, []).append((f"comp-{slug}", doc))
-    return owners
-
-
-class _Assembly:
+class _Context:
     def __init__(self, component_id, repo_root):
-        self.root = Path(repo_root)
-        linter = _load_dep(self.root, "spec-linter", "spec_linter")
-        gqe = _load_dep(self.root, "graph-query-engine", "graph_query_engine")
-        self.corpus = linter.load_corpus(self.root)
-        components = _g(self.corpus, "components")
+        self.component_id = component_id
+        self.repo_root = Path(repo_root)
         self.slug = component_id.removeprefix("comp-")
-        if self.slug not in components:
+        self._deps = {}
+        self._indexes = {}
+        self._covers = None
+        self.adapter_files = {}
+        self.linter = _load_dependency(self.repo_root, "spec-linter")
+        self.corpus = self.linter.load_corpus(self.repo_root)
+        self.components = _get(self.corpus, "components") or {}
+        if self.slug not in self.components:
             raise _UnknownComponent(component_id)
-        _check_lint(linter, self.root, components, self.slug)
-        self.component = components[self.slug]
-        self.fm = _fm(self.component)
-        self.home = self.root / "specs" / "components" / self.slug
-        self.depends_on = _items(self.fm, "depends_on")
-        self.upstreams = _resolve_upstreams(self.root, linter, self.depends_on)
-        self.graph = duckdb.connect()
-        gqe.load_views(self.graph, self.root)
-        kinds = sorted({i.split(":", 1)[0].strip() for i in _items(self.fm, "assets")})
-        self.kinds = [_adapter(self.root, "kind", k, "unknown asset kind") for k in kinds]
-        drivers = sorted(set(_items(self.fm, "drivers")))
-        self.drivers = [_adapter(self.root, "driver", d, "unknown test driver") for d in drivers]
+        self.comp = self.components[self.slug]
+        fm = _frontmatter(self.comp)
+        self.deps = _list(fm, "depends_on")
+        self.context_interfaces = _list(fm, "context_interfaces")
+        self._check_lint()
+        self._resolve_upstreams()
 
-    def _required(self, path, label):
-        target = self.root / path
-        if not target.is_file():
-            raise PreconditionFailure(f"{label}: {path} does not exist")
-        return target
+        self.kinds = []
+        for kind in sorted({a.split(":", 1)[0].strip() for a in _list(fm, "assets")}):
+            guide = self._adapter("kind", kind, f"unknown asset kind: {kind}").guidance()
+            self.kinds.append((kind, _get(guide, "generator").strip(), _get(guide, "test_author").strip()))
+        self.drivers = []
+        for name in sorted(set(_list(fm, "drivers"))):
+            guide = self._adapter("driver", name, f"unknown test driver: {name}").guidance()
+            self.drivers.append((name, _get(guide, "test_author").strip()))
 
-    def implements(self):
-        found = []
-        for line in _body(_g(self.component, "interface_library")).splitlines():
+        root = self.repo_root
+        self.implements = []
+        library = _get(_get(self.comp, "interface_library"), "body") or ""
+        for line in library.splitlines():
             if line.startswith("Implements:"):
-                found += [(p, self._required(p, "Implements")) for p in _BACKTICKED.findall(line)]
-        return found
-
-    def interface(self, implements):
-        return _join(_interface_docs(self.component, self.home)) + "".join(
-            f"\n\n## Implements: {path}\n\n{p.read_text(encoding='utf-8')}" for path, p in implements
+                for path in _TICKED.findall(line):
+                    if not (root / path).is_file():
+                        raise PreconditionFailure(f"Implements: {path} does not exist")
+                    self.implements.append((path, (root / path).read_text(encoding="utf-8")))
+        self.interface = _interface_text(self.comp, root, self.slug) + "".join(
+            f"\n\n## Implements: {path}\n\n{text}" for path, text in self.implements
         )
 
-    def glossary(self):
-        path = self.root / "specs" / "glossary.md"
-        return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+        self.testing_text = _read_text(root / f"specs/components/{self.slug}/testing.md")
+        first = (self.testing_text.splitlines() or [""])[0]
+        self.uses = []
+        for path in _TICKED.findall(first) if first.startswith("Uses:") else []:
+            if not (root / path).is_file():
+                raise PreconditionFailure(f"Uses: {path} does not exist")
+            self.uses.append((path, (root / path).read_text(encoding="utf-8")))
 
-    def fixtures(self):
-        directory = self.home / "acceptance" / "fixtures"
-        return sorted(p for p in directory.glob("*.py") if p.is_file())
+        fixtures_dir = root / "specs" / "components" / self.slug / "acceptance" / "fixtures"
+        self.fixtures = [
+            (p.stem, p.read_text(encoding="utf-8")) for p in sorted(fixtures_dir.glob("*.py")) if p.is_file()
+        ]
+        self.testing = (
+            self.testing_text
+            + "".join(f"\n## Uses: {path}\n\n{doc}" for path, doc in self.uses)
+            + "".join(f"\n## Asset kind: {kind}\n\n{ta}" for kind, _gen, ta in self.kinds)
+            + "".join(f"\n## Test driver: {name}\n\n{ta}" for name, ta in self.drivers)
+            + "".join(
+                f"\n## Fixture: hotdocs_fixtures.{name}\n\nImport it; never copy it.\n\n{src}"
+                for name, src in self.fixtures
+            )
+        )
+        self.glossary = _read_text(root / "specs" / "glossary.md").strip()
 
-    def dependency(self, dep_id):
-        """Return (interface text, hash entries) for one dependency."""
+    # -- preconditions
+
+    def _closure(self):
+        seen, stack = [], [self.slug]
+        while stack:
+            slug = stack.pop()
+            if slug not in seen:
+                seen.append(slug)
+                stack += [
+                    d.removeprefix("comp-")
+                    for d in _list(_frontmatter(self.components.get(slug)), "depends_on")
+                    if ":" not in d
+                ]
+        return seen
+
+    def _check_lint(self):
+        slugs = self._closure()
+        report = self.linter.lint(None, self.repo_root)
+        blocking = [
+            f
+            for f in (_get(report, "findings") or [])
+            if _get(f, "severity") == "fail" and _blocks(_get(f, "file"), slugs)
+        ]
+        if blocking:
+            first = blocking[0]
+            message = (
+                f"corpus is not lint-clean: {_get(first, 'file')}:{_get(first, 'line')}: "
+                f"{_get(first, 'rule_id')}: {_get(first, 'message')}"
+            )
+            if len(blocking) > 1:
+                message += f" (and {len(blocking) - 1} more)"
+            raise PreconditionFailure(message)
+
+    def _resolve_upstreams(self):
+        self.upstream_roots = {}
+        self.upstream_corpora = {}
+        qualified = [d for d in self.deps if ":" in d]
+        if not qualified:
+            return
+        linker = _load_dependency(self.repo_root, "upstream-linker")
+        try:
+            resolved = linker.resolve(self.repo_root)
+        except Exception as exc:
+            raise PreconditionFailure(str(exc)) from exc
+        for qid in qualified:
+            name, _, rest = qid.partition(":")
+            slug = rest.removeprefix("comp-")
+            entry = _get(resolved, name)
+            if entry is None:
+                raise PreconditionFailure(f"{qid}: hotdocs.toml declares no upstream {name}")
+            root = Path(_get(entry, "root"))
+            if not (root / "specs" / "components" / slug / "component.md").is_file():
+                raise PreconditionFailure(f"{qid}: upstream {name} has no component comp-{slug}")
+            if name not in self.upstream_corpora:
+                self.upstream_roots[name] = root
+                self.upstream_corpora[name] = self.linter.load_corpus(root)
+
+    def _adapter(self, family, name, message):
+        module = f"{family}_{name.replace('-', '_')}"
+        rel = f"gen/{family}-{name}/{module}.py"
+        path = self.repo_root / rel
+        if not path.is_file():
+            path = _tool_root() / rel
+        if not path.is_file():
+            raise PreconditionFailure(message)
+        self.adapter_files[rel] = path.read_bytes()
+        return _load_path(module, path)
+
+    # -- dependencies
+
+    def _type_index(self, root, components):
+        key = str(root)
+        if key not in self._indexes:
+            index = {}
+            for name in sorted(components):
+                for type_name in _get(components[name], "interface_data") or {}:
+                    index.setdefault(type_name, []).append(name)
+            self._indexes[key] = index
+        return self._indexes[key]
+
+    def _dep(self, dep_id):
+        if dep_id in self._deps:
+            return self._deps[dep_id]
         if ":" in dep_id:
-            name, slug, base, corpus = self.upstreams[dep_id]
+            name, _, rest = dep_id.partition(":")
+            slug = rest.removeprefix("comp-")
+            root = self.upstream_roots[name]
+            corpus = self.upstream_corpora[name]
             prefix = f"upstream/{name}/"
+            code_rel = f"gen/{slug}/"
+            usage = _upstream_card(name, slug, root)
         else:
-            slug, base, corpus, prefix = dep_id.removeprefix("comp-"), self.root, self.corpus, ""
-        component = _g(corpus, "components")[slug]
-        code = f"gen/{slug}" if prefix else _code_dir(component, slug)
-        home = base / "specs" / "components" / slug
-        docs = _interface_docs(component, home)
-        names = sorted(set(_IDENT.findall(_join(docs))) - set(_g(component, "interface_data")))
-        owners = _owners(corpus)
-        entries = [(prefix + f"specs/components/{slug}/component.md", home / "component.md", _drop_dependency, False)]
-        entries += [(prefix + _rel(p, base), p, None, False) for p in _md_files(home / "interface")]
-        for type_name in names:
-            found = owners.get(type_name, [])
-            if len(found) == 1:
-                owner, doc = found[0]
-                docs.append(f"## Type: {type_name} (owned by {owner})\n\n{_body(doc)}")
-                rel = _g(doc, "rel_path")
-                entries.append((prefix + rel, base / rel, None, False))
-        code_dir = base / code
-        entries += [(prefix + _rel(p, base), p, None, True) for p in _code_files(code_dir)]
-        return _join(docs), entries
+            slug = dep_id.removeprefix("comp-")
+            root = self.repo_root
+            corpus = self.corpus
+            prefix = ""
+            source = _get(_frontmatter(self.components[slug]), "source_path")
+            code_rel = (str(source).rstrip("/") + "/") if source else f"gen/{slug}/"
+            module = slug.replace("-", "_")
+            location = _module_location(root / code_rel, module)
+            usage = _card(module, code_rel, location, module) if location else ""
+        components = _get(corpus, "components") or {}
+        comp = components[slug]
+        own = _interface_text(comp, root, slug)
+        owned = set(_get(comp, "interface_data") or {})
+        index = self._type_index(root, components)
+        cm_rel = f"specs/components/{slug}/component.md"
+        spec_files = {
+            prefix + cm_rel: _cut((root / cm_rel).read_bytes().decode("utf-8"), lambda n: n == "Purpose").encode(
+                "utf-8"
+            )
+        }
+        _add_tree(spec_files, root, f"specs/components/{slug}/interface", "*.md", prefix)
+        text = own
+        for type_name in sorted(set(_IDENT.findall(own)) - owned):
+            owners = index.get(type_name, [])
+            if len(owners) == 1:
+                owner = owners[0]
+                type_doc = (_get(components[owner], "interface_data") or {})[type_name]
+                text += f"\n\n## Type: {type_name} (owned by comp-{owner})\n\n" + (
+                    _get(type_doc, "body") or ""
+                ).strip()
+                _add_file(spec_files, root, f"specs/components/{owner}/interface/data/{type_name}.md", prefix)
+        row = _get(corpus, "graph").execute(
+            "SELECT purpose FROM component_context WHERE component_id = ?", ["comp-" + slug]
+        ).fetchone()
+        purpose = ((row or [None])[0] or "").strip()
+        entry = {
+            "interface": text,
+            "purpose": purpose,
+            "usage": usage,
+            "spec_files": spec_files,
+            "code_files": _code_files(root, code_rel, prefix),
+        }
+        self._deps[dep_id] = entry
+        return entry
 
-    def purpose(self, dep_id):
-        if ":" in dep_id:
-            _, slug, _, corpus = self.upstreams[dep_id]
-            con, cid = _g(corpus, "graph"), f"comp-{slug}"
-        else:
-            con, cid = self.graph, dep_id
-        rows = con.execute(
-            "SELECT purpose FROM component_context WHERE component_id = ?", [cid]
-        ).fetchall()
-        return (rows[0][0] or "").strip() if rows else ""
+    def _indirect(self, mode):
+        direct = [d.removeprefix("comp-") for d in self.deps if ":" not in d]
+        seen = {self.slug, *direct}
+        reached = []
+        queue = list(direct)
+        while queue:
+            slug = queue.pop(0)
+            for dep in _list(_frontmatter(self.components.get(slug)), "depends_on"):
+                if ":" in dep:
+                    continue
+                target = dep.removeprefix("comp-")
+                if target not in seen:
+                    seen.add(target)
+                    reached.append(target)
+                    queue.append(target)
+        result = {}
+        for slug in sorted(reached):
+            source = _get(_frontmatter(self.components.get(slug)), "source_path")
+            code_rel = (str(source).rstrip("/") + "/") if source else f"gen/{slug}/"
+            result[slug] = _digest(mode, _code_files(self.repo_root, code_rel, ""))
+        return result
 
-    def usage(self, dep_id):
-        if ":" in dep_id:
-            name, slug, base, _ = self.upstreams[dep_id]
-            return _upstream_card(base, name, slug)
-        slug = dep_id.removeprefix("comp-")
-        code = _code_dir(_g(self.corpus, "components")[slug], slug)
-        directory = self.root / code
-        if not directory.is_dir() and code == f"gen/{slug}":
-            directory = _tool_root() / code
-        module = slug.replace("-", "_")
-        path = _module_file(directory, module)
-        if path is None:
-            return ""
-        return _card(_load_path(module, path), module, code + "/")
+    def _testing_hash(self):
+        h = hashlib.sha256()
+        rel = f"specs/components/{self.slug}/testing.md"
+        paths = ([rel] if (self.repo_root / rel).is_file() else []) + [p for p, _doc in self.uses]
+        for path in paths:
+            h.update(path.encode("utf-8") + b"\0" + (self.repo_root / path).read_bytes() + b"\0")
+        return "sha256:" + h.hexdigest()
+
+    def _cover_map(self):
+        if self._covers is None:
+            rows = _get(self.corpus, "graph").execute(
+                "SELECT source_id, target_id FROM edges WHERE edge_type = 'covers' ORDER BY source_id, target_id"
+            ).fetchall()
+            self._covers = {}
+            for source, target in rows:
+                self._covers.setdefault(source, target)
+        return self._covers
+
+    # -- bundles
+
+    def spec_bundle(self, mode):
+        root = self.repo_root
+        base = f"specs/components/{self.slug}/"
+        keep = lambda name: name not in _DROPPED  # noqa: E731
+        spec_files = {
+            base + "component.md": _cut((root / base / "component.md").read_bytes().decode("utf-8"), keep).encode(
+                "utf-8"
+            )
+        }
+        _add_file(spec_files, root, base + "constraints.md")
+        for sub in ("requirements", "interface", "acceptance"):
+            _add_tree(spec_files, root, base + sub, "*.md")
+        for name, _src in self.fixtures:
+            _add_file(spec_files, root, f"{base}acceptance/fixtures/{name}.py")
+        for path, _text in self.implements:
+            _add_file(spec_files, root, path)
+        spec_files.update(self.adapter_files)
+
+        dep_code = {}
+        interfaces, context, usage = {}, {}, {}
+        for dep in self.deps:
+            entry = self._dep(dep)
+            interfaces[dep] = entry["interface"]
+            context[dep] = entry["purpose"]
+            usage[dep] = entry["usage"]
+            spec_files.update(entry["spec_files"])
+            dep_code.update(entry["code_files"])
+
+        var_texts = {}
+        id_index = _get(self.corpus, "id_index") or {}
+        for var_id in _list(_frontmatter(self.comp), "uses_var"):
+            doc = id_index[var_id]
+            var_texts[var_id] = (_get(doc, "body") or "").strip()
+            _add_file(spec_files, root, _get(doc, "rel_path"))
+        _add_file(spec_files, root, "specs/glossary.md")
+
+        hint_code = None
+        if mode == "hint":
+            code_rel = f"gen/{self.slug}/"
+            code = _code_files(root, code_rel, "")
+            spec_files.update(code)
+            hint_code = {path[len(code_rel):]: data.decode("utf-8") for path, data in code.items()}
+
+        spec_only = {path: data for path, data in spec_files.items() if path not in dep_code}
+        requirements = _get(self.comp, "requirements") or {}
+        constraints = _get(self.comp, "constraints")
+        return SpecBundle(
+            component_id=self.component_id,
+            spec_bundle_hash=_digest(mode, {**spec_only, **dep_code}),
+            spec=_join(
+                [_cut(_get(_get(self.comp, "root"), "body") or "", keep)]
+                + [_get(requirements[k], "body") or "" for k in sorted(requirements)]
+            ),
+            interface=self.interface
+            + "".join(f"\n\n## Asset kind: {kind}\n\n{gen}" for kind, gen, _ta in self.kinds),
+            constraints=_join([_get(constraints, "body") or ""]),
+            dependency_interfaces=interfaces,
+            dependency_context=context,
+            dependency_usage=usage,
+            vars=var_texts,
+            glossary=self.glossary,
+            hint_code=hint_code,
+            spec_bundle_parts={"spec": _digest(mode, spec_only), "dependency_code": _digest(mode, dep_code)},
+            indirect_code=self._indirect(mode),
+            testing_hash=self._testing_hash(),
+        )
+
+    def criterion_bundle(self, criterion_id):
+        doc = (_get(self.comp, "acceptance") or {})[criterion_id]
+        covers = self._cover_map().get(criterion_id, "")
+        requirement = (_get(self.comp, "requirements") or {}).get(covers)
+        interfaces = {}
+        for dep in self.deps + self.context_interfaces:
+            interfaces[dep] = self._dep(dep)["interface"]
+        return CriterionBundle(
+            component_id=self.component_id,
+            criterion_id=criterion_id,
+            covers=covers,
+            criterion_text=(_get(doc, "body") or "").strip(),
+            requirement_text=(_get(requirement, "body") or "").strip(),
+            interface=self.interface,
+            glossary=self.glossary,
+            dependency_interfaces=interfaces,
+            testing=self.testing,
+            fixtures={name: src for name, src in self.fixtures},
+        )
 
 
-# ---------------------------------------------------------------- entry points
+# --------------------------------------------------------------------------
+# library
 
 
 def assemble(component_id: str, repo_root: Path, mode: str = "cold") -> SpecBundle:
-    a = _Assembly(component_id, repo_root)
-    root, home = a.root, a.home
-    spec_parts, code_parts = {}, {}
-
-    _add(spec_parts, _rel(home / "component.md", root), home / "component.md", _drop_target)
-    _add(spec_parts, _rel(home / "constraints.md", root), home / "constraints.md")
-    for sub in ("requirements", "interface", "acceptance"):
-        for p in _md_files(home / sub):
-            _add(spec_parts, _rel(p, root), p)
-    for p in a.fixtures():
-        _add(spec_parts, _rel(p, root), p)
-
-    implements = a.implements()
-    for path, p in implements:
-        _add(spec_parts, path, p)
-    for _, rel, data, _ in a.kinds + a.drivers:
-        spec_parts[rel] = data
-
-    body = _cut(_body(a.component["root"] if isinstance(a.component, dict) else _g(a.component, "root")).encode("utf-8"), _drop_target).decode("utf-8")
-    requirements = _g(a.component, "requirements")
-    spec = _join([body] + [_body(d) for d in sorted(requirements.values(), key=lambda d: _g(d, "rel_path"))])
-
-    interface = a.interface(implements) + "".join(
-        f"\n\n## Asset kind: {kind}\n\n{_g(module.guidance(), 'generator').strip()}"
-        for kind, _, _, module in a.kinds
-    )
-
-    dependency_interfaces, dependency_context, dependency_usage = {}, {}, {}
-    for dep in a.depends_on:
-        text, entries = a.dependency(dep)
-        dependency_interfaces[dep] = text
-        dependency_context[dep] = a.purpose(dep)
-        dependency_usage[dep] = a.usage(dep)
-        for key, path, drop, is_code in entries:
-            _add(code_parts if is_code else spec_parts, key, path, drop)
-
-    var_bodies = {}
-    index = _g(a.corpus, "id_index")
-    for var in _items(a.fm, "uses_var"):
-        doc = index[var]
-        var_bodies[var] = _body(doc).strip()
-        rel = _g(doc, "rel_path")
-        _add(spec_parts, rel, root / rel)
-
-    _add(spec_parts, "specs/glossary.md", root / "specs" / "glossary.md")
-
-    hint_code = None
-    if mode == "hint":
-        gen_dir = root / "gen" / a.slug
-        hint_code = {}
-        for p in _code_files(gen_dir):
-            hint_code[_rel(p, gen_dir)] = p.read_text(encoding="utf-8", errors="replace")
-            _add(spec_parts, _rel(p, root), p)
-
-    spec_only = {k: v for k, v in spec_parts.items() if k not in code_parts}
-    return SpecBundle(
-        component_id=component_id,
-        spec_bundle_hash=_digest(mode, {**spec_only, **code_parts}),
-        spec=spec,
-        interface=interface,
-        constraints=_body(_g(a.component, "constraints")).strip(),
-        dependency_interfaces=dependency_interfaces,
-        dependency_context=dependency_context,
-        dependency_usage=dependency_usage,
-        vars=var_bodies,
-        glossary=a.glossary(),
-        hint_code=hint_code,
-        spec_bundle_parts={"spec": _digest(mode, spec_only), "dependency_code": _digest(mode, code_parts)},
-    )
+    """Assemble the component's full generation input."""
+    return _Context(component_id, repo_root).spec_bundle(mode)
 
 
 def assemble_criterion(component_id: str, criterion_id: str, repo_root: Path) -> CriterionBundle:
-    a = _Assembly(component_id, repo_root)
-    criterion = _g(a.component, "acceptance")[criterion_id]
-    rows = a.graph.execute(
-        "SELECT target_id FROM edges WHERE source_id = ? AND edge_type = 'covers' ORDER BY target_id",
-        [criterion_id],
-    ).fetchall()
-    covers = rows[0][0] if rows else ""
-    requirement = _g(a.component, "requirements").get(covers)
-
-    dependency_interfaces = {}
-    for dep in a.depends_on + _items(a.fm, "context_interfaces"):
-        dependency_interfaces[dep] = a.dependency(dep)[0]
-
-    testing_path = a.home / "testing.md"
-    text = testing_path.read_text(encoding="utf-8") if testing_path.is_file() else ""
-    first = text.split("\n", 1)[0]
-    uses = _BACKTICKED.findall(first) if first.startswith("Uses:") else []
-    testing = text + "".join(
-        f"\n## Uses: {p}\n\n{a._required(p, 'Uses').read_text(encoding='utf-8')}" for p in uses
-    )
-    testing += "".join(
-        f"\n## Asset kind: {kind}\n\n{_g(module.guidance(), 'test_author').strip()}"
-        for kind, _, _, module in a.kinds
-    )
-    testing += "".join(
-        f"\n## Test driver: {name}\n\n{_g(module.guidance(), 'test_author').strip()}"
-        for name, _, _, module in a.drivers
-    )
-    fixtures = {p.stem: p.read_text(encoding="utf-8") for p in a.fixtures()}
-    testing += "".join(
-        f"\n## Fixture: hotdocs_fixtures.{name}\n\nImport it; never copy it.\n\n{source}"
-        for name, source in fixtures.items()
-    )
-
-    return CriterionBundle(
-        component_id=component_id,
-        criterion_id=criterion_id,
-        covers=covers,
-        criterion_text=_body(criterion).strip(),
-        requirement_text=_body(requirement).strip(),
-        interface=a.interface(a.implements()),
-        glossary=a.glossary(),
-        dependency_interfaces=dependency_interfaces,
-        testing=testing,
-        fixtures=fixtures,
-    )
+    """Assemble one acceptance criterion's narrower bundle for test authoring."""
+    return _Context(component_id, repo_root).criterion_bundle(criterion_id)
 
 
-# ---------------------------------------------------------------- CLI
+def criterion_headers(component_id: str, repo_root: Path) -> dict:
+    """Map each generated-test criterion id to its criterion header line."""
+    ctx = _Context(component_id, repo_root)
+    acceptance = _get(ctx.comp, "acceptance") or {}
+    headers = {}
+    for criterion_id in sorted(acceptance):
+        body = _get(acceptance[criterion_id], "body") or ""
+        if any(line.strip() == "Kind: generated-test" for line in body.splitlines()):
+            headers[criterion_id] = _header(ctx.criterion_bundle(criterion_id))
+    return headers
+
+
+# --------------------------------------------------------------------------
+# CLI
 
 
 def _usage_error(cause):
     print(f"usage error: {cause}", file=sys.stderr)
-    print(_USAGE, file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 2
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run `hotdocs assemble`."""
     args = list(sys.argv[1:] if argv is None else argv)
-    options = {"--mode": "cold", "--format": "text", "--repo-root": "."}
+    allowed = {"--mode": ("cold", "hint"), "--format": ("json", "text"), "--repo-root": None}
+    values = {"--mode": "cold", "--format": "text", "--repo-root": "."}
     positional = []
     i = 0
     while i < len(args):
         token = args[i]
-        flag, eq, value = token.partition("=")
-        if flag in options:
+        if token.startswith("-"):
+            flag, eq, value = token.partition("=")
+            if flag not in allowed:
+                return _usage_error(f"unknown argument {token}")
             if not eq:
-                i += 1
-                if i == len(args):
+                if i + 1 == len(args):
                     return _usage_error(f"{flag} needs a value")
+                i += 1
                 value = args[i]
-            choices = _CHOICES[flag]
-            if choices and value not in choices:
-                return _usage_error(f"{flag} must be one of {', '.join(choices)}")
-            options[flag] = value
-        elif token.startswith("-") or positional:
-            return _usage_error(f"unknown argument {token}")
+            if allowed[flag] is not None and value not in allowed[flag]:
+                return _usage_error(f"{flag} must be one of {', '.join(allowed[flag])}, not {value}")
+            values[flag] = value
         else:
             positional.append(token)
         i += 1
     if not positional:
         return _usage_error("missing <component-id>")
+    if len(positional) > 1:
+        return _usage_error(f"unexpected argument {positional[1]}")
     try:
-        bundle = assemble(positional[0], Path(options["--repo-root"]), options["--mode"])
+        bundle = assemble(positional[0], Path(values["--repo-root"]), values["--mode"])
     except _UnknownComponent:
         return _usage_error(f"unknown component id {positional[0]}")
     except PreconditionFailure as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    if options["--format"] == "json":
+    if values["--format"] == "json":
         print(json.dumps(dataclasses.asdict(bundle), indent=2, ensure_ascii=False))
     else:
-        print(f"component: {bundle.component_id}")
-        print(f"mode: {options['--mode']}")
-        print(f"spec_bundle_hash: {bundle.spec_bundle_hash}")
-        print(f"dependencies: {len(bundle.dependency_interfaces)}")
+        print(f"{bundle.component_id} ({values['--mode']}): {bundle.spec_bundle_hash}")
     return 0

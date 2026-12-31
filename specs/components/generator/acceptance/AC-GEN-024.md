@@ -22,8 +22,8 @@ Given the reply instead has blocks for widget_maker.py holding "A = 1"
   and widget-maker/static/app.txt holding "ok"
 When generate is called
 Then the result has no model_call_error, files is {"widget_maker.py":
-  "A = 1", "static/app.txt": "ok"}, and gen/widget-maker/static/app.txt
-  holds "ok"
+  "A = 1\n", "static/app.txt": "ok\n"}, and
+  gen/widget-maker/static/app.txt holds "ok\n"
 
 Given the component declares assets [nosuchkind:static/app.txt] and the
   reply has blocks for widget_maker.py and static/app.txt holding "ok"

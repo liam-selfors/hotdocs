@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:ded39b266778fa042b757e4fdf893284dabb5bbf3c740de7bcac8e8df2dca884
+# hotdocs-criterion: sha256:07a259d5e115a6bf6f82dd0bf2b496749df98058541c1b0d27ab284a67d9496f
 import inspect
 import json
 from pathlib import Path
@@ -13,55 +13,55 @@ def field(value, name):
 def _generation_result():
     return {
         "component_id": "comp-foo",
-        "model": "anthropic:claude-sonnet-5",
-        "seed": 0,
+        "spec_bundle_hash": "sha256:h",
+        "model": "m",
         "prompt_version": "v1",
-        "files": [{"path": "foo.py", "content": "def run():\n    return 1\n"}],
+        "cache_hit": False,
+        "files": {"foo.py": "x = 1\n"},
         "model_call_error": None,
+        "refused": None,
+        "retry_feedback": None,
+        "mode": "single",
+        "transcript_sha256": None,
+        "turns": 1,
+        "tool_calls": 0,
+        "isolation": None,
     }
 
 
 def _verification_report():
     return {
         "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-            {
-                "id": "AC-FOO-002",
-                "covers": "R-FOO-002",
-                "kind": "compiled",
-                "result": "fail",
-                "failure_detail": {"message": "result.foo equals 5 failed", "expected": 5, "actual": 3},
-                "failure_origin": "implementation",
-            },
-        ],
-        "requirement_results": {"R-FOO-001": "pass", "R-FOO-002": "fail"},
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
         "interface_drift_findings": [],
-        "mutation_score": 0.92,
+        "mutation_score": 1.0,
         "mutation_error": None,
         "mutation_threshold": 0.8,
-        "mutation_mutants": 25,
-        "mutation_killed": 23,
-        "mutation_survivors": ["foo.py:12: a < b -> a >= b"],
-        "assets": [
-            {
-                "kind": "python",
-                "path": ".",
-                "definition_sha256": None,
-                "adapter_sha256": "sha256:abc",
-                "versions": {"python": "3.12.4"},
-                "lockfile_sha256": None,
-            }
-        ],
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
         "drivers": [],
-        "overall": "fail",
+        "containment": "contained by the caller",
+        "overall": "pass",
     }
 
 
 def test_ac_track_004_plain_values_and_no_gate_runner_dependency(tmp_path):
-    repo_root = Path(tmp_path) / "repo"
+    repo_root = tmp_path / "repo"
     repo_root.mkdir()
+    log_path = tmp_path / "gate_runner_loaded.log"
+
+    # A component-gate-runner stand-in that records if it is ever loaded.
+    runner_dir = repo_root / "gen" / "component-gate-runner"
+    runner_dir.mkdir(parents=True)
+    runner_src = (
+        "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as _f:\n"
+        "    _f.write('loaded\\n')\n"
+    )
+    (runner_dir / "component_gate_runner.py").write_text(runner_src, encoding="utf-8")
 
     generation_result = _generation_result()
     verification_report = _verification_report()
@@ -69,23 +69,32 @@ def test_ac_track_004_plain_values_and_no_gate_runner_dependency(tmp_path):
     expected_verification = json.loads(json.dumps(verification_report))
 
     record = provenance_tracker.write_attempt_record(
-        "comp-foo", generation_result, verification_report, "sha256:abc", repo_root
+        "comp-foo",
+        generation_result,
+        verification_report,
+        "sha256:abc",
+        repo_root,
     )
 
-    assert record is not None
-    generation = field(record, "generation")
-    verification = field(record, "verification")
-
-    assert json.loads(json.dumps(generation)) == expected_generation
-    assert json.loads(json.dumps(verification)) == expected_verification
+    # The returned AttemptRecord carries the two dicts' values.
+    assert field(record, "generation") == expected_generation
+    assert field(record, "verification") == expected_verification
     assert field(record, "component_id") == "comp-foo"
     assert field(record, "spec_bundle_hash") == "sha256:abc"
 
+    # Exactly one file under .hotdocs/attempts/comp-foo/.
     attempts_dir = repo_root / ".hotdocs" / "attempts" / "comp-foo"
     assert attempts_dir.is_dir()
     files = [p for p in attempts_dir.iterdir() if p.is_file()]
-    assert len(files) == 1, files
+    assert len(files) == 1
+    written = json.loads(files[0].read_text(encoding="utf-8"))
+    assert written["generation"] == expected_generation
+    assert written["verification"] == expected_verification
 
+    # component-gate-runner was never loaded.
+    assert not log_path.exists()
+
+    # The module source never names the gate runner's module or result type.
     source = inspect.getsource(provenance_tracker)
     assert "component_gate_runner" not in source
     assert "ComponentPipelineResult" not in source

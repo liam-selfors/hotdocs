@@ -1,15 +1,18 @@
-# hotdocs-criterion: sha256:dc6d040adcb44cc06acbf980ca121f919d5ad83aaf6902e6cd99012b7cb595ec
-import copy
+# hotdocs-criterion: sha256:1ef47c4b3f309cf43e3c4deb703b3da645745c2475b3142957dee424ec84532c
 import json
 from pathlib import Path
 
 import pytest
 
 import provenance_writer
-from provenance_writer import InvalidSealedInputError, write_sealed_provenance
 
 
-HASH = "sha256:" + "a" * 64
+VALID_HASH = "sha256:" + "a" * 64
+OLD_HASH = "sha256:" + "b" * 64
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def _report(overall="pass", criteria=None):
@@ -32,6 +35,7 @@ def _report(overall="pass", criteria=None):
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": None,
         "overall": overall,
     }
 
@@ -41,7 +45,7 @@ def _valid_inputs():
         "component_id": "comp-foo",
         "owners": ["pipeline-team"],
         "source_path": "pipeline/foo/",
-        "source_hash": HASH,
+        "source_hash": VALID_HASH,
         "verifier_version": "verifier-orchestrator@2.0.0",
         "verification_report": _report(),
     }
@@ -54,7 +58,7 @@ def _existing_manifest_bytes():
         "component_id": "comp-foo",
         "owners": ["pipeline-team"],
         "source_path": "pipeline/foo/",
-        "source_hash": "sha256:" + "b" * 64,
+        "source_hash": OLD_HASH,
         "verifier_version": "verifier-orchestrator@1.0.0",
         "characterization": {"overall": "pass", "criteria_passed": 3, "criteria_total": 3},
         "written_at": "2026-01-01T00:00:00Z",
@@ -62,9 +66,9 @@ def _existing_manifest_bytes():
     return (json.dumps(doc, indent=2) + "\n").encode("utf-8")
 
 
-def _with(**changes):
+def _with(key, value):
     inputs = _valid_inputs()
-    inputs.update(changes)
+    inputs[key] = value
     return inputs
 
 
@@ -74,87 +78,78 @@ def _without(key):
     return inputs
 
 
-INVALID_CASES = [
-    ("source_path_escape", "comp-foo", lambda: _with(source_path="../escape/")),
-    ("source_path_gen", "comp-foo", lambda: _with(source_path="gen/foo/")),
-    ("source_path_absolute", "comp-foo", lambda: _with(source_path="/abs/path/")),
-    ("owners_empty", "comp-foo", lambda: _with(owners=[])),
-    ("owner_uppercase", "comp-foo", lambda: _with(owners=["Alice"])),
-    ("source_hash_short", "comp-foo", lambda: _with(source_hash="sha256:abc")),
-    ("verifier_version_bad", "comp-foo", lambda: _with(verifier_version="v2")),
-    ("report_no_criteria", "comp-foo",
-     lambda: _with(verification_report=_report(overall="fail", criteria=[]))),
-    ("component_id_mismatch", "comp-bar", lambda: _valid_inputs()),
-    ("source_hash_missing", "comp-foo", lambda: _without("source_hash")),
+BAD_CASES = [
+    ("source_path_escape", "comp-foo", _with("source_path", "../escape/")),
+    ("source_path_gen", "comp-foo", _with("source_path", "gen/foo/")),
+    ("source_path_absolute", "comp-foo", _with("source_path", "/abs/path/")),
+    ("owners_empty", "comp-foo", _with("owners", [])),
+    ("owner_uppercase", "comp-foo", _with("owners", ["Alice"])),
+    ("source_hash_short", "comp-foo", _with("source_hash", "sha256:abc")),
+    ("verifier_version_bad", "comp-foo", _with("verifier_version", "v2")),
+    ("criteria_empty", "comp-foo", _with("verification_report", _report(overall="fail", criteria=[]))),
+    ("component_id_mismatch", "comp-bar", _valid_inputs()),
+    ("source_hash_missing", "comp-foo", _without("source_hash")),
 ]
 
 
-def _all_files(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
-
-
-def test_valid_inputs_are_accepted_control(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    write_sealed_provenance("comp-foo", _valid_inputs(), repo_root)
-    target = repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
-    assert target.is_file()
-    doc = json.loads(target.read_text(encoding="utf-8"))
-    assert doc["component_id"] == "comp-foo"
-
-
 @pytest.mark.parametrize(
-    "name,component_id,make_inputs",
-    INVALID_CASES,
-    ids=[c[0] for c in INVALID_CASES],
+    "component_id,inputs",
+    [(c[1], c[2]) for c in BAD_CASES],
+    ids=[c[0] for c in BAD_CASES],
 )
-def test_invalid_input_raises_and_leaves_existing_manifest_untouched(
-    tmp_path, name, component_id, make_inputs
-):
+def test_invalid_input_raises_and_leaves_existing_manifest(tmp_path, component_id, inputs):
     repo_root = tmp_path / "repo"
-    manifest_dir = repo_root / "pipeline" / "foo"
-    manifest_dir.mkdir(parents=True)
-    manifest = manifest_dir / ".sealed-provenance.json"
+    manifest = repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
+    manifest.parent.mkdir(parents=True)
     original = _existing_manifest_bytes()
     manifest.write_bytes(original)
-    files_before = _all_files(repo_root)
 
-    inputs = make_inputs()
-    with pytest.raises(InvalidSealedInputError):
-        write_sealed_provenance(component_id, inputs, repo_root)
+    with pytest.raises(provenance_writer.InvalidSealedInputError):
+        provenance_writer.write_sealed_provenance(component_id, inputs, repo_root)
 
     assert manifest.read_bytes() == original
-    assert _all_files(repo_root) == files_before
-    # The escaping path must not have been written outside repo_root either.
     assert not (tmp_path / "escape" / ".sealed-provenance.json").exists()
     assert not (repo_root / "gen" / "foo" / ".sealed-provenance.json").exists()
+    written = sorted(
+        str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file()
+    )
+    assert written == [str(manifest.relative_to(tmp_path))]
 
 
-def test_all_invalid_calls_in_sequence_leave_manifest_bytes_unchanged(tmp_path):
-    repo_root = tmp_path / "repo"
-    manifest_dir = repo_root / "pipeline" / "foo"
-    manifest_dir.mkdir(parents=True)
-    manifest = manifest_dir / ".sealed-provenance.json"
-    original = _existing_manifest_bytes()
-    manifest.write_bytes(original)
-
-    for name, component_id, make_inputs in INVALID_CASES:
-        with pytest.raises(InvalidSealedInputError):
-            write_sealed_provenance(component_id, make_inputs(), repo_root)
-        assert manifest.read_bytes() == original, name
-
-
-def test_pass_overall_with_failing_entry_raises_and_writes_nothing(tmp_path):
+def test_overall_pass_with_failed_entry_raises_and_writes_nothing(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    criteria = [
-        {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-        {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "fail"},
-    ]
-    inputs = _with(verification_report=_report(overall="pass", criteria=criteria))
+    inputs = _valid_inputs()
+    inputs["verification_report"] = _report(
+        overall="pass",
+        criteria=[
+            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
+            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "fail"},
+        ],
+    )
 
-    with pytest.raises(InvalidSealedInputError):
-        write_sealed_provenance("comp-foo", inputs, repo_root)
+    with pytest.raises(provenance_writer.InvalidSealedInputError):
+        provenance_writer.write_sealed_provenance("comp-foo", inputs, repo_root)
 
     assert not (repo_root / "pipeline" / "foo" / ".sealed-provenance.json").exists()
-    assert _all_files(repo_root) == []
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
+
+
+def test_valid_inputs_control_writes_manifest(tmp_path):
+    # Control: the same baseline inputs, unaltered, are accepted, so each
+    # rejection above is due to the one altered input.
+    repo_root = tmp_path / "repo"
+    manifest = repo_root / "pipeline" / "foo" / ".sealed-provenance.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_bytes(_existing_manifest_bytes())
+
+    provenance_writer.write_sealed_provenance("comp-foo", _valid_inputs(), repo_root)
+
+    doc = json.loads(manifest.read_text(encoding="utf-8"))
+    assert field(doc, "component_id") == "comp-foo"
+    assert field(doc, "source_hash") == VALID_HASH
+    assert field(doc, "characterization") == {
+        "overall": "pass",
+        "criteria_passed": 2,
+        "criteria_total": 2,
+    }

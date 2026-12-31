@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d0248b35651cc52794fbc845c702e611cb8345ebcde1d315f16d3e9182baf0e5
+# hotdocs-criterion: sha256:59ed17967c3fde56febe8e7347ac6d973e050afc33633249606a3e657881d14b
 import importlib.util
 import sys
 from pathlib import Path
@@ -31,9 +31,9 @@ def build_corpus(repo_root):
         "\n"
         "- **Foo** — a test term.\n",
     )
-    comp = specs / "components" / "foo"
+    foo = specs / "components" / "foo"
     write(
-        comp / "component.md",
+        foo / "component.md",
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -51,14 +51,14 @@ def build_corpus(repo_root):
         "Foo doubles a number.\n",
     )
     write(
-        comp / "requirements" / "R-FOO-001.md",
+        foo / "requirements" / "R-FOO-001.md",
         "# R-FOO-001\n"
         "\n"
-        "**R-FOO-001** — `foo(x)` MUST return `2 * x`, so `foo(2)` returns `4`; "
-        "`foo` accepts `--opt=<v>`.\n",
+        "**R-FOO-001** — `foo(x)` MUST return `2 * x`, so `foo(2)` returns `4`, "
+        "and it accepts `--opt=<v>`.\n",
     )
     write(
-        comp / "acceptance" / "AC-FOO-001.md",
+        foo / "acceptance" / "AC-FOO-001.md",
         "# AC-FOO-001\n"
         "\n"
         "Covers: R-FOO-001\n"
@@ -72,17 +72,17 @@ def build_corpus(repo_root):
         "```\n",
     )
     write(
-        comp / "interface" / "library.md",
+        foo / "interface" / "library.md",
         "# Library\n"
         "\n"
         "```\n"
         "foo(x: int) -> int\n"
         "```\n"
         "\n"
-        "`foo(2)` returns `4`; `foo` takes `--opt=<v>`.\n",
+        "`foo(2)` returns `4`; `foo` accepts `--opt=<v>`.\n",
     )
     write(
-        comp / "constraints.md",
+        foo / "constraints.md",
         "# Constraints\n"
         "\n"
         "None.\n",
@@ -100,10 +100,21 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_review_003_invisible_reference_from_when_then_only(tmp_path):
+def test_ac_review_003_invisible_reference_from_when_and_then_only(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     build_corpus(repo_root)
+
+    # Sanity: the visible texts never mention the tokens that must be reported or skipped.
+    visible = (
+        (repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md").read_text(encoding="utf-8")
+        + (repo_root / "specs" / "components" / "foo" / "interface" / "library.md").read_text(encoding="utf-8")
+    )
+    assert "--fast" not in visible
+    assert "--slow" not in visible
+    assert "7" not in visible
+    assert "foo" in visible and "4" in visible and "--opt=" in visible
+
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(["AC-FOO-001"], repo_root)

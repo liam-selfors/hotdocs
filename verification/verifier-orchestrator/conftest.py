@@ -236,7 +236,7 @@ def repo_root(tmp_path):
     shutil.copytree(REPO_ROOT / "gen" / "kind-python", tmp_path / "gen" / "kind-python")
     # spec-linter loads these since the D242 split; a copied component takes
     # tmp_path for the tool root, so they must be here too.
-    for slug in ("corpus-loader", "citation-checker", "size-checker"):
+    for slug in ("corpus-loader", "citation-checker", "size-checker", "upstream-linker"):
         shutil.copytree(REPO_ROOT / "gen" / slug, tmp_path / "gen" / slug)
     (tmp_path / "specs").mkdir(parents=True, exist_ok=True)
     shutil.copy(REPO_ROOT / "specs" / "glossary.md", tmp_path / "specs" / "glossary.md")

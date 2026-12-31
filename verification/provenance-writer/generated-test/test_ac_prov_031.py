@@ -1,11 +1,15 @@
-# hotdocs-criterion: sha256:e1eaea9f4e7a7abe866996c2152df772dc9abdcb7f3d04de3e62cf7491e80efb
+# hotdocs-criterion: sha256:99f84ae452a21fd89c3e2a475eed09c58198031d7dca997e05a86e3674d698f4
 import json
 from pathlib import Path
 
 import provenance_writer
 
 
-def _minimal_inputs():
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def minimal_inputs():
     return {
         "component_id": "comp-foo",
         "generation_result": {"files": {}},
@@ -18,30 +22,27 @@ def _minimal_inputs():
     }
 
 
-def _write_component_md(repo_root, frontmatter_lines):
+def write_component_md(repo_root, frontmatter_lines):
     comp_dir = Path(repo_root) / "specs" / "components" / "foo"
     comp_dir.mkdir(parents=True, exist_ok=True)
-    text = "---\n" + "".join(line + "\n" for line in frontmatter_lines) + "---\n\n# Foo\n\n## Purpose\n\nA fixture component.\n"
-    path = comp_dir / "component.md"
-    path.write_text(text, encoding="utf-8")
-    return path
+    text = (
+        "---\n"
+        + "".join(line + "\n" for line in frontmatter_lines)
+        + "---\n"
+        + "\n"
+        + "# Foo\n"
+        + "\n"
+        + "## Purpose\n"
+        + "\n"
+        + "A fixture component.\n"
+    )
+    (comp_dir / "component.md").write_text(text, encoding="utf-8")
 
 
-def _base_frontmatter():
-    return [
-        "id: comp-foo",
-        "title: Foo",
-        "status: draft",
-        "owners: [pipeline-team]",
-        "sealed: true",
-        "source_path: legacy/foo/",
-    ]
-
-
-def _read_manifests(repo_root):
-    repo_root = Path(repo_root)
-    gen_path = repo_root / "gen" / "foo" / ".provenance.json"
-    ver_path = repo_root / "verification" / "foo" / ".provenance.json"
+def read_manifests(repo_root):
+    root = Path(repo_root)
+    gen_path = root / "gen" / "foo" / ".provenance.json"
+    ver_path = root / "verification" / "foo" / ".provenance.json"
     assert gen_path.is_file(), "missing " + str(gen_path)
     assert ver_path.is_file(), "missing " + str(ver_path)
     return [
@@ -53,30 +54,47 @@ def _read_manifests(repo_root):
 def test_depends_on_deduplicated_and_sorted(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    component_md = _write_component_md(
+    write_component_md(
         repo_root,
-        _base_frontmatter() + ["depends_on: [comp-zed, comp-bar, comp-zed]"],
+        [
+            "id: comp-foo",
+            "title: Foo",
+            "status: draft",
+            "owners: [pipeline-team]",
+            "sealed: true",
+            "source_path: legacy/foo/",
+            "depends_on: [comp-zed, comp-bar, comp-zed]",
+        ],
     )
-    before = component_md.read_bytes()
 
-    result = provenance_writer.write_provenance("comp-foo", _minimal_inputs(), repo_root)
+    result = provenance_writer.write_provenance("comp-foo", minimal_inputs(), repo_root)
     assert result is None
 
-    for manifest in _read_manifests(repo_root):
+    manifests = read_manifests(repo_root)
+    for manifest in manifests:
         assert "depends_on" in manifest
         assert manifest["depends_on"] == ["comp-bar", "comp-zed"]
-
-    # component.md is never changed
-    assert component_md.read_bytes() == before
 
 
 def test_depends_on_empty_when_key_absent(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    _write_component_md(repo_root, _base_frontmatter())
+    write_component_md(
+        repo_root,
+        [
+            "id: comp-foo",
+            "title: Foo",
+            "status: draft",
+            "owners: [pipeline-team]",
+            "sealed: true",
+            "source_path: legacy/foo/",
+        ],
+    )
 
-    provenance_writer.write_provenance("comp-foo", _minimal_inputs(), repo_root)
+    result = provenance_writer.write_provenance("comp-foo", minimal_inputs(), repo_root)
+    assert result is None
 
-    for manifest in _read_manifests(repo_root):
+    manifests = read_manifests(repo_root)
+    for manifest in manifests:
         assert "depends_on" in manifest
         assert manifest["depends_on"] == []

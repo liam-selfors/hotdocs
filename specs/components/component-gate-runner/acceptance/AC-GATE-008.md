@@ -13,7 +13,8 @@ Then write_attempt_record was called exactly twice, first with
   and "sha256:k"
 
 Given a faked write_attempt_record that raises RuntimeError and a
-  passing loop
+  passing loop that calls on_attempt once
 When run_component_gates is called
-Then it returns normally with blocked false
+Then write_attempt_record was called once and it returns normally with
+  blocked false
 ```

@@ -13,7 +13,9 @@
   result. When no test passes after the second repair, or a call returns
   a `model_call_error`, the result has `model_call_error` with category
   `test_probe_failed`, or `missing_file_markers` when the last reply had
-  no markers (`R-AUTHOR-009`), or that call's own error, a null `file`, and
+  no markers, its message `model reply held no matching BEGIN/END FILE
+  markers; reply began: <r>`, `<r>` being `repr()` of the last reply's first
+  200 characters (`R-AUTHOR-009`), or that call's own error, a null `file`, and
   nothing is written. `repair_attempts` counts the repair calls
   made and `probe_findings` holds the findings, as dicts, of the last
   probe run.

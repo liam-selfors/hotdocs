@@ -1,7 +1,7 @@
-# hotdocs-criterion: sha256:f177236b99ea44bff79bd8d0536c8f20a628999fef966b58d08ca653e7ec959c
-"""AC-PROV-024 (covers R-PROV-022): the manifest's assets and drivers are
-the verification_report's, copied verbatim, and [] when the report is null
-or has no such field."""
+# hotdocs-criterion: sha256:a6b8b5ab48a3e109bd3a292fe9b3244f6c75ef02d546a852fe2fab9afec1f8d8
+"""AC-PROV-024 (covers R-PROV-022): the manifest's assets and drivers are the
+verification_report's, copied verbatim, and [] when the report is null or
+has no such field."""
 
 import copy
 import json
@@ -14,37 +14,34 @@ COMPONENT_ID = "comp-foo"
 SLUG = "foo"
 
 
-def _manifest_paths(repo_root):
-    root = Path(repo_root)
-    return [
-        root / "gen" / SLUG / ".provenance.json",
-        root / "verification" / SLUG / ".provenance.json",
-    ]
+def _hash(ch):
+    return "sha256:" + ch * 64
 
 
-def _read_manifests(repo_root):
-    manifests = []
-    for path in _manifest_paths(repo_root):
-        assert path.is_file(), "manifest not written at " + str(path)
-        manifests.append(json.loads(path.read_text(encoding="utf-8")))
-    return manifests
-
-
-def _inputs(generation_result, verification_report):
-    return {
-        "component_id": COMPONENT_ID,
-        "generation_result": generation_result,
-        "verification_report": verification_report,
-        "license_scan_result": {},
-        "secret_scan_result": {},
-        "provenance_hit": False,
-        "attempts": 1,
-        "gate_versions": {},
+ASSETS = [
+    {
+        "kind": "fake",
+        "path": "static/a.fake",
+        "definition_sha256": _hash("d"),
+        "adapter_sha256": _hash("a"),
+        "versions": {"fakec": "2.0.0"},
+        "lockfile_sha256": None,
     }
+]
+
+DRIVERS = [
+    {
+        "name": "fake",
+        "definition_sha256": None,
+        "adapter_sha256": _hash("b"),
+        "versions": {"fakedrv": "2.0"},
+        "lockfile_sha256": None,
+    }
+]
 
 
-def _base_report():
-    return {
+def _report(**extra):
+    report = {
         "component_id": COMPONENT_ID,
         "criteria": [],
         "requirement_results": {},
@@ -56,66 +53,94 @@ def _base_report():
         "mutation_mutants": None,
         "mutation_killed": None,
         "mutation_survivors": [],
+        "containment": None,
         "overall": "pass",
+    }
+    report.update(extra)
+    return report
+
+
+def _inputs(verification_report, files):
+    return {
+        "component_id": COMPONENT_ID,
+        "generation_result": {
+            "component_id": COMPONENT_ID,
+            "spec_bundle_hash": _hash("e"),
+            "model": "claude-sonnet-5",
+            "prompt_version": "v12",
+            "cache_hit": False,
+            "files": files,
+            "model_call_error": None,
+            "refused": None,
+            "retry_feedback": None,
+            "mode": "single",
+            "transcript_sha256": None,
+            "turns": 1,
+            "tool_calls": 0,
+            "isolation": None,
+        },
+        "verification_report": verification_report,
+        "license_scan_result": {},
+        "secret_scan_result": {},
+        "provenance_hit": False,
+        "attempts": 1,
+        "gate_versions": {},
     }
 
 
+def _manifests(repo_root):
+    paths = [
+        Path(repo_root) / "gen" / SLUG / ".provenance.json",
+        Path(repo_root) / "verification" / SLUG / ".provenance.json",
+    ]
+    out = []
+    for p in paths:
+        assert p.is_file(), "manifest not written at " + str(p)
+        out.append(json.loads(p.read_text(encoding="utf-8")))
+    return out
+
+
 def test_assets_and_drivers_copied_verbatim(tmp_path):
-    assets = [
-        {
-            "kind": "fake",
-            "path": "static/a.fake",
-            "definition_sha256": "sha256:d1",
-            "adapter_sha256": "sha256:a1",
-            "versions": {"fakec": "2.0.0"},
-            "lockfile_sha256": None,
-        }
-    ]
-    drivers = [
-        {
-            "name": "fake",
-            "definition_sha256": None,
-            "adapter_sha256": "sha256:a2",
-            "versions": {"fakedrv": "2.0"},
-            "lockfile_sha256": None,
-        }
-    ]
-    report = _base_report()
-    report["assets"] = copy.deepcopy(assets)
-    report["drivers"] = copy.deepcopy(drivers)
+    report = _report(assets=copy.deepcopy(ASSETS), drivers=copy.deepcopy(DRIVERS))
+    inputs = _inputs(report, {"foo.py": "x = 1\n"})
 
-    generation_result = {"files": {"foo.py": "x = 1\n"}}
-    provenance_writer.write_provenance(
-        COMPONENT_ID, _inputs(generation_result, report), tmp_path
-    )
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, tmp_path)
 
-    manifests = _read_manifests(tmp_path)
+    manifests = _manifests(tmp_path)
     assert len(manifests) == 2
     for manifest in manifests:
-        assert manifest["assets"] == assets
-        assert manifest["drivers"] == drivers
+        assert manifest["assets"] == ASSETS
+        assert manifest["drivers"] == DRIVERS
 
 
 def test_report_without_assets_or_drivers_gives_empty_lists(tmp_path):
-    report = _base_report()
+    report = _report()
     assert "assets" not in report and "drivers" not in report
+    inputs = _inputs(report, {"foo.py": "x = 1\n"})
 
-    generation_result = {"files": {"foo.py": "x = 1\n"}}
-    provenance_writer.write_provenance(
-        COMPONENT_ID, _inputs(generation_result, report), tmp_path
-    )
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, tmp_path)
 
-    for manifest in _read_manifests(tmp_path):
+    for manifest in _manifests(tmp_path):
+        assert manifest["assets"] == []
+        assert manifest["drivers"] == []
+
+
+def test_report_with_null_assets_and_drivers_gives_empty_lists(tmp_path):
+    report = _report(assets=None, drivers=None)
+    inputs = _inputs(report, {"foo.py": "x = 1\n"})
+
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, tmp_path)
+
+    for manifest in _manifests(tmp_path):
         assert manifest["assets"] == []
         assert manifest["drivers"] == []
 
 
 def test_null_report_with_no_files_gives_empty_lists(tmp_path):
-    generation_result = {"files": {}}
-    provenance_writer.write_provenance(
-        COMPONENT_ID, _inputs(generation_result, None), tmp_path
-    )
+    inputs = _inputs(None, {})
 
-    for manifest in _read_manifests(tmp_path):
+    provenance_writer.write_provenance(COMPONENT_ID, inputs, tmp_path)
+
+    for manifest in _manifests(tmp_path):
         assert manifest["assets"] == []
         assert manifest["drivers"] == []

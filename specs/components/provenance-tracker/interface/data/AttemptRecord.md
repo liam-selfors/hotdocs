@@ -11,8 +11,9 @@
 }
 ```
 
-One file per attempt, under `.hotdocs/attempts/<component_id>/`,
-`attempt_id`-prefixed for chronological glob ordering. `verification`
+One UTF-8 file per attempt,
+`.hotdocs/attempts/<component_id>/<attempt_id>.json`, the directory named
+by the full id (`comp-foo`), file names sorting chronologically. `verification`
 is `null` exactly when `generation.model_call_error` is populated (no
 candidate was ever produced to verify).
 
@@ -29,8 +30,6 @@ Never mutated once written, append-only — a later, separate
 `hotdocs generate` attempt on the same component writes its own new
 file, never edits this one.
 
-**The `AttemptRecord` `write_attempt_record` returns in memory carries
-`generation`/`verification` in exactly this same JSON-equivalent plain
-form** (`D100`) — a dict matching this document's own shape precisely,
-never the original caller-supplied `GenerationResult`/`VerificationReport`
-object echoed back by reference.
+**`write_attempt_record` returns the `AttemptRecord` in this same
+JSON-equivalent plain form** (`D100`), a dict of exactly this shape,
+never the caller's own objects.

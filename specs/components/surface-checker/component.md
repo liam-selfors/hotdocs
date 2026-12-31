@@ -33,8 +33,8 @@ candidate's own interface (the verifier's interface drift check).
 ## Definitions
 
 A **use** of a dependency is an `<alias>.<name>` in the candidate's
-source, `<alias>` the dependency's module name or a variable assigned on
-a line that loads it.
+source, `<alias>` the dependency's module name or a variable that an import or
+a loading line binds to it.
 
 ## Behavior
 
@@ -62,4 +62,4 @@ None.
 
 ## Change log
 
-`D311`, `D343`, `D344`, `D362`, `D408`.
+`D311`, `D343`, `D344`, `D362`, `D408`, `D460`.

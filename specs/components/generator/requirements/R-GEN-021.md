@@ -16,8 +16,9 @@
   4. a reply whose files hold neither `<module>.py` nor
      `<module>/__init__.py`, `<module>` the component's slug with hyphens
      replaced by underscores, gives `missing_module`;
-  5. otherwise, `check_assets` on the files, paths as `R-GEN-015` strips
-     them; a category it returns is the `model_call_error`'s, with its
+  5. otherwise, `check_assets` on the files, their paths without a
+     leading `gen/<slug>/` or `<slug>/` (`R-GEN-015`), as the result's
+     `files` and the written tree have them; a category it returns is the `model_call_error`'s, with its
      messages joined by `"\n"` as the message. It checks, the first
      failing step deciding (`specs/architecture/asset-kinds.md`, `D343`):
      1. each declared asset path not written, in declaration order, is

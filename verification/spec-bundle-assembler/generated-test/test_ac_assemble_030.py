@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:62e638f8e68598730ce89dc98e439631763b4ac800103565d9f435d7eef2fcd3
+# hotdocs-criterion: sha256:4a126a24900f109bd368e62702ff676678630d73524d5344f01a7d6b470579e4
+"""AC-ASSEMBLE-030: upstream resolution failures raise PreconditionFailure (R-ASSEMBLE-019)."""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -72,7 +74,7 @@ def load_spec_linter():
     return spec_linter
 
 
-def normal_resolve_body(up):
+def default_resolve_body(up):
     return (
         "    return {'up': {'distribution': 'upfoo', 'version': '1.2', 'root': Path("
         + repr(str(up))
@@ -101,8 +103,8 @@ def write_stand_in(repo_root, resolve_body):
     path.write_text(source, encoding="utf-8")
 
 
-def build_upstream_fixture(base, depends_on='["up:comp-foo"]'):
-    up = base / "up"
+def build_upstream_fixture(tmp_path, app_depends_on='["up:comp-foo"]', resolve_body=None):
+    up = tmp_path / "up"
     write_fixture(up, component_files("foo"))
     comp_md = up / "specs" / "components" / "foo" / "component.md"
     comp_md.write_text(
@@ -113,9 +115,11 @@ def build_upstream_fixture(base, depends_on='["up:comp-foo"]'):
     foo_py.parent.mkdir(parents=True, exist_ok=True)
     foo_py.write_text('def foo(x):\n    """Double x."""\n    return 2 * x\n', encoding="utf-8")
 
-    repo_root = base / "proj"
-    write_fixture(repo_root, component_files("app", depends_on=depends_on))
-    write_stand_in(repo_root, normal_resolve_body(up))
+    repo_root = tmp_path / "proj"
+    write_fixture(repo_root, component_files("app", depends_on=app_depends_on))
+    if resolve_body is None:
+        resolve_body = default_resolve_body(up)
+    write_stand_in(repo_root, resolve_body)
     return up, repo_root
 
 
@@ -124,34 +128,33 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_resolve_raises_gives_its_message(tmp_path):
-    base = tmp_path / "s1"
-    up, repo_root = build_upstream_fixture(base)
-    message = "upstream up: upfoo is not installed in the python environment"
-    write_stand_in(repo_root, "    raise UpstreamError(" + repr(message) + ")\n")
+def test_resolve_raising_gives_its_message(tmp_path):
+    body = (
+        "    raise UpstreamError("
+        + repr("upstream up: upfoo is not installed in the python environment")
+        + ")\n"
+    )
+    _, repo_root = build_upstream_fixture(tmp_path, resolve_body=body)
     assert_lint_clean(repo_root)
 
-    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
+    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as exc_info:
         spec_bundle_assembler.assemble("comp-app", repo_root)
-    assert str(excinfo.value) == message
+    assert str(exc_info.value) == "upstream up: upfoo is not installed in the python environment"
 
 
 def test_resolve_without_name_gives_no_upstream_message(tmp_path):
-    base = tmp_path / "s2"
-    up, repo_root = build_upstream_fixture(base)
-    write_stand_in(repo_root, "    return {}\n")
+    _, repo_root = build_upstream_fixture(tmp_path, resolve_body="    return {}\n")
     assert_lint_clean(repo_root)
 
-    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
+    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as exc_info:
         spec_bundle_assembler.assemble("comp-app", repo_root)
-    assert str(excinfo.value) == "up:comp-foo: hotdocs.toml declares no upstream up"
+    assert str(exc_info.value) == "up:comp-foo: hotdocs.toml declares no upstream up"
 
 
 def test_missing_upstream_component_gives_no_component_message(tmp_path):
-    base = tmp_path / "s3"
-    up, repo_root = build_upstream_fixture(base, depends_on='["up:comp-gone"]')
+    _, repo_root = build_upstream_fixture(tmp_path, app_depends_on='["up:comp-gone"]')
     assert_lint_clean(repo_root)
 
-    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
+    with pytest.raises(spec_bundle_assembler.PreconditionFailure) as exc_info:
         spec_bundle_assembler.assemble("comp-app", repo_root)
-    assert str(excinfo.value) == "up:comp-gone: upstream up has no component comp-gone"
+    assert str(exc_info.value) == "up:comp-gone: upstream up has no component comp-gone"

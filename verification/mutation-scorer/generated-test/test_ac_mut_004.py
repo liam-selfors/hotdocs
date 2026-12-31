@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d34b89b65a3cadf27d3198f5493eb65e941e6023583fb2bfe6c075ffe0dbd347
+# hotdocs-criterion: sha256:94d8e095c115a437bf4a0372023a0d9fcc0b2ebe39d732fc9b00d471ff5e817e
 import importlib.util
 import sys
 from pathlib import Path
@@ -27,83 +27,86 @@ def load_run_environment():
     return load_module(path, "run_environment")
 
 
-COMPONENT_MD = (
-    "---\n"
-    "id: comp-qux\n"
-    "title: Qux\n"
-    "status: draft\n"
-    "owners: [qux-team]\n"
-    "sealed: true\n"
-    "source_path: legacy/qux/\n"
-    "---\n"
-    "\n"
-    "# Qux\n"
-)
-
-QUX_PY = "def qux():\n    return 2 * 2\n"
-
-FIRST_TEST = (
-    "import qux\n"
-    "\n"
-    "\n"
-    "def test_qux_is_four():\n"
-    "    assert qux.qux() == 4\n"
-)
-
-SECOND_TEST = (
-    "from pathlib import Path\n"
-    "\n"
-    "import qux\n"
-    "\n"
-    "\n"
-    "def test_qux_is_four_from_repo_root():\n"
-    "    assert qux.qux() == 4\n"
-    "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
-)
-
-
-def build_repo(tmp_path):
-    repo_root = (tmp_path / "repo").resolve()
+def write_repo(repo_root):
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(COMPONENT_MD)
+    (comp_dir / "component.md").write_text(
+        "---\n"
+        + "id: comp-qux\n"
+        + "title: Qux\n"
+        + "status: draft\n"
+        + "owners: [team]\n"
+        + "sealed: true\n"
+        + "source_path: legacy/qux/\n"
+        + "---\n"
+        + "\n"
+        + "# Qux\n"
+    )
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
-    (code_dir / "qux.py").write_text(QUX_PY)
-    tests_dir = (tmp_path / "tests").resolve()
-    tests_dir.mkdir()
+    (code_dir / "qux.py").write_text(
+        "def qux():\n"
+        + "    return 2 * 2\n"
+    )
+
+
+def write_tests(tests_dir):
+    tests_dir.mkdir(parents=True)
     first = tests_dir / "test_qux_first.py"
-    first.write_text(FIRST_TEST)
+    first.write_text(
+        "import qux\n"
+        + "\n"
+        + "\n"
+        + "def test_qux_value():\n"
+        + "    assert qux.qux() == 4\n"
+    )
     second = tests_dir / "test_qux_second.py"
-    second.write_text(SECOND_TEST)
-    return repo_root, str(first), str(second)
+    second.write_text(
+        "from pathlib import Path\n"
+        + "\n"
+        + "import qux\n"
+        + "\n"
+        + "\n"
+        + "def test_qux_value_and_cwd():\n"
+        + "    assert qux.qux() == 4\n"
+        + "    assert (Path.cwd() / " + repr("specs") + ").is_dir()\n"
+    )
+    return first, second
 
 
 def run_score(repo_root, tests):
     run_environment = load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
-        assert field(environment, "ok") is True
+        assert field(environment, "ok") is True, field(environment, "failure_message")
         return mutation_scorer.score("comp-qux", repo_root, tests, environment)
     finally:
         environment.close()
 
 
-def test_faulty_test_is_dropped_and_rest_scores(tmp_path):
-    repo_root, first, second = build_repo(tmp_path)
+def test_faulty_test_dropped_and_rest_scored(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_repo(repo_root)
+    first, second = write_tests(tmp_path / "tests")
 
-    result = run_score(repo_root, [first, second])
+    result = run_score(repo_root, [str(first), str(second)])
 
-    assert list(field(result, "faulty_tests")) == [second]
+    faulty = [str(p) for p in field(result, "faulty_tests")]
+    assert faulty == [str(second)]
     assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
 
 
-def test_only_faulty_test_leaves_score_and_error_null(tmp_path):
-    repo_root, first, second = build_repo(tmp_path)
+def test_only_faulty_test_leaves_nothing_to_score(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    write_repo(repo_root)
+    _first, second = write_tests(tmp_path / "tests")
 
-    result = run_score(repo_root, [second])
+    result = run_score(repo_root, [str(second)])
 
-    assert list(field(result, "faulty_tests")) == [second]
+    faulty = [str(p) for p in field(result, "faulty_tests")]
+    assert faulty == [str(second)]
     assert field(result, "mutation_score") is None
     assert field(result, "mutation_error") is None

@@ -5,7 +5,7 @@ import os
 import hotdocs_cli
 
 
-def _write_fake_upstream_linker(project, log_path):
+def _write_fake_upstream_linker(project, log_path, code):
     module_dir = project / "gen" / "upstream-linker"
     module_dir.mkdir(parents=True, exist_ok=True)
     source = (
@@ -15,14 +15,14 @@ def _write_fake_upstream_linker(project, log_path):
         "\n"
         "def main(argv=None):\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write(json.dumps(list(argv) if argv is not None else None) + '\\n')\n"
-        "    return 3\n"
+        "        handle.write(json.dumps(argv) + '\\n')\n"
+        "    return " + repr(code) + "\n"
     )
     (module_dir / "upstream_linker.py").write_text(source, encoding="utf-8")
 
 
 def _read_calls(log_path):
-    if not log_path.exists():
+    if not log_path.is_file():
         return []
     return [
         json.loads(line)
@@ -34,15 +34,16 @@ def _read_calls(log_path):
 def test_ac_cli_008_upstream_sync_row(tmp_path, capsys):
     project = tmp_path / "project"
     project.mkdir()
-    tool_root = tmp_path / "toolroot"
+    tool_root = tmp_path / "tool-root"
     tool_root.mkdir()
     log_path = project / "calls.log"
-    _write_fake_upstream_linker(project, log_path)
+    _write_fake_upstream_linker(project, log_path, 3)
 
     outputs = []
 
     def output_fn(*args, **kwargs):
-        outputs.append(" ".join(str(a) for a in args))
+        sep = kwargs.get("sep", " ")
+        outputs.append(sep.join(str(a) for a in args))
 
     code = hotdocs_cli.run(
         ["upstream", "sync"],
@@ -52,30 +53,27 @@ def test_ac_cli_008_upstream_sync_row(tmp_path, capsys):
         cwd=str(project),
     )
 
-    calls = _read_calls(log_path)
     expected_root = os.path.abspath(str(project))
+    calls = _read_calls(log_path)
     assert calls == [["upstream", "sync", "--repo-root=" + expected_root]]
     assert code == 3
 
-    help_outputs = []
-
-    def help_output_fn(*args, **kwargs):
-        help_outputs.append(" ".join(str(a) for a in args))
-
+    outputs.clear()
     capsys.readouterr()
-    hotdocs_cli.run(
+    help_code = hotdocs_cli.run(
         ["help"],
         tool_root=str(tool_root),
-        output_fn=help_output_fn,
+        output_fn=output_fn,
         env=dict(os.environ),
         cwd=str(project),
     )
     captured = capsys.readouterr()
-
-    text = "\n".join(help_outputs) + "\n" + captured.out
+    text = "\n".join(outputs) + "\n" + captured.out
     lines = text.splitlines()
     summary = "write upstream shims and build the environment"
-    assert any("upstream sync" in line and summary in line for line in lines), text
-
-    # The help call never invokes the component.
+    assert any(
+        "upstream sync" in line and summary in line for line in lines
+    ), text
+    assert help_code in (0, None)
+    # help must not route to the component
     assert len(_read_calls(log_path)) == 1

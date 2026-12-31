@@ -1,7 +1,7 @@
 # R-TRACK-017
 
 **R-TRACK-017** — A non-sealed component whose `check_provenance` is a
-  miss MUST add exactly one `not_ready_reasons` entry that gives the
+  miss MUST, unless `R-TRACK-024` applies, add exactly one `not_ready_reasons` entry that gives the
   miss's `reason` (`D412`):
 
   - when `reason` is `environment differs`:
@@ -10,10 +10,8 @@
     When it holds more than five entries, `<changes>` is the first five
     joined by `; `, then `; and <n> more`, `<n>` the count left out.
     When it is empty or missing, `<changes>` is `no details`;
-  - when `reason` is `environment unavailable`:
-    `<id>: environment unavailable (<environment_error>) — the record was not compared; run hotdocs verify again once the environment works`,
-    the text `unknown error` standing in for a missing or `null`
-    `environment_error` (`D448`);
+  - when `reason` is `environment unavailable`: none here;
+    `R-TRACK-024` decides it (`D448`, `D468`);
   - any other reason:
     `<id>: no provenance for current spec state (<reason>) — run hotdocs generate <id>`.
 

@@ -70,3 +70,5 @@ None.
 - `D459`: `AC-MUT-017` to `AC-MUT-019`: the copy restored after each kind of change and counted beyond its own files, per-test and mutant limits, load gating, jobs; `R-MUT-007` uses `run-environment`'s `kill_tree` and `end_marked`.
 - `D461`: `R-MUT-002`, `AC-MUT-020`: the mutant is applied again and checked in place before each of its runs, the lone rerun included.
 - `D464`: `R-MUT-008`, `R-MUT-010`, `AC-MUT-021`–`AC-MUT-024`: a test's own limit covers only its body; every run has the write rule.
+- `D466`: `R-MUT-007`, `AC-MUT-025`: `kill_tree` only for a run still going.
+- `D467`: `R-MUT-011`, `AC-MUT-026`: an exception ends every job's current run before it propagates.

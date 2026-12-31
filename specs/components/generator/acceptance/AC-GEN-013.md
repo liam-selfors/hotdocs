@@ -8,10 +8,10 @@ Given a cold-mode SpecBundle, retry_feedback=["R-FOO-003"], and a mock
   model that records what it was sent
 When generate is called with these inputs
 Then the mock model's recorded input contains retry_feedback as a
-  distinctly labeled section containing only "R-FOO-003" — no Gherkin
-  text, rationale, or expected/actual values anywhere in the prompt —
-  and the resulting GenerationResult's retry_feedback field echoes
-  ["R-FOO-003"]
+  distinctly labeled section, "## RETRY_FEEDBACK", whose only line
+  starting "- " is "- R-FOO-003"; every other section from "## SPEC" on is
+  the same as in the prompt of a call without retry_feedback; and the
+  resulting GenerationResult's retry_feedback field echoes ["R-FOO-003"]
 
 Given the same, with retry_feedback=["R-FOO-003", "interface drift: run(a) is documented, but gen/foo/foo.py defines run(a, b)"]
 When generate is called with these inputs

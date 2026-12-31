@@ -10,3 +10,10 @@
   dependency's own `source_path` (`D159`), or the same path under the
   tool root (the parent of the nearest `gen` above the module's own
   file) when absent (`D199`); never a stale `sys.modules` entry (`D138`).
+  The instruction stands in the prompt's fixed instructions, before its
+  first `## SPEC` line, whether or not the bundle has any
+  `dependency_usage`, and holds the exact words `sys.modules`,
+  `__file__`, `repo_root`, `gen/<dep-slug>/`, `source_path` and
+  `tool root`. `generate` loads its own dependencies, the asset kinds'
+  adapters among them, by the same rule, so a `repo_root` without a
+  `gen/` directory is valid.

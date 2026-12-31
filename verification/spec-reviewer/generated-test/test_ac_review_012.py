@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:bd18b083719f550a99ef82b4e3f6f3161b93223a195e86be7ef6bf4de9cf24b6
+# hotdocs-criterion: sha256:0c87bf386a2af172390cb64278abd9c62ef8342946c654de1459719ab268a4d2
 import importlib.util
 import json
 import sys
@@ -11,104 +11,109 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-CRITERION_TEMPLATE_HEAD = "# "
-CRITERION_TEMPLATE_BODY = (
+FENCE = "`" * 3
+
+GLOSSARY = "# Glossary\n" + "\n" + "- **Foo** — a test term.\n"
+
+COMPONENT = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [team-a]\n"
+    "sealed: true\n"
+    "source_path: legacy/foo/\n"
+    "depends_on: []\n"
+    "---\n"
     "\n"
+    "# Foo\n"
     "\n"
-    "Covers: R-FOO-001\n"
-    "Kind: generated-test\n"
+    "## Purpose\n"
     "\n"
-    "```gherkin\n"
-    "Given x = 2\n"
-    "When foo(x) is called\n"
-    "Then it returns 4\n"
-    "```\n"
+    "Foo doubles a number.\n"
+)
+
+REQUIREMENT = (
+    "# R-FOO-001\n"
+    "\n"
+    "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
 )
 
 
+def criterion(cid):
+    return (
+        "# " + cid + "\n"
+        "\n"
+        "Covers: R-FOO-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        + FENCE + "gherkin\n"
+        "Given x = 2\n"
+        "When foo(x) is called\n"
+        "Then it returns 4\n"
+        + FENCE + "\n"
+    )
+
+
+LIBRARY = (
+    "# Library\n"
+    "\n"
+    + FENCE + "\n"
+    "foo(x: int) -> int\n"
+    + FENCE + "\n"
+)
+
+CONSTRAINTS = "# Constraints\n" + "\n" + "None.\n"
+
+
 def build_corpus(repo_root):
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n"
-        "\n"
-        "- **Foo** — a test term.\n",
-    )
+    write(repo_root / "specs" / "glossary.md", GLOSSARY)
     comp = repo_root / "specs" / "components" / "foo"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Foo doubles a number.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n"
-        "\n"
-        "**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        CRITERION_TEMPLATE_HEAD + "AC-FOO-001" + CRITERION_TEMPLATE_BODY,
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        CRITERION_TEMPLATE_HEAD + "AC-FOO-002" + CRITERION_TEMPLATE_BODY,
-    )
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "```\n"
-        "foo(x: int) -> int\n"
-        "```\n",
-    )
-    write(
-        comp / "constraints.md",
-        "# Constraints\n"
-        "\n"
-        "None.\n",
-    )
+    write(comp / "component.md", COMPONENT)
+    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT)
+    write(comp / "acceptance" / "AC-FOO-001.md", criterion("AC-FOO-001"))
+    write(comp / "acceptance" / "AC-FOO-002.md", criterion("AC-FOO-002"))
+    write(comp / "interface" / "library.md", LIBRARY)
+    write(comp / "constraints.md", CONSTRAINTS)
 
 
-def write_fake_endpoint(repo_root, log_path):
+def plant_endpoint(repo_root, log_path):
+    error_reply = {
+        "category": "auth",
+        "message": "claude command failed (auth)",
+    }
     ok_text = '{"conflicts": false, "rationale": "ok"}'
-    src = (
+    source = (
         "import json\n"
         "\n"
         "PROMPTS = []\n"
         "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "OK_TEXT = " + repr(ok_text) + "\n"
-        "AUTH_MESSAGE = " + repr("claude command failed (auth)") + "\n"
         "\n"
         "\n"
-        "def complete(prompt, model, backend=None, **params):\n"
+        "def complete(prompt, model, *, backend=None, **params):\n"
         "    PROMPTS.append(prompt)\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(json.dumps(prompt) + '\\n')\n"
-        "    if 'AC-FOO-' in prompt:\n"
+        "    if " + repr("AC-FOO-") + " in prompt:\n"
         "        return {'text': None, 'model': model, 'backend': 'mock',\n"
-        "                'model_call_error': {'category': 'auth', 'message': AUTH_MESSAGE}}\n"
-        "    return {'text': OK_TEXT, 'model': model, 'backend': 'mock',\n"
-        "            'model_call_error': None}\n"
+        "                'model_call_error': dict(" + repr(error_reply) + ")}\n"
+        "    return {'text': " + repr(ok_text) + ", 'model': model,\n"
+        "            'backend': 'mock', 'model_call_error': None}\n"
     )
-    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", src)
+    write(repo_root / "gen" / "llm-endpoint" / "llm_endpoint.py", source)
 
 
 def read_prompts(log_path):
@@ -121,40 +126,45 @@ def read_prompts(log_path):
     ]
 
 
-def test_ac_review_012_model_call_error_stops_model_calls(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    log_path = tmp_path / "prompts.log"
-    build_corpus(repo_root)
-    write_fake_endpoint(repo_root, log_path)
-
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
+    spec_linter = load_module(path, "spec_linter")
     assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+
+def test_ac_review_012(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "prompts.log"
+
+    build_corpus(repo_root)
+    plant_endpoint(repo_root, log_path)
+    lint_clean(repo_root)
 
     report = spec_reviewer.check(["comp-foo"], repo_root, model="mock")
 
     prompts = read_prompts(log_path)
-    foo_prompts = [p for p in prompts if "AC-FOO-" in p]
-    assert len(foo_prompts) == 1, foo_prompts
+    criterion_prompts = [p for p in prompts if "AC-FOO-" in p]
+    assert len(criterion_prompts) == 1, prompts
 
     findings = list(field(report, "findings"))
-    call_errors = [f for f in findings if field(f, "kind") == "model_call_error"]
-    assert len(call_errors) == 1, findings
-    err = call_errors[0]
+    errors = [f for f in findings if field(f, "kind") == "model_call_error"]
+    assert len(errors) == 1, findings
+    err = errors[0]
     assert field(err, "criterion_id") == "AC-FOO-001"
     assert field(err, "token") == ""
-    assert field(err, "message") == "the model could not be called (auth): claude command failed (auth)"
+    assert field(err, "message") == (
+        "the model could not be called (auth): claude command failed (auth)"
+    )
 
-    assert not [f for f in findings if field(f, "kind") == "model_unparseable"], findings
+    assert not any(field(f, "kind") == "model_unparseable" for f in findings), findings
 
-    writable = field(report, "writable")
-    assert dict(writable) == {"AC-FOO-001": None, "AC-FOO-002": None}
+    writable = dict(field(report, "writable"))
+    assert writable == {"AC-FOO-001": None, "AC-FOO-002": None}
 
-    code = spec_reviewer.main(["comp-foo", "--model=mock", "--repo-root", str(repo_root)])
+    code = spec_reviewer.main(
+        ["comp-foo", "--model=mock", "--repo-root", str(repo_root)]
+    )
     assert code == 1

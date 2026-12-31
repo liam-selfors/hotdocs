@@ -4,7 +4,9 @@ Covers: R-LOOP-004
 Kind: generated-test
 
 ```gherkin
-Given a generate stand-in returning files {"widget.py": "X = 1"}, a
+Given a repo_root with no verification/widget/ directory, so there is no
+  test file to delete, a generate stand-in returning files
+  {"widget.py": "X = 1"}, a
   passing check_surface, and a verify stand-in always returning overall
   "fail", criteria [{"id": "AC-W-1", "covers": "R-W-1", "result":
   "fail", "failure_origin": "implementation", "failure_detail":

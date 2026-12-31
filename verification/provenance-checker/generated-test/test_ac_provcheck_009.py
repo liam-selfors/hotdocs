@@ -1,5 +1,8 @@
-# hotdocs-criterion: sha256:5d9a8f85889864083df3d73f25a384cc24b1dfd2f3dffaa641d0e407e3d077ad
-import hashlib
+# hotdocs-criterion: sha256:813a03dc6709e465bbf8c7f3836eb598b6acf9dfd2aa1b32cb1b014cea3b40fb
+"""AC-PROVCHECK-009: current_provenance_key reads the cold-mode bundle and
+the gates' versions, runs no scan, and lets an exception from assemble
+propagate unchanged (R-PROVCHECK-005)."""
+
 import json
 from pathlib import Path
 
@@ -13,91 +16,105 @@ def field(value, name):
 
 
 def _write(path, text):
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 
 
-def _read_log(path):
-    path = Path(path)
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-_RECORD_HELPER = (
-    "import json\n"
-    "\n"
-    "def _record(log, entry):\n"
-    "    with open(log, 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(json.dumps(entry, default=str) + '\\n')\n"
-    "\n"
-)
-
-
-def _assembler_source(log, raise_error):
-    return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "RAISE = " + repr(bool(raise_error)) + "\n"
-        + "\n"
-        + "class PreconditionFailure(Exception):\n"
-        + "    pass\n"
-        + "\n"
-        + "_FIELDS = ('component_id', 'spec_bundle_hash', 'spec', 'interface', 'constraints',\n"
-        + "           'dependency_interfaces', 'dependency_context', 'dependency_usage', 'vars',\n"
-        + "           'glossary', 'hint_code', 'spec_bundle_parts')\n"
-        + "\n"
-        + "class SpecBundle:\n"
-        + "    def __init__(self, **kw):\n"
-        + "        for name in _FIELDS:\n"
-        + "            setattr(self, name, kw.get(name))\n"
-        + "    def __getitem__(self, key):\n"
-        + "        if key not in _FIELDS:\n"
-        + "            raise KeyError(key)\n"
-        + "        return getattr(self, key)\n"
-        + "    def get(self, key, default=None):\n"
-        + "        return getattr(self, key) if key in _FIELDS else default\n"
-        + "    def keys(self):\n"
-        + "        return list(_FIELDS)\n"
-        + "    def __iter__(self):\n"
-        + "        return iter(_FIELDS)\n"
-        + "    def __len__(self):\n"
-        + "        return len(_FIELDS)\n"
-        + "    def __contains__(self, key):\n"
-        + "        return key in _FIELDS\n"
-        + "\n"
-        + "class CriterionBundle:\n"
-        + "    def __init__(self, **kw):\n"
-        + "        self.__dict__.update(kw)\n"
-        + "    def __getitem__(self, key):\n"
-        + "        return self.__dict__[key]\n"
-        + "    def get(self, key, default=None):\n"
-        + "        return self.__dict__.get(key, default)\n"
-        + "\n"
-        + "def assemble(component_id, repo_root=None, mode='cold'):\n"
-        + "    _record(LOG, {'component_id': component_id, 'repo_root': str(repo_root), 'mode': mode})\n"
-        + "    if RAISE:\n"
-        + "        raise ValueError('assemble failed: boom-9f3a')\n"
-        + "    return SpecBundle(\n"
-        + "        component_id=component_id,\n"
-        + "        spec_bundle_hash='sha256:abc',\n"
-        + "        spec='', interface='', constraints='',\n"
-        + "        dependency_interfaces={}, dependency_context={}, dependency_usage={}, vars={},\n"
-        + "        glossary='', hint_code=None,\n"
-        + "        spec_bundle_parts={'spec': 'sha256:def', 'dependency_code': 'sha256:0123'},\n"
-        + "    )\n"
-        + "\n"
-        + "def assemble_criterion(component_id, criterion_id, repo_root=None):\n"
-        + "    return CriterionBundle(component_id=component_id, criterion_id=criterion_id,\n"
-        + "                           covers='', criterion_text='', requirement_text='', interface='',\n"
-        + "                           glossary='', dependency_interfaces={}, testing='', fixtures={})\n"
+def _assembler_source(assemble_log, raise_error):
+    src = (
+        "import json\n"
+        "\n"
+        "ASSEMBLE_LOG = " + repr(str(assemble_log)) + "\n"
+        "\n"
+        "\n"
+        "class PreconditionFailure(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "class SpecBundle:\n"
+        "    _FIELDS = (\n"
+        "        'component_id', 'spec_bundle_hash', 'spec', 'interface',\n"
+        "        'constraints', 'dependency_interfaces', 'dependency_context',\n"
+        "        'dependency_usage', 'vars', 'glossary', 'hint_code',\n"
+        "        'spec_bundle_parts', 'indirect_code', 'testing_hash',\n"
+        "    )\n"
+        "\n"
+        "    def __init__(self, **kwargs):\n"
+        "        for name in self._FIELDS:\n"
+        "            setattr(self, name, kwargs[name])\n"
+        "\n"
+        "    def __getitem__(self, name):\n"
+        "        if name not in self._FIELDS:\n"
+        "            raise KeyError(name)\n"
+        "        return getattr(self, name)\n"
+        "\n"
+        "    def get(self, name, default=None):\n"
+        "        if name in self._FIELDS:\n"
+        "            return getattr(self, name)\n"
+        "        return default\n"
+        "\n"
+        "    def keys(self):\n"
+        "        return list(self._FIELDS)\n"
+        "\n"
+        "    def __iter__(self):\n"
+        "        return iter(self._FIELDS)\n"
+        "\n"
+        "    def __len__(self):\n"
+        "        return len(self._FIELDS)\n"
+        "\n"
+        "\n"
+        "class CriterionBundle(SpecBundle):\n"
+        "    _FIELDS = (\n"
+        "        'component_id', 'criterion_id', 'covers', 'criterion_text',\n"
+        "        'requirement_text', 'interface', 'glossary',\n"
+        "        'dependency_interfaces', 'testing', 'fixtures',\n"
+        "    )\n"
+        "\n"
+        "\n"
+        "def assemble(component_id, repo_root, mode='cold'):\n"
+        "    with open(ASSEMBLE_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(json.dumps({'component_id': component_id,\n"
+        "                             'repo_root': str(repo_root),\n"
+        "                             'mode': mode}) + '\\n')\n"
     )
+    if raise_error:
+        src += "    raise ValueError('stand-in assemble refused comp-foo')\n"
+    else:
+        src += (
+            "    return SpecBundle(\n"
+            "        component_id=component_id,\n"
+            "        spec_bundle_hash='sha256:abc',\n"
+            "        spec='', interface='', constraints='',\n"
+            "        dependency_interfaces={}, dependency_context={},\n"
+            "        dependency_usage={}, vars={}, glossary='',\n"
+            "        hint_code=None,\n"
+            "        spec_bundle_parts={'spec': 'sha256:s', 'dependency_code': 'sha256:d'},\n"
+            "        indirect_code={},\n"
+            "        testing_hash='sha256:e',\n"
+            "    )\n"
+        )
+    src += (
+        "\n"
+        "\n"
+        "def assemble_criterion(component_id, criterion_id, repo_root):\n"
+        "    return CriterionBundle(\n"
+        "        component_id=component_id, criterion_id=criterion_id,\n"
+        "        covers='', criterion_text='', requirement_text='',\n"
+        "        interface='', glossary='', dependency_interfaces={},\n"
+        "        testing='', fixtures={},\n"
+        "    )\n"
+        "\n"
+        "\n"
+        "def criterion_headers(component_id, repo_root):\n"
+        "    return {}\n"
+    )
+    return src
 
 
-def _compiler_source():
+def _criterion_compiler_source():
     return (
-        "GATE_VERSION = 'cc@1'\n"
+        "GATE_VERSION = " + repr("cc@1") + "\n"
+        "\n"
         "\n"
         "class ParsedCriterion:\n"
         "    def __init__(self, criterion_id='', covers='', kind='', gherkin='', file=''):\n"
@@ -107,11 +124,13 @@ def _compiler_source():
         "        self.gherkin = gherkin\n"
         "        self.file = file\n"
         "\n"
+        "\n"
         "class InterfaceSurface:\n"
         "    def __init__(self, functions=None, types=None, module_name=''):\n"
-        "        self.functions = functions or {}\n"
-        "        self.types = types or {}\n"
+        "        self.functions = functions if functions is not None else {}\n"
+        "        self.types = types if types is not None else {}\n"
         "        self.module_name = module_name\n"
+        "\n"
         "\n"
         "class CompileReport:\n"
         "    def __init__(self, outputs, gate_version, summary):\n"
@@ -119,11 +138,15 @@ def _compiler_source():
         "        self.gate_version = gate_version\n"
         "        self.summary = summary\n"
         "\n"
+        "\n"
         "def compile(component_id, repo_root, target='pytest', out_dir=None):\n"
-        "    return CompileReport([], GATE_VERSION, {'compiled': 0, 'errors': 0, 'skipped_non_compiled_kind': 0})\n"
+        "    return CompileReport([], GATE_VERSION,\n"
+        "                         {'compiled': 0, 'errors': 0, 'skipped_non_compiled_kind': 0})\n"
+        "\n"
         "\n"
         "def compile_criterion(criterion, surface=None):\n"
         "    return {'status': 'error', 'message': 'line 1: stand-in'}\n"
+        "\n"
         "\n"
         "def main(argv=None):\n"
         "    return 0\n"
@@ -132,13 +155,19 @@ def _compiler_source():
 
 def _test_author_source():
     return (
-        "GATE_VERSION = 'ta@1'\n"
+        "GATE_VERSION = " + repr("ta@1") + "\n"
+        "\n"
         "\n"
         "def author_test(bundle, model, seed=0, *, repo_root=None, llm_backend=None):\n"
-        "    return {'component_id': '', 'criterion_id': '', 'model': model, 'seed': seed,\n"
-        "            'prompt_version': 'v1', 'cache_hit': False, 'file': None,\n"
-        "            'model_call_error': {'category': 'network', 'message': 'stand-in'},\n"
-        "            'repair_attempts': 0, 'probe_findings': []}\n"
+        "    return {\n"
+        "        'component_id': bundle['component_id'],\n"
+        "        'criterion_id': bundle['criterion_id'],\n"
+        "        'model': model, 'seed': seed, 'prompt_version': 'v1',\n"
+        "        'cache_hit': False, 'file': None,\n"
+        "        'model_call_error': {'category': 'network', 'message': 'stand-in'},\n"
+        "        'repair_attempts': 0, 'probe_findings': [],\n"
+        "    }\n"
+        "\n"
         "\n"
         "def main(argv=None):\n"
         "    return 0\n"
@@ -147,214 +176,258 @@ def _test_author_source():
 
 def _verifier_source():
     return (
-        "GATE_VERSION = 'vo@1'\n"
+        "GATE_VERSION = " + repr("vo@1") + "\n"
         "DEFAULT_TEST_TIMEOUT = 300.0\n"
         "\n"
-        "def verify(component_id, repo_root, judge=None, test_author=None):\n"
-        "    raise RuntimeError('stand-in verify must not be called')\n"
+        "\n"
+        "class VerificationReport:\n"
+        "    def __init__(self, component_id):\n"
+        "        self.component_id = component_id\n"
+        "        self.criteria = []\n"
+        "        self.requirement_results = {}\n"
+        "        self.interface_drift = False\n"
+        "        self.interface_drift_findings = []\n"
+        "        self.mutation_score = 1.0\n"
+        "        self.mutation_error = None\n"
+        "        self.mutation_threshold = 0.8\n"
+        "        self.mutation_mutants = 10\n"
+        "        self.mutation_killed = 10\n"
+        "        self.mutation_survivors = []\n"
+        "        self.assets = []\n"
+        "        self.drivers = []\n"
+        "        self.containment = 'contained by the caller'\n"
+        "        self.overall = 'pass'\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return dict(self.__dict__)\n"
+        "\n"
+        "\n"
+        "def verify(component_id, repo_root, judge=None, test_author=None, *, mutate=True):\n"
+        "    raise AssertionError('verify must not be called')\n"
+        "\n"
         "\n"
         "def main(argv=None):\n"
         "    return 0\n"
     )
 
 
-def _license_source(log):
+def _license_scanner_source(scan_log):
     return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "\n"
-        + "def gate_version(repo_root):\n"
-        + "    return 'ls@1'\n"
-        + "\n"
-        + "def scan(component_id, repo_root):\n"
-        + "    _record(LOG, {'scanner': 'license', 'fn': 'scan', 'component_id': component_id})\n"
-        + "    return {'component_id': component_id, 'gate_version': 'ls@1', 'evaluated': False,\n"
-        + "            'reason': 'no-reference-corpus', 'similarity_score': None, 'block_threshold': None,\n"
-        + "            'blocked': False, 'matches': [], 'notified': False,\n"
-        + "            'notification_delivery_error': None, 'cache_hit': False}\n"
-        + "\n"
-        + "def main(argv=None):\n"
-        + "    return 0\n"
+        "SCAN_LOG = " + repr(str(scan_log)) + "\n"
+        "\n"
+        "\n"
+        "def gate_version(repo_root):\n"
+        "    return " + repr("ls@1") + "\n"
+        "\n"
+        "\n"
+        "def scan(component_id, repo_root):\n"
+        "    with open(SCAN_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('license_scanner.scan\\n')\n"
+        "    return {\n"
+        "        'component_id': component_id, 'gate_version': 'ls@1',\n"
+        "        'evaluated': False, 'reason': 'no-reference-corpus',\n"
+        "        'similarity_score': None, 'block_threshold': None,\n"
+        "        'blocked': False, 'matches': [], 'notified': False,\n"
+        "        'notification_delivery_error': None, 'cache_hit': False,\n"
+        "    }\n"
+        "\n"
+        "\n"
+        "def main(argv=None):\n"
+        "    return 0\n"
     )
 
 
-def _secret_source(log):
+def _secret_scanner_source(scan_log):
     return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "\n"
-        + "class AllowlistInvalidError(Exception):\n"
-        + "    pass\n"
-        + "\n"
-        + "def _result(scope):\n"
-        + "    return {'scope': scope, 'gate_version': 'ss@1', 'flagged': False, 'matches': [],\n"
-        + "            'allowed': [], 'digests': [], 'unused_allowlist_entries': [],\n"
-        + "            'notified': False, 'notification_delivery_error': None, 'cache_hit': False}\n"
-        + "\n"
-        + "def gate_version(repo_root):\n"
-        + "    return 'ss@1'\n"
-        + "\n"
-        + "def scan(repo_root):\n"
-        + "    _record(LOG, {'scanner': 'secret', 'fn': 'scan'})\n"
-        + "    return _result('full')\n"
-        + "\n"
-        + "def scan_files(paths, repo_root=None):\n"
-        + "    _record(LOG, {'scanner': 'secret', 'fn': 'scan_files'})\n"
-        + "    return _result('precommit')\n"
-        + "\n"
-        + "def propose(repo_root):\n"
-        + "    _record(LOG, {'scanner': 'secret', 'fn': 'propose'})\n"
-        + "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
-        + "\n"
-        + "def main(argv=None):\n"
-        + "    return 0\n"
+        "SCAN_LOG = " + repr(str(scan_log)) + "\n"
+        "\n"
+        "\n"
+        "class AllowlistInvalidError(Exception):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "class SecretScanResult:\n"
+        "    def __init__(self, scope):\n"
+        "        self.scope = scope\n"
+        "        self.gate_version = 'ss@1'\n"
+        "        self.flagged = False\n"
+        "        self.matches = []\n"
+        "        self.allowed = []\n"
+        "        self.digests = []\n"
+        "        self.unused_allowlist_entries = []\n"
+        "        self.notified = False\n"
+        "        self.notification_delivery_error = None\n"
+        "        self.cache_hit = False\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return dict(self.__dict__)\n"
+        "\n"
+        "\n"
+        "def _record(name):\n"
+        "    with open(SCAN_LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write(name + '\\n')\n"
+        "\n"
+        "\n"
+        "def gate_version(repo_root):\n"
+        "    return " + repr("ss@1") + "\n"
+        "\n"
+        "\n"
+        "def scan(repo_root):\n"
+        "    _record('secret_scanner.scan')\n"
+        "    return SecretScanResult('full')\n"
+        "\n"
+        "\n"
+        "def scan_files(paths, repo_root=None):\n"
+        "    _record('secret_scanner.scan_files')\n"
+        "    return SecretScanResult('precommit')\n"
+        "\n"
+        "\n"
+        "def propose(repo_root):\n"
+        "    _record('secret_scanner.propose')\n"
+        "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
+        "\n"
+        "\n"
+        "def main(argv=None):\n"
+        "    return 0\n"
     )
 
 
-def _generator_source(log):
+def _generator_source():
     return (
-        _RECORD_HELPER
-        + "LOG = " + repr(str(log)) + "\n"
-        + "GATE_VERSION = 'gen@3'\n"
-        + "PROMPT_VERSION = 'v11'\n"
-        + "\n"
-        + "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
-        + "    _record(LOG, {'fn': 'generate'})\n"
-        + "    return {'component_id': '', 'spec_bundle_hash': '', 'model': model,\n"
-        + "            'prompt_version': PROMPT_VERSION, 'cache_hit': False, 'files': {},\n"
-        + "            'model_call_error': None, 'refused': 'sealed-component',\n"
-        + "            'retry_feedback': retry_feedback, 'mode': 'single', 'transcript_sha256': None,\n"
-        + "            'turns': 1, 'tool_calls': 0, 'isolation': None}\n"
-        + "\n"
-        + "def commit_cache(result, repo_root=None):\n"
-        + "    _record(LOG, {'fn': 'commit_cache'})\n"
-        + "\n"
-        + "def check_write_allowed(bundle, repo_root=None):\n"
-        + "    return None\n"
-        + "\n"
-        + "def render_prompt_sections(bundle, retry_feedback=None):\n"
-        + "    return []\n"
-        + "\n"
-        + "def write_files(component_id, files, repo_root=None):\n"
-        + "    _record(LOG, {'fn': 'write_files'})\n"
-        + "\n"
-        + "def check_assets(component_id, files, repo_root=None):\n"
-        + "    return (None, [])\n"
-        + "\n"
-        + "def check_asset_environment(component_id, repo_root=None):\n"
-        + "    return (None, [])\n"
+        "GATE_VERSION = " + repr("gen@3") + "\n"
+        "PROMPT_VERSION = " + repr("v11") + "\n"
+        "\n"
+        "\n"
+        "def generate(bundle, model, retry_feedback=None, *, repo_root=None, llm_backend=None):\n"
+        "    raise AssertionError('generate must not be called')\n"
+        "\n"
+        "\n"
+        "def commit_cache(result, repo_root=None):\n"
+        "    raise AssertionError('commit_cache must not be called')\n"
+        "\n"
+        "\n"
+        "def check_write_allowed(bundle, repo_root=None):\n"
+        "    return None\n"
+        "\n"
+        "\n"
+        "def render_prompt_sections(bundle, retry_feedback=None):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def write_files(component_id, files, repo_root=None):\n"
+        "    raise AssertionError('write_files must not be called')\n"
+        "\n"
+        "\n"
+        "def check_assets(component_id, files, repo_root=None):\n"
+        "    return (None, [])\n"
+        "\n"
+        "\n"
+        "def check_asset_environment(component_id, repo_root=None):\n"
+        "    return (None, [])\n"
     )
 
 
-def _run_environment_source(python_adapter_sha):
+def _kind_python_source():
+    pk = "sha256:" + "a" * 64
     return (
-        "PY_SHA = " + repr(python_adapter_sha) + "\n"
-        + "PK = 'sha256:' + 'a' * 64\n"
-        + "\n"
-        + "class RunEnvironment:\n"
-        + "    def __init__(self, ok, failure_message, interpreter, assets, drivers, plugin_dir):\n"
-        + "        self.ok = ok\n"
-        + "        self.failure_message = failure_message\n"
-        + "        self.interpreter = interpreter\n"
-        + "        self.assets = assets\n"
-        + "        self.drivers = drivers\n"
-        + "        self.plugin_dir = plugin_dir\n"
-        + "    def __getitem__(self, key):\n"
-        + "        return getattr(self, key)\n"
-        + "    def get(self, key, default=None):\n"
-        + "        return getattr(self, key, default)\n"
-        + "    def pytest_args(self):\n"
-        + "        return ['-p', 'hotdocs_run_plugins']\n"
-        + "    def driver_fixtures(self):\n"
-        + "        return []\n"
-        + "    def env_for(self, code_dir):\n"
-        + "        return {'HOTDOCS_ASSETS': '[]', 'HOTDOCS_DRIVERS': '[]'}\n"
-        + "    def close(self):\n"
-        + "        self.plugin_dir = None\n"
-        + "    def to_dict(self):\n"
-        + "        return {'ok': self.ok, 'failure_message': self.failure_message,\n"
-        + "                'interpreter': self.interpreter, 'assets': self.assets,\n"
-        + "                'drivers': self.drivers, 'plugin_dir': self.plugin_dir}\n"
-        + "\n"
-        + "def _env():\n"
-        + "    return RunEnvironment(True, None, '/fake/python',\n"
-        + "        [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        + "          'adapter_sha256': PY_SHA, 'versions': {'python': '3.12.4', 'packages': PK},\n"
-        + "          'lockfile_sha256': None}],\n"
-        + "        [], None)\n"
-        + "\n"
-        + "def prepare(component_id, repo_root):\n"
-        + "    return _env()\n"
-        + "\n"
-        + "def prepare_capability(capability_id, repo_root):\n"
-        + "    return _env()\n"
+        "KIND = 'python'\n"
+        "\n"
+        "\n"
+        "def guidance():\n"
+        "    return {'generator': '', 'test_author': ''}\n"
+        "\n"
+        "\n"
+        "def provision(repo_root):\n"
+        "    return {'ok': True, 'reason': '',\n"
+        "            'versions': {'python': '3.12.4', 'packages': " + repr(pk) + "},\n"
+        "            'lockfile_sha256': None, 'interpreter': '/fake/python'}\n"
+        "\n"
+        "\n"
+        "def layout_errors(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def surface(asset_file):\n"
+        "    return {'names': []}\n"
+        "\n"
+        "\n"
+        "def asset_runner(asset_file):\n"
+        "    def run(entry, args):\n"
+        "        return None\n"
+        "    return run\n"
+        "\n"
+        "\n"
+        "def strength_sites(asset_file):\n"
+        "    return []\n"
+        "\n"
+        "\n"
+        "def apply_site(asset_file, site):\n"
+        "    return None\n"
     )
 
 
-_KIND_PYTHON_SOURCE = (
-    "KIND = 'python'\n"
-    "\n"
-    "def guidance():\n"
-    "    return {'generator': '', 'test_author': ''}\n"
-    "\n"
-    "def provision(repo_root):\n"
-    "    return {'ok': True, 'reason': '', 'versions': {'python': '3.12.4', 'packages': 'sha256:' + 'a' * 64},\n"
-    "            'lockfile_sha256': None, 'interpreter': '/fake/python'}\n"
-)
-
-_COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [pipeline-team]\n"
-    "depends_on: []\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-)
+def _component_md():
+    return (
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A fixture component.\n"
+    )
 
 
-def _build_repo(tmp_path, name, raise_in_assemble):
-    repo_root = tmp_path / name / "repo"
-    logs = tmp_path / name / "logs"
-    logs.mkdir(parents=True)
+def _build_repo(tmp_path, raise_error=False):
+    repo_root = tmp_path / "repo"
+    logs = tmp_path / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
     assemble_log = logs / "assemble.log"
     scan_log = logs / "scan.log"
-    gen_log = logs / "generator.log"
-
-    _write(repo_root / "specs" / "components" / "foo" / "component.md", _COMPONENT_MD)
-    kind_python = repo_root / "gen" / "kind-python" / "kind_python.py"
-    _write(kind_python, _KIND_PYTHON_SOURCE)
-    py_sha = "sha256:" + hashlib.sha256(kind_python.read_bytes()).hexdigest()
 
     _write(repo_root / "gen" / "spec-bundle-assembler" / "spec_bundle_assembler.py",
-           _assembler_source(assemble_log, raise_in_assemble))
-    _write(repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py", _compiler_source())
+           _assembler_source(assemble_log, raise_error))
+    _write(repo_root / "pipeline" / "criterion-compiler" / "criterion_compiler.py",
+           _criterion_compiler_source())
     _write(repo_root / "gen" / "test-author" / "test_author.py", _test_author_source())
-    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py", _verifier_source())
-    _write(repo_root / "gen" / "license-scanner" / "license_scanner.py", _license_source(scan_log))
-    _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py", _secret_source(scan_log))
-    _write(repo_root / "gen" / "generator" / "generator.py", _generator_source(gen_log))
-    _write(repo_root / "gen" / "run-environment" / "run_environment.py", _run_environment_source(py_sha))
-
+    _write(repo_root / "gen" / "verifier-orchestrator" / "verifier_orchestrator.py",
+           _verifier_source())
+    _write(repo_root / "gen" / "license-scanner" / "license_scanner.py",
+           _license_scanner_source(scan_log))
+    _write(repo_root / "gen" / "secret-scanner" / "secret_scanner.py",
+           _secret_scanner_source(scan_log))
+    _write(repo_root / "gen" / "generator" / "generator.py", _generator_source())
+    _write(repo_root / "gen" / "kind-python" / "kind_python.py", _kind_python_source())
+    _write(repo_root / "specs" / "components" / "foo" / "component.md", _component_md())
     return repo_root, assemble_log, scan_log
 
 
-def test_current_provenance_key_reads_cold_bundle_and_gate_versions(tmp_path):
-    repo_root, assemble_log, scan_log = _build_repo(tmp_path, "ok", raise_in_assemble=False)
+def _read_lines(path):
+    if not path.exists():
+        return []
+    return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_current_provenance_key_reads_bundle_and_gate_versions(tmp_path):
+    repo_root, assemble_log, scan_log = _build_repo(tmp_path)
 
     key = provenance_checker.current_provenance_key("comp-foo", repo_root)
 
     assert field(key, "spec_bundle_hash") == "sha256:abc"
 
-    calls = _read_log(assemble_log)
+    calls = [json.loads(line) for line in _read_lines(assemble_log)]
     assert calls, "assemble was never called"
-    for call in calls:
-        assert call["component_id"] == "comp-foo"
-        assert call["mode"] == "cold"
+    assert all(c["component_id"] == "comp-foo" for c in calls)
+    assert all(c["mode"] == "cold" for c in calls)
 
-    assert dict(field(key, "gate_versions")) == {
+    gate_versions = field(key, "gate_versions")
+    assert dict(gate_versions) == {
         "compiler": "cc@1",
         "generated_test": "ta@1",
         "verifier": "vo@1",
@@ -363,13 +436,16 @@ def test_current_provenance_key_reads_cold_bundle_and_gate_versions(tmp_path):
         "generator": "gen@3+v11",
     }
 
-    assert _read_log(scan_log) == []
+    assert _read_lines(scan_log) == [], "a scanner's scan was called"
 
 
 def test_current_provenance_key_propagates_assemble_value_error(tmp_path):
-    repo_root, assemble_log, scan_log = _build_repo(tmp_path, "raises", raise_in_assemble=True)
+    repo_root, assemble_log, scan_log = _build_repo(tmp_path, raise_error=True)
 
-    with pytest.raises(ValueError, match="boom-9f3a"):
+    with pytest.raises(ValueError) as excinfo:
         provenance_checker.current_provenance_key("comp-foo", repo_root)
 
-    assert _read_log(assemble_log), "assemble was never called"
+    assert type(excinfo.value) is ValueError
+    assert str(excinfo.value) == "stand-in assemble refused comp-foo"
+    assert _read_lines(assemble_log), "assemble was never called"
+    assert _read_lines(scan_log) == []

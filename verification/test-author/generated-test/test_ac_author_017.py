@@ -1,13 +1,16 @@
-# hotdocs-criterion: sha256:95422889b6adb467c4dc9152d482730c346b4641ec82d9b75ccb446a433700e0
+# hotdocs-criterion: sha256:1d449ca5d07d54bd43b0a14117db2d8a531580dcea821675b3f394bceb6bcd76
 import re
-from pathlib import Path
+import types
 
 import pytest
 
 import test_author
 
 
-EXPECTED_BODY = "def test_placeholder():\n    assert 1 + 1 == 2\n"
+CRITERION_ID = "AC-WIDGET-MAKER-001"
+COMPONENT_ID = "comp-widget-maker"
+EXPECTED_PATH = "verification/widget-maker/generated-test/test_ac_widget_maker_001.py"
+MOCK_FILE = "def test_placeholder():\n    assert True"
 
 
 def field(value, name):
@@ -19,133 +22,99 @@ def body(content):
     return rest if first.startswith("# hotdocs-criterion:") else content
 
 
-def _write_probe_stand_in(repo_root, log_path):
-    target = Path(repo_root) / "gen" / "test-probe" / "test_probe.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
+def plant_probe(repo_root, log_path):
+    probe_dir = repo_root / "gen" / "test-probe"
+    probe_dir.mkdir(parents=True, exist_ok=True)
     source = (
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
-        "\n"
-        "\n"
-        "def _deps(bundle):\n"
-        "    if isinstance(bundle, dict):\n"
-        "        value = bundle.get('dependency_interfaces')\n"
-        "    else:\n"
-        "        value = getattr(bundle, 'dependency_interfaces', None)\n"
-        "    return value if value is not None else {}\n"
-        "\n"
-        "\n"
         "class _Report:\n"
         "    def __init__(self):\n"
         "        self.ok = True\n"
         "        self.findings = []\n"
-        "        self.tests_run = 1\n"
-        "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
+        "        return {'ok': self.ok, 'findings': self.findings}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    deps = _deps(criterion_bundle)\n"
-        "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
-        "        handle.write('probe deps=' + str(len(deps)) + '\\n')\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
+        "        fh.write('called\\n')\n"
         "    return _Report()\n"
     )
-    target.write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(source)
 
 
-def _make_backend(log_path):
-    def backend(prompt, model, **params):
-        with open(log_path, "a", encoding="utf-8") as handle:
-            handle.write("model call\n")
-        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-        text = (
-            "-----BEGIN FILE " + nonce + "-----\n"
-            + EXPECTED_BODY
-            + "\n-----END FILE " + nonce + "-----"
+def make_mock(call_log):
+    def mock_backend(prompt, model, **params):
+        call_log.append(1)
+        n = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        reply = (
+            "-----BEGIN FILE " + n + "-----\n"
+            + MOCK_FILE
+            + "\n-----END FILE " + n + "-----"
         )
         return {
-            "text": text,
+            "text": reply,
             "model": model,
             "backend": "mock",
             "model_call_error": None,
         }
 
-    return backend
+    return mock_backend
 
 
-class ObjectBundleWithoutDependencies:
-    def __init__(self):
-        self.component_id = "comp-widget-maker"
-        self.criterion_id = "AC-WIDGET-MAKER-001"
-        self.covers = "R-WIDGET-MAKER-001"
-        self.criterion_text = "Given a widget\nWhen made\nThen it exists"
-        self.requirement_text = "R-WIDGET-MAKER-001 - widgets MUST be made."
-        self.interface = "make_widget() -> dict"
-        self.glossary = ""
-
-
-def _dict_bundle_without_dependencies():
+def base_fields():
     return {
-        "component_id": "comp-widget-maker",
-        "criterion_id": "AC-WIDGET-MAKER-001",
+        "component_id": COMPONENT_ID,
+        "criterion_id": CRITERION_ID,
         "covers": "R-WIDGET-MAKER-001",
         "criterion_text": "Given a widget\nWhen made\nThen it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 - widgets MUST be made.",
+        "requirement_text": "R-WIDGET-MAKER-001 widgets MUST be made.",
         "interface": "make_widget() -> dict",
         "glossary": "",
     }
 
 
-def _run_and_check(bundle, tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+def run_and_check(tmp_path, monkeypatch, bundle, forbidden_exc):
+    repo_root = tmp_path
+    repo_root.mkdir(parents=True, exist_ok=True)
     monkeypatch.chdir(repo_root)
-    model_log = tmp_path / "model_calls.log"
-    probe_log = tmp_path / "probe_calls.log"
-    _write_probe_stand_in(repo_root, probe_log)
+    probe_log = repo_root / "probe_calls.log"
+    plant_probe(repo_root, probe_log)
+    calls = []
 
-    result = test_author.author_test(
-        bundle, "mock", 0, repo_root=repo_root, llm_backend=_make_backend(model_log)
-    )
+    try:
+        result = test_author.author_test(
+            bundle, "mock", 0, repo_root=repo_root, llm_backend=make_mock(calls)
+        )
+    except forbidden_exc as exc:
+        pytest.fail("author_test raised " + type(exc).__name__ + ": " + repr(exc))
 
+    assert result is not None
     assert field(result, "model_call_error") is None
-    assert model_log.is_file()
-    assert model_log.read_text(encoding="utf-8").count("model call\n") >= 1
-    assert probe_log.is_file()
-    probe_lines = probe_log.read_text(encoding="utf-8").splitlines()
-    assert len(probe_lines) >= 1
-    assert all(line == "probe deps=0" for line in probe_lines)
+    assert len(calls) >= 1
 
-    file_value = field(result, "file")
-    assert file_value is not None
-    path = field(file_value, "path")
-    content = field(file_value, "content")
-    assert path == "verification/widget-maker/generated-test/test_ac_widget_maker_001.py"
-    assert body(content) == EXPECTED_BODY
+    file_entry = field(result, "file")
+    assert file_entry is not None
+    path = field(file_entry, "path")
+    content = field(file_entry, "content")
+    assert path == EXPECTED_PATH
+    assert body(content) == MOCK_FILE
+
     written = repo_root / path
     assert written.is_file()
-    assert written.read_text(encoding="utf-8") == content
+    assert written.read_text() == content
+
+    assert probe_log.is_file()
+    assert len(probe_log.read_text().splitlines()) >= 1
 
 
-def test_object_bundle_without_dependency_interfaces_attribute(tmp_path, monkeypatch):
-    bundle = ObjectBundleWithoutDependencies()
+def test_object_bundle_without_dependency_interfaces(tmp_path, monkeypatch):
+    bundle = types.SimpleNamespace(**base_fields())
     assert not hasattr(bundle, "dependency_interfaces")
-    try:
-        _run_and_check(bundle, tmp_path, monkeypatch)
-    except AttributeError as exc:
-        pytest.fail("author_test raised AttributeError: " + repr(exc))
+    run_and_check(tmp_path / "obj_repo", monkeypatch, bundle, AttributeError)
 
 
-def test_dict_bundle_without_dependency_interfaces_key(tmp_path, monkeypatch):
-    bundle = _dict_bundle_without_dependencies()
+def test_dict_bundle_without_dependency_interfaces(tmp_path, monkeypatch):
+    bundle = base_fields()
     assert "dependency_interfaces" not in bundle
-    try:
-        _run_and_check(bundle, tmp_path, monkeypatch)
-    except KeyError as exc:
-        pytest.fail("author_test raised KeyError: " + repr(exc))
+    run_and_check(tmp_path / "dict_repo", monkeypatch, bundle, KeyError)

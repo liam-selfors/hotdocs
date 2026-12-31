@@ -12,4 +12,5 @@
   `verification.criteria` that covers it and whose `result` is not
   `"pass"` has `failure_origin` `"test"` or `"environment"`: no test
   could be written or run for it, so it is no feedback for the next
-  generation (`D319`, `D343`).
+  generation (`D319`, `D343`). A failing `R-id` that no such entry covers
+  is kept.

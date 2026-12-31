@@ -28,7 +28,10 @@ export function init(document)
 Browser-only, never called by tests. For each `button[data-filter]`,
 on `click`: builds `nodes` from every `li.node` element
 (`{"id": data-node-id, "status": data-status}`), calls
-`hiddenByStatus(nodes, <the button's data-filter>)`, and sets each
-`li.node` element's `hidden` property to that node's result. It makes
+`hiddenByStatus(nodes, <the button's data-filter>)`, and for each
+`li.node` element sets its `hidden` property to that node's result and
+adds the class `hidden` when it is `true`, or removes it when `false`:
+the class is what hides it (`D400`), since a style rule that sets
+`display` overrides the property. It makes
 no decision of its own (`specs/architecture/asset-kind-javascript.md`'s generator
 guidance).

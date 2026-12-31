@@ -1,13 +1,9 @@
-# hotdocs-criterion: sha256:6c7b295b20f97e231feca98af7a509c583a141ab2fc0ea180f6c0159c943c8aa
+# hotdocs-criterion: sha256:5c423a5903285ccdf0783326be6d74d827acfb5c53a5a5c89dec990f06931068
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -63,32 +59,11 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-VAR_BODY = (
-    "# VAR-FOO-URL\n"
-    "\n"
-    "- **Name:** VAR-FOO-URL\n"
-    "- **Type:** url\n"
-    "- **Required:** required\n"
-    "- **Sensitivity:** non-secret\n"
-    "\n"
-    "## Description\n"
-    "\n"
-    "The base URL foo fetches its zork-quux widgets from.\n"
-)
-
-VAR_FILE = (
-    "---\n"
-    "id: VAR-FOO-URL\n"
-    "title: Foo URL\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "---\n"
-    "\n"
-    + VAR_BODY
-)
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_clean(repo_root):
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -99,12 +74,39 @@ def lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_003_vars_hold_full_declaration(tmp_path):
+VAR_BODY = (
+    "\n"
+    "# VAR-FOO-URL\n"
+    "\n"
+    "Name: VAR-FOO-URL\n"
+    "\n"
+    "Type: string (a URL)\n"
+    "\n"
+    "Required: required\n"
+    "\n"
+    "Sensitivity: non-secret\n"
+    "\n"
+    "Description: the base URL foo reads its doubling service from.\n"
+)
+
+VAR_DOC = (
+    "---\n"
+    "id: VAR-FOO-URL\n"
+    "title: Foo URL\n"
+    "status: draft\n"
+    "owners: [team-a]\n"
+    "---\n"
+    + VAR_BODY
+)
+
+
+def test_ac_assemble_003_vars_field_holds_full_declaration(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files("foo", extra_frontmatter="uses_var: [VAR-FOO-URL]\n")
-    files["specs/vars/VAR-FOO-URL.md"] = VAR_FILE
+    files["specs/vars/VAR-FOO-URL.md"] = VAR_DOC
     write_fixture(repo_root, files)
-    lint_clean(repo_root)
+
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
 
@@ -113,13 +115,13 @@ def test_ac_assemble_003_vars_hold_full_declaration(tmp_path):
     content = vars_field["VAR-FOO-URL"]
     assert isinstance(content, str)
 
-    # The declaration's full body, not a summary or a fragment of it.
+    # The declaration's full content: its whole body, stripped.
     assert VAR_BODY.strip() in content
-    for piece in (
-        "VAR-FOO-URL",
-        "**Type:** url",
-        "**Required:** required",
-        "**Sensitivity:** non-secret",
-        "The base URL foo fetches its zork-quux widgets from.",
+    for part in (
+        "Name: VAR-FOO-URL",
+        "Type: string (a URL)",
+        "Required: required",
+        "Sensitivity: non-secret",
+        "Description: the base URL foo reads its doubling service from.",
     ):
-        assert piece in content
+        assert part in content

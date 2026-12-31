@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5f954a29b2bcbb4c694b5fe911ea5e661ee774a353769c8936ae53e0505aad5f
+# hotdocs-criterion: sha256:16c4d366f09676376995c44b90eb05483fb495aaee3b695f4885afe8b5c85b3a
 import importlib.util
 import sys
 from pathlib import Path
@@ -65,17 +65,6 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_spec_linter():
-    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
-    base = gen / "spec-linter"
-    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec = importlib.util.spec_from_file_location("spec_linter", path)
-    spec_linter = importlib.util.module_from_spec(spec)
-    sys.modules["spec_linter"] = spec_linter
-    spec.loader.exec_module(spec_linter)
-    return spec_linter
-
-
 RULES_TEXT = (
     "---\n"
     "id: arch-rules\n"
@@ -91,40 +80,51 @@ RULES_TEXT = (
 )
 
 
-def build_corpus(repo_root, implements_path):
+def _build(repo_root, implements_path):
     files = component_files("foo")
-    lib_key = "specs/components/foo/interface/library.md"
-    files[lib_key] = files[lib_key] + "\nImplements: `" + implements_path + "`\n"
+    lib = "specs/components/foo/interface/library.md"
+    files[lib] = files[lib] + "\nImplements: `" + implements_path + "`\n"
     files["specs/architecture/rules.md"] = RULES_TEXT
     write_fixture(repo_root, files)
 
 
-def assert_implements_appended(interface):
+def _lint_clean(repo_root):
+    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
+    base = gen / "spec-linter"
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
+
+
+def _assert_appended(interface):
     marker = "\n## Implements: specs/architecture/rules.md\n\n"
-    idx = interface.find(marker)
-    assert idx != -1, "missing Implements section in interface: " + repr(interface)
-    after = interface[idx + len(marker):]
-    assert after.startswith(RULES_TEXT.rstrip()), repr(after)
-    assert after.rstrip() == RULES_TEXT.rstrip(), repr(after)
+    assert marker in interface, interface
+    rest = interface[interface.index(marker) + len(marker):]
+    text = (Path("x") and RULES_TEXT)
+    assert rest.startswith(text.rstrip()), rest
+    assert rest[len(text.rstrip()):].strip() == "", rest
 
 
 def test_implements_document_appended_to_both_bundles(tmp_path):
     repo_root = tmp_path / "repo"
-    build_corpus(repo_root, "specs/architecture/rules.md")
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    repo_root.mkdir()
+    _build(repo_root, "specs/architecture/rules.md")
+    _lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    assert_implements_appended(field(bundle, "interface"))
+    _assert_appended(field(bundle, "interface"))
 
     cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    assert_implements_appended(field(cbundle, "interface"))
+    _assert_appended(field(cbundle, "interface"))
 
 
 def test_missing_implements_document_raises(tmp_path):
     repo_root = tmp_path / "repo"
-    build_corpus(repo_root, "specs/architecture/missing.md")
+    repo_root.mkdir()
+    _build(repo_root, "specs/architecture/missing.md")
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure):
         spec_bundle_assembler.assemble("comp-foo", repo_root)

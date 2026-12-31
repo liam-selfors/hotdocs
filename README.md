@@ -12,8 +12,10 @@ diffs of code to reading diffs of intent.
 
 You write what a component must do and how to check it. `hotdocs generate`
 has a model write the code and a test per acceptance criterion, then runs
-those tests, mutation-tests them, and scans the result for licenses and
-secrets. `hotdocs verify` says whether everything in a change is ready.
+those tests, mutation-tests them, and scans the result for secrets. A
+license scan is built in but has no reference code to compare with yet,
+so it reports `not evaluated`. `hotdocs verify` says whether everything
+in a change is ready.
 Code is Python; a component can also declare files of other kinds, such as
 a JavaScript module, each with its own definition and checks
 (`specs/architecture/asset-kinds.md`).
@@ -89,6 +91,8 @@ used to generate their own replacements, then swapped out once those passed.
 `criterion-compiler` is generated too but stays sealed (`D206`): it lives in
 `pipeline/` and is checked against hand-maintained characterization tests,
 since trusting a compiled criterion means trusting its compiler.
+A sealed component's ready covers its own code and its direct
+dependencies, not code further down its dependency chain (#137).
 
 `QUICKSTART.md` §7 lists the known limits of this release.
 `notes/bootstrap-history.md` tells how each component first landed;
@@ -120,6 +124,21 @@ you have looked. The second records the capability scenarios. Then
 interface changed is refused too, since that changes its spec: run
 plain `hotdocs generate <component-id>` for it, which re-verifies the
 committed code first and generates only when that fails.
+
+Ready also covers code further down a component's dependency chain:
+when it changes, `hotdocs verify` runs that component's committed tests
+again without a model. And when its `testing.md`, or a file on its
+`Uses:` line, changes, the tests written from it are stale, for
+`hotdocs generate` and `hotdocs verify` alike (D462, D465). Records
+from before 0.1.0a10 carry neither hash, so verify checks them the slow
+way and says so; `hotdocs generate --reverify-only --all-stale`
+refreshes them without a model call.
+
+When a component's environment can't be read on this machine, for
+example a container engine that isn't running, and everything else
+about its record matches, `hotdocs verify` counts it as ready and says
+`ready, environment not rechecked here`. An environment that was read
+and differs is still not ready (D468).
 
 ## Before pushing
 

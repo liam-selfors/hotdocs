@@ -1,15 +1,20 @@
-# hotdocs-criterion: sha256:276b4739a599afb5af926f3038ab9db5802da5e342d623e423018df5c10dc6e0
+# hotdocs-criterion: sha256:b601ad107215ef1f97d018e0d6e8dac2ac5dbeef83b3ebf305cbc5b2dc4dc58d
 import json
 from pathlib import Path
 
 import corpus_graph_builder
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
 GENERATED_AT = "2026-11-08T00:19:53Z"
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _component_md(slug):
@@ -35,59 +40,51 @@ def _component_md(slug):
 
 
 def _build_fixture(repo_root):
-    for slug in ("a", "b"):
-        comp_dir = repo_root / "specs" / "components" / slug
-        comp_dir.mkdir(parents=True, exist_ok=True)
-        (comp_dir / "component.md").write_text(_component_md(slug), encoding="utf-8")
-
+    _write(repo_root / "specs" / "components" / "a" / "component.md", _component_md("a"))
+    _write(repo_root / "specs" / "components" / "b" / "component.md", _component_md("b"))
     manifest = {
         "generated_at": GENERATED_AT,
         "verification_report": {"overall": "pass"},
     }
-    ver_dir = repo_root / "verification" / "a"
-    ver_dir.mkdir(parents=True, exist_ok=True)
-    (ver_dir / ".provenance.json").write_text(json.dumps(manifest), encoding="utf-8")
+    _write(
+        repo_root / "verification" / "a" / ".provenance.json",
+        json.dumps(manifest, indent=2) + "\n",
+    )
 
 
-def test_ac_graph_008_deterministic_bytes_and_plain_json(tmp_path):
-    repo_root = Path(tmp_path)
+def test_ac_graph_008(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     _build_fixture(repo_root)
 
-    graph1 = corpus_graph_builder.build_corpus_graph(repo_root)
-    graph2 = corpus_graph_builder.build_corpus_graph(repo_root)
+    graph_one = corpus_graph_builder.build_corpus_graph(repo_root)
+    graph_two = corpus_graph_builder.build_corpus_graph(repo_root)
 
-    bytes1 = graph1.to_json_bytes()
-    bytes2 = graph2.to_json_bytes()
+    bytes_one = graph_one.to_json_bytes()
+    bytes_two = graph_two.to_json_bytes()
+    assert isinstance(bytes_one, bytes)
+    assert isinstance(bytes_two, bytes)
+    assert bytes_one == bytes_two
 
-    assert isinstance(bytes1, bytes)
-    assert isinstance(bytes2, bytes)
-    assert bytes1 == bytes2
+    expected_path = (repo_root / "verification" / "corpus-graph.json").resolve()
 
-    path1 = corpus_graph_builder.write_corpus_graph(graph1, repo_root)
-    written1 = Path(path1).read_bytes()
-    path2 = corpus_graph_builder.write_corpus_graph(graph2, repo_root)
-    written2 = Path(path2).read_bytes()
+    written_one = corpus_graph_builder.write_corpus_graph(graph_one, repo_root)
+    assert Path(written_one).resolve() == expected_path
+    file_bytes_one = Path(written_one).read_bytes()
 
-    expected_path = repo_root / "verification" / "corpus-graph.json"
-    assert Path(path1).resolve() == expected_path.resolve()
-    assert Path(path2).resolve() == expected_path.resolve()
+    written_two = corpus_graph_builder.write_corpus_graph(graph_two, repo_root)
+    assert Path(written_two).resolve() == expected_path
+    file_bytes_two = Path(written_two).read_bytes()
 
-    assert written1 == bytes1
-    assert written2 == bytes1
+    assert file_bytes_one == bytes_one
+    assert file_bytes_two == bytes_one
+    assert file_bytes_one == file_bytes_two
 
-    for raw in (bytes1, written1, written2):
+    for raw in (bytes_one, bytes_two, file_bytes_one, file_bytes_two):
         doc = json.loads(raw.decode("utf-8"))
-        nodes = doc["nodes"]
-        assert "comp-a" in nodes
-        node_a = nodes["comp-a"]
-        provenance = node_a["provenance"]
+        node = doc["nodes"]["comp-a"]
+        provenance = node["provenance"]
         assert isinstance(provenance, dict)
-        assert provenance["generated_at"] == GENERATED_AT
         assert isinstance(provenance["generated_at"], str)
-        assert node_a["verification"] == {"overall": "pass"}
-
-    # The in-memory graph also carries the plain string, not a parsed timestamp.
-    nodes_attr = field(graph1, "nodes")
-    node_a_attr = nodes_attr["comp-a"]
-    prov_attr = field(node_a_attr, "provenance")
-    assert field(prov_attr, "generated_at") == GENERATED_AT
+        assert provenance["generated_at"] == GENERATED_AT
+        assert node["verification"] == {"overall": "pass"}

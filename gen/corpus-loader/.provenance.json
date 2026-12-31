@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T18:42:04Z",
+  "generated_at": "2026-12-30T20:32:01Z",
   "verification_run_id": "corpus-loader-attempt-1",
   "verification_report": {
     "component_id": "comp-corpus-loader",
@@ -466,5 +466,12 @@
     "verification/corpus-loader/generated-test/test_ac_corpus_002.py": "sha256:2edcb7348ab6322ab1e8a76c4b4dac0362e5c8e228a9029fad5cf4f1c38ee8dc",
     "verification/corpus-loader/generated-test/test_ac_corpus_003.py": "sha256:78ba0d326d944f6cf601f1cf5c3af03e7d224ef273d4af286d8a3c829b3fcd07",
     "verification/corpus-loader/generated-test/test_ac_corpus_004.py": "sha256:3f88bb667dc11e310847c82e756a95778f4ec863a69e48a9cf904e59fa45487e"
-  }
+  },
+  "depends_on": [
+    "comp-graph-query-engine"
+  ],
+  "indirect_code": {
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368"
+  },
+  "testing_hash": "sha256:9c43f6c55792a2ce28111f0445f610f4a5a159da27692c033653f8c2acb03179"
 }

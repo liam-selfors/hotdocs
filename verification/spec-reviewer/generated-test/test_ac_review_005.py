@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:d019effa3d2c6dc69fff4661a1500b6c22d5a1890b3d4791481fdaf21a98ea5e
+# hotdocs-criterion: sha256:7bc9d82e2ce81cca26e39841ae75b8dd9c7ee8bbe09683d3e931331fca5b1336
 import importlib.util
 import json
 import sys
@@ -7,19 +7,7 @@ from pathlib import Path
 import spec_reviewer
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-GLOSSARY = "# Glossary\n\n- **Foo** \u2014 a test term.\n"
+GLOSSARY = "# Glossary\n\n- **Foo** — a test term.\n"
 
 COMPONENT = (
     "---\n"
@@ -39,7 +27,7 @@ COMPONENT = (
     "Foo doubles a number.\n"
 )
 
-REQUIREMENT = "# R-FOO-001\n\n**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n"
+REQUIREMENT = "# R-FOO-001\n\n**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
 
 CRITERION = (
     "# AC-FOO-001\n"
@@ -82,25 +70,33 @@ EXPECTED_TEXT = (
 )
 
 
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def build_corpus(repo_root):
-    specs = repo_root / "specs"
-    comp = specs / "components" / "foo"
-    (comp / "requirements").mkdir(parents=True)
-    (comp / "acceptance").mkdir(parents=True)
-    (comp / "interface").mkdir(parents=True)
-    (specs / "glossary.md").write_text(GLOSSARY, encoding="utf-8")
-    (comp / "component.md").write_text(COMPONENT, encoding="utf-8")
-    (comp / "requirements" / "R-FOO-001.md").write_text(REQUIREMENT, encoding="utf-8")
-    (comp / "acceptance" / "AC-FOO-001.md").write_text(CRITERION, encoding="utf-8")
-    (comp / "interface" / "library.md").write_text(LIBRARY, encoding="utf-8")
-    (comp / "constraints.md").write_text(CONSTRAINTS, encoding="utf-8")
+    write(repo_root / "specs" / "glossary.md", GLOSSARY)
+    comp = repo_root / "specs" / "components" / "foo"
+    write(comp / "component.md", COMPONENT)
+    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT)
+    write(comp / "acceptance" / "AC-FOO-001.md", CRITERION)
+    write(comp / "interface" / "library.md", LIBRARY)
+    write(comp / "constraints.md", CONSTRAINTS)
 
 
 def assert_lint_clean(repo_root):
     gen = next(p for p in Path(spec_reviewer.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
-    spec_linter = load_module(path, "spec_linter")
+    spec = importlib.util.spec_from_file_location("spec_linter", path)
+    spec_linter = importlib.util.module_from_spec(spec)
+    sys.modules["spec_linter"] = spec_linter
+    spec.loader.exec_module(spec_linter)
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
@@ -109,7 +105,7 @@ def backend(prompt, model, **params):
 
 
 def test_write_proposals_writes_one_file_per_criterion(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = tmp_path / "with"
     repo_root.mkdir()
     build_corpus(repo_root)
     assert_lint_clean(repo_root)
@@ -118,16 +114,19 @@ def test_write_proposals_writes_one_file_per_criterion(tmp_path):
         ["AC-FOO-001"], repo_root, model="mock", llm_backend=backend, write_proposals=True
     )
 
-    proposals = [Path(str(p)).as_posix() for p in field(report, "proposals")]
+    proposals = [str(p).replace("\\", "/") for p in field(report, "proposals")]
     assert proposals == [".hotdocs/proposals/AC-FOO-001.md"]
 
     written = repo_root / ".hotdocs" / "proposals" / "AC-FOO-001.md"
     assert written.is_file()
-    assert written.read_text(encoding="utf-8") == EXPECTED_TEXT
+    assert written.read_bytes().decode("utf-8") == EXPECTED_TEXT
+
+    proposals_dir = repo_root / ".hotdocs" / "proposals"
+    assert sorted(p.name for p in proposals_dir.iterdir()) == ["AC-FOO-001.md"]
 
 
 def test_without_write_proposals_writes_nothing(tmp_path):
-    repo_root = tmp_path / "repo"
+    repo_root = tmp_path / "without"
     repo_root.mkdir()
     build_corpus(repo_root)
     assert_lint_clean(repo_root)

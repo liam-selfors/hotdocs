@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:07ab6817cbf91015e8d1a9c3deee0829b2557080f329b791be21b633d1529c19
+# hotdocs-criterion: sha256:b6940a8f974372f12f99c1179023b8837fe57fbb643f545ee273c06a5520dd5a
 import importlib.util
 import json
 import sys
@@ -33,8 +33,12 @@ COMPONENT = (
 
 REQUIREMENT = "# R-FOO-001\n\n**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n"
 
+LIBRARY = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
 
-def criterion(criterion_id, then_line="Then it returns 4"):
+CONSTRAINTS = "# Constraints\n\nNone.\n"
+
+
+def criterion_text(criterion_id, then_line="Then it returns 4"):
     return (
         "# " + criterion_id + "\n"
         "\n"
@@ -49,38 +53,21 @@ def criterion(criterion_id, then_line="Then it returns 4"):
     )
 
 
-LIBRARY = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
-CONSTRAINTS = "# Constraints\n\nNone.\n"
-
-CONTRADICTION_REPLY = json.dumps(
-    {
-        "writable": False,
-        "gaps": [
-            {
-                "kind": "contradiction",
-                "missing": "two vs three",
-                "proposed_text": "p",
-                "target_file": "t",
-            }
-        ],
-    }
-)
-CLEAN_REPLY = json.dumps({"writable": True, "gaps": []})
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def build_corpus(repo_root):
     specs = repo_root / "specs"
+    write(specs / "glossary.md", GLOSSARY)
     comp = specs / "components" / "foo"
-    (comp / "requirements").mkdir(parents=True)
-    (comp / "acceptance").mkdir(parents=True)
-    (comp / "interface").mkdir(parents=True)
-    (specs / "glossary.md").write_text(GLOSSARY, encoding="utf-8")
-    (comp / "component.md").write_text(COMPONENT, encoding="utf-8")
-    (comp / "requirements" / "R-FOO-001.md").write_text(REQUIREMENT, encoding="utf-8")
-    (comp / "acceptance" / "AC-FOO-001.md").write_text(criterion("AC-FOO-001"), encoding="utf-8")
-    (comp / "acceptance" / "AC-FOO-002.md").write_text(criterion("AC-FOO-002"), encoding="utf-8")
-    (comp / "interface" / "library.md").write_text(LIBRARY, encoding="utf-8")
-    (comp / "constraints.md").write_text(CONSTRAINTS, encoding="utf-8")
+    write(comp / "component.md", COMPONENT)
+    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT)
+    write(comp / "acceptance" / "AC-FOO-001.md", criterion_text("AC-FOO-001"))
+    write(comp / "acceptance" / "AC-FOO-002.md", criterion_text("AC-FOO-002"))
+    write(comp / "interface" / "library.md", LIBRARY)
+    write(comp / "constraints.md", CONSTRAINTS)
 
 
 def assert_lint_clean(repo_root):
@@ -94,50 +81,72 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def make_backend(prompts):
+CONTRADICTION_REPLY = json.dumps({
+    "writable": False,
+    "gaps": [{
+        "kind": "contradiction",
+        "missing": "two vs three",
+        "proposed_text": "p",
+        "target_file": "t",
+    }],
+})
+
+CLEAN_REPLY = json.dumps({"writable": True, "gaps": []})
+
+
+def make_backend(log_path):
     def backend(prompt, model, **params):
-        prompts.append(prompt)
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write("call\n")
         text = CONTRADICTION_REPLY if "AC-FOO-001" in prompt else CLEAN_REPLY
         return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
-
     return backend
 
 
-def run_check(repo_root, prompts):
+def call_count(log_path):
+    if not log_path.exists():
+        return 0
+    return len([line for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()])
+
+
+def normalize(result):
+    return [
+        {"criterion_id": field(item, "criterion_id"), "missing": field(item, "missing")}
+        for item in result
+    ]
+
+
+def run_check(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
     build_corpus(repo_root)
     assert_lint_clean(repo_root)
-    backend = make_backend(prompts)
+    log_path = tmp_path / "backend_calls.log"
+    backend = make_backend(log_path)
     spec_reviewer.check(["comp-foo"], repo_root, model="mock", llm_backend=backend)
+    return repo_root, log_path
 
 
 def test_open_contradictions_returns_kept_contradiction_without_model_call(tmp_path):
-    repo_root = tmp_path
-    prompts = []
-    run_check(repo_root, prompts)
-    assert any("AC-FOO-001" in p for p in prompts)
-    calls_after_check = len(prompts)
+    repo_root, log_path = run_check(tmp_path)
+    calls_after_check = call_count(log_path)
+    assert calls_after_check >= 2
 
     result = spec_reviewer.open_contradictions("comp-foo", repo_root)
 
-    assert len(prompts) == calls_after_check
-    result = list(result)
-    assert len(result) == 1
-    entry = result[0]
-    assert field(entry, "criterion_id") == "AC-FOO-001"
-    assert field(entry, "missing") == "two vs three"
-    if isinstance(entry, dict):
-        assert result == [{"criterion_id": "AC-FOO-001", "missing": "two vs three"}]
+    assert isinstance(result, list)
+    assert normalize(result) == [{"criterion_id": "AC-FOO-001", "missing": "two vs three"}]
+    assert call_count(log_path) == calls_after_check
 
 
 def test_open_contradictions_ignores_verdict_for_changed_criterion(tmp_path):
-    repo_root = tmp_path
-    prompts = []
-    run_check(repo_root, prompts)
+    repo_root, log_path = run_check(tmp_path)
+    calls_after_check = call_count(log_path)
 
-    ac_path = repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md"
-    ac_path.write_text(criterion("AC-FOO-001", "Then it returns exactly 4"), encoding="utf-8")
-    assert_lint_clean(repo_root)
+    criterion_path = repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md"
+    write(criterion_path, criterion_text("AC-FOO-001", "Then it returns 4 exactly"))
 
     result = spec_reviewer.open_contradictions("comp-foo", repo_root)
 
     assert list(result) == []
+    assert call_count(log_path) == calls_after_check

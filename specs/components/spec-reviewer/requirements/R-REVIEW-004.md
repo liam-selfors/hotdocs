@@ -1,8 +1,9 @@
 # R-REVIEW-004
 
 **R-REVIEW-004** — With a `model`, `check` MUST make one `complete` call
-  per criterion whose prompt holds that criterion's bundle fields and
-  nothing from any other criterion, and asks the model, as that test's
+  per criterion whose prompt holds that criterion's bundle fields, its
+  `criterion_id` and its file's full text among them, and nothing from
+  any other criterion, no other criterion's id either, and asks the model, as that test's
   author, to reply with one JSON object:
 
   ```
@@ -28,3 +29,4 @@
   `message` is `reply was not the JSON object asked for`. A
   `model_call_error` is not a reply (`R-REVIEW-010`). Without a `model`, every `writable` value is `None`,
   `gaps` is empty, no `complete` call is made and `degraded` is `true`.
+  With one, `degraded` is `false`, whatever the replies were.

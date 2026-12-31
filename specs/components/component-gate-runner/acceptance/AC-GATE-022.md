@@ -3,7 +3,8 @@
 Covers: R-GATE-017
 Kind: generated-test
 
-The committed manifest: `testing.md`. The repo_root also holds
+The repo_root holds the committed manifest that `testing.md`'s section
+"The committed manifest" gives. It also holds
 gen/foo/foo.py and verification/foo/generated-test/test_ac_foo_001.py,
 each "x = 1", and specs/components/foo/acceptance/AC-FOO-001.md with the
 line "Kind: generated-test", so `R-GATE-015` keeps that test. Every

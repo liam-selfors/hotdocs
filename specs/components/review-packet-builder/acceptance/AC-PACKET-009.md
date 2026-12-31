@@ -11,8 +11,9 @@ Then a packet is still produced, not skipped
 Given a freshly git-init'd repo with zero commits at all (no HEAD to
   resolve yet)
 When build_review_packet runs
-Then a packet is still produced, with spec_diff and exemption_changes
-  both empty rather than raising
+Then a packet is still produced, with spec_diff "" and
+  exemption_changes {"sealed": [], "pinned_overrides": []} rather than
+  raising
 
 Given a repo_root that is not a git repository at all (no .git
   directory, not even git-init'd), with a provenance-tracker fake
@@ -24,5 +25,5 @@ Then a packet is still produced -- changed_requirements,
   provenance_hit_status, and capability_scenarios are all populated
   correctly from provenance-tracker (compliance_flags.secret_scan is
   one entry, component_id None, holding that scan), and
-  spec_diff/exemption_changes are empty rather than raising
+  spec_diff/exemption_changes are empty, as above, rather than raising
 ```

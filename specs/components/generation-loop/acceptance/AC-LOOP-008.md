@@ -13,5 +13,6 @@ When run_attempts("comp-widget", bundle, repo_root, "m",
 Then generate was called three times, the attempts' outcomes are
   "generation_failed", "generation_failed" and "passed" with
   error_category "missing_asset", "malformed_layout" and None, passed
-  is True and stop_reason is "passed"
+  is True and stop_reason is "passed": files, an ok surface report and
+  an overall of "pass" are together a passed attempt, which ends the loop
 ```

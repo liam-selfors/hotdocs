@@ -9,7 +9,8 @@
   `scratch/` and `tmp/`; that `work/` is the only output and must hold
   `<module>.py` or `<module>/__init__.py`, written with the component's
   actual module name substituted, plus each asset path the component
-  declares (`specs/architecture/asset-kinds.md`), and no other non-`.py`
+  declares (`specs/architecture/asset-kinds.md`; a component without a
+  `component.md` under `repo_root` declares none), and no other non-`.py`
   file; that `scratch/` is discarded; that the
   model has no other access; and that it calls the tool `finish` when
   done. The prompt names every `bundle/` file by its path relative to

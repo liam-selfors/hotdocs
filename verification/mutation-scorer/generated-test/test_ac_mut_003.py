@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:9b5e2aac16deb35e0bafc60dcbf890d1b1f94152e68715891898a306482a0ebb
+# hotdocs-criterion: sha256:49556a0250b15ad1dd6356449c99da835c35e471e7c9a3fc18cb3130c32dbd27
 import importlib.util
 import sys
 import time
@@ -8,11 +8,6 @@ import mutation_scorer
 
 
 JS = "function f(a, b) { return a === b; }" + " " * 200
-
-EXPECTED_JS_ERROR = (
-    "javascript in a string at qux.py:3; declare it as an asset "
-    "(specs/architecture/asset-kinds.md)"
-)
 
 
 def load_module(path, module_name):
@@ -27,7 +22,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _run_environment_module():
+def load_run_environment():
     path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
         / "run-environment"
@@ -36,8 +31,8 @@ def _run_environment_module():
     return load_module(path, "run_environment")
 
 
-def _write_fixture(tmp_path, qux_source, test_source):
-    repo_root = tmp_path / "repo"
+def write_fixture(base, qux_source, test_source):
+    repo_root = base / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
     (comp_dir / "component.md").write_text(
@@ -56,57 +51,76 @@ def _write_fixture(tmp_path, qux_source, test_source):
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text(qux_source)
 
-    tests_dir = tmp_path / "tests"
+    tests_dir = base / "tests_outside"
     tests_dir.mkdir()
-    test_file = tests_dir / "test_qux_behaviour.py"
-    test_file.write_text(test_source)
-    return repo_root, [str(test_file.resolve())]
+    test_path = tests_dir / "test_qux.py"
+    test_path.write_text(test_source)
+    return repo_root, str(test_path.resolve())
 
 
-def _score(repo_root, tests):
-    run_environment = _run_environment_module()
+def run_score(repo_root, test_path):
+    run_environment = load_run_environment()
     environment = run_environment.prepare("comp-qux", repo_root)
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
         start = time.monotonic()
-        result = mutation_scorer.score("comp-qux", repo_root, tests, environment)
+        result = mutation_scorer.score("comp-qux", repo_root, [test_path], environment)
         elapsed = time.monotonic() - start
     finally:
         environment.close()
     return result, elapsed
 
 
-def test_javascript_in_a_string_ends_scoring(tmp_path):
-    qux_source = (
-        '"""Doc."""\n\nSCRIPT = '
-        + repr(JS)
-        + "\n\n\ndef qux():\n    return 4\n"
-    )
-    test_source = (
-        "import qux\n\n\ndef test_qux():\n    assert qux.qux() == 4\n"
-    )
-    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
+TEST_RETURNS_FOUR = (
+    "import qux\n"
+    + "\n"
+    + "\n"
+    + "def test_qux():\n"
+    + "    assert qux.qux() == 4\n"
+)
 
-    result, _ = _score(repo_root, tests)
+
+def test_javascript_in_string_is_reported(tmp_path):
+    qux_source = (
+        '"""Doc."""\n'
+        + "\n"
+        + "SCRIPT = "
+        + repr(JS)
+        + "\n"
+        + "\n"
+        + "\n"
+        + "def qux():\n"
+        + "    return 4\n"
+    )
+    repo_root, test_path = write_fixture(tmp_path, qux_source, TEST_RETURNS_FOUR)
+
+    result, _ = run_score(repo_root, test_path)
 
     assert field(result, "mutation_score") is None
-    assert field(result, "mutation_error") == EXPECTED_JS_ERROR
-
-
-def test_javascript_in_a_docstring_is_not_a_finding(tmp_path):
-    qux_source = repr(JS) + "\n\n\ndef qux():\n    return 4\n"
-    test_source = (
-        "import qux\n\n\ndef test_qux():\n    assert qux.qux() == 4\n"
+    assert field(result, "mutation_error") == (
+        "javascript in a string at qux.py:3; declare it as an asset "
+        "(specs/architecture/asset-kinds.md)"
     )
-    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
 
-    result, _ = _score(repo_root, tests)
+
+def test_javascript_in_docstring_is_ignored(tmp_path):
+    qux_source = (
+        repr(JS)
+        + "\n"
+        + "\n"
+        + "\n"
+        + "def qux():\n"
+        + "    return 4\n"
+    )
+    repo_root, test_path = write_fixture(tmp_path, qux_source, TEST_RETURNS_FOUR)
+
+    result, _ = run_score(repo_root, test_path)
 
     assert field(result, "mutation_error") is None
     assert field(result, "mutation_score") == 1.0
 
 
-def test_non_terminating_mutant_is_killed_by_its_timeout(tmp_path):
+def test_non_terminating_mutant_is_killed_within_time(tmp_path):
     qux_source = (
         "def qux(x):\n"
         + "    i = 0\n"
@@ -114,15 +128,18 @@ def test_non_terminating_mutant_is_killed_by_its_timeout(tmp_path):
         + "    return i\n"
     )
     test_source = (
-        "import qux\n\n\ndef test_qux():\n    assert qux.qux(3) == 3\n"
+        "import qux\n"
+        + "\n"
+        + "\n"
+        + "def test_qux():\n"
+        + "    assert qux.qux(3) == 3\n"
     )
-    repo_root, tests = _write_fixture(tmp_path, qux_source, test_source)
+    repo_root, test_path = write_fixture(tmp_path, qux_source, test_source)
 
-    result, elapsed = _score(repo_root, tests)
+    result, elapsed = run_score(repo_root, test_path)
 
     assert elapsed < 60, elapsed
-    assert field(result, "mutation_error") is None, field(result, "mutation_error")
+    assert field(result, "mutation_error") is None
     mutants = field(result, "mutants")
-    killed = field(result, "killed")
     assert mutants >= 1
-    assert killed == mutants
+    assert field(result, "killed") == mutants

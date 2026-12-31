@@ -1,12 +1,13 @@
-# hotdocs-criterion: sha256:62c0ec50271cf5a0d6bce81d7f5c41a2f3b6108e7452312ef047e11787867feb
+# hotdocs-criterion: sha256:bc281e73228ce9dc3c1d92cb0472a57334829ead97ba89cd0635f38e60fe98e4
 import os
 
-import agentic_generator  # noqa: F401  (the component under test; its declared asset is probed)
+import agentic_generator
 
 
 def test_ac_agent_013_policy_probe_reports_exact_values(asset_runner):
-    # Given the real engine: CONTAINER_ENGINES is left at its default.
-    # When the declared policy asset is probed through the fixture, once.
+    # The real engine: CONTAINER_ENGINES is left at its default.
+    assert agentic_generator.CONTAINER_ENGINES == ("podman", "docker")
+
     probe = asset_runner("sandbox/policy.txt")("probe", [])
 
     expected = {
@@ -23,9 +24,4 @@ def test_ac_agent_013_policy_probe_reports_exact_values(asset_runner):
         "nofile": [256, 256],
         "uid": os.getuid(),
     }
-
-    # Then it returns exactly the expected object.
-    assert isinstance(probe, dict), "probe returned " + repr(probe)
-    assert probe == expected, (
-        "probe returned " + repr(probe) + ", expected " + repr(expected)
-    )
+    assert probe == expected

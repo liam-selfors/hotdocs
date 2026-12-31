@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:41:04Z",
+  "generated_at": "2026-12-30T20:34:27Z",
   "verification_run_id": "kind-sql-attempt-1",
   "verification_report": {
     "component_id": "comp-kind-sql",
@@ -550,5 +550,8 @@
     "verification/kind-sql/generated-test/test_ac_ksql_012.py": "sha256:627a4c201e9c33a8abad555f04fcb88f53ef7290225e2958b0ca42cdc09c2a1a",
     "verification/kind-sql/generated-test/test_ac_ksql_013.py": "sha256:6f7874375088d96ca11d6978d2da53806fecfcb678d384c7f6bd049e2840b210",
     "verification/kind-sql/generated-test/test_ac_ksql_014.py": "sha256:83d062b714dc015d49c318b9cb3a571a5be69647bb3dac6c7e478fb7f7e966a7"
-  }
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:01449f3dbb0600cbd91b673e9b1471bf51fb6082e84e760039de8f21f0d018ff"
 }

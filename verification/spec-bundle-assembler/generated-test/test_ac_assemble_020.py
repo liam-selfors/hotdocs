@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:660f54bfca33ea4fd751c89bbdc2815acf26fb85386d5fcec4d9ce4825d6b247
+# hotdocs-criterion: sha256:93a3ed62a02af908150d4592d9fc08bde6d7a0940b2ed733c84d8d121cfae6a7
 import importlib.util
 import sys
 from pathlib import Path
@@ -73,12 +73,12 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
+def tool_gen():
     return next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
 
 
-def _lint_clean(repo_root):
-    gen = _gen_dir()
+def lint_clean(repo_root):
+    gen = tool_gen()
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
     spec = importlib.util.spec_from_file_location("spec_linter", path)
@@ -88,71 +88,100 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-ASSET_INTERFACE = "# app.js\n\n```\nexport function double(x)\n```\n"
+APP_JS_MD = "# app.js\n\n```\nexport function double(x)\n```\n"
 
 
-def test_tool_adapter_guidance_appended(tmp_path):
+def test_tool_adapter_guidance_is_appended(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files("foo", extra_frontmatter="assets: [javascript:static/app.js]\n")
-    files["specs/components/foo/interface/assets/app.js.md"] = ASSET_INTERFACE
+    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
     write_fixture(repo_root, files)
     assert not (repo_root / "gen" / "kind-javascript").exists()
-    _lint_clean(repo_root)
+    lint_clean(repo_root)
 
-    tool_root = _gen_dir().parent
-    adapter_path = tool_root / "gen" / "kind-javascript" / "kind_javascript.py"
+    adapter_path = tool_gen() / "kind-javascript" / "kind_javascript.py"
     adapter = load_module(adapter_path, "kind_javascript")
     guide = adapter.guidance()
     G = guide["generator"].strip()
     T = guide["test_author"].strip()
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    crit = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-
     interface = field(bundle, "interface")
     assert interface.endswith("\n\n## Asset kind: javascript\n\n" + G)
-    assert field(crit, "testing") == "\n## Asset kind: javascript\n\n" + T
+
+    cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+    assert field(cbundle, "testing") == "\n## Asset kind: javascript\n\n" + T
 
 
-def _definition_doc(kind):
-    text = (
-        "---\n"
-        "id: kind-" + kind + "\n"
-        "title: Asset kind " + kind + "\n"
-        "status: draft\n"
-        "owners: [team-a]\n"
-        "depends_on: []\n"
-        "---\n"
-        "\n"
-        "# Asset kind " + kind + "\n"
-        "\n"
-    )
-    for name in ["Layout", "Environment", "Surface", "Running criteria",
-                 "Strength check", "Test author guidance", "Generator guidance"]:
-        text += "## " + name + "\n\n" + name + " text.\n\n"
-    return text
-
-
-def test_kind_without_adapter_is_precondition_failure(tmp_path):
+def test_project_kind_without_adapter_raises(tmp_path):
     repo_root = tmp_path / "repo"
     files = component_files(
         "foo",
         depends_on="[comp-kind-nokind]",
         extra_frontmatter="assets: [nokind:static/app.js]\n",
     )
-    files["specs/components/foo/interface/assets/app.js.md"] = ASSET_INTERFACE
-    files["specs/architecture/asset-kind-nokind.md"] = _definition_doc("nokind")
+    files["specs/components/foo/interface/assets/app.js.md"] = APP_JS_MD
 
-    adapter_files = component_files("kind-nokind")
-    for rel, text in adapter_files.items():
-        rel = rel.replace("KIND-NOKIND", "KNK")
-        text = text.replace("KIND-NOKIND", "KNK").replace("Kind-nokind", "Kind nokind")
-        files[rel] = text
+    sections = ["Layout", "Environment", "Surface", "Running criteria",
+                "Strength check", "Test author guidance", "Generator guidance"]
+    definition = (
+        "---\n"
+        "id: kind-nokind\n"
+        "title: Asset kind nokind\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Asset kind nokind\n"
+        "\n"
+    )
+    for name in sections:
+        definition += "## " + name + "\n\n" + name + " text.\n\n"
+    files["specs/architecture/asset-kind-nokind.md"] = definition
+
+    kbase = "specs/components/kind-nokind/"
+    files[kbase + "component.md"] = (
+        "---\n"
+        "id: comp-kind-nokind\n"
+        "title: Kind nokind\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "sealed: true\n"
+        "source_path: legacy/kind-nokind/\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Kind nokind\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "Foo doubles a number.\n"
+    )
+    files[kbase + "requirements/R-KJS-001.md"] = (
+        "# R-KJS-001\n"
+        "\n"
+        "**R-KJS-001** — `foo(x)` MUST return `2 * x`.\n"
+    )
+    files[kbase + "acceptance/AC-KJS-001.md"] = (
+        "# AC-KJS-001\n"
+        "\n"
+        "Covers: R-KJS-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given x = 2\n"
+        "When foo(x) is called\n"
+        "Then it returns 4\n"
+        "```\n"
+    )
+    files[kbase + "interface/library.md"] = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
+    files[kbase + "constraints.md"] = "# Constraints\n\nNone.\n"
+
     write_fixture(repo_root, files)
-
     assert not (repo_root / "gen" / "kind-nokind").exists()
-    assert not (_gen_dir() / "kind-nokind").exists()
-    _lint_clean(repo_root)
+    assert not (tool_gen() / "kind-nokind").exists()
+    lint_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-foo", repo_root)

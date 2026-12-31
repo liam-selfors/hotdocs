@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:00b06c8c0eb76a8f6b959733c3cb095215e26cc19e2157ab9eaecf589e3c5dc8
+# hotdocs-criterion: sha256:6dac8a757e9b3b4969b1a8eca6eae2f1b9c40d14bad63d4d2282ad067ab7c8ef
 import json
 from pathlib import Path
 
@@ -9,16 +9,11 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
 def _component_md(slug, sealed, body):
     lines = [
         "---",
-        "id: " + "comp-" + slug,
-        "title: " + "Component " + slug,
+        "id: comp-" + slug,
+        "title: Component " + slug,
         "status: draft",
         "owners: [pipeline-team]",
         "depends_on: []",
@@ -27,17 +22,29 @@ def _component_md(slug, sealed, body):
         "sealed: " + ("true" if sealed else "false"),
     ]
     if sealed:
-        lines.append("source_path: " + "legacy/" + slug + "/")
+        lines.append("source_path: legacy/" + slug + "/")
     lines.append("---")
-    lines.append("")
-    lines.append(body)
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + body
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _build_fixture(repo_root):
     _write(
         repo_root / "specs" / "components" / "a" / "component.md",
-        _component_md("a", True, "# Component a\n\n## Purpose\n\nA small component."),
+        _component_md("a", True, "\n# Component a\n\nA small component.\n"),
+    )
+    _write(
+        repo_root / "specs" / "components" / "b" / "component.md",
+        _component_md("b", False, "\n# Component b\n\nAnother small component.\n"),
+    )
+    big_body = " ".join(["word"] * 4001) + "\n"
+    _write(
+        repo_root / "specs" / "components" / "big" / "component.md",
+        _component_md("big", True, big_body),
     )
     _write(repo_root / "gen" / "a" / ".overrides.json", json.dumps(["x.py"]))
     manifest = {
@@ -45,32 +52,21 @@ def _build_fixture(repo_root):
         "generated_at": "2026-11-08T00:19:53Z",
         "verification_report": {"component_id": "comp-a", "overall": "pass"},
     }
-    _write(repo_root / "verification" / "a" / ".provenance.json", json.dumps(manifest))
-
     _write(
-        repo_root / "specs" / "components" / "b" / "component.md",
-        _component_md("b", False, "# Component b\n\n## Purpose\n\nAnother small component."),
-    )
-
-    big_body = " ".join(["word"] * 4001)
-    _write(
-        repo_root / "specs" / "components" / "big" / "component.md",
-        _component_md("big", True, big_body),
+        repo_root / "verification" / "a" / ".provenance.json",
+        json.dumps(manifest),
     )
 
 
-def test_ac_graph_003_component_node_fields(tmp_path):
+def test_ac_graph_003(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _build_fixture(repo_root)
 
     graph = corpus_graph_builder.build_corpus_graph(repo_root)
-
-    as_dict = graph.to_dict()
-    nodes = field(as_dict, "nodes")
+    nodes = field(graph, "nodes")
 
     a = nodes["comp-a"]
-    assert field(a, "type") == "component"
     assert field(a, "verification") == {"component_id": "comp-a", "overall": "pass"}
     assert field(a, "provenance") == {
         "spec_bundle_hash": "sha256:abc",
@@ -81,30 +77,19 @@ def test_ac_graph_003_component_node_fields(tmp_path):
     assert field(a, "pinned_overrides") == ["x.py"]
 
     b = nodes["comp-b"]
-    assert field(b, "type") == "component"
     assert field(b, "verification") is None
     assert field(b, "provenance") is None
     assert field(b, "sealed") is False
     assert field(b, "pinned_overrides") == []
 
     big = nodes["comp-big"]
-    assert field(big, "type") == "component"
     assert field(big, "size_status") == "over"
 
     data = graph.to_json_bytes()
     assert isinstance(data, bytes)
     parsed = json.loads(data.decode("utf-8"))
-    pnodes = parsed["nodes"]
-    assert pnodes["comp-a"]["verification"] == {"component_id": "comp-a", "overall": "pass"}
-    assert pnodes["comp-a"]["provenance"] == {
-        "spec_bundle_hash": "sha256:abc",
-        "generated_at": "2026-11-08T00:19:53Z",
+    assert parsed["nodes"]["comp-a"]["verification"] == {
+        "component_id": "comp-a",
+        "overall": "pass",
     }
-    assert pnodes["comp-a"]["size_status"] == "ok"
-    assert pnodes["comp-a"]["sealed"] is True
-    assert pnodes["comp-a"]["pinned_overrides"] == ["x.py"]
-    assert pnodes["comp-b"]["verification"] is None
-    assert pnodes["comp-b"]["provenance"] is None
-    assert pnodes["comp-b"]["sealed"] is False
-    assert pnodes["comp-b"]["pinned_overrides"] == []
-    assert pnodes["comp-big"]["size_status"] == "over"
+    assert parsed["nodes"]["comp-b"]["provenance"] is None

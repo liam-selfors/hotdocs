@@ -1,10 +1,9 @@
-# hotdocs-criterion: sha256:590d3eb724f23f7a2179a0043b13f3975f1bd9eadf3bc8988dd22aa6d44bb4a8
+# hotdocs-criterion: sha256:93d209e6b070572c836fbcd82603005438bb033cc3cab08daf0c03dfc2a5dcd5
 """AC-ENDPOINT-017 (covers R-ENDPOINT-007).
 
 A [llm] table with no `model` is valid: load_config returns model None and
-the other entries as usual, and resolve_provider applies those entries to a
-bare model name. A `model` that is given must be a string with a non-space
-character: "" and 5 are each rejected with a ValueError naming "model".
+every other entry as usual; resolve_provider applies those entries to a bare
+name. A `model` that is given must be a string with a non-space character.
 """
 
 import pytest
@@ -18,31 +17,31 @@ def field(value, name):
 
 BASE_TABLE = (
     "[llm]\n"
-    + "provider = " + '"claude-cli"' + "\n"
-    + "auth = " + '"login"' + "\n"
-    + "timeout_seconds = 900\n"
+    'provider = "claude-cli"\n'
+    'auth = "login"\n'
+    "timeout_seconds = 900\n"
 )
 
 
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
-    # Discovery reads VAR_HOTDOCS_CONFIG and the current directory; unset the
-    # one and use a fresh other, so only the explicit path matters.
     monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-    workdir = tmp_path / "cwd"
-    workdir.mkdir()
-    monkeypatch.chdir(workdir)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
     return tmp_path
 
 
-def write_config(directory, name, text):
-    path = directory / name
+def write_config(directory, text):
+    path = directory / "hotdocs.toml"
     path.write_text(text, encoding="utf-8")
     return path
 
 
 def test_table_without_model_loads_with_model_none(isolated):
-    path = write_config(isolated, "hotdocs.toml", BASE_TABLE)
+    cfg_dir = isolated / "cfg_none"
+    cfg_dir.mkdir()
+    path = write_config(cfg_dir, BASE_TABLE)
 
     config = llm_endpoint.load_config(path)
 
@@ -55,10 +54,12 @@ def test_table_without_model_loads_with_model_none(isolated):
     assert field(config, "api_key_env") is None
 
 
-def test_resolve_provider_applies_modelless_config_to_bare_name(isolated):
-    path = write_config(isolated, "hotdocs.toml", BASE_TABLE)
-    config = llm_endpoint.load_config(path)
+def test_resolve_provider_applies_entries_to_bare_name(isolated):
+    cfg_dir = isolated / "cfg_resolve"
+    cfg_dir.mkdir()
+    path = write_config(cfg_dir, BASE_TABLE)
 
+    config = llm_endpoint.load_config(path)
     resolved = llm_endpoint.resolve_provider("some-model", config)
 
     assert field(resolved, "provider") == "claude-cli"
@@ -69,14 +70,13 @@ def test_resolve_provider_applies_modelless_config_to_bare_name(isolated):
 
 @pytest.mark.parametrize(
     "model_line",
-    [
-        "model = " + '""' + "\n",
-        "model = 5\n",
-    ],
+    ['model = ""\n', "model = 5\n"],
     ids=["empty-string", "integer"],
 )
-def test_invalid_given_model_is_rejected(isolated, model_line):
-    path = write_config(isolated, "hotdocs.toml", BASE_TABLE + model_line)
+def test_invalid_model_raises_value_error(isolated, model_line):
+    cfg_dir = isolated / "cfg_bad"
+    cfg_dir.mkdir()
+    path = write_config(cfg_dir, BASE_TABLE + model_line)
 
     with pytest.raises(ValueError) as excinfo:
         llm_endpoint.load_config(path)

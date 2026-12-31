@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:84722981c7b91fce9c892d4d39720b398cb8e1946140dfd6136514d3797d7cb8
+# hotdocs-criterion: sha256:0766ff5ce738e7750b5b69c79666c8740f795c3fb90fcf64a9c61270ae549e77
 import importlib.util
 import sys
 from pathlib import Path
@@ -6,66 +6,11 @@ from pathlib import Path
 import spec_reviewer
 
 
+ROW_MD = "# `Row`\n\n```json\n{\"row_id\": 1, \"note\": null}\n```\n\n`row_id` is never `None`; `note` is `nullable`, an `int` or `str`.\n"
+
+
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-GLOSSARY = "# Glossary\n\n- **Foo** \u2014 a test term.\n"
-
-COMPONENT = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "depends_on: []\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Foo doubles a number.\n"
-)
-
-REQUIREMENT = "# R-FOO-001\n\n**R-FOO-001** \u2014 `foo(x)` MUST return `2 * x`.\n"
-
-LIBRARY = "# Library\n\n```\nfoo(x: int) -> int\n```\n"
-
-CONSTRAINTS = "# Constraints\n\nNone.\n"
-
-ROW = (
-    "# `Row`\n\n```json\n{\"row_id\": 1, \"note\": null}\n```\n\n"
-    "`row_id` is never `None`; `note` is `nullable`, an `int` or `str`.\n"
-)
-
-CRITERION_FIRST = (
-    "# AC-FOO-001\n"
-    "\n"
-    "Covers: R-FOO-001\n"
-    "Kind: generated-test\n"
-    "\n"
-    "```gherkin\n"
-    "Given x = 2 and row_id = 1\n"
-    "When foo(x) is called\n"
-    "Then it returns 4\n"
-    "```\n"
-)
-
-CRITERION_SECOND = (
-    "# AC-FOO-001\n"
-    "\n"
-    "Covers: R-FOO-001\n"
-    "Kind: generated-test\n"
-    "\n"
-    "```gherkin\n"
-    "Given x = 2 and row_id = 1 in a Row whose note is nullable\n"
-    "When foo(x) is called\n"
-    "Then it returns 4\n"
-    "```\n"
-)
 
 
 def write(path, text):
@@ -73,15 +18,54 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_corpus(repo_root, criterion_text):
-    write(repo_root / "specs" / "glossary.md", GLOSSARY)
-    comp = repo_root / "specs" / "components" / "foo"
-    write(comp / "component.md", COMPONENT)
-    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT)
-    write(comp / "acceptance" / "AC-FOO-001.md", criterion_text)
-    write(comp / "interface" / "library.md", LIBRARY)
-    write(comp / "interface" / "data" / "Row.md", ROW)
-    write(comp / "constraints.md", CONSTRAINTS)
+def build_corpus(repo_root, extra_line):
+    write(
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n\n- **Foo** — a test term.\n",
+    )
+    foo = repo_root / "specs" / "components" / "foo"
+    write(
+        foo / "component.md",
+        "---\n"
+        "id: comp-foo\n"
+        "title: Foo\n"
+        "status: draft\n"
+        "owners: [team-a]\n"
+        "sealed: true\n"
+        "source_path: legacy/foo/\n"
+        "depends_on: []\n"
+        "---\n"
+        "\n"
+        "# Foo\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "Foo doubles a number.\n",
+    )
+    write(
+        foo / "requirements" / "R-FOO-001.md",
+        "# R-FOO-001\n\n**R-FOO-001** — `foo(x)` MUST return `2 * x`.\n",
+    )
+    write(
+        foo / "acceptance" / "AC-FOO-001.md",
+        "# AC-FOO-001\n"
+        "\n"
+        "Covers: R-FOO-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given x = 2 and a row whose row_id is 7\n"
+        + extra_line
+        + "When foo(x) is called\n"
+        "Then it returns 4\n"
+        "```\n",
+    )
+    write(
+        foo / "interface" / "library.md",
+        "# Library\n\n```\nfoo(x: int) -> int\n```\n",
+    )
+    write(foo / "interface" / "data" / "Row.md", ROW_MD)
+    write(foo / "constraints.md", "# Constraints\n\nNone.\n")
 
 
 def assert_lint_clean(repo_root):
@@ -95,47 +79,51 @@ def assert_lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_uncovered_interface_facts_reported_after_other_findings(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_corpus(repo_root, CRITERION_FIRST)
+def first_corpus(tmp_path):
+    repo_root = tmp_path / "repo1"
+    build_corpus(repo_root, "")
+    return repo_root
+
+
+def test_uncovered_facts_reported_in_order(tmp_path):
+    repo_root = first_corpus(tmp_path)
+    acc = (repo_root / "specs/components/foo/acceptance/AC-FOO-001.md").read_text()
+    assert "row_id" in acc
+    for word in ("note", "Row", "nullable"):
+        assert word not in acc
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(["comp-foo"], repo_root)
     findings = list(field(report, "findings"))
 
-    uncovered_positions = [
-        i for i, f in enumerate(findings) if field(f, "kind") == "uncovered"
-    ]
-    assert len(uncovered_positions) == 3, findings
-    # They come after any other finding: they are the last three.
-    assert uncovered_positions == [len(findings) - 3, len(findings) - 2, len(findings) - 1]
-
-    uncovered = [findings[i] for i in uncovered_positions]
+    uncovered = [f for f in findings if field(f, "kind") == "uncovered"]
+    assert len(uncovered) == 3
+    assert [field(f, "criterion_id") for f in uncovered] == ["comp-foo"] * 3
     assert [field(f, "token") for f in uncovered] == ["Row", "note", "nullable"]
-    for f in uncovered:
-        assert field(f, "criterion_id") == "comp-foo"
+    # They come after any other finding.
+    assert findings[len(findings) - 3:] == uncovered
     assert field(uncovered[0], "message") == (
         "`Row` is in comp-foo's interface but no criterion names it"
     )
-
-    tokens = [field(f, "token") for f in findings]
-    for forbidden in ("row_id", "None", "int", "str"):
-        assert forbidden not in tokens, findings
+    for f in findings:
+        assert field(f, "token") not in ("row_id", "None", "int", "str")
 
 
-def test_no_uncovered_when_criterion_names_every_fact(tmp_path):
-    repo_root = tmp_path / "repo"
-    build_corpus(repo_root, CRITERION_SECOND)
+def test_no_uncovered_when_criterion_names_all(tmp_path):
+    repo_root = tmp_path / "repo2"
+    build_corpus(repo_root, "And the Row has a note that is nullable\n")
+    acc = (repo_root / "specs/components/foo/acceptance/AC-FOO-001.md").read_text()
+    for word in ("row_id", "note", "Row", "nullable"):
+        assert word in acc
     assert_lint_clean(repo_root)
 
     report = spec_reviewer.check(["comp-foo"], repo_root)
     findings = list(field(report, "findings"))
-    assert [f for f in findings if field(f, "kind") == "uncovered"] == []
+    assert not [f for f in findings if field(f, "kind") == "uncovered"]
 
 
-def test_main_reports_uncovered_advisory_and_strict_fails(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    build_corpus(repo_root, CRITERION_FIRST)
+def test_main_advisory_and_strict(tmp_path, capsys):
+    repo_root = first_corpus(tmp_path)
     assert_lint_clean(repo_root)
 
     code = spec_reviewer.main(["comp-foo", "--repo-root=" + str(repo_root)])
@@ -144,7 +132,7 @@ def test_main_reports_uncovered_advisory_and_strict_fails(tmp_path, capsys):
     assert (
         "comp-foo: uncovered: `nullable` is in comp-foo's interface but no criterion names it"
         in out.splitlines()
-    ), out
+    )
 
     strict_code = spec_reviewer.main(
         ["comp-foo", "--strict", "--repo-root=" + str(repo_root)]

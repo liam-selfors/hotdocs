@@ -1,8 +1,8 @@
 {
-  "spec_bundle_hash": "sha256:9f1cb3c092e446346b8e9e3cdaaaae9c016d120382cbf1ec0aee166a584c60ec",
+  "spec_bundle_hash": "sha256:3219a09ef4c80c54ca244e51aa56edc25645b5483f789b290d1d2b02f266381a",
   "spec_bundle_parts": {
-    "spec": "sha256:85fa7a17225f387c5bcea784b64946e36486731a506e715eea723a68cd4de31d",
-    "dependency_code": "sha256:626d545b4bbdbae322060b81a2cfc8c40e54ad5458a5b9d7b767c0d75078d0c8"
+    "spec": "sha256:0d359c4ae8c98a7ebd079168abfe025958cea4256dd3a6a06c371260731de7ed",
+    "dependency_code": "sha256:31b39e62da39db9cccfe69b0d32783fa4c9b230b837b51d8fee444d5cc5fe763"
   },
   "model_pin": "claude-opus-5-5",
   "prompt_version": "v12",
@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-28T01:53:17Z",
+  "generated_at": "2026-12-30T23:07:34Z",
   "verification_run_id": "provenance-tracker-attempt-1",
   "verification_report": {
     "component_id": "comp-provenance-tracker",
@@ -151,13 +151,31 @@
       },
       {
         "id": "AC-TRACK-024",
-        "covers": "R-TRACK-017",
+        "covers": "R-TRACK-024",
         "kind": "generated-test",
         "result": "pass"
       },
       {
         "id": "AC-TRACK-025",
         "covers": "R-TRACK-009",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-026",
+        "covers": "R-TRACK-022",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-027",
+        "covers": "R-TRACK-022",
+        "kind": "generated-test",
+        "result": "pass"
+      },
+      {
+        "id": "AC-TRACK-028",
+        "covers": "R-TRACK-023",
         "kind": "generated-test",
         "result": "pass"
       }
@@ -175,28 +193,36 @@
       "R-TRACK-018": "pass",
       "R-TRACK-019": "pass",
       "R-TRACK-020": "pass",
-      "R-TRACK-021": "pass"
+      "R-TRACK-021": "pass",
+      "R-TRACK-022": "pass",
+      "R-TRACK-023": "pass",
+      "R-TRACK-024": "pass"
     },
     "interface_drift": false,
     "interface_drift_findings": [],
-    "mutation_score": 0.88,
+    "mutation_score": 0.8851351351351351,
     "mutation_error": null,
     "mutation_threshold": 0.8,
-    "mutation_mutants": 100,
-    "mutation_killed": 88,
+    "mutation_mutants": 148,
+    "mutation_killed": 131,
     "mutation_survivors": [
-      "provenance_tracker.py:65: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
-      "provenance_tracker.py:101: parent.name == 'gen' -> parent.name != 'gen'",
-      "provenance_tracker.py:111: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-      "provenance_tracker.py:114: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
-      "provenance_tracker.py:111: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-      "provenance_tracker.py:114: base / module_name -> base * module_name",
-      "provenance_tracker.py:399: True -> False",
-      "provenance_tracker.py:407: True -> False",
-      "provenance_tracker.py:74: not key.startswith('_') and (not callable(item)) -> not key.startswith('_') or not callable(item)",
-      "provenance_tracker.py:118: path.name == '__init__.py' -> path.name != '__init__.py'",
-      "provenance_tracker.py:453: True -> False",
-      "provenance_tracker.py:56: True -> False"
+      "provenance_tracker.py:70: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+      "provenance_tracker.py:148: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+      "provenance_tracker.py:127: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+      "provenance_tracker.py:131: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
+      "provenance_tracker.py:199: sorted((s for s in differing if s not in key_ic)) or sorted(differing) -> sorted((s for s in differing if s not in key_ic)) and sorted(differing)",
+      "provenance_tracker.py:685: _get(result, 'notes') or [] -> _get(result, 'notes') and []",
+      "provenance_tracker.py:127: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+      "provenance_tracker.py:131: base / module_name -> base * module_name",
+      "provenance_tracker.py:197: key_ic.get(s) != man_ic.get(s) -> key_ic.get(s) == man_ic.get(s)",
+      "provenance_tracker.py:568: True -> False",
+      "provenance_tracker.py:577: True -> False",
+      "provenance_tracker.py:78: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+      "provenance_tracker.py:120: parent.name == 'gen' -> parent.name != 'gen'",
+      "provenance_tracker.py:622: True -> False",
+      "provenance_tracker.py:570: False -> True",
+      "provenance_tracker.py:199: s not in key_ic -> s in key_ic",
+      "provenance_tracker.py:60: True -> False"
     ],
     "assets": [
       {
@@ -231,17 +257,17 @@
     "overall": "pass"
   },
   "license_scan": {
+    "component_id": "comp-provenance-tracker",
+    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
+    "evaluated": false,
+    "reason": "no-reference-corpus",
+    "similarity_score": null,
     "block_threshold": null,
     "blocked": false,
-    "cache_hit": true,
-    "component_id": "comp-provenance-tracker",
-    "evaluated": false,
-    "gate_version": "license_scanner@4.0.0-no-reference-corpus",
     "matches": [],
-    "notification_delivery_error": null,
     "notified": false,
-    "reason": "no-reference-corpus",
-    "similarity_score": null
+    "notification_delivery_error": null,
+    "cache_hit": false
   },
   "secret_scan": {
     "scope": "full",
@@ -367,22 +393,17 @@
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10359
+        "line": 22443
       },
       {
         "rule_id": "AWS Access Key",
         "file": "verification/corpus-graph.json",
-        "line": 10368
+        "line": 22452
       },
       {
         "rule_id": "Base64 High Entropy String",
         "file": "verification/corpus-graph.json",
-        "line": 10370
-      },
-      {
-        "rule_id": "Hex High Entropy String",
-        "file": "verification/generator/generated-test/test_ac_gen_018.py",
-        "line": 90
+        "line": 22454
       },
       {
         "rule_id": "AWS Access Key",
@@ -430,6 +451,10 @@
     "unused_allowlist_entries": [
       {
         "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+        "type": "Hex High Entropy String"
+      },
+      {
+        "file": "verification/generator/generated-test/test_ac_gen_018.py",
         "type": "Hex High Entropy String"
       },
       {
@@ -583,27 +608,30 @@
   ],
   "drivers": [],
   "code_files": {
-    "gen/provenance-tracker/provenance_tracker.py": "sha256:f4bbd7c1eebf4ef876971331b4ad440da91e9952574b52803788221c4088cf68",
-    "verification/provenance-tracker/generated-test/test_ac_track_004.py": "sha256:ce64a434250bb8a75dc0f09b5c304137cbf3bf6ca6e65d6d3ef11e4dc0faedcb",
-    "verification/provenance-tracker/generated-test/test_ac_track_007.py": "sha256:714c1ef8b74681c198144d2fa326c9a6111a33fd23f10d31f84e0973323b9d6b",
-    "verification/provenance-tracker/generated-test/test_ac_track_008.py": "sha256:37b8babddc55172799feea99157906b0831713608fc8bc1536f532c8ec7a9e7c",
-    "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:d138721446b33e8cb54cd5a073a166ee717352d2d7c8073efaaa10e20ec3a378",
-    "verification/provenance-tracker/generated-test/test_ac_track_010.py": "sha256:f3aa93aa3c71a128ae14433510f8a33c2906b574ebe5ed2ead2335a5e542e48e",
-    "verification/provenance-tracker/generated-test/test_ac_track_011.py": "sha256:c23f63eca2bf620594266ab48360b18c6ea37d1b85e3d0c1ba836b22289352d7",
-    "verification/provenance-tracker/generated-test/test_ac_track_012.py": "sha256:3de0d39ce86477db4c2cec27e19848b926f3f078216787dfa6e2d7fd31befede",
-    "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:70c440935babf0d0e5305321483972f32398f624fe261cc14aa5fbf923b445f3",
-    "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:bca200cd2bdb3cfac5c89b7e952d26277a82a7340a9decdf98f36f01fdfda2f0",
-    "verification/provenance-tracker/generated-test/test_ac_track_015.py": "sha256:bb19d3e4dda39e1d1420e60d4500b882aca7d82037a7df52413af02bdc88a02b",
-    "verification/provenance-tracker/generated-test/test_ac_track_016.py": "sha256:ee7d4de697254d7e963cb645986d4023a719fbd749e0b719f364f4366a361f30",
-    "verification/provenance-tracker/generated-test/test_ac_track_017.py": "sha256:f944a1aff137dc9ea64c269aff7cbb5e81b91f0edf56138e344b386afcfd06c1",
-    "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:78bc1e9b23a2fb9f918a7108016a912706a80b7387ecf3f892b47e550d9661c4",
-    "verification/provenance-tracker/generated-test/test_ac_track_019.py": "sha256:8e7416386e52a381bb2af5b308a3e4b09d68861cf52048bb908126d86605f283",
-    "verification/provenance-tracker/generated-test/test_ac_track_020.py": "sha256:2c206398372c0afb574794a377bca165e53cd619baa8438843bd65fe384ce738",
-    "verification/provenance-tracker/generated-test/test_ac_track_021.py": "sha256:75da7f2bfaef393928111d5d5362571ffb867afb5c35ff725f8c3f2f02d410b3",
-    "verification/provenance-tracker/generated-test/test_ac_track_022.py": "sha256:9fe4e82ea47a4b7dc72c93ed58937be1327cf2ba65da978558f8a3d8acc3b3a8",
-    "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:9bc04d43dff6434501ed4d22e37cdaf61f142701fa7d46cdeb563e8b7e322ee8",
-    "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:aed831b1c66acbe7d9fcb349429d44476fdbbc835b52c111c3c1a1fafb422eb7",
-    "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:67d6b5a76252d13728acf7e051e8b7f02e21d5b39545c1f82d9af69e5eb2d680"
+    "gen/provenance-tracker/provenance_tracker.py": "sha256:8cc3a097a8a95896d46696f605489872a60aae2b96ef847f185e5a94b317b375",
+    "verification/provenance-tracker/generated-test/test_ac_track_004.py": "sha256:d9e137bdbf12c39ae028f2e07279a056d12e3b97a09bbbd655b503f2f7a08faf",
+    "verification/provenance-tracker/generated-test/test_ac_track_007.py": "sha256:f9b49c8346e965290934bf7c20a9bd0731507a0c301c2fca0e5220fa3c896469",
+    "verification/provenance-tracker/generated-test/test_ac_track_008.py": "sha256:40fcdb9dc009533e45030b0f38809942b40d72f0c6932361115306321c1cf1a3",
+    "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:2b09e631f09edcc468eabf8a037529ddb814c43e89e7b0fa39257e41acc86f4d",
+    "verification/provenance-tracker/generated-test/test_ac_track_010.py": "sha256:b75e1f5c4392a11673b609dc14eea79fc942836c586f150c2db930b3219c5b11",
+    "verification/provenance-tracker/generated-test/test_ac_track_011.py": "sha256:59ce2f61874da1b0d1eb377f5522558f0d884551de3b6b0c1664654dc01fcd1d",
+    "verification/provenance-tracker/generated-test/test_ac_track_012.py": "sha256:0aee08a70e3c0a0337aa18add0836d0a846a73c5b992d704633d4cf6f6ec6b3b",
+    "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:addbaa4b8a037ae233d170c716e019b3c1aee78c2bef830a6de1abc895eec25d",
+    "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:d53e9aaf87358011e2bbf23815d2840c8e4e0e60cd01b9a23e648ab206076514",
+    "verification/provenance-tracker/generated-test/test_ac_track_015.py": "sha256:79bf5486b158be3cd4ee2e3c6b3f27e393a3d4294928011b51137ff714aa03d5",
+    "verification/provenance-tracker/generated-test/test_ac_track_016.py": "sha256:ed59c8079be548e26a46f649be6f7b3fa4a56303dea85402911de51d304f61be",
+    "verification/provenance-tracker/generated-test/test_ac_track_017.py": "sha256:444dde3a85db1eee8839bd289947dd4bd475c21400364433379d538c81497947",
+    "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:496cd8735a498bb7de329e9f0b32b12a42fb9f892e9a1988b3096f4ada6d27f5",
+    "verification/provenance-tracker/generated-test/test_ac_track_019.py": "sha256:3432c130a3c5e8b8e0e80dac4cb8497b3f3aa4ba7ba6eaf87f9b7ac504bf0e4e",
+    "verification/provenance-tracker/generated-test/test_ac_track_020.py": "sha256:d6d23eaba973ccfdf574d7a8846a8b404cd372650d65d5b3eea185ef20335afe",
+    "verification/provenance-tracker/generated-test/test_ac_track_021.py": "sha256:1f39859b9811a6d4c2ba9df2362e6f87d98dcdb04ec6b5305c8e3358fb26b2a6",
+    "verification/provenance-tracker/generated-test/test_ac_track_022.py": "sha256:e5878beb9f6b681163e9dca028f70885c05d8f875a9a1f866da35c6af3e6c086",
+    "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:5fe2e6de50747ce6ef01db2177d79e915e0a866d2f96aa3b88cd465bb86586d4",
+    "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:9b981b97a8586231be7a44cb7469e17228c068c395172444c39f83b0c76fc4b3",
+    "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:d4eb9a232f07c6f2b0c27e8d063a7b1a61d6eb6235332ea5020e17a4e001f9d3",
+    "verification/provenance-tracker/generated-test/test_ac_track_026.py": "sha256:f2cbf4cbaf67f5c8bddfe105791e390d96c7c83872c4cef49322357e3d565c9f",
+    "verification/provenance-tracker/generated-test/test_ac_track_027.py": "sha256:900e8d94e47972a3c8e8bc5c9a12565e2a807975d8baa04febdfe7b1654143ef",
+    "verification/provenance-tracker/generated-test/test_ac_track_028.py": "sha256:50b7d1798eee15817ae722cc9b9f6c8c0a2771288701ee475e57c78fc2dda7d2"
   },
   "depends_on": [
     "comp-capability-scenario-verifier",
@@ -612,5 +640,28 @@
     "comp-provenance-checker",
     "comp-secret-scanner",
     "comp-verifier-orchestrator"
-  ]
+  ],
+  "indirect_code": {
+    "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+    "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+    "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+    "criterion-compiler": "sha256:ca5a28f46a4b70aeb0197900d0ccf4ef88c4a8e936fee750ac3c1729fd620ccd",
+    "generator": "sha256:2db383de7f3e9e413ac6a90bddf47fa1425f0469ed28457c47d23b45c8db5a12",
+    "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+    "kind-data-schema": "sha256:d1170148e1177427a62d72554b32a919b5a437b2f4f24aea34625cfada58cf8d",
+    "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+    "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+    "llm-endpoint": "sha256:afd4a0c0b8e980655368238e464545a242c942b6165abdfe2fe68b1522ed21e8",
+    "mutation-scorer": "sha256:b99917dca25d6d27a62c64b6bbc8debfa9bb7fc227fcc9d74ae3cd6db791e1f5",
+    "provenance-writer": "sha256:0bb1e8b23f2971ddd55c6d914221baef1875bbdb0d43c446d4a0f067ed85df38",
+    "run-environment": "sha256:88362e9c9ac79bb19933ddfc0ba06df81536f16219a4776489d03fa85358f43b",
+    "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+    "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+    "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+    "test-author": "sha256:be10b45cc72784db3bb11bd01be8f196911f2cbf3fce17217bef5d488056397c",
+    "test-probe": "sha256:df69fb0eb242397fe8c0e85e67fb1ede7d75e2f54b88d9f4c596f4ba5340e4e4",
+    "test-supply": "sha256:7d732e9f52b223cdd5656474d5f9ab1cd76c964501483ad03787ff9f51d7c12a",
+    "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
+  },
+  "testing_hash": "sha256:a2e41f63f4b948b3d5cfa4b1ec9bfb6c0840f84e5836ab1d362b7d5314162238"
 }

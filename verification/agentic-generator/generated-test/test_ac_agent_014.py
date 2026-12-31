@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:6274deb15ac73b5589fa473b2ff52401b112e5874fd1b55385237f6da610ab0d
+# hotdocs-criterion: sha256:4e8fd9ada1603cefa693f78aefa0d22b08273335e7fd7dca5685df6f833c01ee
 import json
 import os
 from pathlib import Path
@@ -7,181 +7,180 @@ import agentic_generator
 
 
 MARK = "AGENT_FIX_MARK"
+FIXTURE_PATH = "../specs/components/widget/acceptance/fixtures/helper.py"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def _write_generator_stand_in(repo_root):
+    d = repo_root / "gen" / "generator"
+    d.mkdir(parents=True, exist_ok=True)
+    write_log = str(repo_root / "write_files.log")
+    assets_log = str(repo_root / "check_assets.log")
+    no_env = str(repo_root / "NO_ENV")
+    src = (
+        "import json\n"
+        "import os\n"
+        "from dataclasses import dataclass, field\n"
+        "\n"
+        "WRITE_LOG = " + repr(write_log) + "\n"
+        "ASSETS_LOG = " + repr(assets_log) + "\n"
+        "NO_ENV = " + repr(no_env) + "\n"
+        "\n"
+        "\n"
+        "@dataclass\n"
+        "class GenerationResult:\n"
+        "    component_id: str = ''\n"
+        "    spec_bundle_hash: str = ''\n"
+        "    model: str = ''\n"
+        "    prompt_version: str = ''\n"
+        "    cache_hit: bool = False\n"
+        "    files: dict = field(default_factory=dict)\n"
+        "    model_call_error: object = None\n"
+        "    refused: object = None\n"
+        "    retry_feedback: object = None\n"
+        "    mode: str = 'single'\n"
+        "    transcript_sha256: object = None\n"
+        "    turns: int = 1\n"
+        "    tool_calls: int = 0\n"
+        "    isolation: object = None\n"
+        "\n"
+        "\n"
+        "def check_write_allowed(bundle, repo_root=None):\n"
+        "    return None\n"
+        "\n"
+        "\n"
+        "def render_prompt_sections(bundle, retry_feedback=None):\n"
+        "    return [('Spec', 'SPEC TEXT'), ('Component interface', 'IFACE TEXT')]\n"
+        "\n"
+        "\n"
+        "def write_files(component_id, files, repo_root=None):\n"
+        "    with open(WRITE_LOG, 'a') as f:\n"
+        "        f.write(json.dumps({'component_id': component_id, 'files': files,\n"
+        "                            'repo_root': None if repo_root is None else str(repo_root)}) + '\\n')\n"
+        "\n"
+        "\n"
+        "def check_assets(component_id, files, repo_root=None):\n"
+        "    with open(ASSETS_LOG, 'a') as f:\n"
+        "        f.write(json.dumps({'component_id': component_id, 'files': files,\n"
+        "                            'repo_root': None if repo_root is None else str(repo_root)}) + '\\n')\n"
+        "    for content in files.values():\n"
+        "        if 'bad' in content:\n"
+        "            return ('malformed_layout', ['static/app.txt: bad'])\n"
+        "    return (None, [])\n"
+        "\n"
+        "\n"
+        "def check_asset_environment(component_id, repo_root=None):\n"
+        "    if os.path.exists(NO_ENV):\n"
+        "        return ('environment', ['fake needs fakeprog >= 2'])\n"
+        "    return (None, [])\n"
+    )
+    (d / "generator.py").write_text(src)
 
 
-GENERATOR_BODY = (
-    "import json\n"
-    "from dataclasses import dataclass, field\n"
-    "\n"
-    "\n"
-    "def _log(entry):\n"
-    "    with open(LOG, 'a', encoding='utf-8') as f:\n"
-    "        f.write(json.dumps(entry, default=str) + '\\n')\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class GenerationResult:\n"
-    "    component_id: str = ''\n"
-    "    spec_bundle_hash: str = ''\n"
-    "    model: str = ''\n"
-    "    prompt_version: str = ''\n"
-    "    cache_hit: bool = False\n"
-    "    files: dict = field(default_factory=dict)\n"
-    "    model_call_error: object = None\n"
-    "    refused: object = None\n"
-    "    retry_feedback: object = None\n"
-    "    mode: str = 'single'\n"
-    "    transcript_sha256: object = None\n"
-    "    turns: int = 1\n"
-    "    tool_calls: int = 0\n"
-    "    isolation: object = None\n"
-    "\n"
-    "\n"
-    "def check_write_allowed(bundle, repo_root=None):\n"
-    "    return None\n"
-    "\n"
-    "\n"
-    "def render_prompt_sections(bundle, retry_feedback=None):\n"
-    "    return [('Spec', 'SPEC TEXT'), ('Component interface', 'IFACE TEXT')]\n"
-    "\n"
-    "\n"
-    "def write_files(component_id, files, repo_root=None):\n"
-    "    _log({'call': 'write_files', 'component_id': component_id, 'files': files, 'repo_root': str(repo_root)})\n"
-    "\n"
-    "\n"
-    "def check_assets(component_id, files, repo_root=None):\n"
-    "    _log({'call': 'check_assets', 'component_id': component_id, 'files': files, 'repo_root': str(repo_root)})\n"
-    "    for content in files.values():\n"
-    "        if 'bad' in content:\n"
-    "            return ('malformed_layout', ['static/app.txt: bad'])\n"
-    "    return (None, [])\n"
-    "\n"
-    "\n"
-    "def check_asset_environment(component_id, repo_root=None):\n"
-    "    from pathlib import Path\n"
-    "    if repo_root is not None and (Path(repo_root) / 'NO_ENV').exists():\n"
-    "        return ('environment', ['fake needs fakeprog >= 2'])\n"
-    "    return (None, [])\n"
-)
-
-
-LOOP_BODY = (
-    "import json\n"
-    "from dataclasses import dataclass, field, asdict\n"
-    "\n"
-    "\n"
-    "@dataclass\n"
-    "class ToolLoopResult:\n"
-    "    text: str = ''\n"
-    "    transcript: list = field(default_factory=list)\n"
-    "    turns: int = 1\n"
-    "    tool_calls: int = 0\n"
-    "    stop: str = 'end_turn'\n"
-    "    model_call_error: object = None\n"
-    "\n"
-    "    def to_dict(self):\n"
-    "        return asdict(self)\n"
-    "\n"
-    "\n"
-    "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
-    "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
-    "                  claude_command='claude'):\n"
-    "    with open(ARGS_LOG, 'a', encoding='utf-8') as f:\n"
-    "        f.write(json.dumps({'system': system, 'prompt': prompt, 'model': model,\n"
-    "                            'tools': tools, 'max_turns': max_turns,\n"
-    "                            'max_tool_calls': max_tool_calls,\n"
-    "                            'wall_seconds': wall_seconds,\n"
-    "                            'repo_root': None if repo_root is None else str(repo_root),\n"
-    "                            'claude_command': claude_command}, default=str) + '\\n')\n"
-    "    with open(SCRIPT, encoding='utf-8') as f:\n"
-    "        script = json.load(f)\n"
-    "    state = {'count': 0, 'listing': ''}\n"
-    "\n"
-    "    def call(name, arguments):\n"
-    "        text, is_error = execute(name, arguments)\n"
-    "        state['count'] += 1\n"
-    "        with open(CALLS_LOG, 'a', encoding='utf-8') as f:\n"
-    "            f.write(json.dumps([name, arguments, text, bool(is_error)]) + '\\n')\n"
-    "        return text, is_error\n"
-    "\n"
-    "    for step in script:\n"
-    "        name = step['name']\n"
-    "        if name == '__read_listed__':\n"
-    "            for line in state['listing'].split('\\n'):\n"
-    "                if line:\n"
-    "                    call('read_file', {'path': line})\n"
-    "            continue\n"
-    "        text, is_error = call(name, step['arguments'])\n"
-    "        if name == 'list_files' and not is_error:\n"
-    "            state['listing'] = text\n"
-    "    return ToolLoopResult(text='done', transcript=[{'role': 'user', 'content': prompt}],\n"
-    "                          turns=1, tool_calls=state['count'], stop='end_turn',\n"
-    "                          model_call_error=None)\n"
-)
+def _write_loop_stand_in(repo_root, script_path, args_path, calls_path):
+    d = repo_root / "gen" / "llm-tool-endpoint"
+    d.mkdir(parents=True, exist_ok=True)
+    src = (
+        "import json\n"
+        "\n"
+        "SCRIPT = " + repr(str(script_path)) + "\n"
+        "ARGS = " + repr(str(args_path)) + "\n"
+        "CALLS = " + repr(str(calls_path)) + "\n"
+        "\n"
+        "\n"
+        "class _Result:\n"
+        "    def __init__(self, text, transcript, turns, tool_calls, stop, model_call_error):\n"
+        "        self.text = text\n"
+        "        self.transcript = transcript\n"
+        "        self.turns = turns\n"
+        "        self.tool_calls = tool_calls\n"
+        "        self.stop = stop\n"
+        "        self.model_call_error = model_call_error\n"
+        "\n"
+        "    def to_dict(self):\n"
+        "        return {'text': self.text, 'transcript': self.transcript, 'turns': self.turns,\n"
+        "                'tool_calls': self.tool_calls, 'stop': self.stop,\n"
+        "                'model_call_error': self.model_call_error}\n"
+        "\n"
+        "\n"
+        "def _record(name, arguments, text, is_error):\n"
+        "    with open(CALLS, 'a') as f:\n"
+        "        f.write(json.dumps([name, arguments, text, bool(is_error)]) + '\\n')\n"
+        "\n"
+        "\n"
+        "def run_tool_loop(system, prompt, model, tools, execute, *, max_turns=40,\n"
+        "                  max_tool_calls=120, wall_seconds=1800.0, repo_root=None,\n"
+        "                  claude_command='claude'):\n"
+        "    with open(ARGS, 'w') as f:\n"
+        "        json.dump({'system': system, 'prompt': prompt, 'model': model,\n"
+        "                   'tools': tools, 'max_turns': max_turns,\n"
+        "                   'max_tool_calls': max_tool_calls, 'wall_seconds': wall_seconds,\n"
+        "                   'repo_root': None if repo_root is None else str(repo_root),\n"
+        "                   'claude_command': claude_command}, f, default=str)\n"
+        "    with open(SCRIPT) as f:\n"
+        "        steps = json.load(f)\n"
+        "    calls = 0\n"
+        "    last = ''\n"
+        "    for step in steps:\n"
+        "        if step['name'] == '__read_listed__':\n"
+        "            for p in [line for line in last.split('\\n') if line]:\n"
+        "                arguments = {'path': p}\n"
+        "                calls += 1\n"
+        "                text, is_error = execute('read_file', arguments)\n"
+        "                _record('read_file', arguments, text, is_error)\n"
+        "            continue\n"
+        "        calls += 1\n"
+        "        text, is_error = execute(step['name'], step['arguments'])\n"
+        "        _record(step['name'], step['arguments'], text, is_error)\n"
+        "        last = text\n"
+        "    return _Result('done', [], 1, calls, 'end_turn', None)\n"
+    )
+    (d / "llm_tool_endpoint.py").write_text(src)
 
 
 def test_ac_agent_014(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    repo_root = tmp_path
 
-    # Files the agent must never see.
-    widget = repo_root / "specs" / "components" / "widget"
-    _write(widget / "acceptance" / "AC-WIDGET-001.md", "AGENT_FIX_MARK = 1\n")
-    _write(widget / "testing.md", "AGENT_FIX_MARK = 1\n")
-    _write(widget / "acceptance" / "fixtures" / "helper.py", "AGENT_FIX_MARK = 1\n")
+    # Criterion, test spec and shared fixture files holding the marker.
+    comp = repo_root / "specs" / "components" / "widget"
+    (comp / "acceptance" / "fixtures").mkdir(parents=True)
+    (comp / "acceptance" / "AC-WIDGET-001.md").write_text("AGENT_FIX_MARK = 1\n")
+    (comp / "testing.md").write_text("AGENT_FIX_MARK = 1\n")
+    (comp / "acceptance" / "fixtures" / "helper.py").write_text("AGENT_FIX_MARK = 1\n")
 
-    # Generator stand-in.
-    gen_log = tmp_path / "generator.log"
-    _write(
-        repo_root / "gen" / "generator" / "generator.py",
-        "LOG = " + repr(str(gen_log)) + "\n" + GENERATOR_BODY,
-    )
+    _write_generator_stand_in(repo_root)
 
-    # Loop stand-in.
-    calls_log = tmp_path / "calls.log"
-    args_log = tmp_path / "args.log"
-    script_path = tmp_path / "script.json"
-    _write(
-        repo_root / "gen" / "llm-tool-endpoint" / "llm_tool_endpoint.py",
-        "CALLS_LOG = " + repr(str(calls_log)) + "\n"
-        + "ARGS_LOG = " + repr(str(args_log)) + "\n"
-        + "SCRIPT = " + repr(str(script_path)) + "\n"
-        + LOOP_BODY,
-    )
-
-    forbidden_path = "../specs/components/widget/acceptance/fixtures/helper.py"
-    scratch_test = "def test_f():\n    import hotdocs_fixtures\n"
+    scratch_test = "def test_f():\n    import hotdocs_fixtures\n    assert hotdocs_fixtures is not None\n"
     script = [
         {"name": "list_files", "arguments": {"path": "bundle"}},
-        {"name": "__read_listed__"},
-        {"name": "read_file", "arguments": {"path": forbidden_path}},
+        {"name": "__read_listed__", "arguments": {}},
+        {"name": "read_file", "arguments": {"path": FIXTURE_PATH}},
         {"name": "write_file", "arguments": {"path": "work/widget.py", "content": "A = 1"}},
         {"name": "write_file", "arguments": {"path": "scratch/test_f.py", "content": scratch_test}},
         {"name": "run_scratch_tests", "arguments": {}},
         {"name": "finish", "arguments": {"summary": "done"}},
     ]
-    script_path.write_text(json.dumps(script), encoding="utf-8")
+    script_path = repo_root / "script.json"
+    script_path.write_text(json.dumps(script))
+    args_path = repo_root / "loop_args.json"
+    calls_path = repo_root / "loop_calls.log"
+    _write_loop_stand_in(repo_root, script_path, args_path, calls_path)
 
-    # A directory on the test's PYTHONPATH that holds hotdocs_fixtures.
-    fixdir = tmp_path / "plug"
-    _write(fixdir / "hotdocs_fixtures" / "__init__.py", "")
-    monkeypatch.setenv("PYTHONPATH", str(fixdir))
+    # A PYTHONPATH directory that makes hotdocs_fixtures importable in this process's environment.
+    pp = repo_root / "pp"
+    (pp / "hotdocs_fixtures").mkdir(parents=True)
+    (pp / "hotdocs_fixtures" / "__init__.py").write_text("")
+    existing = os.environ.get("PYTHONPATH", "")
+    monkeypatch.setenv("PYTHONPATH", str(pp) + (os.pathsep + existing if existing else ""))
 
     monkeypatch.setattr(agentic_generator, "CONTAINER_ENGINES", ("/nonexistent/engine",))
 
     bundle = {
         "component_id": "comp-widget",
-        "spec_bundle_hash": "sha256:" + "0" * 64,
+        "spec_bundle_hash": "sha256:" + "a" * 64,
         "hint_code": None,
     }
 
@@ -189,46 +188,34 @@ def test_ac_agent_014(tmp_path, monkeypatch):
         bundle, "m", repo_root=repo_root, allow_unisolated_exec=True
     )
 
-    # The loop ran once; system text and prompt never hold the mark.
-    arg_lines = [l for l in args_log.read_text(encoding="utf-8").splitlines() if l.strip()]
-    assert len(arg_lines) == 1, arg_lines
-    loop_args = json.loads(arg_lines[0])
+    assert args_path.is_file(), "the loop stand-in was never called"
+    loop_args = json.loads(args_path.read_text())
     assert MARK not in loop_args["system"]
     assert MARK not in loop_args["prompt"]
 
-    calls = [
-        json.loads(l)
-        for l in calls_log.read_text(encoding="utf-8").splitlines()
-        if l.strip()
-    ]
-    assert calls, "loop stand-in recorded no calls"
+    assert calls_path.is_file(), "no tool call was recorded"
+    records = [json.loads(line) for line in calls_path.read_text().splitlines() if line.strip()]
+    assert records, "no tool call was recorded"
 
-    # No recorded result contains the mark.
-    for name, arguments, text, is_error in calls:
+    for name, arguments, text, is_error in records:
         assert MARK not in text, (name, arguments, text)
 
-    # The bundle listing worked and every listed file was read.
-    list_calls = [c for c in calls if c[0] == "list_files"]
-    assert len(list_calls) == 1
-    assert list_calls[0][3] is False, list_calls[0]
-    listed = [p for p in list_calls[0][2].split("\n") if p]
-    assert listed, "bundle listing is empty"
-    read_paths = [c[1].get("path") for c in calls if c[0] == "read_file"]
-    for p in listed:
-        assert p in read_paths
+    # The bundle listing was non-empty and each listed file was read.
+    list_records = [r for r in records if r[0] == "list_files"]
+    assert len(list_records) == 1
+    listed = [p for p in list_records[0][2].split("\n") if p]
+    assert listed, list_records[0]
+    listed_reads = [r for r in records if r[0] == "read_file" and r[1].get("path") in listed]
+    assert len(listed_reads) == len(listed)
 
-    # The read of ../specs/... is an error starting "path not allowed:".
-    forbidden = [
-        c for c in calls if c[0] == "read_file" and c[1].get("path") == forbidden_path
-    ]
-    assert len(forbidden) == 1, calls
-    _, _, ftext, ferr = forbidden[0]
-    assert ferr is True, forbidden[0]
-    assert ftext.startswith("path not allowed:"), ftext
+    fixture_reads = [r for r in records if r[0] == "read_file" and r[1].get("path") == FIXTURE_PATH]
+    assert len(fixture_reads) == 1
+    _, _, text, is_error = fixture_reads[0]
+    assert is_error is True, fixture_reads[0]
+    assert text.startswith("path not allowed:"), text
 
-    # run_scratch_tests could not import hotdocs_fixtures.
-    runs = [c for c in calls if c[0] == "run_scratch_tests"]
-    assert len(runs) == 1, calls
-    rtext = runs[0][2]
-    assert not rtext.startswith("0\n"), rtext
-    assert "hotdocs_fixtures" in rtext, rtext
+    scratch_runs = [r for r in records if r[0] == "run_scratch_tests"]
+    assert len(scratch_runs) == 1
+    run_text = scratch_runs[0][2]
+    assert not run_text.startswith("0\n"), run_text
+    assert "hotdocs_fixtures" in run_text, run_text

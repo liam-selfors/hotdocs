@@ -1,9 +1,13 @@
-# hotdocs-criterion: sha256:bf2193d0cac950ada142820e1eb6ef9d0ed703a38aa7af5873f468a264a20728
+# hotdocs-criterion: sha256:9b75036fbc2b20d0a9056deb60804db9e98b092c9aff6f94841b88a3a5ac2744
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
+
+
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -59,11 +63,7 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
-
-
-def load_spec_linter():
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,38 +71,36 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-PURPOSE_TEXT = "Foo doubles a number."
-SCOPE_TEXT = "Scopemarker zebra quokka only doubling."
-RATIONALE_TEXT = "Rationalemarker platypus wombat reasons."
-OPEN_QUESTIONS_TEXT = "Openquestionmarker narwhal axolotl pending."
-CHANGE_LOG_TEXT = "Changelogmarker pangolin okapi history."
+PURPOSE_TEXT = "Foo doubles a number, purposemarkerquokka."
+SCOPE_TEXT = "Only integers are doubled, scopemarkerpangolin."
+RATIONALE_TEXT = "Doubling was chosen long ago, rationalemarkeraxolotl."
+OPEN_QUESTIONS_TEXT = "Whether tripling is wanted, openquestionmarkernarwhal."
+CHANGE_LOG_TEXT = "First version written, changelogmarkerokapi."
 
 
 def test_ac_assemble_012(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
+    repo_root = tmp_path
     write_fixture(repo_root, component_files("foo", purpose=PURPOSE_TEXT))
-
     component_md = repo_root / "specs" / "components" / "foo" / "component.md"
-    extra = (
+    text = component_md.read_text(encoding="utf-8")
+    text += (
         "\n## Scope\n\n" + SCOPE_TEXT + "\n"
-        + "\n## Rationale\n\n" + RATIONALE_TEXT + "\n"
-        + "\n## Open questions\n\n" + OPEN_QUESTIONS_TEXT + "\n"
-        + "\n## Change log\n\n" + CHANGE_LOG_TEXT + "\n"
+        "\n## Rationale\n\n" + RATIONALE_TEXT + "\n"
+        "\n## Open questions\n\n" + OPEN_QUESTIONS_TEXT + "\n"
+        "\n## Change log\n\n" + CHANGE_LOG_TEXT + "\n"
     )
-    component_md.write_text(component_md.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    component_md.write_text(text, encoding="utf-8")
 
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_fixture(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root, mode="cold")
     spec = field(bundle, "spec")
 
     assert PURPOSE_TEXT in spec
     assert SCOPE_TEXT in spec
-    assert RATIONALE_TEXT not in spec
-    assert OPEN_QUESTIONS_TEXT not in spec
-    assert CHANGE_LOG_TEXT not in spec
+    assert "rationalemarkeraxolotl" not in spec
+    assert "openquestionmarkernarwhal" not in spec
+    assert "changelogmarkerokapi" not in spec

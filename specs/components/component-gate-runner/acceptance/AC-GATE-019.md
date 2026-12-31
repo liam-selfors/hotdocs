@@ -3,8 +3,8 @@
 Covers: R-GATE-009
 Kind: generated-test
 
-What drifted, shown to the person (`D445`), with the faked dependencies
-of AC-GATE-009. F is "run(a) is documented, but gen/foo/foo.py defines
+What drifted, shown to the person (`D445`), with the stand-ins
+`testing.md` gives. F is "run(a) is documented, but gen/foo/foo.py defines
 run(a, repo_root)".
 
 ```gherkin

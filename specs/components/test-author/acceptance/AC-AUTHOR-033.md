@@ -23,5 +23,5 @@ When author_test is called
 Then model_call_error's category is "missing_file_markers", its message
   is exactly "model reply held no matching BEGIN/END FILE markers; reply
   began: 'no markers here'", repair_attempts is 2, file is None, and
-  nothing is written under repo_root
+  no file exists under <tmp>/verification/
 ```

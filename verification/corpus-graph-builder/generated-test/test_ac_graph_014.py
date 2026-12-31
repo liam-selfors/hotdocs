@@ -1,14 +1,13 @@
-# hotdocs-criterion: sha256:aa26360aded4d2e2059e1542b33fa90aadadf04b69007f5e982144ec48ef232c
-"""AC-GRAPH-014: schemas/graph.schema.json validates exactly the CorpusGraph shape.
-
-Covers: R-GRAPH-011
-"""
+# hotdocs-criterion: sha256:294cf28f9676e98bd5e23be4a2e534f840ff466d7db9971cb819846603da10a5
+"""AC-GRAPH-014 (covers R-GRAPH-011): schemas/graph.schema.json accepts and
+rejects exactly the instances the criterion lists, with exactly the errors
+it gives."""
 
 import copy
 
 import pytest
 
-import corpus_graph_builder  # noqa: F401  (module under test)
+import corpus_graph_builder  # noqa: F401  (the component under test)
 
 
 G = {
@@ -31,7 +30,7 @@ def g_with(key, value):
 CASES = [
     ("G", copy.deepcopy(G), []),
     (
-        "G with three valid edges",
+        "G with valid edges",
         g_with(
             "edges",
             [
@@ -49,7 +48,7 @@ CASES = [
         ["/: missing nodes", "/: missing edges", "/: missing aggregates"],
     ),
     (
-        "all top-level values None",
+        "null members",
         {"nodes": None, "edges": None, "aggregates": None},
         [
             "/nodes: expected object",
@@ -57,10 +56,10 @@ CASES = [
             "/aggregates: expected object",
         ],
     ),
-    ("G with extra key", g_with("extra", 1), ["/: unexpected extra"]),
-    ("edge is None", g_with("edges", [None]), ["/edges/0: expected object"]),
+    ("extra key", g_with("extra", 1), ["/: unexpected extra"]),
+    ("edge None", g_with("edges", [None]), ["/edges/0: expected object"]),
     (
-        "edge is empty object",
+        "edge empty",
         g_with("edges", [{}]),
         [
             "/edges/0: missing from",
@@ -69,7 +68,7 @@ CASES = [
         ],
     ),
     (
-        "edge fields None",
+        "edge null fields",
         g_with("edges", [{"from": None, "to": None, "kind": None}]),
         [
             "/edges/0/from: expected string",
@@ -83,19 +82,21 @@ CASES = [
         ['/edges/0/kind: not allowed: "owns"'],
     ),
     (
-        "edge with extra key",
-        g_with("edges", [{"from": "a", "to": "b", "kind": "realizes", "note": 1}]),
+        "edge extra key",
+        g_with(
+            "edges", [{"from": "a", "to": "b", "kind": "realizes", "note": 1}]
+        ),
         ["/edges/0: unexpected note"],
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    "instance,expected",
+    "instance, expected",
     [(case[1], case[2]) for case in CASES],
     ids=[case[0] for case in CASES],
 )
-def test_graph_schema_validates_exactly(asset_runner, instance, expected):
+def test_ac_graph_014_graph_schema_validates_exactly(asset_runner, instance, expected):
     run = asset_runner("schemas/graph.schema.json")
     result = run("validate", [instance])
     assert list(result) == expected

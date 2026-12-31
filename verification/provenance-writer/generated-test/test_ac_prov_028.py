@@ -1,58 +1,79 @@
-# hotdocs-criterion: sha256:ee7311826d6b9bfc550dff2bbf4b3089c8c9012c372e401ce03745ee3b497e65
-"""AC-PROV-028 (R-PROV-024): schemas/manifest.schema.json rejects broken
-`generation` and `attempt_history` values with exactly the listed errors."""
+# hotdocs-criterion: sha256:ea712f89cb7f0dc2f0af72dc00ac80e3b56e32c7ebcd2d0daa0e2ca2114dad50
+"""AC-PROV-028: schemas/manifest.schema.json reports exactly the expected
+errors for generation and attempt_history shape violations (R-PROV-024)."""
 
 import copy
 
 import pytest
 
-
-A = {
-    "number": 1,
-    "outcome": "passed",
-    "retry_feedback": [],
-    "error_category": None,
-    "failed_requirements": [],
-    "transcript_sha256": None,
-}
-
-S = {
-    "kind": "python",
-    "path": ".",
-    "definition_sha256": None,
-    "adapter_sha256": "sha256:a",
-    "versions": {"python": "3.14"},
-    "lockfile_sha256": None,
-}
-
-D = {
-    "name": "browser",
-    "definition_sha256": None,
-    "adapter_sha256": "sha256:b",
-    "versions": {},
-    "lockfile_sha256": None,
-}
-
-G = {
-    "mode": "single",
-    "generator_version": None,
-    "transcript_sha256": None,
-    "turns": None,
-    "tool_calls": None,
-    "isolation": None,
-}
+import provenance_writer  # noqa: F401  (module under test, per testing.md)
 
 
-def make_m():
+SCHEMA_PATH = "schemas/manifest.schema.json"
+
+A_KEYS = [
+    "number",
+    "outcome",
+    "retry_feedback",
+    "error_category",
+    "failed_requirements",
+    "transcript_sha256",
+]
+
+
+def make_A():
+    return {
+        "number": 1,
+        "outcome": "passed",
+        "retry_feedback": [],
+        "error_category": None,
+        "failed_requirements": [],
+        "transcript_sha256": None,
+    }
+
+
+def make_S():
+    return {
+        "kind": "python",
+        "path": ".",
+        "definition_sha256": None,
+        "adapter_sha256": "sha256:a",
+        "versions": {"python": "3.14"},
+        "lockfile_sha256": None,
+    }
+
+
+def make_D():
+    return {
+        "name": "browser",
+        "definition_sha256": None,
+        "adapter_sha256": "sha256:b",
+        "versions": {},
+        "lockfile_sha256": None,
+    }
+
+
+def make_G():
+    return {
+        "mode": "single",
+        "generator_version": None,
+        "transcript_sha256": None,
+        "turns": None,
+        "tool_calls": None,
+        "isolation": None,
+    }
+
+
+def make_M():
     return {
         "spec_bundle_hash": None,
         "spec_bundle_parts": None,
         "model_pin": None,
         "prompt_version": None,
         "retry_feedback": None,
-        "generation": copy.deepcopy(G),
+        "generation": make_G(),
         "attempts": 1,
-        "attempt_history": [copy.deepcopy(A)],
+        "attempt_history": [make_A()],
         "pipeline_version": "v1",
         "gate_versions": {"generator": "g"},
         "provenance_hit": False,
@@ -61,31 +82,39 @@ def make_m():
         "verification_report": None,
         "license_scan": {},
         "secret_scan": {},
-        "assets": [copy.deepcopy(S)],
-        "drivers": [copy.deepcopy(D)],
+        "assets": [make_S()],
+        "drivers": [make_D()],
         "code_files": {"gen/foo/foo.py": "sha256:c"},
         "depends_on": [],
+        "indirect_code": None,
+        "testing_hash": None,
     }
 
 
-def m_with(key, value):
-    m = make_m()
-    m[key] = value
+def M_with(key, value):
+    m = make_M()
+    m[key] = copy.deepcopy(value)
     return m
 
 
-def all_none(x):
-    return {k: None for k in x}
+def every_value_none(d):
+    return {k: None for k in d}
 
 
-def plus_x(x):
-    y = copy.deepcopy(x)
-    y["x"] = 1
-    return y
+def G_plus_x():
+    g = make_G()
+    g["x"] = 1
+    return g
 
 
-def a_with_null_items():
-    a = copy.deepcopy(A)
+def A_plus_x():
+    a = make_A()
+    a["x"] = 1
+    return a
+
+
+def A_with_null_items():
+    a = make_A()
     a["retry_feedback"] = [None]
     a["failed_requirements"] = [None]
     return a
@@ -94,7 +123,7 @@ def a_with_null_items():
 CASES = [
     (
         "generation-empty",
-        lambda: m_with("generation", {}),
+        M_with("generation", {}),
         [
             "/generation: missing mode",
             "/generation: missing generator_version",
@@ -106,27 +135,27 @@ CASES = [
     ),
     (
         "generation-all-none",
-        lambda: m_with("generation", all_none(G)),
+        M_with("generation", every_value_none(make_G())),
         ["/generation/mode: expected string"],
     ),
     (
         "generation-extra-key",
-        lambda: m_with("generation", plus_x(G)),
+        M_with("generation", G_plus_x()),
         ["/generation: unexpected x"],
     ),
     (
         "attempt-history-none-entry",
-        lambda: m_with("attempt_history", [None]),
+        M_with("attempt_history", [None]),
         ["/attempt_history/0: expected object"],
     ),
     (
         "attempt-history-empty-entry",
-        lambda: m_with("attempt_history", [{}]),
-        ["/attempt_history/0: missing " + k for k in A],
+        M_with("attempt_history", [{}]),
+        ["/attempt_history/0: missing " + k for k in A_KEYS],
     ),
     (
         "attempt-history-all-none",
-        lambda: m_with("attempt_history", [all_none(A)]),
+        M_with("attempt_history", [every_value_none(make_A())]),
         [
             "/attempt_history/0/number: expected integer",
             "/attempt_history/0/outcome: expected string",
@@ -136,12 +165,12 @@ CASES = [
     ),
     (
         "attempt-history-extra-key",
-        lambda: m_with("attempt_history", [plus_x(A)]),
+        M_with("attempt_history", [A_plus_x()]),
         ["/attempt_history/0: unexpected x"],
     ),
     (
         "attempt-history-null-items",
-        lambda: m_with("attempt_history", [a_with_null_items()]),
+        M_with("attempt_history", [A_with_null_items()]),
         [
             "/attempt_history/0/retry_feedback/0: expected string",
             "/attempt_history/0/failed_requirements/0: expected string",
@@ -150,18 +179,17 @@ CASES = [
 ]
 
 
-def test_valid_manifest_has_no_errors(asset_runner):
-    run = asset_runner("schemas/manifest.schema.json")
-    assert list(run("validate", [make_m()])) == []
+def test_valid_manifest_M_has_no_errors(asset_runner):
+    run = asset_runner(SCHEMA_PATH)
+    assert run("validate", [make_M()]) == []
 
 
 @pytest.mark.parametrize(
-    "build, expected",
-    [(c[1], c[2]) for c in CASES],
-    ids=[c[0] for c in CASES],
+    "instance, expected",
+    [(inst, exp) for _, inst, exp in CASES],
+    ids=[name for name, _, _ in CASES],
 )
-def test_ac_prov_028(asset_runner, build, expected):
-    run = asset_runner("schemas/manifest.schema.json")
-    result = run("validate", [build()])
-    assert isinstance(result, list)
-    assert result == expected
+def test_ac_prov_028_generation_and_attempt_history_errors(asset_runner, instance, expected):
+    run = asset_runner(SCHEMA_PATH)
+    result = run("validate", [instance])
+    assert list(result) == expected

@@ -7,7 +7,8 @@
   byte-for-byte copy of each `*.py` file directly in that directory, and
   then import each as `hotdocs_fixtures.<name>`, by sorted file name, in
   one subprocess `<interpreter> -B` with `PYTHONPATH` `plugin_dir`
-  alone, so no `__pycache__` is written and the package holds exactly
+  and `HOTDOCS_CONTAINED` `1`, started as `containment().prefix()`
+  followed by that command, like every other run (`D469`), so no `__pycache__` is written and the package holds exactly
   those files. When an import raises, the report is `ok` false,
   its `failure_message` exactly
   `fixture specs/components/<slug>/acceptance/fixtures/<name>.py failed to import: <ExceptionType>: <message>`

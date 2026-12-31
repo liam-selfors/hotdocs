@@ -4,7 +4,7 @@ Covers: R-GATE-009
 Kind: generated-test
 
 A spec bundle that cannot be built ends generate with one line
-(`D425`), with the faked dependencies of AC-GATE-009.
+(`D425`), with the stand-ins `testing.md` gives.
 
 ```gherkin
 Given a faked current_provenance_key that raises a PreconditionFailure

@@ -5,19 +5,21 @@ Kind: generated-test
 
 A *marker* is a file outside `repo_root` whose path is written into the
 test's source. The scenarios call `score` with `HOTDOCS_MUTATION_JOBS`
-set to `1`, and set `mutation_scorer.os.getloadavg` (with pytest's
+set to `1` and `HOTDOCS_CONTAINED` set to `1` (with pytest's
+`monkeypatch`), so no run gets the macOS write rule and a run may write
+the marker, and set `mutation_scorer.os.getloadavg` (with pytest's
 `monkeypatch`) to return the load each names, `os.cpu_count()` being the
 real one. `gen/qux/qux.py` is exactly `def a(x):\n    return x + 1\n`.
 
 ```gherkin
 Given a load of (0.0, 0.0, 0.0), a test that asserts qux.a(1) in (2, 0)
   and sleeps 60 seconds when qux.a(1) == 0, and a second test, in the
-  same file, asserting True and sleeping 5 seconds
+  same file, asserting True and sleeping 2 seconds
 When score is called with that file
-Then it returns in under 30 seconds with mutants 1, killed 1 and
+Then it returns in under 15 seconds with mutants 1, killed 1 and
   survivors []: the first test passed in well under a second unmutated,
   so its limit is 2 seconds, and the mutant's hang is caught there
-  rather than at the mutant's limit of over 50 seconds
+  rather than at the mutant's limit of over 20 seconds
 
 Given a load of (os.cpu_count() + 1.0, 0.0, 0.0), and one test that
   asserts qux.a(1) in (2, 0) and, when qux.a(1) == 0 and the marker does

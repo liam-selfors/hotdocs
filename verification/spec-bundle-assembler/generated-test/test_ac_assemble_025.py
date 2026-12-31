@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:eefd08340ebff0886c4feaaa309f3b9e1969d9d604e44c6e315fa462d2648638
+# hotdocs-criterion: sha256:3878cfb5bf42679cb6e07228f6114daa96d9af3c63cc587e1cf26d37bab7a62e
 import importlib.util
 import sys
 from pathlib import Path
@@ -76,50 +76,52 @@ def load_spec_linter():
     return spec_linter
 
 
-def build_corpus(repo_root):
+def build_clean_corpus(repo_root):
     files = {}
     files.update(component_files("foo"))
     files.update(component_files("bar", depends_on="[comp-foo]"))
     files.update(component_files("other"))
     write_fixture(repo_root, files)
-
-
-def add_citing_line(repo_root, slug):
-    path = repo_root / "specs" / "components" / slug / "component.md"
-    text = path.read_text(encoding="utf-8")
-    if not text.endswith("\n"):
-        text += "\n"
-    text += "See `D1`.\n"
-    path.write_text(text, encoding="utf-8")
-
-
-def test_hard_fail_in_unrelated_component_does_not_stop_assembly(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_corpus(repo_root)
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
+    return spec_linter
+
+
+def add_citing_line(repo_root, slug, depends_on="[]"):
+    rel = f"specs/components/{slug}/component.md"
+    text = component_files(
+        slug,
+        depends_on=depends_on,
+        purpose="Foo doubles a number.\nIt follows `D1`.",
+    )[rel]
+    (repo_root / rel).write_text(text, encoding="utf-8")
+
+
+def test_finding_in_unrelated_component_does_not_stop_assembly(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    spec_linter = build_clean_corpus(repo_root)
 
     add_citing_line(repo_root, "other")
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
 
     bundle = spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
     assert bundle is not None
     assert field(bundle, "component_id") == "comp-bar"
 
 
-def test_hard_fail_in_dependency_refuses_assembly(tmp_path):
+def test_finding_in_dependency_stops_assembly(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    build_corpus(repo_root)
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    spec_linter = build_clean_corpus(repo_root)
 
     add_citing_line(repo_root, "foo")
-    assert spec_linter.lint(None, repo_root).hard_failures > 0
+    report = spec_linter.lint(None, repo_root)
+    assert report.hard_failures >= 1
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble("comp-bar", repo_root=repo_root, mode="cold")
     message = str(excinfo.value)
-    assert message.startswith("corpus is not lint-clean: specs/components/foo/component.md:"), message
-    assert "R-LINT-024" in message, message
+    assert message.startswith("corpus is not lint-clean: specs/components/foo/component.md:")
+    assert "R-LINT-024" in message

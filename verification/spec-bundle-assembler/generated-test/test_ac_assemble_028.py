@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:04e5483b7d84bc4acee280f62dbd720077f9dc6bc8ead253b9621a83c6a18c0a
+# hotdocs-criterion: sha256:fa1289947f73de19a834bdd87fd0e0c808c9a5ac13909c8bcde7385e382b2855
 import importlib.util
 import sys
 from pathlib import Path
@@ -63,7 +63,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def lint_fixture(repo_root):
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -74,64 +74,65 @@ def lint_fixture(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-BAR_OWN_FIRST = "bar(x: int) -> Zebra"
-BAR_OWN_LAST = "The result may also hold an Apple."
-APPLE_BODY = "Apples are crisp and round."
-ZEBRA_BODY = "Zebras have black and white stripes."
+BAR_LIBRARY = (
+    "# Library\n"
+    "\n"
+    "BARLIBRARYTEXT\n"
+    "\n"
+    "```\n"
+    "bar_zebra() -> Zebra\n"
+    "```\n"
+    "\n"
+    "It also returns an Apple from bar_apple.\n"
+)
+
+ZEBRA_DATA = "# `Zebra`\n\nZEBRABODYTEXT\n"
+APPLE_DATA = "# `Apple`\n\nAPPLEBODYTEXT\n"
 
 
 def build(repo_root):
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar]"))
     bar = component_files("bar")
-    bar["specs/components/bar/interface/library.md"] = (
-        "# Library\n"
-        "\n"
-        "```\n"
-        + BAR_OWN_FIRST + "\n"
-        "```\n"
-        "\n"
-        + BAR_OWN_LAST + "\n"
-    )
+    bar["specs/components/bar/interface/library.md"] = BAR_LIBRARY
     files.update(bar)
     baz = component_files("baz")
-    baz["specs/components/baz/interface/data/Zebra.md"] = "# Zebra\n\n" + ZEBRA_BODY + "\n"
-    baz["specs/components/baz/interface/data/Apple.md"] = "# Apple\n\n" + APPLE_BODY + "\n"
+    baz["specs/components/baz/interface/data/Zebra.md"] = ZEBRA_DATA
+    baz["specs/components/baz/interface/data/Apple.md"] = APPLE_DATA
     files.update(baz)
     write_fixture(repo_root, files)
 
 
-def check_order(text):
-    assert isinstance(text, str)
-    first = text.find(BAR_OWN_FIRST)
-    last = text.find(BAR_OWN_LAST)
-    apple = text.find(APPLE_BODY)
-    zebra = text.find(ZEBRA_BODY)
-    assert first != -1, text
-    assert last != -1, text
-    assert apple != -1, text
-    assert zebra != -1, text
-    # comp-bar's own content comes first
-    assert text.lstrip().startswith("# Library"), text
-    assert first < last < apple < zebra, text
-    # appended sections are labeled with the real owner, after bar's own content
-    assert "comp-baz" in text[last:apple], text
-    assert "Apple" in text[last:apple], text
-    assert "Zebra" in text[apple:zebra], text
+def check_entry(entry):
+    assert isinstance(entry, str)
+    bar_idx = entry.find("BARLIBRARYTEXT")
+    apple_idx = entry.find("APPLEBODYTEXT")
+    zebra_idx = entry.find("ZEBRABODYTEXT")
+    assert bar_idx != -1, entry
+    assert apple_idx != -1, entry
+    assert zebra_idx != -1, entry
+    # comp-bar's own content first
+    assert entry.lstrip().startswith(BAR_LIBRARY.strip()), entry
+    assert bar_idx < apple_idx < zebra_idx, entry
+    # Apple's section precedes Zebra's section, both after bar's content
+    own_end = entry.find(BAR_LIBRARY.strip()) + len(BAR_LIBRARY.strip())
+    appended = entry[own_end:]
+    assert appended.find("APPLEBODYTEXT") < appended.find("ZEBRABODYTEXT"), entry
+    # labeled with the real owner
+    assert "comp-baz" in appended, entry
 
 
 def test_ac_assemble_028(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     build(repo_root)
-    lint_fixture(repo_root)
+    lint_clean(repo_root)
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
     deps = field(bundle, "dependency_interfaces")
     assert "comp-bar" in deps
-    check_order(deps["comp-bar"])
+    check_entry(deps["comp-bar"])
 
     cbundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
     cdeps = field(cbundle, "dependency_interfaces")
     assert "comp-bar" in cdeps
-    check_order(cdeps["comp-bar"])
+    check_entry(cdeps["comp-bar"])

@@ -9,8 +9,8 @@ Given a repo_root whose verification/widget/generated-test/test_ac_w_1.py
   check_surface, and a verify stand-in always returning overall "fail"
   with one criterion {"id": "AC-W-1", "kind": "generated-test",
   "result": "fail", "failure_origin": "implementation", "covers": "R-W-1",
-  "failure_detail": null} (no detail, so the failure never counts as
-  repeated)
+  "failure_detail": null} (a failure without a detail never counts as
+  repeated, so the loop goes on to its last attempt)
 When run_attempts for comp-widget runs with max_attempts=3
 Then the attempts' reauthored_tests are [], ["AC-W-1"] and [] in order,
   and the test file no longer exists

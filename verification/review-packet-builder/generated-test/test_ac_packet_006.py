@@ -1,4 +1,6 @@
-# hotdocs-criterion: sha256:1d02895fbb9a3e4170d4c94d363cf5e303badb7ff628776c692628499bbfc22b
+# hotdocs-criterion: sha256:68032b37dc46a5bfe5a13eea917d0c19c11f5d234315f83aa5b22ad92927e89f
+"""AC-PACKET-006: provenance_hit_status reflects a hit and a miss, per component."""
+
 import subprocess
 from pathlib import Path
 
@@ -9,100 +11,43 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
 def _git(repo_root, *args):
     subprocess.run(
-        ["git"] + list(args),
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
         cwd=str(repo_root),
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
     )
 
 
-def _write_component(repo_root, slug, upper):
-    comp_dir = repo_root / "specs" / "components" / slug
-    _write(
-        comp_dir / "component.md",
-        "---\n"
-        "id: comp-" + slug + "\n"
-        "title: " + slug.capitalize() + " Component\n"
-        "status: draft\n"
-        "owners: [test-team]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/" + slug + "/\n"
-        "---\n"
-        "\n"
-        "# " + slug.capitalize() + "\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    rid = "R-" + upper + "-001"
-    acid = "AC-" + upper + "-001"
-    _write(
-        comp_dir / "requirements" / (rid + ".md"),
-        "# " + rid + "\n"
-        "\n"
-        "**" + rid + "** - The component MUST do its one thing.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / (acid + ".md"),
-        "# " + acid + "\n"
-        "\n"
-        "Covers: " + rid + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the component\n"
-        "When it runs\n"
-        "Then it does its one thing\n"
-        "```\n",
-    )
-    _write(comp_dir / "constraints.md", "# Constraints\n\nNone.\n")
-
-
-def _verification_report(component_id, upper):
+def _verification_report(component_id):
     return {
         "component_id": component_id,
-        "criteria": [
-            {
-                "id": "AC-" + upper + "-001",
-                "covers": "R-" + upper + "-001",
-                "kind": "generated-test",
-                "result": "pass",
-            }
-        ],
-        "requirement_results": {"R-" + upper + "-001": "pass"},
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
-        "mutation_score": None,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
 
 
-def _secret_scan_result():
+def _license_scan(component_id):
     return {
-        "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
-        "flagged": False,
-        "matches": [],
-        "allowed": [],
-        "unused_allowlist_entries": [],
-        "notified": False,
-        "notification_delivery_error": None,
-        "cache_hit": False,
-    }
-
-
-def _license_scan_result():
-    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
         "blocked": False,
         "matches": [],
         "notified": False,
@@ -111,74 +56,137 @@ def _license_scan_result():
     }
 
 
-def test_ac_packet_006_provenance_hit_status_per_component(tmp_path):
+def _secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _verification_report(component_id),
+        "license_scan": _license_scan(component_id),
+        "secret_scan": _secret_scan(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _miss():
+    return {
+        "hit": False,
+        "reason": "code differs",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _report():
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": _hit("comp-foo"), "comp-bar": _miss()},
+        "capabilities": {},
+        "secret_scan": _secret_scan(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+def _build_repo(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     log_path = tmp_path / "tracker_calls.log"
 
-    _write_component(repo_root, "alpha", "ALPHA")
-    _write_component(repo_root, "beta", "BETA")
-
-    verify_report = {
-        "scope": "blast-radius",
-        "ready": False,
-        "components": {
-            "comp-alpha": {
-                "hit": True,
-                "reason": None,
-                "verification_report": _verification_report("comp-alpha", "ALPHA"),
-                "license_scan": _license_scan_result(),
-                "secret_scan": _secret_scan_result(),
-            },
-            "comp-beta": {
-                "hit": False,
-                "reason": "no manifest",
-                "verification_report": None,
-                "license_scan": None,
-                "secret_scan": None,
-            },
-        },
-        "capabilities": {},
-        "secret_scan": _secret_scan_result(),
-        "not_ready_reasons": [
-            "comp-beta: no provenance for current spec state - run hotdocs generate comp-beta"
-        ],
-    }
-
-    tracker_src = (
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
+    tracker_dir = repo_root / "gen" / "provenance-tracker"
+    tracker_dir.mkdir(parents=True)
+    source = (
+        "from pathlib import Path\n"
+        "\n"
+        "_LOG = " + repr(str(log_path)) + "\n"
+        "_REPORT = " + repr(_report()) + "\n"
+        "\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write('check_readiness\\n')\n"
-        "    return " + repr(verify_report) + "\n"
+        "    return _REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    _write(
-        repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py",
-        tracker_src,
-    )
+    (tracker_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
+    (repo_root / "README.md").write_text("fixture\n", encoding="utf-8")
 
-    _git(repo_root, "init", "-q")
-    _git(repo_root, "config", "user.email", "test@example.invalid")
-    _git(repo_root, "config", "user.name", "Test")
+    _git(repo_root, "init", "-b", "main")
     _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "fixture")
+    _git(repo_root, "commit", "-m", "initial")
+    return repo_root, log_path
 
-    changed_ids = ["comp-alpha", "comp-beta", "R-ALPHA-001", "R-BETA-001"]
-    packet = review_packet_builder.build_review_packet(changed_ids, repo_root)
 
-    assert log_path.is_file(), "provenance-tracker stand-in was never called"
-    assert log_path.read_text(encoding="utf-8").strip() != ""
+def test_provenance_hit_status_reflects_hit_and_miss_per_component(tmp_path):
+    repo_root, log_path = _build_repo(tmp_path)
+
+    packet = review_packet_builder.build_review_packet(["comp-foo", "comp-bar"], repo_root)
+
+    assert log_path.is_file()
+    assert "check_readiness" in log_path.read_text(encoding="utf-8")
 
     status = field(packet, "provenance_hit_status")
-    assert isinstance(status, dict)
+    assert dict(status) == {"comp-foo": True, "comp-bar": False}
+    assert status["comp-foo"] is True
+    assert status["comp-bar"] is False
 
-    # Both components are shown explicitly, never left to inference.
-    assert "comp-alpha" in status
-    assert "comp-beta" in status
 
-    # Each reflects its own provenance-hit state accurately.
-    assert status["comp-alpha"] is True
-    assert status["comp-beta"] is False
+def test_provenance_hit_status_markdown_names_each_component(tmp_path, capsys):
+    repo_root, log_path = _build_repo(tmp_path)
+
+    code = review_packet_builder.main(
+        [
+            "review-packet",
+            "build",
+            "--changed=comp-foo",
+            "--changed=comp-bar",
+            "--repo-root=" + str(repo_root),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+
+    lines = out.splitlines()
+    assert "## Provenance Hit Status" in [line.rstrip() for line in lines]
+    start = [line.rstrip() for line in lines].index("## Provenance Hit Status")
+    section = []
+    for line in lines[start + 1:]:
+        if line.startswith("## ") or line.startswith("### "):
+            break
+        if line.strip():
+            section.append(line)
+
+    foo_lines = [line for line in section if "comp-foo" in line]
+    bar_lines = [line for line in section if "comp-bar" in line]
+    assert foo_lines, section
+    assert bar_lines, section
+    # Each component's status is stated on its own line, and the two differ.
+    assert set(foo_lines).isdisjoint(set(bar_lines))
+    assert foo_lines[0].replace("comp-foo", "X") != bar_lines[0].replace("comp-bar", "X")

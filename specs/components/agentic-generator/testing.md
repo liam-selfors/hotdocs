@@ -49,3 +49,10 @@ for `--version` prints `podman version 6.2.1`; for `info` exits 0; for
 exists, prints `step 1` and `boom` on two lines and exits 1 after
 appending; for `run`
 prints `ran` and exits 0; for anything else exits 0.
+
+## Hash values
+
+A test builds every value of 40 or more hex digits in code from one
+repeated character, such as `"sha256:" + "a" * 64`, never from mixed
+digits, repeated or not: the repository's secret scan reads such a
+literal as a secret. The hash of planted bytes is computed from them.

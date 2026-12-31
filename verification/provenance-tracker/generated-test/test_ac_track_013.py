@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:7b9d8813fcb260b94e1b118e4d475ca3338f7955f87789bb1c3435eb0011b948
+# hotdocs-criterion: sha256:9124182709d2ad84033e8f08d2690adcd19e0b3e32dfda3a7ff6859bd232af85
 import json
 from pathlib import Path
 
@@ -17,7 +17,7 @@ SEALED_HIT = {
     "license_scan": None,
     "secret_scan": None,
     "owners": ["pipeline-team"],
-    "source_hash": "sha256:" + "0" * 64,
+    "source_hash": "sha256:k",
     "written_at": "2026-11-02T00:00:00Z",
 }
 
@@ -33,17 +33,6 @@ SEALED_MISS = {
     "written_at": None,
 }
 
-PASSING_HIT = {
-    "hit": True,
-    "reason": None,
-    "verification_report": {"overall": "pass", "requirement_results": {}},
-    "license_scan": {"blocked": False},
-    "secret_scan": None,
-    "environment_changes": [],
-    "environment_error": None,
-    "code_changes": [],
-}
-
 CLEAN_SCAN = {"flagged": False, "matches": []}
 
 FLAGGED_SCAN = {
@@ -54,201 +43,226 @@ FLAGGED_SCAN = {
 }
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+def _v(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
 
 
-def _component_md(component_id, slug, sealed):
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+CHECKER_BODY = (
+    "import copy\n"
+    "import json\n"
+    "\n"
+    "class _Obj:\n"
+    "    def __init__(self, **kw):\n"
+    "        self.__dict__.update(kw)\n"
+    "\n"
+    "def _log(name, *args):\n"
+    "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+    "        f.write(json.dumps({'name': name, 'args': list(args)}, default=str) + '\\n')\n"
+    "\n"
+    "def current_sealed_key(component_id, repo_root):\n"
+    "    _log('current_sealed_key', component_id, repo_root)\n"
+    "    if component_id in SEALED:\n"
+    "        slug = component_id[len('comp-'):]\n"
+    "        return _Obj(owners=['pipeline-team'], source_path='pipeline/' + slug + '/',\n"
+    "                    source_hash='sha256:k', verifier_version='verifier-orchestrator@2.0.0')\n"
+    "    return None\n"
+    "\n"
+    "def check_sealed_provenance(component_id, repo_root):\n"
+    "    _log('check_sealed_provenance', component_id, repo_root)\n"
+    "    return copy.deepcopy(SEALED_RESULT)\n"
+    "\n"
+    "def current_provenance_key(component_id, repo_root):\n"
+    "    _log('current_provenance_key', component_id, repo_root)\n"
+    "    return _Obj(spec_bundle_hash='sha256:h',\n"
+    "                spec_bundle_parts={'spec': 'sha256:s', 'dependency_code': 'sha256:d'},\n"
+    "                gate_versions={'verifier': 'v@1'}, assets=[], drivers=[],\n"
+    "                indirect_code={}, testing_hash='sha256:e')\n"
+    "\n"
+    "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
+    "    _log('check_provenance', component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts)\n"
+    "    return copy.deepcopy(HITS[component_id])\n"
+)
+
+SCANNER_BODY = (
+    "import copy\n"
+    "\n"
+    "def scan(repo_root):\n"
+    "    with open(LOG, 'a', encoding='utf-8') as f:\n"
+    "        f.write(str(repo_root) + '\\n')\n"
+    "    return copy.deepcopy(RESULT)\n"
+)
+
+
+def _component_md(slug, sealed):
     text = (
         "---\n"
-        + "id: " + component_id + "\n"
-        + "title: " + slug + " component\n"
-        + "status: draft\n"
-        + "owners: [pipeline-team]\n"
-        + "depends_on: []\n"
+        "id: comp-" + slug + "\n"
+        "title: " + slug.capitalize() + " Component\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
     )
     if sealed:
-        text += "sealed: true\n" + "source_path: legacy/" + slug + "/\n"
-    text += "---\n\n# " + slug + "\n\nA fixture component.\n"
+        text += "sealed: true\nsource_path: legacy/" + slug + "/\n"
+    text += "---\n\n# " + slug.capitalize() + "\n\nA fixture component.\n"
     return text
-
-
-def _provenance_checker_source(log_path, sealed_result, provenance_result):
-    return (
-        "import json\n"
-        + "LOG = " + repr(str(log_path)) + "\n"
-        + "SEALED_RESULT = " + repr(sealed_result) + "\n"
-        + "PROVENANCE_RESULT = " + repr(provenance_result) + "\n"
-        + "\n"
-        + "def _log(name, *args):\n"
-        + "    with open(LOG, 'a') as f:\n"
-        + "        f.write(json.dumps([name] + [str(a) for a in args]) + '\\n')\n"
-        + "\n"
-        + "class _SealedKey:\n"
-        + "    def __init__(self):\n"
-        + "        self.owners = ['pipeline-team']\n"
-        + "        self.source_path = 'legacy/seal/'\n"
-        + "        self.source_hash = 'sha256:' + '0' * 64\n"
-        + "        self.verifier_version = 'verifier-orchestrator@2.0.0'\n"
-        + "\n"
-        + "class _ProvenanceKey:\n"
-        + "    def __init__(self):\n"
-        + "        self.spec_bundle_hash = 'sha256:' + 'a' * 64\n"
-        + "        self.spec_bundle_parts = {'spec': 'sha256:' + 'b' * 64, 'dependency_code': 'sha256:' + 'c' * 64}\n"
-        + "        self.gate_versions = {\n"
-        + "            'compiler': 'criterion-compiler@1.0.0',\n"
-        + "            'generated_test': 'generated_test@1.0.0',\n"
-        + "            'verifier': 'verifier-orchestrator@2.0.0',\n"
-        + "            'license_scanner': 'license_scanner@4.0.0-no-reference-corpus',\n"
-        + "            'secret_scanner': 'secret_scanner@0.0.0',\n"
-        + "            'generator': 'generator@3.0.0+v11',\n"
-        + "        }\n"
-        + "        self.assets = [{'kind': 'python', 'path': '.', 'definition_sha256': None,\n"
-        + "                        'adapter_sha256': 'sha256:' + 'd' * 64,\n"
-        + "                        'versions': {'python': '3.12.4'}, 'lockfile_sha256': None}]\n"
-        + "        self.drivers = []\n"
-        + "\n"
-        + "def current_sealed_key(component_id, repo_root):\n"
-        + "    _log('current_sealed_key', component_id, repo_root)\n"
-        + "    if component_id == 'comp-seal':\n"
-        + "        return _SealedKey()\n"
-        + "    return None\n"
-        + "\n"
-        + "def check_sealed_provenance(component_id, repo_root):\n"
-        + "    _log('check_sealed_provenance', component_id, repo_root)\n"
-        + "    return dict(SEALED_RESULT)\n"
-        + "\n"
-        + "def current_provenance_key(component_id, repo_root):\n"
-        + "    _log('current_provenance_key', component_id, repo_root)\n"
-        + "    return _ProvenanceKey()\n"
-        + "\n"
-        + "def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, spec_bundle_parts=None):\n"
-        + "    _log('check_provenance', component_id, spec_bundle_hash, repo_root)\n"
-        + "    return dict(PROVENANCE_RESULT)\n"
-    )
-
-
-def _secret_scanner_source(log_path, result):
-    return (
-        "LOG = " + repr(str(log_path)) + "\n"
-        + "RESULT = " + repr(result) + "\n"
-        + "\n"
-        + "def scan(repo_root):\n"
-        + "    with open(LOG, 'a') as f:\n"
-        + "        f.write(str(repo_root) + '\\n')\n"
-        + "    return dict(RESULT)\n"
-        + "\n"
-        + "def scan_files(paths, repo_root=None):\n"
-        + "    return dict(RESULT)\n"
-        + "\n"
-        + "def gate_version(repo_root):\n"
-        + "    return 'secret_scanner@0.0.0'\n"
-        + "\n"
-        + "def propose(repo_root):\n"
-        + "    return {'allowlist': {'version': 1, 'entries': []}, 'ineligible': []}\n"
-    )
-
-
-def _gate_runner_source(log_path):
-    return (
-        "LOG = " + repr(str(log_path)) + "\n"
-        + "with open(LOG, 'a') as f:\n"
-        + "    f.write('loaded\\n')\n"
-        + "\n"
-        + "def run_gates(*args, **kwargs):\n"
-        + "    with open(LOG, 'a') as f:\n"
-        + "        f.write('called\\n')\n"
-        + "    raise RuntimeError('component-gate-runner must not be called')\n"
-    )
 
 
 def _build(tmp_path, sealed_result, scan_result):
     repo_root = tmp_path / "repo"
     logs = tmp_path / "logs"
-    logs.mkdir(parents=True, exist_ok=True)
-    checker_log = logs / "provenance_checker.log"
-    scan_log = logs / "secret_scanner.log"
-    gate_log = logs / "component_gate_runner.log"
+    logs.mkdir()
+    invocation_log = logs / "invocations.jsonl"
+    scan_log = logs / "scan.log"
+    gate_log = logs / "gate_runner.log"
 
-    _write(
-        repo_root / "specs" / "components" / "seal" / "component.md",
-        _component_md("comp-seal", "seal", True),
+    for slug, sealed in (("seal", True), ("plain", False)):
+        d = repo_root / "specs" / "components" / slug
+        d.mkdir(parents=True)
+        (d / "component.md").write_text(_component_md(slug, sealed), encoding="utf-8")
+    (repo_root / "legacy" / "seal").mkdir(parents=True)
+
+    checker_dir = repo_root / "gen" / "provenance-checker"
+    checker_dir.mkdir(parents=True)
+    (checker_dir / "provenance_checker.py").write_text(
+        "LOG = " + repr(str(invocation_log)) + "\n"
+        + "SEALED = " + repr(["comp-seal"]) + "\n"
+        + "SEALED_RESULT = " + repr(sealed_result) + "\n"
+        + "HITS = " + repr({"comp-plain": _hit("comp-plain")}) + "\n"
+        + CHECKER_BODY,
+        encoding="utf-8",
     )
-    _write(
-        repo_root / "specs" / "components" / "plain" / "component.md",
-        _component_md("comp-plain", "plain", False),
+
+    scanner_dir = repo_root / "gen" / "secret-scanner"
+    scanner_dir.mkdir(parents=True)
+    (scanner_dir / "secret_scanner.py").write_text(
+        "LOG = " + repr(str(scan_log)) + "\n"
+        + "RESULT = " + repr(scan_result) + "\n"
+        + SCANNER_BODY,
+        encoding="utf-8",
     )
-    _write(
-        repo_root / "gen" / "provenance-checker" / "provenance_checker.py",
-        _provenance_checker_source(checker_log, sealed_result, PASSING_HIT),
+
+    runner_dir = repo_root / "gen" / "component-gate-runner"
+    runner_dir.mkdir(parents=True)
+    (runner_dir / "component_gate_runner.py").write_text(
+        "with open(" + repr(str(gate_log)) + ", 'a', encoding='utf-8') as _f:\n"
+        "    _f.write('loaded\\n')\n",
+        encoding="utf-8",
     )
-    _write(
-        repo_root / "gen" / "secret-scanner" / "secret_scanner.py",
-        _secret_scanner_source(scan_log, scan_result),
-    )
-    _write(
-        repo_root / "gen" / "component-gate-runner" / "component_gate_runner.py",
-        _gate_runner_source(gate_log),
-    )
-    return repo_root, checker_log, scan_log, gate_log
+
+    return repo_root, invocation_log, gate_log
 
 
-def _calls(log_path):
-    if not log_path.exists():
+def _calls(invocation_log):
+    if not invocation_log.exists():
         return []
-    return [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
+    out = []
+    for line in invocation_log.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            out.append(json.loads(line))
+    return out
 
 
 def _ids_for(calls, name):
-    return [c[1] for c in calls if c[0] == name]
+    return sorted({c["args"][0] for c in calls if c["name"] == name})
 
 
-def _as_dict(value):
-    if isinstance(value, dict):
-        return dict(value)
-    if hasattr(value, "to_dict") and callable(value.to_dict):
-        return dict(value.to_dict())
-    return value
-
-
-def test_sealed_component_checked_by_sealed_path_only(tmp_path):
-    repo_root, checker_log, scan_log, gate_log = _build(tmp_path, SEALED_HIT, CLEAN_SCAN)
+def test_sealed_component_uses_sealed_check_only(tmp_path):
+    repo_root, invocation_log, gate_log = _build(tmp_path, SEALED_HIT, CLEAN_SCAN)
 
     report = provenance_tracker.check_readiness(repo_root)
 
-    assert field(report, "ready") is True
-    calls = _calls(checker_log)
+    assert field(report, "ready") is True, field(report, "not_ready_reasons")
+    calls = _calls(invocation_log)
     assert _ids_for(calls, "check_sealed_provenance") == ["comp-seal"]
     assert _ids_for(calls, "check_provenance") == ["comp-plain"]
     assert _ids_for(calls, "current_provenance_key") == ["comp-plain"]
-
     components = field(report, "components")
-    assert _as_dict(components["comp-seal"]) == SEALED_HIT
+    assert components["comp-seal"] == SEALED_HIT
+    assert not gate_log.exists()
 
-    assert not gate_log.exists() or gate_log.read_text() == ""
 
-
-def test_sealed_miss_reported_with_exact_reason(tmp_path):
-    repo_root, checker_log, scan_log, gate_log = _build(tmp_path, SEALED_MISS, CLEAN_SCAN)
+def test_sealed_miss_reports_sealed_reason(tmp_path):
+    repo_root, invocation_log, gate_log = _build(tmp_path, SEALED_MISS, CLEAN_SCAN)
 
     report = provenance_tracker.check_readiness(repo_root)
 
     assert field(report, "ready") is False
     reasons = list(field(report, "not_ready_reasons"))
-    seal_entries = [r for r in reasons if "comp-seal" in r]
-    assert seal_entries == [
-        "comp-seal: sealed provenance source_changed — run hotdocs generate comp-seal"
+    seal_reasons = [r for r in reasons if "comp-seal" in r]
+    assert seal_reasons == [
+        "comp-seal: sealed provenance source_changed \u2014 run hotdocs generate comp-seal"
     ]
-    assert not gate_log.exists() or gate_log.read_text() == ""
+    assert not gate_log.exists()
 
 
 def test_sealed_readiness_ignores_secret_scan(tmp_path):
-    repo_root, checker_log, scan_log, gate_log = _build(tmp_path, SEALED_HIT, FLAGGED_SCAN)
+    repo_root, invocation_log, gate_log = _build(tmp_path, SEALED_HIT, FLAGGED_SCAN)
 
     report = provenance_tracker.check_readiness(repo_root)
 
     reasons = list(field(report, "not_ready_reasons"))
-    assert not any("comp-seal" in r for r in reasons), reasons
-    components = field(report, "components")
-    assert _as_dict(components["comp-seal"]) == SEALED_HIT
+    assert not [r for r in reasons if "comp-seal" in r], reasons
+    assert field(report, "components")["comp-seal"] == SEALED_HIT
+    assert not gate_log.exists()

@@ -4,14 +4,11 @@ Covers: R-REVIEW-003
 Kind: generated-test
 
 ```gherkin
-Given testing.md's synthetic corpus plus a dependent component comp-baz
-  (depends_on [comp-foo]) built the same way, and these words: foo's
-  interface/library.md gains the line "Returns `dep_word`."; the
-  glossary's Foo entry ends "kept in `glossed_word`."; baz's
-  interface/library.md gains "Returns `iface_word`."; and AC-BAZ-001's
-  Then step names `dep_word`, `glossed_word`, `iface_word`,
-  `nowhere_word` and `seen<x>` while its Given step names `given_word`
-  and its requirement text names `seen`
+Given testing.md's baz corpus, whose AC-BAZ-001 names, in its last step,
+  one word of comp-foo's interface, one of the glossary, one of its own
+  interface, one of its requirement followed by "<x>", and the word
+  nowhere_word, which stands nowhere else, and in its first step the word
+  given_word, which stands nowhere else either
 When check(["comp-baz"], repo_root) runs with no model
 Then AC-BAZ-001's invisible_reference findings have exactly one token,
   "nowhere_word"

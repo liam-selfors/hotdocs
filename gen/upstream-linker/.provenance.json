@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T00:35:00Z",
+  "generated_at": "2026-12-30T20:38:45Z",
   "verification_run_id": "upstream-linker-attempt-1",
   "verification_report": {
     "component_id": "comp-upstream-linker",
@@ -546,5 +546,10 @@
     "verification/upstream-linker/generated-test/test_ac_uplink_011.py": "sha256:a44a6d9772c9f339f08c2047b7e1326212a94fa549740ee71ee0e194c3844fd4",
     "verification/upstream-linker/generated-test/test_ac_uplink_012.py": "sha256:c6ee2310caa520ce73ab8b58e304d88a7d8b8122d0ca73718fea31fd253a9023",
     "verification/upstream-linker/generated-test/test_ac_uplink_013.py": "sha256:12d5b305eef709137712480eaa83ba5d6aeaec5fc15300f9b5c60852d4541849"
-  }
+  },
+  "depends_on": [
+    "comp-kind-python"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:ab16e2b75184e30d1a5fdfb7bed3727813db1f79d1fdcc069a3083c8e23a189b"
 }

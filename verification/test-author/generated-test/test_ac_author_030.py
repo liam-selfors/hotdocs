@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:282f49becdd01d0152cd327baccb362e24b3ead4ee5374d86d5b4ce23d0cbe11
+# hotdocs-criterion: sha256:90eaa50694fcca407a917d8e6b3a2e3b925a251fdbe9cd4a4cb0c800027035a7
 import re
 from pathlib import Path
 
@@ -14,9 +14,9 @@ def body(content):
     return rest if first.startswith("# hotdocs-criterion:") else content
 
 
-def _write_probe_stand_in(repo_root, log_path):
-    target = repo_root / "gen" / "test-probe" / "test_probe.py"
-    target.parent.mkdir(parents=True, exist_ok=True)
+def plant_probe_stand_in(repo_root, log_path):
+    probe_dir = repo_root / "gen" / "test-probe"
+    probe_dir.mkdir(parents=True, exist_ok=True)
     source = (
         "class _Report:\n"
         "    def __init__(self):\n"
@@ -26,57 +26,49 @@ def _write_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "        return {'ok': self.ok, 'findings': self.findings}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
+        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as f:\n"
+        "        f.write('probe\\n')\n"
         "    return _Report()\n"
     )
-    target.write_text(source, encoding="utf-8")
+    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
 
 
-def _bundle():
+def make_bundle():
     return {
         "component_id": "comp-widget-maker",
         "criterion_id": "AC-WIDGET-MAKER-001",
         "covers": "R-WIDGET-MAKER-001",
         "criterion_text": "Given a widget, When made, Then it exists.",
-        "requirement_text": "R-WIDGET-MAKER-001 widgets MUST be made.",
-        "interface": "make_widget() -> dict",
+        "requirement_text": "R-WIDGET-MAKER-001 widget_maker MUST make widgets.",
+        "interface": "make_widget(name: str) -> dict",
         "glossary": "",
         "dependency_interfaces": {},
     }
 
 
-def test_deleted_test_is_authored_afresh_without_cache(tmp_path, monkeypatch):
+def test_deleted_test_is_authored_afresh_never_restored(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     monkeypatch.chdir(repo_root)
 
     probe_log = tmp_path / "probe_calls.log"
-    _write_probe_stand_in(repo_root, probe_log)
+    plant_probe_stand_in(repo_root, probe_log)
 
     calls = []
-    replies = ["import x", "import y"]
+    contents = ["import x", "import y"]
 
     def mock_backend(prompt, model, **params):
-        n = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
-        index = min(len(calls), len(replies) - 1)
         calls.append(model)
+        nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
+        content = contents[min(len(calls), len(contents)) - 1]
         text = (
-            "-----BEGIN FILE " + n + "-----\n"
-            + replies[index]
-            + "\n-----END FILE " + n + "-----"
+            "-----BEGIN FILE " + nonce + "-----\n"
+            + content + "\n"
+            + "-----END FILE " + nonce + "-----"
         )
         return {
             "text": text,
@@ -85,7 +77,7 @@ def test_deleted_test_is_authored_afresh_without_cache(tmp_path, monkeypatch):
             "model_call_error": None,
         }
 
-    bundle = _bundle()
+    bundle = make_bundle()
 
     first = test_author.author_test(
         bundle, "mock", 0, repo_root=repo_root, llm_backend=mock_backend
@@ -93,12 +85,10 @@ def test_deleted_test_is_authored_afresh_without_cache(tmp_path, monkeypatch):
     assert field(first, "model_call_error") is None
     first_file = field(first, "file")
     assert first_file is not None
-    first_path = repo_root / first_file["path"]
-    assert first_path.is_file()
-    assert body(first_file["content"]) == "import x"
-
-    first_path.unlink()
-    assert not first_path.exists()
+    written = repo_root / first_file["path"]
+    assert written.is_file()
+    written.unlink()
+    assert not written.exists()
 
     second = test_author.author_test(
         bundle, "mock", 0, repo_root=repo_root, llm_backend=mock_backend
@@ -106,7 +96,6 @@ def test_deleted_test_is_authored_afresh_without_cache(tmp_path, monkeypatch):
     assert field(second, "model_call_error") is None
 
     assert len(calls) == 2
-
     assert field(first, "cache_hit") is False
     assert field(second, "cache_hit") is False
 

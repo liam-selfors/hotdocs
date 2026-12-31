@@ -24,14 +24,14 @@ def _rows():
         cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
         if len(cells) != 6 or not cells[1].startswith(("gen/", "pipeline/")):
             continue
-        words, directory = cells[0], cells[1]
+        words, directory, model = cells[0], cells[1], cells[4]
         if words == "init":
             continue
         library = REPO_ROOT / "specs" / "components" / Path(directory).name / "interface" / "library.md"
         implements = [l for l in library.read_text(encoding="utf-8").splitlines()
                       if l.startswith("Implements:")] if library.is_file() else []
         if any(CONVENTIONS in l for l in implements):
-            rows.append(words)
+            rows.append((words, model))
     return rows
 
 
@@ -42,9 +42,14 @@ def test_some_route_implements_the_conventions():
     assert ROWS, f"no VerbTable row's component implements {CONVENTIONS}"
 
 
-@pytest.mark.parametrize("words", ROWS)
-def test_unknown_argument_is_a_usage_error(words, tmp_path):
+# A verb that needs a model gets one, as in `POSITIONAL_ROUTES`: without it
+# the dispatcher's own `hotdocs: no model: ...` line comes first (`R-CLI-003`),
+# and the first line would say nothing about the route.
+@pytest.mark.parametrize("words,model", ROWS, ids=[words for words, _ in ROWS])
+def test_unknown_argument_is_a_usage_error(words, model, tmp_path):
     argv = words.split() + ["--hotdocs-smoke-unknown"]
+    if model == "required":
+        argv.append("--model=nomodel")
     code = (
         "import sys; sys.path.insert(0, sys.argv[1]); import hotdocs_cli; "
         "entry = getattr(hotdocs_cli, 'run', None) or hotdocs_cli.main; "

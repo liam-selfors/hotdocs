@@ -7,6 +7,58 @@ checkout never reports the same version as a published release (#78).
 
 ## 0.1.0a10 (unreleased)
 
+### Fixed
+- Saving the provider choice no longer empties `hotdocs.toml` when the
+  write fails partway: the new file takes the old one's place only once
+  it is complete (D181).
+- The README and QUICKSTART no longer say that every result is scanned
+  for licenses: the license scan has no reference code to compare with
+  yet, so it reports `not evaluated`.
+- The installed package now holds
+  `specs/architecture/upstream-projects.md`, which `QUICKSTART.md` cites.
+- Closing the terminal or ending hotdocs with SIGTERM could leave a test
+  run going, since each run has its own session. SIGTERM and SIGHUP now
+  end runs through the same cleanup as Ctrl+C, and hotdocs exits with
+  143 or 129. Ctrl+C during mutation scoring now also ends the mutant
+  runs at once (D467, #141).
+- The mutation scorer no longer passes a run that has already ended to
+  `kill_tree` (D466, #140).
+- A shared fixture's import check now runs in the same box as every
+  other test run, and no process id of 1 or less is ever signalled
+  (D469, #130).
+- The surface check no longer reads a local variable named like a
+  dependency's module (`page_views = tables["page_views"]`) as that
+  dependency, which blocked generation with `<dep> has no <name>`. A
+  scope that imports the module keeps the name as the dependency, also
+  with a fallback such as `zed = None` after `except ImportError` or
+  `import zed as z`, and the message now names the file and line (D460,
+  #124).
+
+### Changed
+- When a generated test fails the same way in two attempts, `hotdocs
+  generate` now has it written again once, from the spec, before it
+  stops, so a build that keeps failing takes three attempts instead of
+  two (D470).
+- Ready now covers a component's indirect dependencies: when code two or
+  more steps down its chain changes, `hotdocs verify` runs its committed
+  tests again without a model, and `hotdocs generate` does the same
+  before it regenerates anything (D462, #126).
+- `hotdocs generate` and `hotdocs verify` now agree on stale tests: a
+  change to `testing.md` or a file on its `Uses:` line makes the tests
+  written from it stale for both. A stale test is replaced only once its
+  new one is written, and generate says which new tests fail before it
+  regenerates (D465, #135, #120).
+- Tests written by earlier versions stay current after the upgrade. Only
+  a component whose `testing.md` or `Uses:` file changed after its tests
+  were written now shows as not ready: run `hotdocs generate
+  <component-id>` for each one listed. Records made before 0.1.0a10 are
+  checked the slow way; `hotdocs generate --reverify-only --all-stale`
+  refreshes them without a model call.
+- `hotdocs verify` counts a component as ready when its record is up to
+  date and only its environment can't be read here, for example with no
+  container engine running, and says so in a note. An environment that
+  was read and differs is still not ready (D468, #138).
+
 ## 0.1.0a9 (2026-12-27)
 
 ### Security

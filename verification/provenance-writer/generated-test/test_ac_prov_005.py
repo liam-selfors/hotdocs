@@ -1,27 +1,24 @@
-# hotdocs-criterion: sha256:3de8d233fabccc0cc71cdfbc510380f6d6cb7dd301dd4959e9ae490204e07c73
-import copy
-import dataclasses
-import json
-from pathlib import Path
+# hotdocs-criterion: sha256:13ff4635d2abafd571e69826219ae2c354628c741d09c3557b4bbbd575575974
+"""AC-PROV-005: a failing VerificationReport is copied into the manifest in full.
 
-import pytest
+Covers: R-PROV-005
+"""
+
+import copy
+import json
 
 import provenance_writer
 
 
-COMPONENT_ID = "comp-foo"
 SLUG = "foo"
+COMPONENT_ID = "comp-" + SLUG
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _hash(ch):
-    return "sha256:" + ch * 64
-
-
-def _full_failing_report():
+def _failing_report():
     criteria = []
     requirement_results = {}
     for i in range(1, 41):
@@ -34,7 +31,7 @@ def _full_failing_report():
                 "kind": "compiled",
                 "result": "fail",
                 "failure_detail": {
-                    "message": "result.value equals " + str(i) + " failed; " + ("detail " * 30).strip(),
+                    "message": "result.foo equals " + str(i) + " failed",
                     "expected": i,
                     "actual": i - 1,
                 },
@@ -45,25 +42,25 @@ def _full_failing_report():
             entry = {
                 "id": cid,
                 "covers": rid,
-                "kind": "llm-judge",
-                "result": "skipped",
-                "rationale": None,
-            }
-            requirement_results[rid] = "skipped"
-        elif i % 4 == 2:
-            entry = {
-                "id": cid,
-                "covers": rid,
                 "kind": "generated-test",
                 "result": "pass",
                 "test_authoring": {
-                    "model": "gpt-5",
-                    "seed": 0,
+                    "model": "claude-sonnet-5",
+                    "seed": i,
                     "prompt_version": "v1",
                     "cache_hit": False,
                 },
             }
             requirement_results[rid] = "pass"
+        elif i % 4 == 2:
+            entry = {
+                "id": cid,
+                "covers": rid,
+                "kind": "llm-judge",
+                "result": "skipped",
+                "rationale": None,
+            }
+            requirement_results[rid] = "skipped"
         else:
             entry = {
                 "id": cid,
@@ -71,16 +68,19 @@ def _full_failing_report():
                 "kind": "generated-test",
                 "result": "fail",
                 "failure_detail": {
-                    "message": "assertion failed at step " + str(i),
-                    "expected": [1, 2, 3],
-                    "actual": {"nested": [None, True, 1.5]},
+                    "message": "assertion failed in criterion " + cid,
+                    "expected": {"rows": [1, 2, 3], "label": "x" * 50},
+                    "actual": {"rows": [1, 2], "label": None},
                 },
                 "failure_origin": "test",
             }
             requirement_results[rid] = "fail"
         criteria.append(entry)
 
-    survivors = ["foo.py:" + str(n) + ": a < b -> a >= b" for n in range(1, 31)]
+    survivors = [
+        "foo.py:" + str(n) + ": a < b -> a >= b" for n in range(10, 60)
+    ]
+
     return {
         "component_id": COMPONENT_ID,
         "criteria": criteria,
@@ -93,59 +93,23 @@ def _full_failing_report():
         "mutation_score": 0.5,
         "mutation_error": None,
         "mutation_threshold": 0.8,
-        "mutation_mutants": 60,
-        "mutation_killed": 30,
+        "mutation_mutants": 100,
+        "mutation_killed": 50,
         "mutation_survivors": survivors,
         "assets": [
             {
                 "kind": "python",
                 "path": ".",
                 "definition_sha256": None,
-                "adapter_sha256": _hash("a"),
+                "adapter_sha256": "sha256:" + "a" * 64,
                 "versions": {"python": "3.12.4"},
-                "lockfile_sha256": None,
-            },
-            {
-                "kind": "javascript",
-                "path": "static/app.js",
-                "definition_sha256": _hash("b"),
-                "adapter_sha256": _hash("c"),
-                "versions": {"node": "24.1.0"},
-                "lockfile_sha256": _hash("d"),
-            },
-        ],
-        "drivers": [
-            {
-                "name": "browser",
-                "definition_sha256": None,
-                "adapter_sha256": _hash("e"),
-                "versions": {},
                 "lockfile_sha256": None,
             }
         ],
+        "drivers": [],
+        "containment": "contained by sandbox-exec",
         "overall": "fail",
     }
-
-
-@dataclasses.dataclass
-class FakeVerificationReport:
-    component_id: str
-    criteria: list
-    requirement_results: dict
-    interface_drift: bool
-    interface_drift_findings: list
-    mutation_score: object
-    mutation_error: object
-    mutation_threshold: object
-    mutation_mutants: object
-    mutation_killed: object
-    mutation_survivors: list
-    assets: list
-    drivers: list
-    overall: str
-
-    def to_dict(self):
-        return {f.name: copy.deepcopy(getattr(self, f.name)) for f in dataclasses.fields(self)}
 
 
 def _inputs(report):
@@ -153,7 +117,7 @@ def _inputs(report):
         "component_id": COMPONENT_ID,
         "generation_result": {
             "component_id": COMPONENT_ID,
-            "spec_bundle_hash": _hash("f"),
+            "spec_bundle_hash": "sha256:" + "b" * 64,
             "model": "claude-sonnet-5",
             "prompt_version": "v12",
             "cache_hit": False,
@@ -172,36 +136,28 @@ def _inputs(report):
         "secret_scan_result": {},
         "provenance_hit": False,
         "attempts": 1,
-        "attempt_history": [],
         "gate_versions": {},
     }
 
 
-@pytest.mark.parametrize("shape", ["dict", "dataclass"])
-def test_failing_verification_report_is_written_in_full(tmp_path, shape):
-    expected = _full_failing_report()
-    assert expected["overall"] == "fail"
+def test_ac_prov_005_failing_report_written_in_full(tmp_path):
+    report = _failing_report()
+    expected = json.loads(json.dumps(copy.deepcopy(report)))
 
-    if shape == "dict":
-        report = copy.deepcopy(expected)
-    else:
-        report = FakeVerificationReport(**copy.deepcopy(expected))
+    result = provenance_writer.write_provenance(COMPONENT_ID, _inputs(report), tmp_path)
+    assert result is None
 
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-
-    provenance_writer.write_provenance(COMPONENT_ID, _inputs(report), repo_root)
-
-    expected_json = json.loads(json.dumps(expected))
-    for manifest_path in (
-        repo_root / "gen" / SLUG / ".provenance.json",
-        repo_root / "verification" / SLUG / ".provenance.json",
-    ):
-        assert manifest_path.is_file(), str(manifest_path)
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        written = field(manifest, "verification_report")
+    paths = [
+        tmp_path / "gen" / SLUG / ".provenance.json",
+        tmp_path / "verification" / SLUG / ".provenance.json",
+    ]
+    for path in paths:
+        assert path.is_file(), "manifest not written at " + str(path)
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        assert "verification_report" in manifest
+        written = manifest["verification_report"]
         assert isinstance(written, dict)
         assert written["overall"] == "fail"
-        assert len(written["criteria"]) == len(expected_json["criteria"])
-        assert written["mutation_survivors"] == expected_json["mutation_survivors"]
-        assert written == expected_json
+        assert len(written["criteria"]) == len(expected["criteria"])
+        assert written["mutation_survivors"] == expected["mutation_survivors"]
+        assert written == expected

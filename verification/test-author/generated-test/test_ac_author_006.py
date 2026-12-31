@@ -1,39 +1,18 @@
-# hotdocs-criterion: sha256:d9889cb71ef9a2f4120e90e18cb47e5e3921367235a147affe92d18b0ce3c005
+# hotdocs-criterion: sha256:64d4f67fb1c2686d9d2bb0d027fdc5b8eca911eb9b3d1afd98f3fa6c8c535b53
+import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+import pytest
 
 import test_author
-
-
-COMPONENT_ID = "comp-widget-maker"
-SLUG = "widget-maker"
-CRITERION_ID = "AC-WIDGET-MAKER-001"
-EXPECTED_FILENAME = "test_ac_widget_maker_001.py"
-EXPECTED_REL = "verification/" + SLUG + "/generated-test/" + EXPECTED_FILENAME
-
-MOCK_TEST_BODY = (
-    "import widget_maker\n"
-    "\n"
-    "\n"
-    "def test_widget_maker_runs():\n"
-    "    assert widget_maker.make_widget() is not None\n"
-)
-
-COMPILED_SENTINEL = "# criterion-compiler output, must stay untouched\n"
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def body(content):
-    first, _, rest = content.partition("\n")
-    return rest if first.startswith("# hotdocs-criterion:") else content
-
-
-def _write_probe_stand_in(repo_root, log_path):
-    probe_dir = repo_root / "gen" / "test-probe"
-    probe_dir.mkdir(parents=True, exist_ok=True)
+def _plant_probe_stand_in(repo_root, log_path):
     source = (
         "class _Report:\n"
         "    def __init__(self):\n"
@@ -43,123 +22,98 @@ def _write_probe_stand_in(repo_root, log_path):
         "        self.tests_reached = 1\n"
         "\n"
         "    def to_dict(self):\n"
-        "        return {\n"
-        "            'ok': self.ok,\n"
-        "            'findings': list(self.findings),\n"
-        "            'tests_run': self.tests_run,\n"
-        "            'tests_reached': self.tests_reached,\n"
-        "        }\n"
-        "\n"
-        "\n"
-        "GATE_VERSION = 'test-probe@1.6.0'\n"
+        "        return {'ok': self.ok, 'findings': self.findings,\n"
+        "                'tests_run': self.tests_run, 'tests_reached': self.tests_reached}\n"
         "\n"
         "\n"
         "def probe(test_source, criterion_bundle, module_name, **kwargs):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('probe\\n')\n"
+        "    with open(" + repr(str(log_path)) + ", 'a') as f:\n"
+        "        f.write('probe\\n')\n"
         "    return _Report()\n"
     )
-    (probe_dir / "test_probe.py").write_text(source, encoding="utf-8")
+    target = repo_root / "gen" / "test-probe" / "test_probe.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source)
 
 
-def _mock_backend(prompt, model, **params):
+TEST_BODY = "def test_something():\n    assert True\n"
+
+
+def _mock_backend(prompt, model, *args, **kwargs):
     nonce = re.findall(r"-----BEGIN FILE ([0-9a-f]{32})-----", prompt)[-1]
     text = (
         "-----BEGIN FILE " + nonce + "-----\n"
-        + MOCK_TEST_BODY
+        + TEST_BODY
         + "\n-----END FILE " + nonce + "-----"
     )
-    return {
-        "text": text,
-        "model": model,
-        "backend": "mock",
-        "model_call_error": None,
-    }
+    return {"text": text, "model": model, "backend": "mock", "model_call_error": None}
 
 
-def _bundle():
-    return {
-        "component_id": COMPONENT_ID,
-        "criterion_id": CRITERION_ID,
-        "covers": "R-WIDGET-MAKER-001",
-        "criterion_text": "Given a widget\nWhen it is made\nThen it exists",
-        "requirement_text": "R-WIDGET-MAKER-001 - make_widget MUST return a widget.",
-        "interface": "make_widget() -> Widget",
+@pytest.mark.parametrize(
+    "component_id,slug,criterion_id,filename",
+    [
+        ("comp-widget-maker", "widget-maker", "AC-WIDGET-MAKER-006", "test_ac_widget_maker_006.py"),
+        ("comp-foo", "foo", "AC-FOO-003", "test_ac_foo_003.py"),
+    ],
+)
+def test_output_written_only_under_verification_generated_test(
+    tmp_path, monkeypatch, component_id, slug, criterion_id, filename
+):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "probe_calls.log"
+    _plant_probe_stand_in(repo_root, log_path)
+    monkeypatch.chdir(repo_root)
+
+    bundle = {
+        "component_id": component_id,
+        "criterion_id": criterion_id,
+        "covers": criterion_id.replace("AC-", "R-", 1),
+        "criterion_text": "Given x\nWhen y\nThen z",
+        "requirement_text": "The thing MUST do z.",
+        "interface": "",
         "glossary": "",
         "dependency_interfaces": {},
     }
 
+    result = test_author.author_test(bundle, "mock", repo_root=repo_root, llm_backend=_mock_backend)
 
-def _files_under(root):
-    if not root.exists():
-        return set()
-    return {
-        p.relative_to(root).as_posix()
-        for p in root.rglob("*")
-        if p.is_file()
-        and "__pycache__" not in p.parts
-        and p.suffix != ".pyc"
-    }
-
-
-def test_written_file_is_only_under_verification_generated_test(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    monkeypatch.chdir(repo_root)
-
-    log_path = tmp_path / "probe_calls.log"
-    _write_probe_stand_in(repo_root, log_path)
-
-    # Plant criterion-compiler's own output for the same criterion.
-    compiled_dir = repo_root / "verification" / SLUG / "compiled"
-    compiled_dir.mkdir(parents=True)
-    compiled_file = compiled_dir / EXPECTED_FILENAME
-    compiled_file.write_text(COMPILED_SENTINEL, encoding="utf-8")
-
-    gen_before = _files_under(repo_root / "gen")
-    compiled_before = _files_under(compiled_dir)
-
-    result = test_author.author_test(
-        _bundle(), "mock", 0, repo_root=repo_root, llm_backend=_mock_backend
-    )
-
-    # A successful call.
     assert field(result, "model_call_error") is None
-    file_entry = field(result, "file")
-    assert file_entry is not None
-    assert log_path.read_text(encoding="utf-8").count("probe\n") >= 1
+    file_info = field(result, "file")
+    assert file_info is not None
+    path = file_info["path"] if isinstance(file_info, dict) else getattr(file_info, "path")
 
-    path_str = file_entry["path"] if isinstance(file_entry, dict) else getattr(file_entry, "path")
-    content = file_entry["content"] if isinstance(file_entry, dict) else getattr(file_entry, "content")
+    # The probe stand-in ran (the test was accepted through it).
+    assert log_path.is_file()
+    assert log_path.read_text().splitlines().count("probe") >= 1
 
-    # The reported path: exactly verification/<slug>/generated-test/<criterion test filename>.
-    rel = Path(path_str)
-    assert not rel.is_absolute()
-    assert rel.as_posix() == EXPECTED_REL
-    assert rel.parts == ("verification", SLUG, "generated-test", EXPECTED_FILENAME)
-    assert rel.parts[0] != "gen"
-    assert "compiled" not in rel.parts
+    # The path is relative, directly under verification/<slug>/generated-test/.
+    posix = PurePosixPath(str(path).replace(os.sep, "/"))
+    assert not posix.is_absolute()
+    assert posix.parts[0] == "verification"
+    assert posix.parts[0] != "gen"
+    assert posix.parent == PurePosixPath("verification") / slug / "generated-test"
+    assert posix.name == filename
+    assert "compiled" not in posix.parts
+    assert str(posix) == "verification/" + slug + "/generated-test/" + filename
 
-    # The file actually written lies under verification/<slug>/generated-test/.
-    written = repo_root / rel
+    # The file actually exists there under repo_root.
+    written = repo_root / Path(*posix.parts)
     assert written.is_file()
-    generated_dir = (repo_root / "verification" / SLUG / "generated-test").resolve()
-    assert written.resolve().parent == generated_dir
-    assert written.read_text(encoding="utf-8") == content
-    assert body(content) == MOCK_TEST_BODY
+    assert written.resolve().parent == (repo_root / "verification" / slug / "generated-test").resolve()
 
-    # Not under gen/: gen/ holds nothing new.
-    gen_root = (repo_root / "gen").resolve()
-    assert gen_root not in written.resolve().parents
-    assert _files_under(repo_root / "gen") == gen_before
+    # Nothing under gen/<component>/ and nothing in criterion-compiler's directory.
+    assert not (repo_root / "gen" / slug).exists()
+    assert not (repo_root / "verification" / slug / "compiled").exists()
 
-    # Not in criterion-compiler's output directory, which is left untouched.
-    assert compiled_dir.resolve() not in written.resolve().parents
-    assert _files_under(compiled_dir) == compiled_before
-    assert compiled_file.read_text(encoding="utf-8") == COMPILED_SENTINEL
+    # The only file under verification/ is the one written file.
+    verification_files = [p for p in (repo_root / "verification").rglob("*") if p.is_file()]
+    assert [p.resolve() for p in verification_files] == [written.resolve()]
 
-    # Under verification/, only the planted compiled file and the generated test exist.
-    assert _files_under(repo_root / "verification") == {
-        SLUG + "/compiled/" + EXPECTED_FILENAME,
-        SLUG + "/generated-test/" + EXPECTED_FILENAME,
-    }
+    # Nothing new under gen/ besides the planted stand-in (and any bytecode cache).
+    gen_files = [
+        p.relative_to(repo_root).as_posix()
+        for p in (repo_root / "gen").rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    ]
+    assert gen_files == ["gen/test-probe/test_probe.py"]

@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:3c1874316a710206db04c5ba5b038d881ec8ce545922f6ef4f58a9fe10a2b5c6
+# hotdocs-criterion: sha256:4d95be03fd82ed2c28b12aa40912ccba9ea95e5b8d3f7871587202cf0215f47a
 import importlib.util
 import os
 import sys
@@ -9,6 +9,19 @@ import mutation_scorer
 
 QUX_SOURCE = "def a(x):\n    return x + 1\n"
 MUTANT = "qux.py:2: x + 1 -> x - 1"
+
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-qux\n"
+    "title: Qux\n"
+    "status: draft\n"
+    "owners: [qux-team]\n"
+    "sealed: true\n"
+    "source_path: legacy/qux/\n"
+    "---\n"
+    "\n"
+    "# Qux\n"
+)
 
 
 def load_module(path, module_name):
@@ -36,18 +49,7 @@ def make_repo(tmp_path):
     repo_root = tmp_path / "repo"
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
-        "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
-        "status: draft\n"
-        "owners: [qux-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/qux/\n"
-        "---\n"
-        "\n"
-        "# Qux\n"
-    )
+    (comp_dir / "component.md").write_text(COMPONENT_MD)
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text(QUX_SOURCE)
@@ -56,8 +58,8 @@ def make_repo(tmp_path):
 
 def write_test_file(tmp_path, source):
     tests_dir = tmp_path / "tests"
-    tests_dir.mkdir(parents=True, exist_ok=True)
-    test_file = tests_dir / "test_qux_order.py"
+    tests_dir.mkdir(parents=True)
+    test_file = tests_dir / "test_qux_cases.py"
     test_file.write_text(source)
     return test_file.resolve()
 
@@ -72,7 +74,7 @@ def run_score(repo_root, test_file):
         environment.close()
 
 
-def set_common_env(monkeypatch):
+def set_env(monkeypatch):
     monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
 
@@ -84,12 +86,14 @@ def assert_killed(result):
     assert list(field(result, "survivors")) == []
 
 
-def test_remaining_tests_run_against_the_mutant(tmp_path, monkeypatch):
-    set_common_env(monkeypatch)
+def test_uncovering_test_runs_after_covering_test_against_mutant(tmp_path, monkeypatch):
+    set_env(monkeypatch)
     monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+
     repo_root = make_repo(tmp_path)
-    source = (
+    test_source = (
         "from pathlib import Path\n"
+        "\n"
         "import qux\n"
         "\n"
         "\n"
@@ -100,21 +104,23 @@ def test_remaining_tests_run_against_the_mutant(tmp_path, monkeypatch):
         "def test_reads():\n"
         "    assert " + repr("x + 1") + " in Path(qux.__file__).read_text()\n"
     )
-    test_file = write_test_file(tmp_path, source)
+    test_file = write_test_file(tmp_path, test_source)
 
     result = run_score(repo_root, test_file)
 
     assert_killed(result)
 
 
-def test_timed_out_mutant_under_load_reruns_alone_and_is_killed(tmp_path, monkeypatch):
-    set_common_env(monkeypatch)
+def test_timed_out_mutant_under_high_load_reruns_alone_and_is_killed(tmp_path, monkeypatch):
+    set_env(monkeypatch)
     monkeypatch.setattr(os, "cpu_count", lambda: 4)
     monkeypatch.setattr(os, "getloadavg", lambda: (100.0, 100.0, 100.0))
+
     repo_root = make_repo(tmp_path)
-    source = (
+    test_source = (
         "import time\n"
         "from pathlib import Path\n"
+        "\n"
         "import qux\n"
         "\n"
         "\n"
@@ -127,7 +133,7 @@ def test_timed_out_mutant_under_load_reruns_alone_and_is_killed(tmp_path, monkey
         "        time.sleep(60)\n"
         "    assert True\n"
     )
-    test_file = write_test_file(tmp_path, source)
+    test_file = write_test_file(tmp_path, test_source)
 
     result = run_score(repo_root, test_file)
 

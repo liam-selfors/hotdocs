@@ -1,15 +1,12 @@
-# hotdocs-criterion: sha256:34c0177b26c857b92ef07f7bcde0e89518562e3386a087a1a187427d0f63960d
-"""AC-PACKET-009: a review packet is always produced (R-PACKET-009).
+# hotdocs-criterion: sha256:af86702f472cc9b2855adb1e1f6c6b00022fcc3a7c7156f699d0d57b6f8a3635
+"""AC-PACKET-009: a review packet is always produced, never skipped.
 
-Covers three situations:
-1. A fully clean merge (no flags, no warnings, every provenance hit).
-2. A freshly git-init'd repo with zero commits (no HEAD).
-3. A repo_root that is not a git repository at all, with a flagged
-   top-level secret scan reported by provenance-tracker.
+Covers R-PACKET-009: a clean merge still yields a packet; a repo with zero
+commits, or a repo_root that is not a git repository at all, yields a
+packet with an empty spec_diff and empty exemption_changes, with every
+provenance-tracker-derived field still populated correctly.
 """
 
-import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -22,17 +19,15 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-COMPONENT_ID = "comp-foo"
-CHANGED_IDS = ["comp-foo", "R-FOO-002"]
+# ---------------------------------------------------------------------------
+# Stand-in shapes (specs/architecture/stand-in-shapes.md)
+# ---------------------------------------------------------------------------
 
-
-def _verification_report():
+def make_v(component_id):
     return {
-        "component_id": COMPONENT_ID,
-        "criteria": [
-            {"id": "AC-FOO-002", "covers": "R-FOO-002", "kind": "compiled", "result": "pass"},
-        ],
-        "requirement_results": {"R-FOO-002": "pass"},
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
         "interface_drift_findings": [],
         "mutation_score": 1.0,
@@ -43,20 +38,33 @@ def _verification_report():
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
 
 
-def _license_scan():
-    return {"blocked": False, "flagged": False, "findings": []}
+def make_l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
 
 
-def _secret_scan(flagged, matches):
+def make_s():
     return {
         "scope": "full",
-        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-        "flagged": flagged,
-        "matches": matches,
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
         "allowed": [],
         "digests": [],
         "unused_allowlist_entries": [],
@@ -66,150 +74,213 @@ def _secret_scan(flagged, matches):
     }
 
 
-def _verify_report(top_secret_scan):
-    flagged = bool(top_secret_scan is not None and top_secret_scan["flagged"])
+def make_flagged_s():
+    s = make_s()
+    s["flagged"] = True
+    s["matches"] = [
+        {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3}
+    ]
+    return s
+
+
+def make_hit(component_id):
     return {
-        "scope": "blast-radius",
-        "ready": not flagged,
-        "components": {
-            COMPONENT_ID: {
-                "hit": True,
-                "reason": None,
-                "verification_report": _verification_report(),
-                "license_scan": _license_scan(),
-                "secret_scan": _secret_scan(False, []),
-                "environment_changes": [],
-            }
-        },
-        "capabilities": {},
-        "secret_scan": top_secret_scan,
-        "not_ready_reasons": ["secret scan flagged"] if flagged else [],
+        "hit": True,
+        "reason": None,
+        "verification_report": make_v(component_id),
+        "license_scan": make_l(component_id),
+        "secret_scan": make_s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
-def _write_fake_tracker(repo_root, report, log_path):
-    target = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
+def plain_report():
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": make_hit("comp-foo")},
+        "capabilities": {},
+        "secret_scan": make_s(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def write_tracker_stand_in(repo_root, report, log_path):
+    target = Path(repo_root) / "gen" / "provenance-tracker" / "provenance_tracker.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     source = (
+        "import copy\n"
+        "\n"
+        "LOG = " + repr(str(log_path)) + "\n"
         "REPORT = " + repr(report) + "\n"
-        "LOG_PATH = " + repr(str(log_path)) + "\n"
         "\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
-        "                    llm_backend=None, *, rerun_on_env_drift=False, rerun=None):\n"
-        "    with open(LOG_PATH, 'a') as fh:\n"
-        "        fh.write('check_readiness\\n')\n"
-        "    import copy\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,"
+        " llm_backend=None, *, rerun_on_env_drift=False, rerun=None):\n"
+        "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
+        "        fh.write('check_readiness ' + repr(changed_ids) + '\\n')\n"
         "    return copy.deepcopy(REPORT)\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    target.write_text(source)
-    (repo_root / "specs").mkdir(parents=True, exist_ok=True)
+    target.write_text(source, encoding="utf-8")
+    return target
 
 
-def _git(repo_root, *args):
-    subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-         "-c", "commit.gpgsign=false", *args],
-        cwd=str(repo_root), check=True, capture_output=True,
+def run_git(repo_root, *args):
+    return subprocess.run(
+        [
+            "git",
+            "-c", "user.name=Packet Test",
+            "-c", "user.email=packet-test@example.invalid",
+            "-c", "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=str(repo_root),
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
-@pytest.fixture
-def isolated(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True)
+def isolate_git(monkeypatch, tmp_path):
+    # Keep git from discovering any repository above the temporary directory.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.resolve().parent))
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def read_log(log_path):
+    if not Path(log_path).is_file():
+        return []
+    return [line for line in Path(log_path).read_text(encoding="utf-8").splitlines() if line]
+
+
+# ---------------------------------------------------------------------------
+# Scenario 1: a fully clean merge still produces a packet
+# ---------------------------------------------------------------------------
+
+def test_clean_merge_still_produces_packet(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    # Never discover an enclosing git repository above tmp_path.
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-    return repo_root, tmp_path / "tracker_calls.log"
+    log_path = tmp_path / "tracker.log"
 
+    run_git(repo_root, "init", "-b", "main")
+    (repo_root / "README.md").write_text("fixture\n", encoding="utf-8")
+    write_tracker_stand_in(repo_root, plain_report(), log_path)
+    run_git(repo_root, "add", "-A")
+    run_git(repo_root, "commit", "-m", "initial")
 
-def _assert_tracker_ran(log_path):
-    assert log_path.is_file()
-    assert log_path.read_text().strip() != ""
-
-
-def _assert_empty_git_fields(packet):
-    assert not field(packet, "spec_diff")
-    ec = field(packet, "exemption_changes")
-    assert list(field(ec, "sealed")) == []
-    assert list(field(ec, "pinned_overrides")) == []
-
-
-def _assert_provenance_fields(packet):
-    assert list(field(packet, "changed_requirements")) == ["R-FOO-002"]
-    assert list(field(packet, "regenerated_components")) == [COMPONENT_ID]
-
-    vr = field(packet, "verification_results")
-    assert set(vr.keys()) == {COMPONENT_ID}
-    assert field(vr[COMPONENT_ID], "component_id") == COMPONENT_ID
-    assert field(vr[COMPONENT_ID], "overall") == "pass"
-
-    hits = field(packet, "provenance_hit_status")
-    assert dict(hits) == {COMPONENT_ID: True}
-
-    assert dict(field(packet, "capability_scenarios")) == {}
-
-
-@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
-def test_clean_merge_still_produces_packet(isolated):
-    repo_root, log_path = isolated
-    _write_fake_tracker(repo_root, _verify_report(_secret_scan(False, [])), log_path)
-    (repo_root / "README.md").write_text("fixture\n")
-    _git(repo_root, "init", "-q")
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "initial")
-
-    packet = review_packet_builder.build_review_packet(list(CHANGED_IDS), repo_root)
+    packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
     assert packet is not None
-    _assert_tracker_ran(log_path)
-    _assert_provenance_fields(packet)
+    assert read_log(log_path), "provenance-tracker stand-in was never called"
+
+    assert list(field(packet, "regenerated_components")) == ["comp-foo"]
+    assert field(packet, "changed_requirements") == []
+    assert field(packet, "verification_results") == {"comp-foo": make_v("comp-foo")}
+    assert field(packet, "provenance_hit_status") == {"comp-foo": True}
     flags = field(packet, "compliance_flags")
-    assert list(field(flags, "license_scan")) == []
-    assert list(field(flags, "secret_scan")) == []
+    assert field(flags, "license_scan") == []
+    assert field(flags, "secret_scan") == []
+    assert field(packet, "capability_scenarios") == {}
+    assert field(packet, "residual_risk") == []
+    assert isinstance(field(packet, "spec_diff"), str)
+    exemptions = field(packet, "exemption_changes")
+    assert list(field(exemptions, "sealed")) == []
+    assert list(field(exemptions, "pinned_overrides")) == []
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
-def test_zero_commit_repo_produces_packet_with_empty_git_fields(isolated):
-    repo_root, log_path = isolated
-    _write_fake_tracker(repo_root, _verify_report(_secret_scan(False, [])), log_path)
-    _git(repo_root, "init", "-q")
+# ---------------------------------------------------------------------------
+# Scenario 2: a git repo with zero commits
+# ---------------------------------------------------------------------------
 
-    packet = review_packet_builder.build_review_packet(list(CHANGED_IDS), repo_root)
+def test_repo_with_zero_commits_produces_packet(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "tracker.log"
+
+    run_git(repo_root, "init", "-b", "main")
+    write_tracker_stand_in(repo_root, plain_report(), log_path)
+
+    head = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+    )
+    assert head.returncode != 0, "fixture repo unexpectedly has a HEAD commit"
+
+    packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
     assert packet is not None
-    _assert_tracker_ran(log_path)
-    _assert_empty_git_fields(packet)
-    _assert_provenance_fields(packet)
+    assert read_log(log_path), "provenance-tracker stand-in was never called"
+
+    assert field(packet, "spec_diff") == ""
+    exemptions = field(packet, "exemption_changes")
+    assert list(field(exemptions, "sealed")) == []
+    assert list(field(exemptions, "pinned_overrides")) == []
+
+    assert list(field(packet, "regenerated_components")) == ["comp-foo"]
+    assert field(packet, "provenance_hit_status") == {"comp-foo": True}
 
 
-def test_non_git_repo_root_produces_full_packet(isolated):
-    repo_root, log_path = isolated
-    match = {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3}
-    top_scan = _secret_scan(True, [match])
-    _write_fake_tracker(repo_root, _verify_report(top_scan), log_path)
+# ---------------------------------------------------------------------------
+# Scenario 3: repo_root is not a git repository at all
+# ---------------------------------------------------------------------------
+
+def test_non_git_repo_root_produces_full_packet(tmp_path):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    log_path = tmp_path / "tracker.log"
+
+    report = plain_report()
+    flagged = make_flagged_s()
+    report["secret_scan"] = flagged
+    write_tracker_stand_in(repo_root, report, log_path)
+
     assert not (repo_root / ".git").exists()
+    probe = subprocess.run(
+        ["git", "rev-parse", "--git-dir"],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+    )
+    assert probe.returncode != 0, "repo_root is unexpectedly inside a git repository"
 
-    packet = review_packet_builder.build_review_packet(list(CHANGED_IDS), repo_root)
+    packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
     assert packet is not None
-    _assert_tracker_ran(log_path)
-    _assert_empty_git_fields(packet)
-    _assert_provenance_fields(packet)
+    assert read_log(log_path), "provenance-tracker stand-in was never called"
+
+    # Fields derived from changed_ids and provenance-tracker alone.
+    assert field(packet, "changed_requirements") == []
+    assert list(field(packet, "regenerated_components")) == ["comp-foo"]
+    assert field(packet, "verification_results") == {"comp-foo": make_v("comp-foo")}
+    assert field(packet, "provenance_hit_status") == {"comp-foo": True}
+    assert field(packet, "capability_scenarios") == {}
 
     flags = field(packet, "compliance_flags")
-    assert list(field(flags, "license_scan")) == []
+    assert field(flags, "license_scan") == []
     secret_entries = list(field(flags, "secret_scan"))
     assert len(secret_entries) == 1
     entry = secret_entries[0]
     assert field(entry, "component_id") is None
-    result = field(entry, "result")
-    assert field(result, "flagged") is True
-    matches = list(field(result, "matches"))
-    assert len(matches) == 1
-    assert field(matches[0], "file") == "a/b.py"
-    assert field(matches[0], "line") == 3
+    assert field(entry, "result") == flagged
+
+    # Git-derived fields are empty rather than raising.
+    assert field(packet, "spec_diff") == ""
+    exemptions = field(packet, "exemption_changes")
+    assert list(field(exemptions, "sealed")) == []
+    assert list(field(exemptions, "pinned_overrides")) == []

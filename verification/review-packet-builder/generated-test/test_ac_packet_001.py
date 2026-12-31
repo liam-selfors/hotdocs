@@ -1,5 +1,6 @@
-# hotdocs-criterion: sha256:f44c39a396676155d4b4b28bc7dc7f81808b20be6eb765f987311a92484220ba
-import os
+# hotdocs-criterion: sha256:8a59e5b021c681f62058d541f7ab1f541b0700bc20b1ab6af3016224ed6b1992
+"""AC-PACKET-001: spec_diff is the merge-base..HEAD diff over specs/."""
+
 import subprocess
 from pathlib import Path
 
@@ -10,90 +11,66 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _git(repo_root, *args):
-    env = dict(os.environ)
-    env["GIT_AUTHOR_NAME"] = "Test Author"
-    env["GIT_AUTHOR_EMAIL"] = "test@example.invalid"
-    env["GIT_COMMITTER_NAME"] = "Test Author"
-    env["GIT_COMMITTER_EMAIL"] = "test@example.invalid"
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
+def git(repo_root, *args):
+    cmd = [
+        "git",
+        "-c", "user.name=Test User",
+        "-c", "user.email=test@example.com",
+        "-c", "commit.gpgsign=false",
+        "-c", "init.defaultBranch=main",
+    ] + list(args)
     result = subprocess.run(
-        ["git", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"] + list(args),
+        cmd,
         cwd=str(repo_root),
-        env=env,
         capture_output=True,
         text=True,
     )
-    assert result.returncode == 0, "git " + " ".join(args) + " failed: " + result.stderr
-    return result.stdout.strip()
+    assert result.returncode == 0, (
+        "git " + " ".join(args) + " failed: " + result.stdout + result.stderr
+    )
+    return result.stdout
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-ORIGINAL_COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Original body line describing foo.\n"
-)
-
-CHANGED_COMPONENT_MD = (
-    "---\n"
-    "id: comp-foo\n"
-    "title: Foo\n"
-    "status: draft\n"
-    "owners: [team-a]\n"
-    "depends_on: []\n"
-    "sealed: true\n"
-    "source_path: legacy/foo/\n"
-    "---\n"
-    "\n"
-    "# Foo\n"
-    "\n"
-    "## Purpose\n"
-    "\n"
-    "Rewritten body line describing foo in this PR.\n"
-    "\n"
-    "A second paragraph added by this PR.\n"
-)
-
-
-def _verify_report():
-    verification_report = {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"}
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
+def verification_report(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
         "interface_drift_findings": [],
-        "mutation_score": None,
+        "mutation_score": 1.0,
         "mutation_error": None,
-        "mutation_threshold": None,
-        "mutation_mutants": None,
-        "mutation_killed": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
         "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
-    secret_scan = {
+
+
+def license_scan(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def secret_scan():
+    return {
         "scope": "full",
-        "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
+        "gate_version": "ss@1",
         "flagged": False,
         "matches": [],
         "allowed": [],
@@ -103,96 +80,105 @@ def _verify_report():
         "notification_delivery_error": None,
         "cache_hit": False,
     }
-    license_scan = {"blocked": False, "findings": []}
+
+
+def hit(component_id):
     return {
-        "scope": "blast-radius",
-        "ready": True,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": verification_report,
-                "license_scan": license_scan,
-                "secret_scan": secret_scan,
-                "environment_changes": [],
-            }
-        },
-        "capabilities": {},
-        "secret_scan": None,
-        "not_ready_reasons": [],
+        "hit": True,
+        "reason": None,
+        "verification_report": verification_report(component_id),
+        "license_scan": license_scan(component_id),
+        "secret_scan": secret_scan(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
-def _write_tracker_stand_in(repo_root):
+def plain_report():
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": hit("comp-foo")},
+        "capabilities": {},
+        "secret_scan": secret_scan(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+def write_tracker_stand_in(repo_root):
+    path = repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py"
+    path.parent.mkdir(parents=True, exist_ok=True)
     source = (
-        "REPORT = " + repr(_verify_report()) + "\n"
+        "REPORT = " + repr(plain_report()) + "\n"
         "\n"
         "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
-        "                    *, rerun_on_env_drift=False, rerun=None):\n"
-        "    import copy\n"
-        "    return copy.deepcopy(REPORT)\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0,\n"
+        "                    llm_backend=None, *, rerun_on_env_drift=False,\n"
+        "                    rerun=None):\n"
+        "    return REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
+    path.write_text(source, encoding="utf-8")
 
 
-def _build_fixture(repo_root):
-    repo_root.mkdir(parents=True, exist_ok=True)
-    _git(repo_root, "init", "-q", "-b", "main")
-
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    _write(comp_dir / "component.md", ORIGINAL_COMPONENT_MD)
-    _write(
-        comp_dir / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do the thing.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n\n"
-        "```gherkin\nGiven foo\nWhen it runs\nThen the thing happens\n```\n",
-    )
-    _write(repo_root / "specs" / "glossary.md", "# Glossary\n\n- **Foo** — a thing.\n")
-    _write_tracker_stand_in(repo_root)
-
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "initial")
-    main_sha = _git(repo_root, "rev-parse", "HEAD")
-    # Make the default branch discoverable via origin/HEAD as well as the local main.
-    _git(repo_root, "update-ref", "refs/remotes/origin/main", main_sha)
-    _git(repo_root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-
-    # The PR: a feature branch changing exactly one component's component.md, committed.
-    _git(repo_root, "checkout", "-q", "-b", "feature/change-foo")
-    _write(comp_dir / "component.md", CHANGED_COMPONENT_MD)
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "change comp-foo spec")
-
-    # Working tree is clean: a bare working-tree-vs-HEAD diff would be empty.
-    assert _git(repo_root, "status", "--porcelain") == ""
+ORIGINAL_COMPONENT_MD = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "sealed: true\n"
+    "source_path: legacy/foo/\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "## Purpose\n"
+    "\n"
+    "The original purpose.\n"
+)
 
 
-def test_ac_packet_001_spec_diff_contains_component_md_diff(tmp_path):
+def test_ac_packet_001_spec_diff_is_branch_diff_over_specs(tmp_path):
     repo_root = tmp_path / "repo"
-    _build_fixture(repo_root)
+    repo_root.mkdir()
+
+    git(repo_root, "init", "-b", "main")
+
+    component_md = repo_root / "specs" / "components" / "foo" / "component.md"
+    component_md.parent.mkdir(parents=True, exist_ok=True)
+    component_md.write_text(ORIGINAL_COMPONENT_MD, encoding="utf-8")
+    write_tracker_stand_in(repo_root)
+
+    git(repo_root, "add", "-A")
+    git(repo_root, "commit", "-m", "initial")
+
+    git(repo_root, "checkout", "-b", "work")
+    component_md.write_text(
+        ORIGINAL_COMPONENT_MD + "A changed purpose.\n", encoding="utf-8"
+    )
+    git(repo_root, "add", "-A")
+    git(repo_root, "commit", "-m", "change purpose")
 
     packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
-
     spec_diff = field(packet, "spec_diff")
+
     assert isinstance(spec_diff, str)
-    assert spec_diff.strip() != ""
+    diff_lines = spec_diff.splitlines()
 
-    # The diff names the changed file.
-    assert "specs/components/foo/component.md" in spec_diff
+    assert "+A changed purpose." in diff_lines, spec_diff
+    assert "specs/components/foo/component.md" in spec_diff, spec_diff
 
-    # The diff carries the actual removed and added lines of that file.
-    assert "-Original body line describing foo." in spec_diff
-    assert "+Rewritten body line describing foo in this PR." in spec_diff
-    assert "+A second paragraph added by this PR." in spec_diff
-
-    # Unchanged spec files are not part of the diff.
-    assert "R-FOO-001.md" not in spec_diff
-    assert "glossary.md" not in spec_diff
+    for original_line in ORIGINAL_COMPONENT_MD.splitlines():
+        assert "+" + original_line not in diff_lines, (
+            "line already on main shown as added: "
+            + repr(original_line)
+            + "\n"
+            + spec_diff
+        )

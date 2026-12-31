@@ -18,12 +18,27 @@
   `mutation_error` is `null`, and its
   `mutation_score` is below its `mutation_threshold`, both numbers. Such
   an attempt adds no feedback (`R-LOOP-003`), so another would repeat
-  it.
+  it. An attempt that ends the loop with `environment` still lists, in
+  `failed_requirements`, the `covers` values of its failed criteria whose
+  `failure_origin` is neither `"environment"` nor `"test"`.
   A `verification_failed` attempt that follows another
-  `verification_failed` attempt ends the loop at once with `stop_reason`
-  `repeated_failure` (`D433`) when both reports failed the same way and
-  say how: the list of `[id, failure_detail]` of every criterion whose
-  `result` is `fail`, in report order, and `interface_drift_findings`
-  (`D445`) are each equal for the two, are not both empty, and no
-  `failure_detail` in the list is absent or `null`. Another attempt would get the same feedback and fail
-  the same way.
+  `verification_failed` attempt is a repeat (`D433`) when both reports
+  failed the same way and say how: the list of `[id, failure_detail]` of
+  every criterion whose `result` is `fail`, in report order, and
+  `interface_drift_findings` (`D445`) are each equal for the two, are
+  not both empty, and no `failure_detail` in the list is absent or
+  `null`. A repeat ends the loop at once with `stop_reason`
+  `repeated_failure`: another attempt would get the same feedback and
+  fail the same way. There is one exception (`D470`): when fewer than
+  `max_attempts` attempts have run and `R-LOOP-007` deletes at least one
+  test file after this attempt, another attempt follows. `R-LOOP-007`
+  deletes only when another attempt may follow, never after the last
+  allowed one, and only the file of a `generated-test` criterion that
+  failed with `failure_origin` `"implementation"` in this attempt and the
+  one before, its bytes the same after both, at most once per criterion
+  per run whatever is written there later; the attempt lists those
+  criteria's ids in `reauthored_tests`. So a repeat after that rewrite
+  ends the loop. Reading and deleting these files is the one exception to
+  the interface's rule that `run_attempts` reads nothing else from
+  `repo_root` and writes nothing under it. When the last allowed attempt is a repeat,
+  `stop_reason` is `repeated_failure`, not `max_attempts`.

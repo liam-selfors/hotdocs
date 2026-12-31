@@ -1,7 +1,7 @@
 # Library
 
 ```
-verify(component_id: str, repo_root: Path, judge=None, test_author=None) -> VerificationReport
+verify(component_id: str, repo_root: Path, judge=None, test_author=None, *, mutate: bool = True) -> VerificationReport
 GATE_VERSION: str  # "verifier-orchestrator@5.0.0" (R-VERIFY-015)
 DEFAULT_TEST_TIMEOUT: float  # 300.0, read at each run (R-VERIFY-014)
 ```

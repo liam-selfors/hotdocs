@@ -1,13 +1,9 @@
-# hotdocs-criterion: sha256:4b633acbbaf26783bfd9302fef0dce93a0853325fc11a4077d72c41f65fad16c
+# hotdocs-criterion: sha256:a56f19171aecbff654cd0b120d03822e6d4f9142e0627bfe6ab90e6c90e6d07d
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
-
-
-def field(value, name):
-    return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -63,7 +59,11 @@ def write_fixture(repo_root, files):
         path.write_text(text, encoding="utf-8")
 
 
-def load_spec_linter():
+def field(value, name):
+    return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+def lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,7 +71,7 @@ def load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
 def build_upstream_fixture(tmp_path):
@@ -89,8 +89,8 @@ def build_upstream_fixture(tmp_path):
     repo_root = tmp_path / "proj"
     write_fixture(repo_root, component_files("app", depends_on='["up:comp-foo"]'))
 
-    linker = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
-    linker.parent.mkdir(parents=True, exist_ok=True)
+    stand_in = repo_root / "gen" / "upstream-linker" / "upstream_linker.py"
+    stand_in.parent.mkdir(parents=True, exist_ok=True)
     source = (
         "from pathlib import Path\n"
         "\n"
@@ -109,23 +109,21 @@ def build_upstream_fixture(tmp_path):
         + repr("version") + ": " + repr("1.2") + ", "
         + repr("root") + ": Path(" + repr(str(up)) + ")}}\n"
     )
-    linker.write_text(source, encoding="utf-8")
+    stand_in.write_text(source, encoding="utf-8")
     return up, repo_root
 
 
 def test_ac_assemble_031(tmp_path):
     up, repo_root = build_upstream_fixture(tmp_path)
-
-    spec_linter = load_spec_linter()
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    lint_clean(repo_root)
 
     b = spec_bundle_assembler.assemble("comp-app", repo_root)
 
-    interfaces = field(b, "dependency_interfaces")
-    assert list(interfaces) == ["up:comp-foo"]
-    assert "foo(x: int) -> int" in interfaces["up:comp-foo"]
+    dep_interfaces = field(b, "dependency_interfaces")
+    assert list(dep_interfaces) == ["up:comp-foo"]
+    assert "foo(x: int) -> int" in dep_interfaces["up:comp-foo"]
 
-    assert dict(field(b, "dependency_context")) == {"up:comp-foo": "Foo doubles a number."}
+    assert field(b, "dependency_context") == {"up:comp-foo": "Foo doubles a number."}
 
     usage = field(b, "dependency_usage")["up:comp-foo"]
     assert "up__foo" in usage
@@ -134,7 +132,8 @@ def test_ac_assemble_031(tmp_path):
     assert "Double x." in usage
 
     cb = spec_bundle_assembler.assemble_criterion("comp-app", "AC-APP-001", repo_root)
-    assert "foo(x: int) -> int" in field(cb, "dependency_interfaces")["up:comp-foo"]
+    cb_interfaces = field(cb, "dependency_interfaces")
+    assert "foo(x: int) -> int" in cb_interfaces["up:comp-foo"]
 
     (up / "gen" / "foo" / "foo.py").write_text("import nope_not_a_module\n", encoding="utf-8")
 

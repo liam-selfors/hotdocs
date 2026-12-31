@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:fbf2f4d07dcc7a48053ed13fe0946fe51801ffd1aa1a6b895bf06bd7649e65da
+# hotdocs-criterion: sha256:9db0651ed7409ec840c1e70aeddec113da09887849b314a8cfe9a129ddf99039
 import subprocess
 from pathlib import Path
 
@@ -9,14 +9,9 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
 def _git(repo_root, *args):
     subprocess.run(
-        ["git", *args],
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"] + list(args),
         cwd=str(repo_root),
         check=True,
         stdout=subprocess.PIPE,
@@ -24,261 +19,178 @@ def _git(repo_root, *args):
     )
 
 
-VERIFICATION_REPORT = {
-    "component_id": "comp-foo",
-    "criteria": [
-        {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "compiled", "result": "pass"},
-    ],
-    "requirement_results": {"R-FOO-001": "pass"},
-    "interface_drift": False,
-    "mutation_score": 1.0,
-    "mutation_error": None,
-    "mutation_threshold": 0.8,
-    "mutation_mutants": 4,
-    "mutation_killed": 4,
-    "mutation_survivors": [],
-    "assets": [
-        {
-            "kind": "python",
-            "path": ".",
-            "definition_sha256": None,
-            "adapter_sha256": "sha256:" + "a" * 64,
-            "versions": {"python": "3.12.4"},
-            "lockfile_sha256": None,
-        }
-    ],
-    "drivers": [],
-    "overall": "pass",
-}
-
-LICENSE_SCAN = {
-    "gate_version": "license_scanner@4.0.0",
-    "blocked": True,
-    "findings": [
-        {"file": "gen/foo/foo.py", "license": "GPL-3.0", "similarity": 0.97}
-    ],
-    "notified": False,
-    "notification_delivery_error": None,
-    "cache_hit": False,
-}
-
-COMPONENT_SECRET_SCAN = {
-    "scope": "full",
-    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": False,
-    "matches": [],
-    "allowed": [],
-    "digests": [],
-    "unused_allowlist_entries": [],
-    "notified": False,
-    "notification_delivery_error": None,
-    "cache_hit": False,
-}
-
-SECRET_MATCH = {
-    "rule_id": "AWS Access Key",
-    "risk_tier": "high",
-    "file": "gen/foo/config.py",
-    "line": 12,
-}
-
-TOP_SECRET_SCAN = {
-    "scope": "full",
-    "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-    "flagged": True,
-    "matches": [SECRET_MATCH],
-    "allowed": [],
-    "digests": [],
-    "unused_allowlist_entries": [],
-    "notified": False,
-    "notification_delivery_error": None,
-    "cache_hit": False,
-}
-
-CAPABILITY_SCENARIO_REPORT = {
-    "P-ZERO-EDIT": {"overall": "pass", "scenarios": []}
-}
-
-VERIFY_REPORT = {
-    "scope": "blast-radius",
-    "ready": False,
-    "components": {
-        "comp-foo": {
-            "hit": True,
-            "reason": None,
-            "verification_report": VERIFICATION_REPORT,
-            "license_scan": LICENSE_SCAN,
-            "secret_scan": COMPONENT_SECRET_SCAN,
-            "environment_changes": [],
-        }
-    },
-    "capabilities": {
-        "P-ZERO-EDIT": {
-            "hit": True,
-            "capability_scenario_report": CAPABILITY_SCENARIO_REPORT,
-        }
-    },
-    "secret_scan": TOP_SECRET_SCAN,
-    "not_ready_reasons": ["secret scan flagged: AWS Access Key in gen/foo/config.py:12"],
-}
+def _v(component_id):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
 
 
-def _tracker_source(log_path):
-    return (
-        "import copy\n"
-        "\n"
-        "_LOG = " + repr(str(log_path)) + "\n"
-        "_REPORT = " + repr(VERIFY_REPORT) + "\n"
-        "\n"
-        "\n"
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None, **kwargs):\n"
-        "    with open(_LOG, 'a', encoding='utf-8') as fh:\n"
-        "        fh.write('check_readiness\\n')\n"
-        "    return copy.deepcopy(_REPORT)\n"
+def _l(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _s():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _flagged_s():
+    s = _s()
+    s["flagged"] = True
+    s["matches"] = [
+        {"rule_id": "AWS Access Key", "risk_tier": "high", "file": "a/b.py", "line": 3}
+    ]
+    return s
+
+
+def _hit(component_id):
+    return {
+        "hit": True,
+        "reason": None,
+        "verification_report": _v(component_id),
+        "license_scan": _l(component_id),
+        "secret_scan": _s(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
+    }
+
+
+def _capability_result():
+    return {
+        "hit": True,
+        "reason": None,
+        "capability_scenario_report": {"P-ZERO-EDIT": {"overall": "pass", "scenarios": []}},
+        "environment_changes": [],
+    }
+
+
+def _report():
+    return {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": _hit("comp-foo")},
+        "capabilities": {"P-ZERO-EDIT": _capability_result()},
+        "secret_scan": _flagged_s(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+
+
+FORBIDDEN = [
+    ("verifier-orchestrator", "verifier_orchestrator"),
+    ("license-scanner", "license_scanner"),
+    ("secret-scanner", "secret_scanner"),
+    ("capability-scenario-verifier", "capability_scenario_verifier"),
+]
+
+
+def _write_stand_in(repo_root, report):
+    d = repo_root / "gen" / "provenance-tracker"
+    d.mkdir(parents=True, exist_ok=True)
+    src = (
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    return " + repr(report) + "\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
+    (d / "provenance_tracker.py").write_text(src, encoding="utf-8")
 
 
-def _forbidden_source(module_name, log_path):
-    return (
-        "_LOG = " + repr(str(log_path)) + "\n"
-        "_NAME = " + repr(module_name) + "\n"
-        "\n"
-        "\n"
-        "def __getattr__(attr):\n"
-        "    if attr.startswith('__'):\n"
-        "        raise AttributeError(attr)\n"
-        "\n"
-        "    def _called(*args, **kwargs):\n"
-        "        with open(_LOG, 'a', encoding='utf-8') as fh:\n"
-        "            fh.write(_NAME + '.' + attr + '\\n')\n"
-        "        raise RuntimeError('live call into ' + _NAME + '.' + attr + ' is forbidden')\n"
-        "\n"
-        "    return _called\n"
-    )
-
-
-def _build_fixture(repo_root, tracker_log, forbidden_log):
-    _write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [foo-team]\n"
-        "depends_on: []\n"
-        "realizes: [P-ZERO-EDIT]\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    _write(
-        repo_root / "specs" / "components" / "foo" / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST return a value.\n",
-    )
-    _write(
-        repo_root / "specs" / "components" / "foo" / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: compiled\n\n"
-        "```gherkin\nGiven foo\nWhen it runs\nThen it returns a value\n```\n",
-    )
-    _write(
-        repo_root / "specs" / "capabilities" / "P-ZERO-EDIT.md",
-        "---\n"
-        "id: P-ZERO-EDIT\n"
-        "title: Zero edit\n"
-        "status: draft\n"
-        "owners: [foo-team]\n"
-        "---\n"
-        "\n"
-        "# P-ZERO-EDIT\n"
-        "\n"
-        "A fixture capability.\n",
-    )
-    _write(repo_root / "gen" / "foo" / "config.py", "VALUE = 1\n")
-
-    _write(
-        repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py",
-        _tracker_source(tracker_log),
-    )
-    for slug in (
-        "verifier-orchestrator",
-        "license-scanner",
-        "secret-scanner",
-        "capability-scenario-verifier",
-        "provenance-checker",
-    ):
-        module_name = slug.replace("-", "_")
-        _write(
-            repo_root / "gen" / slug / (module_name + ".py"),
-            _forbidden_source(module_name, forbidden_log),
+def _write_forbidden(repo_root, log_path):
+    for slug, module_name in FORBIDDEN:
+        d = repo_root / "gen" / slug
+        d.mkdir(parents=True, exist_ok=True)
+        src = (
+            "with open(" + repr(str(log_path)) + ", 'a', encoding='utf-8') as _f:\n"
+            "    _f.write(" + repr(slug + "\n") + ")\n"
+            "raise RuntimeError(" + repr(slug + " must not be loaded") + ")\n"
         )
-
-    _git(repo_root, "init", "-q")
-    _git(repo_root, "config", "user.email", "test@example.invalid")
-    _git(repo_root, "config", "user.name", "Test")
-    _git(repo_root, "config", "commit.gpgsign", "false")
-    _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "fixture")
+        (d / (module_name + ".py")).write_text(src, encoding="utf-8")
 
 
-def test_ac_packet_011_all_upstream_fields_come_from_verify_report(tmp_path):
+def test_ac_packet_011_fields_read_from_verify_report_only(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    logs = tmp_path / "logs"
-    logs.mkdir()
-    tracker_log = logs / "tracker.log"
-    forbidden_log = logs / "forbidden.log"
-    tracker_log.write_text("", encoding="utf-8")
-    forbidden_log.write_text("", encoding="utf-8")
+    log_path = tmp_path / "forbidden_loads.log"
 
-    _build_fixture(repo_root, tracker_log, forbidden_log)
+    _git(repo_root, "init", "-b", "main")
+    (repo_root / "README.md").write_text("fixture\n", encoding="utf-8")
 
-    packet = review_packet_builder.build_review_packet(
-        ["comp-foo", "R-FOO-001"], repo_root
-    )
+    report = _report()
+    _write_stand_in(repo_root, report)
+    _write_forbidden(repo_root, log_path)
 
-    # The stand-in check_readiness was the source.
-    tracker_calls = [l for l in tracker_log.read_text(encoding="utf-8").splitlines() if l]
-    assert len(tracker_calls) >= 1, "check_readiness was never called"
+    _git(repo_root, "add", "-A")
+    _git(repo_root, "commit", "-m", "initial")
 
-    # No live call into any of the upstream components.
-    forbidden_calls = [l for l in forbidden_log.read_text(encoding="utf-8").splitlines() if l]
-    assert forbidden_calls == [], "unexpected live calls: " + repr(forbidden_calls)
+    packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
-    # verification_results
+    # verification_results come from the VerifyReport's components map
     verification_results = field(packet, "verification_results")
-    assert "comp-foo" in verification_results
-    assert verification_results["comp-foo"] == VERIFICATION_REPORT
+    assert dict(verification_results) == {"comp-foo": _v("comp-foo")}
 
-    # compliance_flags
+    # compliance_flags come from the components' license_scan and the top-level secret_scan
     compliance_flags = field(packet, "compliance_flags")
-    license_entries = field(compliance_flags, "license_scan")
-    assert any(
-        field(e, "component_id") == "comp-foo" and field(e, "result") == LICENSE_SCAN
-        for e in license_entries
-    ), "license scan not taken from VerifyReport: " + repr(license_entries)
+    license_flags = list(field(compliance_flags, "license_scan"))
+    assert license_flags == []
 
-    secret_entries = field(compliance_flags, "secret_scan")
-    assert len(secret_entries) >= 1, "flagged top-level secret_scan not reported"
-    found_match = False
-    for e in secret_entries:
-        result = field(e, "result")
-        if result is None:
-            continue
-        if field(result, "flagged") is True and SECRET_MATCH in list(field(result, "matches")):
-            found_match = True
-    assert found_match, "secret scan not taken from VerifyReport: " + repr(secret_entries)
+    secret_flags = list(field(compliance_flags, "secret_scan"))
+    assert len(secret_flags) == 1
+    entry = secret_flags[0]
+    assert field(entry, "component_id") is None
+    assert field(entry, "result") == _flagged_s()
 
-    # provenance_hit_status
+    # provenance_hit_status is each component's `hit`
     hit_status = field(packet, "provenance_hit_status")
-    assert hit_status["comp-foo"] is True
+    assert dict(hit_status) == {"comp-foo": True}
 
-    # capability_scenarios
+    # capability_scenarios is each capability's capability_scenario_report, as read
     capability_scenarios = field(packet, "capability_scenarios")
-    assert "P-ZERO-EDIT" in capability_scenarios
-    assert capability_scenarios["P-ZERO-EDIT"] == CAPABILITY_SCENARIO_REPORT
+    assert dict(capability_scenarios) == {
+        "P-ZERO-EDIT": {"P-ZERO-EDIT": {"overall": "pass", "scenarios": []}}
+    }
+
+    # none of the four upstream modules was ever loaded
+    loaded = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
+    assert loaded == []

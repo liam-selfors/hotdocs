@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:5fd4835d61b823b9fedeb602555ed5b2ab0aff0f4b27b8b8ea50d7ce7ad5625c
+# hotdocs-criterion: sha256:69ace7d7d0ce94c9777ef9b982f832df6806b822fde5240c047ce1af19893840
 import hashlib
 import json
 from pathlib import Path
@@ -8,45 +8,109 @@ import pytest
 import provenance_checker
 
 
-PK = "sha256:" + "a" * 64
-
-
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
+
+
+H = "sha256:" + "a" * 64
+H2 = "sha256:" + "b" * 64
+S = "sha256:" + "c" * 64
+S2 = "sha256:" + "d" * 64
+D = "sha256:" + "e" * 64
+D2 = "sha256:" + "f" * 64
+PK = "sha256:" + "a" * 64
 
 
 def sha(path):
     return "sha256:" + hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def write(path, text):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+def verification_report():
+    return {
+        "component_id": "comp-foo",
+        "criteria": [],
+        "requirement_results": {},
+        "interface_drift": False,
+        "interface_drift_findings": [],
+        "mutation_score": 1.0,
+        "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
+        "assets": [],
+        "drivers": [],
+        "containment": "contained by the caller",
+        "overall": "pass",
+    }
 
 
-def plant_adapters(repo_root):
-    python_src = (
+def license_scan():
+    return {
+        "component_id": "comp-foo",
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def secret_scan():
+    return {
+        "scope": "full",
+        "gate_version": "ss@1",
+        "flagged": False,
+        "matches": [],
+        "allowed": [],
+        "digests": [],
+        "unused_allowlist_entries": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def build_repo(repo_root, with_parts=True):
+    repo_root = Path(repo_root)
+
+    py_dir = repo_root / "gen" / "kind-python"
+    py_dir.mkdir(parents=True)
+    py_provision = {
+        "ok": True,
+        "reason": "",
+        "versions": {"python": "3.12.4", "packages": PK},
+        "lockfile_sha256": None,
+        "interpreter": "/fake/python",
+    }
+    py_src = (
         "KIND = " + repr("python") + "\n"
         "\n"
         "def guidance():\n"
         "    return " + repr({"generator": "", "test_author": ""}) + "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return " + repr({
-            "ok": True,
-            "reason": "",
-            "versions": {"python": "3.12.4", "packages": PK},
-            "lockfile_sha256": None,
-            "interpreter": "/fake/python",
-        }) + "\n"
+        "    return " + repr(py_provision) + "\n"
     )
-    write(repo_root / "gen" / "kind-python" / "kind_python.py", python_src)
+    (py_dir / "kind_python.py").write_text(py_src)
 
-    write(
-        repo_root / "specs" / "architecture" / "asset-kind-fake.md",
-        "# Asset kind fake\n\nA fixed definition for the fake kind.\n",
-    )
+    arch = repo_root / "specs" / "architecture"
+    arch.mkdir(parents=True)
+    (arch / "asset-kind-fake.md").write_text("# Fake asset kind\n\nFixed text.\n")
+
+    fake_dir = repo_root / "gen" / "kind-fake"
+    fake_dir.mkdir(parents=True)
+    fake_provision = {
+        "ok": True,
+        "reason": "",
+        "versions": {"fakec": "2.0.0"},
+        "lockfile_sha256": None,
+    }
     fake_src = (
         "KIND = " + repr("fake") + "\n"
         "\n"
@@ -54,19 +118,13 @@ def plant_adapters(repo_root):
         "    return " + repr({"generator": "G.", "test_author": "T."}) + "\n"
         "\n"
         "def provision(repo_root):\n"
-        "    return " + repr({
-            "ok": True,
-            "reason": "",
-            "versions": {"fakec": "2.0.0"},
-            "lockfile_sha256": None,
-        }) + "\n"
+        "    return " + repr(fake_provision) + "\n"
     )
-    write(repo_root / "gen" / "kind-fake" / "kind_fake.py", fake_src)
+    (fake_dir / "kind_fake.py").write_text(fake_src)
 
-
-def plant_component(repo_root):
-    write(
-        repo_root / "specs" / "components" / "foo" / "component.md",
+    comp_dir = repo_root / "specs" / "components" / "foo"
+    comp_dir.mkdir(parents=True)
+    (comp_dir / "component.md").write_text(
         "---\n"
         "id: comp-foo\n"
         "title: Foo\n"
@@ -76,46 +134,41 @@ def plant_component(repo_root):
         "assets: [fake:static/a.fake]\n"
         "---\n"
         "\n"
-        "# Foo\n",
+        "# Foo\n"
     )
 
-
-def expected_assets(repo_root):
-    pa = sha(repo_root / "gen" / "kind-python" / "kind_python.py")
-    d = sha(repo_root / "specs" / "architecture" / "asset-kind-fake.md")
-    a = sha(repo_root / "gen" / "kind-fake" / "kind_fake.py")
-    p_entry = {
+    P = {
         "kind": "python",
         "path": ".",
         "definition_sha256": None,
-        "adapter_sha256": pa,
+        "adapter_sha256": sha(py_dir / "kind_python.py"),
         "versions": {"python": "3.12.4", "packages": PK},
         "lockfile_sha256": None,
     }
-    fake_entry = {
-        "kind": "fake",
-        "path": "static/a.fake",
-        "definition_sha256": d,
-        "adapter_sha256": a,
-        "versions": {"fakec": "2.0.0"},
-        "lockfile_sha256": None,
-    }
-    return [p_entry, fake_entry]
+    E = [
+        P,
+        {
+            "kind": "fake",
+            "path": "static/a.fake",
+            "definition_sha256": sha(arch / "asset-kind-fake.md"),
+            "adapter_sha256": sha(fake_dir / "kind_fake.py"),
+            "versions": {"fakec": "2.0.0"},
+            "lockfile_sha256": None,
+        },
+    ]
 
-
-def write_manifest(repo_root, spec_bundle_parts):
     manifest = {
-        "spec_bundle_hash": "H",
-        "spec_bundle_parts": spec_bundle_parts,
-        "model_pin": "claude-sonnet-5",
-        "prompt_version": "v1",
+        "spec_bundle_hash": H,
+        "spec_bundle_parts": {"spec": S, "dependency_code": D} if with_parts else None,
+        "model_pin": None,
+        "prompt_version": None,
         "retry_feedback": None,
         "generation": {
             "mode": "single",
             "generator_version": None,
             "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
+            "turns": None,
+            "tool_calls": None,
             "isolation": None,
         },
         "attempts": 1,
@@ -125,87 +178,77 @@ def write_manifest(repo_root, spec_bundle_parts):
         "provenance_hit": False,
         "generated_at": "2026-01-01T00:00:00Z",
         "verification_run_id": "foo-attempt-1",
-        "verification_report": {"criteria": []},
-        "license_scan": {},
-        "secret_scan": {},
-        "assets": expected_assets(repo_root),
+        "verification_report": verification_report(),
+        "license_scan": license_scan(),
+        "secret_scan": secret_scan(),
+        "assets": E,
         "drivers": [],
         "code_files": {},
         "depends_on": [],
+        "indirect_code": None,
+        "testing_hash": None,
     }
-    text = json.dumps(manifest, indent=2)
-    write(repo_root / "gen" / "foo" / ".provenance.json", text)
-    write(repo_root / "verification" / "foo" / ".provenance.json", text)
-
-
-def build_fixture(repo_root, spec_bundle_parts=None, with_parts=True):
-    repo_root = Path(repo_root)
-    plant_adapters(repo_root)
-    plant_component(repo_root)
-    if with_parts:
-        parts = {"spec": "S", "dependency_code": "D"} if spec_bundle_parts is None else spec_bundle_parts
-    else:
-        parts = None
-    write_manifest(repo_root, parts)
+    data = json.dumps(manifest, indent=2)
+    gen_foo = repo_root / "gen" / "foo"
+    gen_foo.mkdir(parents=True)
+    (gen_foo / ".provenance.json").write_text(data)
+    ver_foo = repo_root / "verification" / "foo"
+    ver_foo.mkdir(parents=True)
+    (ver_foo / ".provenance.json").write_text(data)
     return repo_root
 
 
-def test_dependency_code_only_differs_is_dependency_code_differs(tmp_path):
-    repo_root = build_fixture(tmp_path)
+def test_dependency_code_differs(tmp_path):
+    repo_root = build_repo(tmp_path / "repo")
     result = provenance_checker.check_provenance(
-        "comp-foo", "H2", {}, repo_root, {"spec": "S", "dependency_code": "D2"}
+        "comp-foo", H2, {}, repo_root, {"spec": S, "dependency_code": D2}
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "dependency code differs"
 
 
 @pytest.mark.parametrize(
-    "manifest_has_parts, given_parts",
+    "with_parts,parts",
     [
-        (True, {"spec": "S2", "dependency_code": "D2"}),
+        (True, {"spec": S2, "dependency_code": D2}),
         (True, None),
-        (False, {"spec": "S", "dependency_code": "D2"}),
+        (False, {"spec": S, "dependency_code": D2}),
     ],
     ids=["spec-differs", "no-parts-given", "manifest-has-no-parts"],
 )
-def test_otherwise_spec_bundle_hash_differs(tmp_path, manifest_has_parts, given_parts):
-    repo_root = build_fixture(tmp_path, with_parts=manifest_has_parts)
+def test_spec_bundle_hash_differs(tmp_path, with_parts, parts):
+    repo_root = build_repo(tmp_path / "repo", with_parts=with_parts)
     result = provenance_checker.check_provenance(
-        "comp-foo", "H2", {}, repo_root, given_parts
+        "comp-foo", H2, {}, repo_root, parts
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "spec_bundle_hash differs"
 
 
 def test_verifier_change_still_dependency_code_differs(tmp_path):
-    repo_root = build_fixture(tmp_path)
+    repo_root = build_repo(tmp_path / "repo")
     result = provenance_checker.check_provenance(
-        "comp-foo",
-        "H2",
-        {"verifier": "v@1"},
-        repo_root,
-        {"spec": "S", "dependency_code": "D2"},
+        "comp-foo", H2, {"verifier": "v@1"}, repo_root,
+        {"spec": S, "dependency_code": D2},
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "dependency code differs"
 
 
 def test_generator_change_is_spec_bundle_hash_differs(tmp_path):
-    repo_root = build_fixture(tmp_path)
+    repo_root = build_repo(tmp_path / "repo")
     result = provenance_checker.check_provenance(
-        "comp-foo",
-        "H2",
-        {"generator": "g@2"},
-        repo_root,
-        {"spec": "S", "dependency_code": "D2"},
+        "comp-foo", H2, {"generator": "g@2"}, repo_root,
+        {"spec": S, "dependency_code": D2},
     )
     assert field(result, "hit") is False
     assert field(result, "reason") == "spec_bundle_hash differs"
 
 
 def test_matching_hash_hits_despite_parts(tmp_path):
-    repo_root = build_fixture(tmp_path)
+    repo_root = build_repo(tmp_path / "repo")
     result = provenance_checker.check_provenance(
-        "comp-foo", "H", {}, repo_root, {"spec": "S", "dependency_code": "D2"}
+        "comp-foo", H, {}, repo_root, {"spec": S, "dependency_code": D2}
     )
     assert field(result, "hit") is True
+    assert field(result, "reason") is None

@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T20:14:34Z",
+  "generated_at": "2026-12-30T20:34:05Z",
   "verification_run_id": "kind-css-attempt-1",
   "verification_report": {
     "component_id": "comp-kind-css",
@@ -520,5 +520,8 @@
     "verification/kind-css/generated-test/test_ac_kcss_009.py": "sha256:45dd591c244f4ff058ca556e54ab0f80bfcc0153e5de9095cc3de3586bbda65d",
     "verification/kind-css/generated-test/test_ac_kcss_010.py": "sha256:33dc718f61193133901ae53bf24707926274cb9e7efbfdcb378c7ad6575ef3ad",
     "verification/kind-css/generated-test/test_ac_kcss_011.py": "sha256:7786a7c008afbd1beb5577e3d9d3d7da3756c64e1eaade39f1245695aed8361d"
-  }
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:5382def477dc9872de54b347500031e91ecfc849300ceafcf963ff9c0f0e2347"
 }

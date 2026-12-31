@@ -1,56 +1,48 @@
 """Verifier orchestrator: runs every verification gate against one component.
 
-Dispatches each acceptance criterion by its `kind`, runs the interface
-drift check and the mutation score, and produces one `VerificationReport`.
+Dispatches each acceptance criterion by its ``kind`` (``compiled``,
+``generated-test``, ``llm-judge``), runs the interface drift check and the
+mutation score, and produces one structured ``VerificationReport``.
 """
 
 from __future__ import annotations
 
 import ast
 import dataclasses
-import hashlib
 import importlib.util
 import inspect
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping
 from pathlib import Path
 
 GATE_VERSION = "verifier-orchestrator@5.0.0"
 DEFAULT_TEST_TIMEOUT = 300.0
 
-_CODE_KINDS = ("compiled", "generated-test")
-_USAGE = (
-    "usage: hotdocs verify-component <component-id> "
-    "[--repo-root=<dir>] [--format=json|text]"
-)
+USAGE = "usage: hotdocs verify-component <component-id> [--repo-root=<dir>] [--format=json|text]"
+
+_TESTABLE = ("compiled", "generated-test")
 _REFUSAL = (
-    "not run while test runs are not contained: {}; a test that must signal "
-    "such a PID needs a box (sandbox-exec, unshare or bwrap), or must hold "
-    "the call only as text it never runs"
+    "not run while test runs are not contained: {}; a test that must signal such a PID "
+    "needs a box (sandbox-exec, unshare or bwrap), or must hold the call only as text it never runs"
 )
 
-_AC_RE = re.compile(r"^# (AC-[A-Z0-9-]+[a-z]?)", re.M)
-_COVERS_RE = re.compile(r"Covers:[\s*`]*(?:@covers:)?([RP]-[A-Za-z0-9-]*[A-Za-z0-9])")
-_KIND_RE = re.compile(r"^Kind: *`?(compiled|generated-test|llm-judge)", re.M)
-_GHERKIN_RE = re.compile(r"^```gherkin\s*$", re.M)
+_ID_RE = re.compile(r"^#\s+(AC-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)", re.M)
+_COVERS_RE = re.compile(r"Covers:\W*([RP]-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
+_KIND_RE = re.compile(r"^\W*Kind:\s*`?([a-z-]+)", re.M)
+_GHERKIN_RE = re.compile(r"^\s*```gherkin\s*$", re.M)
 _SCREENSHOTS_RE = re.compile(r"^Screenshots:", re.M)
-_FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---", re.S)
-_DOC_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*\(")
-_PARAM_RE = re.compile(r"\s*\**\s*([A-Za-z_][A-Za-z0-9_]*)")
+_CALL_RE = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\(")
+_E_RE = re.compile(r"^E\s+(.*?)\s*$", re.M)
 
-
-def _get(obj, key, default=None):
-    """Dual dict-or-attribute access."""
-    if isinstance(obj, Mapping):
-        return obj.get(key, default)
-    return getattr(obj, key, default)
+_MISSING = object()
 
 
 @dataclasses.dataclass
@@ -78,623 +70,640 @@ class VerificationReport:
 @dataclasses.dataclass
 class _Criterion:
     id: str
-    covers: str
+    covers: str | None
     kind: str
-    file: str
-    freeform: bool
-    advisory: bool
+    rel: str
+    text: str
 
 
-# ---------------------------------------------------------------- loading
+def _get(obj, key, default=None):
+    """Dual dict-or-attribute access."""
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
 
 
 def _tool_root() -> Path:
-    here = Path(__file__).absolute()
-    return next(p.parent for p in here.parents if p.name == "gen")
+    here = Path(os.path.abspath(__file__))
+    return next(parent.parent for parent in here.parents if parent.name == "gen")
 
 
-def _root_key(repo_root: Path) -> str:
-    return hashlib.sha256(str(Path(repo_root).absolute()).encode("utf-8")).hexdigest()[:16]
+def _module_file(directory: Path, module: str) -> Path:
+    flat = directory / f"{module}.py"
+    if flat.is_file():
+        return flat
+    package = directory / module / "__init__.py"
+    return package if package.is_file() else flat
 
 
-def _module_file(directory: Path, module_name: str) -> Path:
-    package = directory / module_name / "__init__.py"
-    return package if package.is_file() else directory / f"{module_name}.py"
-
-
-def _exec_module(name: str, path: Path):
-    spec = importlib.util.spec_from_file_location(name, path)
+def _load_path(path: Path, base: str):
+    name = f"_hotdocs_vo_{base}_{uuid.uuid4().hex}"
+    locations = [str(path.parent)] if path.name == "__init__.py" else None
+    spec = importlib.util.spec_from_file_location(name, str(path), submodule_search_locations=locations)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-def _load_dependency(repo_root: Path, rel_dir: str, module_name: str):
-    directory = Path(repo_root) / rel_dir
+def _load_dep(repo_root: Path, rel: str, module: str):
+    directory = repo_root / rel
     if not directory.is_dir():
-        directory = _tool_root() / rel_dir
-    name = f"_hotdocs_vo_dep_{module_name}_{_root_key(repo_root)}"
-    return _exec_module(name, _module_file(directory, module_name))
+        directory = _tool_root() / rel
+    return _load_path(_module_file(directory, module), module)
 
 
-# ---------------------------------------------------------------- parsing
-
-
-def _frontmatter(text: str) -> dict:
-    match = _FRONTMATTER_RE.match(text)
-    body = match.group(1) if match else ""
+def _frontmatter(path: Path) -> dict:
+    lines = path.read_text(encoding="utf-8").splitlines()
     fields = {}
-    for line in body.splitlines():
-        key, sep, value = line.partition(":")
-        if sep:
-            fields[key.strip()] = value.strip()
+    if lines and lines[0].strip() == "---":
+        for line in lines[1:]:
+            if line.strip() == "---":
+                break
+            key, sep, value = line.partition(":")
+            if sep:
+                fields[key.strip()] = value.strip()
     return fields
 
 
-def _read_criteria(acceptance_dir: Path, slug: str) -> list:
+def _read_criteria(comp_dir: Path, slug: str) -> list:
     criteria = []
-    for path in sorted(acceptance_dir.glob("*.md")):
+    for path in sorted((comp_dir / "acceptance").glob("*.md")):
         text = path.read_text(encoding="utf-8")
-        heading = _AC_RE.search(text)
-        if heading is None:
-            continue
+        heading = _ID_RE.search(text)
         covers = _COVERS_RE.search(text)
-        kind_match = _KIND_RE.search(text, covers.end())
-        kind = kind_match.group(1) if kind_match else "compiled"
-        criteria.append(_Criterion(
-            id=heading.group(1),
-            covers=covers.group(1),
-            kind=kind,
-            file=f"specs/components/{slug}/acceptance/{path.name}",
-            freeform=_GHERKIN_RE.search(text) is None,
-            advisory=kind == "llm-judge" and _SCREENSHOTS_RE.search(text) is not None,
-        ))
+        kind = _KIND_RE.search(text, covers.end() if covers else 0)
+        criteria.append(
+            _Criterion(
+                id=heading.group(1),
+                covers=covers.group(1) if covers else None,
+                kind=kind.group(1) if kind else "compiled",
+                rel=f"specs/components/{slug}/acceptance/{path.name}",
+                text=text,
+            )
+        )
     return criteria
+
+
+def _requirement_ids(comp_dir: Path) -> list:
+    return [path.stem for path in sorted((comp_dir / "requirements").glob("*.md"))]
 
 
 # ---------------------------------------------------------------- drift
 
 
-def _param_names(text: str, start: int) -> list:
+def _params(text: str, start: int) -> list:
+    parts = []
+    current = []
     depth = 0
     quote = None
-    current = ""
-    parts = []
     for ch in text[start:]:
-        if quote is not None:
+        if quote:
+            current.append(ch)
             if ch == quote:
                 quote = None
             continue
         if ch in "\"'":
             quote = ch
-            continue
-        if ch in "([{":
+        elif ch in "([{":
             depth += 1
         elif ch in ")]}":
             if depth == 0:
                 break
             depth -= 1
         elif ch == "," and depth == 0:
-            parts.append(current)
-            current = ""
+            parts.append("".join(current))
+            current = []
             continue
-        current += ch
-    parts.append(current)
+        current.append(ch)
+    parts.append("".join(current))
     names = []
     for part in parts:
-        match = _PARAM_RE.match(part)
-        if match:
-            names.append(match.group(1))
+        part = part.strip()
+        if part in ("", "*", "/"):
+            continue
+        names.append(re.split(r"[:=]", part.lstrip("*"), maxsplit=1)[0].strip())
     return names
 
 
-def _block_callables(lines: list) -> list:
+def _callables_in(lines: list) -> list:
     text = "\n".join(lines)
     found = []
-    offset = 0
+    pos = 0
     for line in lines:
-        match = _DOC_RE.match(line)
+        match = _CALL_RE.match(line)
         if match:
-            found.append((match.group(0)[:-1], _param_names(text, offset + match.end())))
-        offset += len(line) + 1
+            found.append((match.group(1), _params(text, pos + match.end())))
+        pos += len(line) + 1
     return found
 
 
-def _documented_callables(text: str) -> list:
-    callables = []
-    in_fence = False
-    block = None
+def _bare_block_callables(text: str) -> list:
+    found = []
+    in_block = False
+    bare = False
+    lines = []
     for line in text.splitlines():
-        if line.startswith("```"):
-            if in_fence:
-                if block is not None:
-                    callables.extend(_block_callables(block))
-                in_fence = False
-                block = None
-            else:
-                in_fence = True
-                block = [] if line.strip() == "```" else None
-        elif block is not None:
-            block.append(line)
-    return callables
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            if in_block and bare:
+                found.extend(_callables_in(lines))
+            if not in_block:
+                bare = stripped == "```"
+                lines = []
+            in_block = not in_block
+            continue
+        lines.append(line)
+    return found
 
 
-def _resolve(module, dotted: str):
-    obj = module
-    for part in dotted.split("."):
-        obj = getattr(obj, part)
-    return obj
+def _documented_callables(interface_dir: Path) -> list:
+    found = []
+    for name in ("library.md", "cli.md"):
+        path = interface_dir / name
+        if path.is_file():
+            found.extend(_bare_block_callables(path.read_text(encoding="utf-8")))
+    return found
 
 
-def _drift(repo_root: Path, code_dir: Path, module_name: str, interface_dir: Path) -> list:
-    path = _module_file(code_dir, module_name)
-    rel = path.relative_to(repo_root).as_posix()
+def _drift(interface_dir: Path, code_dir: Path, module: str, repo_root: Path) -> list:
+    path = _module_file(code_dir, module)
+    rel = Path(os.path.relpath(path, repo_root)).as_posix()
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
     try:
-        module = _exec_module(f"_hotdocs_vo_code_{module_name}_{_root_key(repo_root)}", path)
+        loaded = _load_path(path, module)
     except Exception as exc:
         return [f"{rel} could not be loaded: {type(exc).__name__}"]
+    finally:
+        sys.dont_write_bytecode = previous
     findings = []
-    for doc in ("library.md", "cli.md"):
-        doc_path = interface_dir / doc
-        text = doc_path.read_text(encoding="utf-8") if doc_path.is_file() else ""
-        for name, params in _documented_callables(text):
-            documented = f"{name}({', '.join(params)}) is documented, but"
+    for name, params in _documented_callables(interface_dir):
+        documented = f"{name}({', '.join(params)})"
+        obj = loaded
+        for part in name.split("."):
+            obj = getattr(obj, part, _MISSING)
+            if obj is _MISSING:
+                break
+        if obj is _MISSING:
+            finding = f"{documented} is documented, but {rel} does not define it"
+        else:
             try:
-                obj = _resolve(module, name)
-            except AttributeError:
-                finding = f"{documented} {rel} does not define it"
+                generated = list(inspect.signature(obj).parameters)
+            except Exception:
+                finding = f"{documented} is documented, but {name} in {rel} has no readable signature"
             else:
-                try:
-                    generated = list(inspect.signature(obj).parameters)
-                except Exception:
-                    finding = f"{documented} {name} in {rel} has no readable signature"
-                else:
-                    if generated == params:
-                        continue
-                    finding = f"{documented} {rel} defines {name}({', '.join(generated)})"
-            if finding not in findings:
-                findings.append(finding)
+                if generated == params:
+                    continue
+                finding = f"{documented} is documented, but {rel} defines {name}({', '.join(generated)})"
+        if finding not in findings:
+            findings.append(finding)
     return findings
 
 
-# ---------------------------------------------------------------- results
+# ---------------------------------------------------------------- failure details
 
 
-def _failed(origin: str, message: str, expected=None, actual=None) -> dict:
-    return {
-        "result": "fail",
-        "failure_detail": {"message": message, "expected": expected, "actual": actual},
-        "failure_origin": origin,
-    }
-
-
-def _literal(node):
-    try:
-        return ast.literal_eval(node)
-    except Exception:
-        return None
-
-
-def _compared(text: str):
-    """(expected, actual) from the first `assert` line pytest rendered."""
-    for line in text.splitlines():
-        stripped = line.strip().removeprefix("AssertionError: ")
-        if stripped.startswith("assert "):
+def _compared(body: str):
+    for op, containment in ((" == ", False), (" in ", True)):
+        start = 0
+        index = body.find(op, start)
+        while index >= 0:
             try:
-                node = ast.parse(stripped[len("assert "):], mode="eval").body
-            except SyntaxError:
-                return None, None
-            if not (isinstance(node, ast.Compare) and len(node.ops) == 1):
-                return None, None
-            left = _literal(node.left)
-            right = _literal(node.comparators[0])
-            if isinstance(node.ops[0], ast.In):
-                return left, right
-            return right, left
-    return None, None
+                left = ast.literal_eval(body[:index])
+                right = ast.literal_eval(body[index + len(op):])
+            except Exception:
+                start = index + 1
+                index = body.find(op, start)
+                continue
+            return (left, right) if containment else (right, left)
+    return None
 
 
-def _junit_cases(xml_path: Path) -> list:
-    if not xml_path.is_file():
-        return []
-    cases = []
-    for case in ET.parse(xml_path).iter("testcase"):
-        bad = [child for child in case if child.tag in ("failure", "error", "skipped")]
-        message = bad[0].get("message", "") if bad else ""
-        cases.append((case.get("name", "").split("[")[0], bool(bad), message))
-    return cases
+def _detail_from_output(output: str) -> dict:
+    lines = _E_RE.findall(output)
+    message = lines[0] if lines else "test failed"
+    if message.startswith("AssertionError: "):
+        message = message[len("AssertionError: "):]
+    expected = actual = None
+    for line in lines:
+        if line.startswith("assert "):
+            pair = _compared(line[len("assert "):])
+            if pair is not None:
+                expected, actual = pair
+                break
+    return {"message": message, "expected": expected, "actual": actual}
 
 
-def _test_names(path: Path) -> set:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+def _fail(entry: dict, origin: str, message, expected=None, actual=None) -> None:
+    entry["result"] = "fail"
+    entry["failure_detail"] = {"message": message, "expected": expected, "actual": actual}
+    entry["failure_origin"] = origin
+
+
+def _judge_outcome(outcome):
+    if isinstance(outcome, dict):
+        value = outcome.get("result", outcome.get("verdict"))
+        rationale = outcome.get("rationale")
+    else:
+        value, rationale = outcome, None
+    result = "pass" if str(value).lower() in ("pass", "true") else "fail"
+    return result, rationale
 
 
 # ---------------------------------------------------------------- verification
 
 
 class _Verification:
-    def __init__(self, component_id, repo_root, judge, test_author):
+    def __init__(self, component_id, repo_root, judge, test_author, mutate):
         self.component_id = component_id
-        self.repo_root = Path(repo_root)
+        self.repo_root = repo_root
         self.judge = judge
         self.test_author = test_author
+        self.mutate = mutate
         self.slug = component_id.removeprefix("comp-")
-        self.module_name = self.slug.replace("-", "_")
-        self.comp_dir = self.repo_root / "specs" / "components" / self.slug
-        self._deps = {}
-        self.interpreter = sys.executable
-        self.pytest_args = []
-        self.plugin_path = []
-        self.extra_env = {}
-        self.prefix = []
-        self.contained_env = {}
-        self.check_signals = False
-        self.code_files = []
-        self.code_dir = self.repo_root / "gen" / self.slug
-        self.env_ok = True
-        self.env_failure = None
-        self.asset_paths = []
-        self.driver_names = []
-        self.passing = []
-        self._compile_outputs = None
-        self._sealed_runs = {}
+        self.module = self.slug.replace("-", "_")
+        self.comp_dir = repo_root / "specs" / "components" / self.slug
+        self.criteria = _read_criteria(self.comp_dir, self.slug)
+        self.entries = [
+            {"id": c.id, "covers": c.covers, "kind": c.kind, "result": None} for c in self.criteria
+        ]
+        self.modules = {}
+        self.code_dir = None
+        self.env = None
+        self.cont = None
+        self.tmp = None
+        self._compiled = None
+        self.test_paths = []
+        self.assets = []
+        self.drivers = []
+        self.containment = None
+        self.mutation_score = None
+        self.mutation_error = None
+        self.mutation_threshold = None
+        self.mutation_mutants = None
+        self.mutation_killed = None
+        self.mutation_survivors = []
 
-    def dep(self, slug, rel_dir):
-        if slug not in self._deps:
-            self._deps[slug] = _load_dependency(self.repo_root, rel_dir, slug.replace("-", "_"))
-        return self._deps[slug]
+    # -- dependencies
+
+    def dep(self, rel: str, module: str):
+        key = (str(self.repo_root), module)
+        if key not in self.modules:
+            self.modules[key] = _load_dep(self.repo_root, rel, module)
+        return self.modules[key]
 
     def run_env(self):
-        return self.dep("run-environment", "gen/run-environment")
+        return self.dep("gen/run-environment", "run_environment")
 
-    # -- one pytest run
+    def test_supply(self):
+        return self.dep("gen/test-supply", "test_supply")
 
-    def run_pytest(self, test_file: Path) -> dict:
+    # -- running
+
+    def run(self, cmd: list, env: dict):
+        runenv = self.run_env()
+        token = secrets.token_hex(16)
+        inherited = env.get("HOTDOCS_RUNS")
+        env["HOTDOCS_RUNS"] = f"{inherited}:{token}" if inherited else token
         timeout = DEFAULT_TEST_TIMEOUT
-        run_env = self.run_env()
-        with tempfile.TemporaryDirectory() as tmp:
-            xml_path = Path(tmp) / "junit.xml"
-            out_path = Path(tmp) / "output.txt"
-            env = dict(os.environ)
-            env.update(self.extra_env)
-            env["PYTHONPATH"] = os.pathsep.join([str(self.code_dir.absolute()), *self.plugin_path])
-            token = secrets.token_hex(16)
-            inherited = os.environ.get("HOTDOCS_RUNS")
-            env["HOTDOCS_RUNS"] = f"{inherited}:{token}" if inherited else token
-            env.update(self.contained_env)
-            command = [
-                *self.prefix, self.interpreter, "-m", "pytest", str(test_file),
-                *self.pytest_args, f"--junitxml={xml_path}",
-            ]
-            timed_out = False
-            with open(out_path, "w", encoding="utf-8") as out:
-                proc = subprocess.Popen(
-                    command, cwd=str(self.repo_root), env=env, stdout=out,
-                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                    start_new_session=True,
-                )
-                try:
-                    try:
-                        proc.wait(timeout=timeout)
-                    except subprocess.TimeoutExpired:
-                        timed_out = True
-                finally:
-                    if proc.poll() is None:
-                        run_env.kill_tree(proc.pid)
-                    run_env.end_marked(token, proc.pid)
-                    proc.wait()
-            output = out_path.read_text(encoding="utf-8", errors="replace")
-            cases = _junit_cases(xml_path)
-        if timed_out:
-            fallback = f"test run timed out after {timeout} seconds"
-        else:
-            fallback = f"pytest exited with code {proc.returncode}"
-        return {
-            "passed": not timed_out and proc.returncode == 0,
-            "timed_out": timed_out,
-            "fallback": fallback,
-            "output": output,
-            "cases": cases,
-        }
-
-    @staticmethod
-    def detail(run: dict, accept) -> tuple:
-        if not run["timed_out"]:
-            for name, failed, message in run["cases"]:
-                if failed and accept(name):
-                    return message, message.splitlines()[0].removeprefix("AssertionError: ") if message else run["fallback"]
-        return "", run["fallback"]
-
-    # -- unsealed criteria
-
-    def run_criterion(self, criterion: _Criterion, test_file: Path) -> dict:
-        if self.check_signals:
-            findings = self.run_env().unsafe_signals([*self.code_files, test_file.resolve()])
-            if findings:
-                return _failed("environment", _REFUSAL.format(findings[0]))
-        run = self.run_pytest(test_file)
-        if run["passed"]:
-            return {"result": "pass"}
-        full, message = self.detail(run, lambda name: True)
-        expected, actual = _compared(full)
-        origin = "implementation"
-        if criterion.kind == "generated-test" and "DriverMisuse: " in run["output"]:
-            self.dep("test-supply", "gen/test-supply").discard(
-                self.component_id, criterion.id, self.repo_root)
-            origin = "test"
-        return _failed(origin, message, expected, actual)
-
-    def compiled(self, criterion: _Criterion, entry: dict) -> None:
-        if self._compile_outputs is None:
-            compiler = self.dep("criterion-compiler", "pipeline/criterion-compiler")
-            report = compiler.compile(self.component_id, self.repo_root)
-            self._compile_outputs = {_get(o, "criterion_id"): o for o in _get(report, "outputs")}
-        output = self._compile_outputs.get(criterion.id)
-        if _get(output, "status") != "compiled":
-            message = _get(output, "message") or f"criterion-compiler did not compile {criterion.id}"
-            entry.update(_failed("test", message))
-            return
-        test_file = (self.repo_root / _get(output, "file")).absolute()
-        entry.update(self.run_criterion(criterion, test_file))
-
-    def generated(self, criterion: _Criterion, entry: dict, index: int) -> None:
-        supplied = self.dep("test-supply", "gen/test-supply").supply(
-            self.component_id, criterion.id, self.repo_root,
-            test_author=self.test_author, interpreter=self.interpreter,
-            assets=self.asset_paths, drivers=self.driver_names,
+        timed_out = False
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(self.repo_root),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
         )
-        if _get(supplied, "authored"):
-            entry["test_authoring"] = _get(supplied, "test_authoring")
-        if _get(supplied, "failure_origin") == "test":
-            entry.update(_failed("test", _get(supplied, "failure_message")))
-            return
-        test_file = (self.repo_root / _get(supplied, "path")).absolute()
-        outcome = self.run_criterion(criterion, test_file)
-        entry.update(outcome)
-        if outcome["result"] == "pass":
-            self.passing.append((index, str(test_file)))
+        try:
+            try:
+                output, _ = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                runenv.kill_tree(proc.pid)
+                runenv.end_marked(token, proc.pid)
+                output, _ = proc.communicate()
+        finally:
+            if proc.poll() is None:
+                runenv.kill_tree(proc.pid)
+            runenv.end_marked(token, proc.pid)
+        return proc.returncode, output.decode("utf-8", "replace"), (timeout if timed_out else None)
 
-    # -- sealed criteria
+    def fail_exception(self, i: int, exc: Exception) -> None:
+        _fail(self.entries[i], "environment", f"{self.criteria[i].rel}: {type(exc).__name__}: {exc}")
 
-    def sealed_criterion(self, criterion: _Criterion, entry: dict, files: list) -> None:
-        target = "test_" + criterion.id.lower().replace("-", "_")
+    def discard(self, i: int) -> None:
+        self.test_supply().discard(self.component_id, self.criteria[i].id, self.repo_root)
 
-        def matches(name):
-            return name == target or name.startswith(target + "_")
+    # -- unsealed
 
-        matched = [f for f in files if any(matches(n) for n in _test_names(f))]
-        if not matched:
-            entry.update(_failed("implementation", "no characterization test"))
-            return
-        for path in matched:
-            if path not in self._sealed_runs:
-                self._sealed_runs[path] = self.run_pytest(path.absolute())
-            run = self._sealed_runs[path]
-            cases = [failed for name, failed, _ in run["cases"] if matches(name)]
-            if not cases or any(cases):
-                full, message = self.detail(run, matches)
-                expected, actual = _compared(full)
-                entry.update(_failed("implementation", message, expected, actual))
+    def compiled_outputs(self) -> dict:
+        if self._compiled is None:
+            try:
+                compiler = self.dep("pipeline/criterion-compiler", "criterion_compiler")
+                self.tmp = tempfile.mkdtemp()
+                report = compiler.compile(self.component_id, self.repo_root, out_dir=Path(self.tmp))
+                self._compiled = {_get(o, "criterion_id"): o for o in _get(report, "outputs")}
+            except Exception as exc:
+                self._compiled = exc
+        if isinstance(self._compiled, Exception):
+            raise self._compiled
+        return self._compiled
+
+    def run_criterion(self, i: int, path: str) -> None:
+        criterion = self.criteria[i]
+        entry = self.entries[i]
+        if not _get(self.cont, "contained"):
+            code_files = sorted(p.resolve() for p in self.code_dir.rglob("*.py"))
+            found = self.run_env().unsafe_signals(code_files + [Path(path).resolve()])
+            if found:
+                _fail(entry, "environment", _REFUSAL.format(found[0]))
                 return
+        env = dict(os.environ)
+        env.update(self.env.env_for(self.code_dir))
+        env["PYTHONPATH"] = os.pathsep.join([str(self.code_dir), str(_get(self.env, "plugin_dir"))])
+        env["HOTDOCS_CONTAINED"] = "1"
+        cmd = list(self.cont.prefix()) + [
+            _get(self.env, "interpreter"), "-m", "pytest", *self.env.pytest_args(), path,
+        ]
+        code, output, timeout = self.run(cmd, env)
+        if code == 0 and timeout is None:
+            entry["result"] = "pass"
+            return
+        if timeout is not None:
+            detail = {"message": f"timed out after {timeout} seconds", "expected": None, "actual": None}
+        else:
+            detail = _detail_from_output(output)
+        origin = "implementation"
+        if "DriverMisuse: " in output:
+            origin = "test"
+        _fail(entry, origin, detail["message"], detail["expected"], detail["actual"])
+        if origin == "test" and criterion.kind == "generated-test":
+            self.discard(i)
+
+    def handle(self, i: int) -> None:
+        criterion = self.criteria[i]
+        entry = self.entries[i]
+        if criterion.kind == "compiled":
+            output = self.compiled_outputs()[criterion.id]
+            if _get(output, "status") != "compiled":
+                _fail(entry, "implementation", _get(output, "message"))
+                return
+            path = str(self.repo_root / _get(output, "file"))
+        else:
+            supplied = self.test_supply().supply(
+                self.component_id,
+                criterion.id,
+                self.repo_root,
+                test_author=self.test_author,
+                interpreter=_get(self.env, "interpreter"),
+                assets=[_get(a, "path") for a in self.assets[1:]],
+                drivers=list(self.env.driver_fixtures()),
+            )
+            authoring = _get(supplied, "test_authoring")
+            if authoring is not None:
+                entry["test_authoring"] = authoring
+            if _get(supplied, "failure_origin") == "test":
+                _fail(entry, "test", _get(supplied, "failure_message"))
+                return
+            path = str(_get(supplied, "path"))
+            self.test_paths.append((i, path))
+        self.run_criterion(i, path)
+
+    def score(self) -> None:
+        passing = [(i, p) for i, p in self.test_paths if self.entries[i]["result"] == "pass"]
+        scorer = self.dep("gen/mutation-scorer", "mutation_scorer")
+        result = scorer.score(self.component_id, self.repo_root, [p for _, p in passing], self.env)
+        faulty = list(_get(result, "faulty_tests") or [])
+        outputs = _get(result, "faulty_output") or {}
+        for i, path in passing:
+            if path in faulty:
+                try:
+                    _fail(
+                        self.entries[i], "test",
+                        "test fails in the mutation sandbox: " + str(outputs.get(path, "")),
+                    )
+                    self.discard(i)
+                except Exception as exc:
+                    self.fail_exception(i, exc)
+        freeform = any(
+            c.kind == "generated-test" and not _GHERKIN_RE.search(c.text) for c in self.criteria
+        )
+        self.mutation_score = _get(result, "mutation_score")
+        self.mutation_error = _get(result, "mutation_error")
+        self.mutation_survivors = list(_get(result, "survivors") or [])
+        if self.mutation_score is not None:
+            self.mutation_threshold = 0.9 if freeform else 0.8
+            self.mutation_mutants = _get(result, "mutants")
+            self.mutation_killed = _get(result, "killed")
+
+    def unsealed(self) -> None:
+        self.code_dir = self.repo_root / "gen" / self.slug
+        runenv = self.run_env()
+        env = runenv.prepare(self.component_id, self.repo_root)
+        ok = _get(env, "ok")
+        self.env = env
+        self.assets = list(_get(env, "assets") or [])
+        self.drivers = list(_get(env, "drivers") or [])
+        try:
+            testable = [i for i, c in enumerate(self.criteria) if c.kind in _TESTABLE]
+            if testable:
+                self.cont = runenv.containment()
+                self.containment = _get(self.cont, "note")
+            if not ok:
+                for i in testable:
+                    _fail(self.entries[i], "environment", _get(env, "failure_message"))
+                return
+            for i in testable:
+                try:
+                    self.handle(i)
+                except Exception as exc:
+                    self.fail_exception(i, exc)
+            if self.mutate:
+                self.score()
+        finally:
+            if ok:
+                env.close()
+            if self.tmp is not None:
+                shutil.rmtree(self.tmp, ignore_errors=True)
+
+    # -- sealed
+
+    def sealed_cases(self, code_dir: Path):
+        files = sorted(str(p) for p in (self.repo_root / "verification" / self.slug).glob("test_*.py"))
+        if not files:
+            return None, []
+        with tempfile.TemporaryDirectory() as tmp:
+            xml_path = Path(tmp) / "report.xml"
+            env = dict(os.environ)
+            env["PYTHONPATH"] = str(code_dir)
+            _, _, timeout = self.run(
+                [sys.executable, "-m", "pytest", *files, f"--junitxml={xml_path}"], env
+            )
+            if timeout is not None:
+                return timeout, []
+            cases = []
+            for case in ET.parse(str(xml_path)).getroot().iter("testcase"):
+                bad = case.find("failure")
+                if bad is None:
+                    bad = case.find("error")
+                failure = None if bad is None else (bad.text or "")
+                cases.append((case.get("name", "").split("[")[0], failure))
+        return None, cases
+
+    def sealed_result(self, i: int, timeout, cases: list) -> None:
+        entry = self.entries[i]
+        if timeout is not None:
+            _fail(entry, "implementation", f"timed out after {timeout} seconds")
+            return
+        prefix = "test_" + self.criteria[i].id.lower().replace("-", "_")
+        matching = [f for name, f in cases if name == prefix or name.startswith(prefix + "_")]
+        if not matching:
+            _fail(entry, "test", "no characterization test")
+            return
+        failures = [f for f in matching if f is not None]
+        if failures:
+            detail = _detail_from_output(failures[0])
+            _fail(entry, "implementation", detail["message"], detail["expected"], detail["actual"])
+            return
         entry["result"] = "pass"
+
+    def sealed(self, code_dir: Path) -> None:
+        testable = [i for i, c in enumerate(self.criteria) if c.kind in _TESTABLE]
+        if not testable:
+            return
+        try:
+            outcome = self.sealed_cases(code_dir)
+        except Exception as exc:
+            outcome = exc
+        for i in testable:
+            try:
+                if isinstance(outcome, Exception):
+                    raise outcome
+                self.sealed_result(i, *outcome)
+            except Exception as exc:
+                self.fail_exception(i, exc)
 
     # -- judging
 
-    def judged(self, criterion: _Criterion) -> dict:
-        if self.judge is None:
-            return {"result": "skipped", "rationale": None}
-        assembler = self.dep("spec-bundle-assembler", "gen/spec-bundle-assembler")
-        bundle = assembler.assemble_criterion(self.component_id, criterion.id, self.repo_root)
-        outcome = self.judge(bundle)
-        value = _get(outcome, "result")
-        if value is None:
-            value = _get(outcome, "verdict")
-        if value is None:
-            value = outcome
-        return {"result": "pass" if value in (True, "pass") else "fail",
-                "rationale": _get(outcome, "rationale")}
+    def judge_all(self) -> None:
+        for criterion, entry in zip(self.criteria, self.entries):
+            if criterion.kind != "llm-judge":
+                continue
+            if self.judge is None:
+                entry["result"] = "skipped"
+                entry["rationale"] = None
+                continue
+            assembler = self.dep("gen/spec-bundle-assembler", "spec_bundle_assembler")
+            bundle = assembler.assemble_criterion(self.component_id, criterion.id, self.repo_root)
+            entry["result"], entry["rationale"] = _judge_outcome(self.judge(bundle))
 
-    def handle_code(self, criterion: _Criterion, index: int, handler) -> dict:
-        entry = {}
-        try:
-            handler(criterion, entry, index)
-        except Exception as exc:
-            entry.update(_failed(
-                "environment", f"{criterion.file}: {type(exc).__name__}: {exc}"))
-        return entry
 
-    # -- the whole verification
+def verify(component_id: str, repo_root: Path, judge=None, test_author=None, *, mutate: bool = True) -> VerificationReport:
+    repo_root = Path(os.path.abspath(repo_root))
+    v = _Verification(component_id, repo_root, judge, test_author, mutate)
+    frontmatter = _frontmatter(v.comp_dir / "component.md")
+    source_path = frontmatter.get("source_path") if frontmatter.get("sealed") == "true" else None
+    interface_dir = v.comp_dir / "interface"
 
-    def run(self) -> VerificationReport:
-        fields = _frontmatter((self.comp_dir / "component.md").read_text(encoding="utf-8"))
-        criteria = _read_criteria(self.comp_dir / "acceptance", self.slug)
-        entries = [{} for _ in criteria]
-        if fields.get("sealed") == "true":
-            parts = self.run_sealed(criteria, entries, fields.get("source_path"))
-        else:
-            parts = self.run_unsealed(criteria, entries)
-        findings, mutation, assets, drivers, note = parts
-        score, error, threshold, mutants, killed, survivors = mutation
-
-        report_criteria = []
-        for criterion, entry in zip(criteria, entries):
-            report_criteria.append({
-                "id": criterion.id, "covers": criterion.covers, "kind": criterion.kind, **entry,
-            })
-
-        requirement_results = {}
-        for path in sorted((self.comp_dir / "requirements").glob("R-*.md")):
-            results = [c["result"] for c in report_criteria if c["covers"] == path.stem]
-            requirement_results[path.stem] = "pass" if all(r == "pass" for r in results) else "fail"
-
-        failed = any(c["result"] == "fail" and not criterion.advisory
-                     for criterion, c in zip(criteria, report_criteria))
-        mutation_failed = error is not None or (score is not None and score < threshold)
-        overall = "fail" if failed or findings or mutation_failed else "pass"
-        return VerificationReport(
-            component_id=self.component_id,
-            criteria=report_criteria,
-            requirement_results=requirement_results,
-            interface_drift=bool(findings),
-            interface_drift_findings=findings,
-            mutation_score=score,
-            mutation_error=error,
-            mutation_threshold=threshold,
-            mutation_mutants=mutants,
-            mutation_killed=killed,
-            mutation_survivors=survivors,
-            assets=assets,
-            drivers=drivers,
-            containment=note,
-            overall=overall,
-        )
-
-    def judge_all(self, criteria: list, entries: list) -> None:
-        for index, criterion in enumerate(criteria):
-            if criterion.kind == "llm-judge":
-                entries[index].update(self.judged(criterion))
-
-    def run_sealed(self, criteria: list, entries: list, source_path: str):
-        self.code_dir = self.repo_root / source_path
-        if self.code_dir.is_dir():
-            findings = _drift(self.repo_root, self.code_dir, self.module_name,
-                              self.comp_dir / "interface")
+    if source_path:
+        code_dir = repo_root / source_path
+        if code_dir.is_dir():
+            findings = _drift(interface_dir, code_dir, v.module, repo_root)
         else:
             findings = [f"{source_path} does not exist"]
-        files = sorted((self.repo_root / "verification" / self.slug).glob("test_*.py"))
-        for index, criterion in enumerate(criteria):
-            if criterion.kind in _CODE_KINDS:
-                entries[index] = self.handle_code(
-                    criterion, index, lambda c, e, i: self.sealed_criterion(c, e, files))
-        self.judge_all(criteria, entries)
-        return findings, (None, None, None, None, None, []), [], [], None
+        v.sealed(code_dir)
+    else:
+        findings = _drift(interface_dir, repo_root / "gen" / v.slug, v.module, repo_root)
+        v.unsealed()
 
-    def run_unsealed(self, criteria: list, entries: list):
-        run_env = self.run_env()
-        env = run_env.prepare(self.component_id, self.repo_root)
-        try:
-            return self.run_prepared(criteria, entries, run_env, env)
-        finally:
-            _get(env, "close")()
+    v.judge_all()
 
-    def run_prepared(self, criteria: list, entries: list, run_env, env):
-        findings = _drift(self.repo_root, self.code_dir, self.module_name,
-                          self.comp_dir / "interface")
-        code = [c for c in criteria if c.kind in _CODE_KINDS]
-        note = None
-        if code:
-            containment = run_env.containment()
-            note = _get(containment, "note")
-            self.prefix = list(_get(containment, "prefix")())
-            self.contained_env = {"HOTDOCS_CONTAINED": "1"}
-            if not _get(containment, "contained"):
-                self.check_signals = True
-                self.code_files = sorted(p.resolve() for p in self.code_dir.rglob("*.py"))
-        self.env_ok = bool(_get(env, "ok"))
-        if self.env_ok:
-            self.interpreter = _get(env, "interpreter")
-            self.pytest_args = list(_get(env, "pytest_args")())
-            self.plugin_path = [str(_get(env, "plugin_dir"))]
-            self.extra_env = dict(_get(env, "env_for")(self.code_dir.absolute()))
-            self.asset_paths = [_get(a, "path") for a in list(_get(env, "assets"))[1:]]
-            self.driver_names = list(_get(env, "driver_fixtures")())
+    requirement_results = {}
+    for rid in _requirement_ids(v.comp_dir):
+        covering = [e for e in v.entries if e["covers"] == rid]
+        requirement_results[rid] = "pass" if all(e["result"] == "pass" for e in covering) else "fail"
 
-        for index, criterion in enumerate(criteria):
-            if criterion.kind not in _CODE_KINDS:
-                continue
-            if not self.env_ok:
-                entries[index] = _failed("environment", _get(env, "failure_message"))
-            elif criterion.kind == "compiled":
-                entries[index] = self.handle_code(
-                    criterion, index, lambda c, e, i: self.compiled(c, e))
-            else:
-                entries[index] = self.handle_code(criterion, index, self.generated)
+    if mutate:
+        criteria_failed = any(
+            e["result"] == "fail"
+            and not (c.kind == "llm-judge" and _SCREENSHOTS_RE.search(c.text))
+            for c, e in zip(v.criteria, v.entries)
+        )
+    else:
+        criteria_failed = any(e["result"] == "fail" for e in v.entries)
 
-        self.judge_all(criteria, entries)
+    failed = (
+        criteria_failed
+        or bool(findings)
+        or v.mutation_error is not None
+        or (v.mutation_score is not None and v.mutation_score < v.mutation_threshold)
+    )
 
-        mutation = (None, None, None, None, None, [])
-        if self.env_ok:
-            mutation = self.mutation(criteria, entries, env)
-        return findings, mutation, list(_get(env, "assets")), list(_get(env, "drivers")), note
-
-    def mutation(self, criteria: list, entries: list, env):
-        tests = [path for _, path in self.passing]
-        index_of = {path: index for index, path in self.passing}
-        scorer = self.dep("mutation-scorer", "gen/mutation-scorer")
-        result = scorer.score(self.component_id, self.repo_root, tests, env)
-        faulty_output = _get(result, "faulty_output")
-        for path in _get(result, "faulty_tests"):
-            index = index_of[path]
-            criterion = criteria[index]
-            entry = entries[index]
-            entry.update(_failed(
-                "test", f"test fails in the mutation sandbox: {faulty_output[path]}"))
-            try:
-                self.dep("test-supply", "gen/test-supply").discard(
-                    self.component_id, criterion.id, self.repo_root)
-            except Exception as exc:
-                entry.update(_failed(
-                    "environment", f"{criterion.file}: {type(exc).__name__}: {exc}"))
-        score = _get(result, "mutation_score")
-        error = _get(result, "mutation_error")
-        survivors = list(_get(result, "survivors"))
-        if score is None:
-            return score, error, None, None, None, survivors
-        threshold = 0.9 if any(c.kind == "generated-test" and c.freeform for c in criteria) else 0.8
-        return score, error, threshold, _get(result, "mutants"), _get(result, "killed"), survivors
-
-
-def verify(component_id: str, repo_root: Path, judge=None, test_author=None) -> VerificationReport:
-    return _Verification(component_id, repo_root, judge, test_author).run()
+    return VerificationReport(
+        component_id=component_id,
+        criteria=v.entries,
+        requirement_results=requirement_results,
+        interface_drift=bool(findings),
+        interface_drift_findings=findings,
+        mutation_score=v.mutation_score,
+        mutation_error=v.mutation_error,
+        mutation_threshold=v.mutation_threshold,
+        mutation_mutants=v.mutation_mutants,
+        mutation_killed=v.mutation_killed,
+        mutation_survivors=v.mutation_survivors,
+        assets=v.assets,
+        drivers=v.drivers,
+        containment=v.containment,
+        overall="fail" if failed else "pass",
+    )
 
 
 # ---------------------------------------------------------------- CLI
 
 
-def _usage_error(cause: str) -> int:
+def _usage(cause: str) -> int:
     print(f"usage error: {cause}", file=sys.stderr)
-    print(_USAGE, file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 2
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    values = {"--repo-root": ".", "--format": "text"}
     component_id = None
+    options = {"--repo-root": ".", "--format": "text"}
     i = 0
     while i < len(args):
-        arg = args[i]
-        flag, eq, value = arg.partition("=")
-        if flag in values and eq:
-            values[flag] = value
-        elif arg in values:
-            if i + 1 == len(args):
-                return _usage_error(f"{arg} needs a value")
-            i += 1
-            values[arg] = args[i]
-        elif component_id is None and not arg.startswith("-"):
-            component_id = arg
+        token = args[i]
+        name, eq, value = token.partition("=")
+        if name in options:
+            if not eq:
+                if i + 1 >= len(args):
+                    return _usage(f"{name} needs a value")
+                i += 1
+                value = args[i]
+            options[name] = value
+        elif token.startswith("-") or component_id is not None:
+            return _usage(f"unknown argument: {token}")
         else:
-            return _usage_error(f"unknown argument: {arg}")
+            component_id = token
         i += 1
     if component_id is None:
-        return _usage_error("missing <component-id>")
-    fmt = values["--format"]
-    if fmt not in ("json", "text"):
-        return _usage_error(f"invalid --format: {fmt}")
-    repo_root = Path(values["--repo-root"])
+        return _usage("missing <component-id>")
+    if options["--format"] not in ("json", "text"):
+        return _usage(f"invalid --format: {options['--format']}")
+    repo_root = Path(options["--repo-root"])
     slug = component_id.removeprefix("comp-")
     if not (repo_root / "specs" / "components" / slug / "component.md").is_file():
-        return _usage_error(f"no specs/components/{slug}/component.md")
+        return _usage(f"no specs/components/{slug}/component.md")
     report = verify(component_id, repo_root)
-    if fmt == "json":
+    if options["--format"] == "json":
         print(json.dumps(report.to_dict(), indent=2))
     else:
-        print(f"{report.component_id}: {report.overall}")
-        for criterion in report.criteria:
-            print(f"  {criterion['id']}: {criterion['result']}")
-        for finding in report.interface_drift_findings:
-            print(f"  interface drift: {finding}")
+        lines = [f"{component_id}: {report.overall}"]
+        lines += [f"  {c['id']}: {c['result']}" for c in report.criteria]
+        lines += [f"  interface drift: {f}" for f in report.interface_drift_findings]
+        print("\n".join(lines))
     return 0 if report.overall == "pass" else 1

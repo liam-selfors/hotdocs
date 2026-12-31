@@ -1,4 +1,4 @@
-# hotdocs-criterion: sha256:eb08e7c63d4493ac8e515f445316b23608c070b3b1b392ecb58d51d1147b3194
+# hotdocs-criterion: sha256:7a759eca024817c007b40c96ded68d3db44f224446a34a882560017816b41ff8
 import subprocess
 from pathlib import Path
 
@@ -11,141 +11,138 @@ def field(value, name):
 
 def _git(repo_root, *args):
     subprocess.run(
-        ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid",
-         "-c", "commit.gpgsign=false"] + list(args),
+        ["git", "-c", "user.name=Test User", "-c", "user.email=test@example.com", *args],
         cwd=str(repo_root),
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
+        text=True,
     )
 
 
-def _write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def _build_fixture(repo_root):
-    comp_dir = repo_root / "specs" / "components" / "foo"
-    _write(
-        comp_dir / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "A fixture component.\n",
-    )
-    _write(
-        comp_dir / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n**R-FOO-001** — Foo MUST do the thing.\n",
-    )
-    _write(
-        comp_dir / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n\nCovers: R-FOO-001\nKind: generated-test\n\n"
-        "```gherkin\nGiven foo\nWhen it runs\nThen it does the thing\n```\n",
-    )
-    _write(comp_dir / "constraints.md", "No constraints.\n")
-    _write(repo_root / "legacy" / "foo" / "foo.py", "X = 1\n")
-
-
-def _verify_report():
-    verification_report = {
-        "component_id": "comp-foo",
-        "criteria": [
-            {"id": "AC-FOO-001", "covers": "R-FOO-001", "kind": "generated-test",
-             "result": "pass"},
-        ],
-        "requirement_results": {"R-FOO-001": "pass"},
+def _verification_report(component_id, mutation_score):
+    return {
+        "component_id": component_id,
+        "criteria": [],
+        "requirement_results": {},
         "interface_drift": False,
-        "mutation_score": 0.92,
+        "interface_drift_findings": [],
+        "mutation_score": mutation_score,
         "mutation_error": None,
+        "mutation_threshold": 0.8,
+        "mutation_mutants": 10,
+        "mutation_killed": 10,
+        "mutation_survivors": [],
         "assets": [],
         "drivers": [],
+        "containment": "contained by the caller",
         "overall": "pass",
     }
-    secret_scan = {
+
+
+def _license_scan(component_id):
+    return {
+        "component_id": component_id,
+        "gate_version": "ls@1",
+        "evaluated": False,
+        "reason": "no-reference-corpus",
+        "similarity_score": None,
+        "block_threshold": None,
+        "blocked": False,
+        "matches": [],
+        "notified": False,
+        "notification_delivery_error": None,
+        "cache_hit": False,
+    }
+
+
+def _secret_scan():
+    return {
         "scope": "full",
-        "gate_version": "secret_scanner@3.1.0+detect-secrets.1.5.0",
+        "gate_version": "ss@1",
         "flagged": False,
         "matches": [],
         "allowed": [],
+        "digests": [],
         "unused_allowlist_entries": [],
         "notified": False,
         "notification_delivery_error": None,
         "cache_hit": False,
     }
-    license_scan = {"blocked": False, "matches": []}
+
+
+def _hit(component_id, mutation_score):
     return {
-        "scope": "blast-radius",
-        "ready": True,
-        "components": {
-            "comp-foo": {
-                "hit": True,
-                "reason": None,
-                "verification_report": verification_report,
-                "license_scan": license_scan,
-                "secret_scan": secret_scan,
-            }
-        },
-        "capabilities": {},
-        "secret_scan": secret_scan,
-        "not_ready_reasons": [],
+        "hit": True,
+        "reason": None,
+        "verification_report": _verification_report(component_id, mutation_score),
+        "license_scan": _license_scan(component_id),
+        "secret_scan": _secret_scan(),
+        "environment_changes": [],
+        "environment_error": None,
+        "code_changes": [],
+        "notes": [],
     }
 
 
-def _write_tracker_stand_in(repo_root, log_path):
+def _write_tracker(repo_root, report, log_path):
+    tracker_dir = repo_root / "gen" / "provenance-tracker"
+    tracker_dir.mkdir(parents=True, exist_ok=True)
     source = (
-        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as fh:\n"
+        "REPORT = " + repr(report) + "\n"
+        "LOG_PATH = " + repr(str(log_path)) + "\n"
+        "\n"
+        "\n"
+        "def check_readiness(repo_root, changed_ids=None, model=None, seed=0, llm_backend=None,\n"
+        "                    *, rerun_on_env_drift=False, rerun=None):\n"
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as fh:\n"
         "        fh.write('check_readiness\\n')\n"
-        "    return " + repr(_verify_report()) + "\n"
+        "    return REPORT\n"
         "\n"
         "\n"
         "def last_requirement_failures(component_id, repo_root):\n"
         "    return []\n"
     )
-    _write(repo_root / "gen" / "provenance-tracker" / "provenance_tracker.py", source)
+    (tracker_dir / "provenance_tracker.py").write_text(source, encoding="utf-8")
 
 
 def test_ac_packet_008_residual_risk_includes_mutation_score_below_one(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "tracker_calls.log"
+    log_path = tmp_path / "tracker.log"
 
-    _build_fixture(repo_root)
-    _write_tracker_stand_in(repo_root, log_path)
+    report = {
+        "scope": "blast-radius",
+        "ready": True,
+        "components": {"comp-foo": _hit("comp-foo", 0.9)},
+        "capabilities": {},
+        "secret_scan": _secret_scan(),
+        "not_ready_reasons": [],
+        "notes": [],
+    }
+    _write_tracker(repo_root, report, log_path)
 
-    _git(repo_root, "init", "-q")
+    _git(repo_root, "init", "-b", "main")
+    (repo_root / "README.md").write_text("fixture\n", encoding="utf-8")
     _git(repo_root, "add", "-A")
-    _git(repo_root, "commit", "-q", "-m", "initial")
+    _git(repo_root, "commit", "-m", "initial")
+    _git(repo_root, "checkout", "-b", "work")
+    spec_dir = repo_root / "specs" / "components" / "foo"
+    spec_dir.mkdir(parents=True)
+    (spec_dir / "notes.txt").write_text("changed\n", encoding="utf-8")
+    _git(repo_root, "add", "-A")
+    _git(repo_root, "commit", "-m", "work change")
 
-    packet = review_packet_builder.build_review_packet(
-        ["comp-foo", "R-FOO-001"], repo_root
-    )
+    packet = review_packet_builder.build_review_packet(["comp-foo"], repo_root)
 
-    assert log_path.is_file(), "provenance-tracker stand-in was never called"
+    assert log_path.is_file()
     assert "check_readiness" in log_path.read_text(encoding="utf-8")
 
-    residual_risk = field(packet, "residual_risk")
-    assert isinstance(residual_risk, list)
-
-    matching = []
-    for entry in residual_risk:
-        assert not isinstance(entry, str), "residual_risk entry must be an object, not a bare string"
-        if field(entry, "component_id") == "comp-foo":
-            matching.append(entry)
-
-    assert matching, "residual_risk has no entry for comp-foo: " + repr(residual_risk)
-
-    messages = [field(entry, "message") for entry in matching]
-    assert any(
-        isinstance(m, str) and m.strip() and "mutation" in m.lower() for m in messages
-    ), "no comp-foo residual_risk message describes the mutation_score finding: " + repr(messages)
+    residual = field(packet, "residual_risk")
+    assert isinstance(residual, list)
+    entries = [
+        (field(entry, "component_id"), field(entry, "message"))
+        for entry in residual
+    ]
+    for entry in residual:
+        assert not isinstance(entry, str)
+    assert ("comp-foo", "mutation_score 0.9 < 1.0 despite overall=pass") in entries

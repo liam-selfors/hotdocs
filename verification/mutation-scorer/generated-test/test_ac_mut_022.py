@@ -1,6 +1,8 @@
-# hotdocs-criterion: sha256:13b6bba374989d01d087e8fa04e965921fc216e886305570c217e1869b6e3376
+# hotdocs-criterion: sha256:912b05f51d3f1faba2b2536962bb8394c46e16f760895f9fdceda4a4c5ba0f12
 import importlib.util
 import sys
+import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -22,55 +24,58 @@ def field(value, name):
 def _write_fixture(repo_root):
     comp_dir = repo_root / "specs" / "components" / "qux"
     comp_dir.mkdir(parents=True)
-    (comp_dir / "component.md").write_text(
+    component_md = (
         "---\n"
-        "id: comp-qux\n"
-        "title: Qux\n"
-        "status: draft\n"
-        "owners: [qux-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/qux/\n"
-        "---\n"
-        "\n"
-        "# Qux\n"
+        + "id: comp-qux\n"
+        + "title: Qux\n"
+        + "status: draft\n"
+        + "owners: [qux-team]\n"
+        + "sealed: true\n"
+        + "source_path: legacy/qux/\n"
+        + "---\n"
+        + "\n"
+        + "# Qux\n"
     )
+    (comp_dir / "component.md").write_text(component_md)
+
     code_dir = repo_root / "gen" / "qux"
     code_dir.mkdir(parents=True)
     (code_dir / "qux.py").write_text("def n():\n    return 1 + 1\n")
 
 
-def _write_test_file(tests_dir):
-    tests_dir.mkdir(parents=True)
-    path = tests_dir / "test_qux_ready.py"
-    path.write_text(
+def _test_source():
+    return (
         "import time\n"
-        "\n"
-        "import pytest\n"
-        "\n"
-        "import qux\n"
-        "\n"
-        "\n"
-        "@pytest.fixture\n"
-        "def ready():\n"
-        "    while qux.n() != 2:\n"
-        "        time.sleep(0.1)\n"
-        "    return True\n"
-        "\n"
-        "\n"
-        "def test_n(ready):\n"
-        "    assert qux.n() >= 0\n"
+        + "\n"
+        + "import pytest\n"
+        + "\n"
+        + "import qux\n"
+        + "\n"
+        + "\n"
+        + "@pytest.fixture\n"
+        + "def ready():\n"
+        + "    while qux.n() != 2:\n"
+        + "        time.sleep(0.1)\n"
+        + "    return True\n"
+        + "\n"
+        + "\n"
+        + "def test_n(ready):\n"
+        + "    assert qux.n() >= 0\n"
     )
-    return path
 
 
-def test_ac_mut_022_hanging_fixture_mutant_is_killed(tmp_path, monkeypatch):
+def test_ac_mut_022(tmp_path, monkeypatch):
     monkeypatch.setenv("HOTDOCS_CONTAINED", "1")
     monkeypatch.setenv("HOTDOCS_MUTATION_JOBS", "1")
 
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
     _write_fixture(repo_root)
-    test_file = _write_test_file(tmp_path / "tests")
+
+    tests_dir = Path(tempfile.mkdtemp(dir=str(tmp_path)))
+    test_file = tests_dir / "test_qux_ready.py"
+    test_file.write_text(_test_source())
+    assert not str(test_file.resolve()).startswith(str(repo_root.resolve()))
 
     run_env_path = (
         Path(mutation_scorer.__file__).resolve().parents[1]
@@ -83,16 +88,36 @@ def test_ac_mut_022_hanging_fixture_mutant_is_killed(tmp_path, monkeypatch):
     try:
         assert field(environment, "ok") is True, field(environment, "failure_message")
 
+        outcome = {}
+
+        def target():
+            try:
+                outcome["result"] = mutation_scorer.score(
+                    "comp-qux", repo_root, [str(test_file.resolve())], environment
+                )
+            except BaseException as exc:  # noqa: BLE001
+                outcome["error"] = exc
+
         started = time.monotonic()
-        result = mutation_scorer.score(
-            "comp-qux", repo_root, [str(test_file.resolve())], environment
-        )
+        worker = threading.Thread(target=target, daemon=True)
+        worker.start()
+        worker.join(timeout=125)
         elapsed = time.monotonic() - started
+
+        assert not worker.is_alive(), "score did not return within 120 seconds"
+        if "error" in outcome:
+            raise outcome["error"]
+        assert elapsed < 120, "score took " + repr(elapsed) + " seconds"
+
+        result = outcome["result"]
+        detail = (
+            "mutation_error="
+            + repr(field(result, "mutation_error"))
+            + " faulty_tests="
+            + repr(field(result, "faulty_tests"))
+        )
+        assert field(result, "mutants") == 1, detail
+        assert field(result, "killed") == 1, detail
+        assert list(field(result, "survivors")) == [], detail
     finally:
         environment.close()
-
-    assert field(result, "mutation_error") is None, field(result, "mutation_error")
-    assert elapsed < 120, "score took " + repr(elapsed) + " seconds"
-    assert field(result, "mutants") == 1
-    assert field(result, "killed") == 1
-    assert list(field(result, "survivors")) == []

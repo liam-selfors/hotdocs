@@ -1,13 +1,4 @@
-# hotdocs-criterion: sha256:1a3d4c0b06262b437ba7e1e702924119770871ff21ca38450152c7bfac8db6d2
-"""AC-ASSEMBLE-011: dependency_usage is a mechanically-derived usage card.
-
-Given comp-foo depends_on comp-bar (real code at legacy/bar/bar.py under its
-source_path) and comp-baz (no real code at all), assemble("comp-foo") yields
-dependency_usage["comp-bar"] holding the module name, its directory, the
-public function's name, its inspect.signature text and its docstring's first
-line, and dependency_usage["comp-baz"] == "".
-"""
-
+# hotdocs-criterion: sha256:6b8544749d942bcc3626f6e2778c3325fa58c84edf31e31deb4a946c6d3a3932
 import importlib.util
 import inspect
 import sys
@@ -81,16 +72,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-DOC_FIRST_LINE = "Return the value stored under key."
-
-BAR_SOURCE = (
-    "def bar_get(key: str) -> str:\n"
-    "    " + repr(DOC_FIRST_LINE + "\n\n    A second docstring paragraph.\n    ") + "\n"
-    "    return 'v:' + key\n"
-)
-
-
-def _lint_clean(repo_root):
+def lint_fixture(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -101,26 +83,34 @@ def _lint_clean(repo_root):
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_011_dependency_usage_card(tmp_path):
+DOC_FIRST_LINE = "Return the value stored under key."
+
+
+def test_ac_assemble_011(tmp_path):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
+
     files = {}
     files.update(component_files("foo", depends_on="[comp-bar, comp-baz]"))
-    files.update(component_files("bar"))
-    files.update(component_files("baz"))
+    files.update(component_files("bar", purpose="Bar stores values."))
+    files.update(component_files("baz", purpose="Baz has no code yet."))
     write_fixture(repo_root, files)
 
+    bar_source = (
+        "def bar_get(key: str) -> str:\n"
+        "    " + repr(DOC_FIRST_LINE + "\n\n    Further detail that is not the first line.\n    ") + "\n"
+        "    return 'v-' + key\n"
+    )
     bar_file = repo_root / "legacy" / "bar" / "bar.py"
     bar_file.parent.mkdir(parents=True, exist_ok=True)
-    bar_file.write_text(BAR_SOURCE, encoding="utf-8")
-    assert not (repo_root / "legacy" / "baz").exists()
+    bar_file.write_text(bar_source, encoding="utf-8")
 
-    _lint_clean(repo_root)
+    lint_fixture(repo_root)
 
-    # Expected facts, from the dependency's own real code via inspect.
-    bar_mod = load_module(bar_file, "ac_assemble_011_expected_bar")
-    expected_sig = str(inspect.signature(bar_mod.bar_get))
-    expected_doc_line = inspect.getdoc(bar_mod.bar_get).splitlines()[0]
+    bar_module = load_module(bar_file, "bar")
+    bar_get = bar_module.bar_get
+    expected_signature = str(inspect.signature(bar_get))
+    expected_doc_line = inspect.getdoc(bar_get).splitlines()[0]
     assert expected_doc_line == DOC_FIRST_LINE
 
     bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
@@ -131,7 +121,9 @@ def test_ac_assemble_011_dependency_usage_card(tmp_path):
     assert "bar" in bar_card
     assert "legacy/bar/" in bar_card
     assert "bar_get" in bar_card
-    assert expected_sig in bar_card
+    assert expected_signature in bar_card
     assert expected_doc_line in bar_card
+    assert "Further detail" not in bar_card
 
+    assert "comp-baz" in usage
     assert usage["comp-baz"] == ""

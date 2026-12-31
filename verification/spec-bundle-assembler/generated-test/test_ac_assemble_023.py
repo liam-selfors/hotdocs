@@ -1,4 +1,7 @@
-# hotdocs-criterion: sha256:0353719cc08acf58e0f7a3f9c3c8a2df4e6fe6886281315334c4b05b6752ed9c
+# hotdocs-criterion: sha256:68b66c1da1f516e138cc68cec7397d9271f303b40e44603ed4f5e30b47830ccd
+"""AC-ASSEMBLE-023: spec_bundle_hash ignores sections the bundle cuts out
+of a component.md, and changes for the sections it keeps (R-ASSEMBLE-007)."""
+
 import importlib.util
 import sys
 from pathlib import Path
@@ -76,76 +79,65 @@ def load_spec_linter():
     return spec_linter
 
 
-def build(tmp_path):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    files = {}
-    files.update(component_files("foo"))
+def build(repo_root):
+    files = component_files("foo")
     files.update(component_files("baz", depends_on="[comp-foo]"))
     write_fixture(repo_root, files)
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
-    return repo_root
 
 
-def component_md(repo_root, slug):
-    return repo_root / "specs" / "components" / slug / "component.md"
+def append(path, text):
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(text)
 
 
-def append_section(repo_root, slug, section):
-    path = component_md(repo_root, slug)
-    text = path.read_text(encoding="utf-8")
-    assert text.endswith("\n")
-    path.write_text(text + section, encoding="utf-8")
+def edit_baz_change_log(repo_root):
+    append(repo_root / "specs" / "components" / "baz" / "component.md",
+           "## Change log\n\n- D1.\n")
 
 
-def baz_gains_change_log(repo_root):
-    append_section(repo_root, "baz", "## Change log\n\n- D1.\n")
+def edit_foo_scope(repo_root):
+    append(repo_root / "specs" / "components" / "foo" / "component.md",
+           "## Scope\n\nAll of it.\n")
 
 
-def foo_gains_scope(repo_root):
-    append_section(repo_root, "foo", "## Scope\n\nAll of it.\n")
+def edit_baz_scope(repo_root):
+    append(repo_root / "specs" / "components" / "baz" / "component.md",
+           "## Scope\n\nAll of it.\n")
 
 
-def baz_gains_scope(repo_root):
-    append_section(repo_root, "baz", "## Scope\n\nAll of it.\n")
-
-
-def foo_purpose_triples(repo_root):
-    path = component_md(repo_root, "foo")
+def edit_foo_purpose(repo_root):
+    path = repo_root / "specs" / "components" / "foo" / "component.md"
     text = path.read_text(encoding="utf-8")
     assert "Foo doubles a number." in text
     path.write_text(text.replace("Foo doubles a number.", "Foo triples a number."), encoding="utf-8")
 
 
-def bundle_hash(repo_root):
+def hash_of(repo_root):
     bundle = spec_bundle_assembler.assemble("comp-baz", repo_root)
     value = field(bundle, "spec_bundle_hash")
     assert isinstance(value, str) and value.startswith("sha256:")
     return value
 
 
-@pytest.mark.parametrize(
-    "edit",
-    [baz_gains_change_log, foo_gains_scope],
-    ids=["baz-change-log", "foo-scope"],
-)
-def test_edit_leaves_spec_bundle_hash_unchanged(tmp_path, edit):
-    repo_root = build(tmp_path)
-    before = bundle_hash(repo_root)
+@pytest.mark.parametrize("edit", [edit_baz_change_log, edit_foo_scope],
+                         ids=["baz-change-log", "foo-scope"])
+def test_edit_leaves_hash_unchanged(tmp_path, edit):
+    repo_root = tmp_path / "repo"
+    build(repo_root)
+    before = hash_of(repo_root)
     edit(repo_root)
-    after = bundle_hash(repo_root)
+    after = hash_of(repo_root)
     assert after == before
 
 
-@pytest.mark.parametrize(
-    "edit",
-    [baz_gains_scope, foo_purpose_triples],
-    ids=["baz-scope", "foo-purpose"],
-)
-def test_edit_changes_spec_bundle_hash(tmp_path, edit):
-    repo_root = build(tmp_path)
-    before = bundle_hash(repo_root)
+@pytest.mark.parametrize("edit", [edit_baz_scope, edit_foo_purpose],
+                         ids=["baz-scope", "foo-purpose"])
+def test_edit_changes_hash(tmp_path, edit):
+    repo_root = tmp_path / "repo"
+    build(repo_root)
+    before = hash_of(repo_root)
     edit(repo_root)
-    after = bundle_hash(repo_root)
+    after = hash_of(repo_root)
     assert after != before

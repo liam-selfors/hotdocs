@@ -36,7 +36,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-22T19:42:18Z",
+  "generated_at": "2026-12-30T20:32:59Z",
   "verification_run_id": "driver-browser-attempt-1",
   "verification_report": {
     "component_id": "comp-driver-browser",
@@ -570,5 +570,8 @@
     "verification/driver-browser/generated-test/test_ac_drv_015.py": "sha256:7f4116b6731feb40b3ac81a8931f22d8192b1a5eae7643ac7b88c53875a78b7e",
     "verification/driver-browser/generated-test/test_ac_drv_016.py": "sha256:f5a6b6ca46de3e2b301b54c8c178cab0094dd3a0a5a7a2aa26542e676c5c1e5f",
     "verification/driver-browser/generated-test/test_ac_drv_017.py": "sha256:91c94f3575c09a63b1fa1280f6d61ae96928aa6719bc4e276ebe16be2fc5998e"
-  }
+  },
+  "depends_on": [],
+  "indirect_code": {},
+  "testing_hash": "sha256:69397be0dc30e1ab79dbf482bfbb695cac8767aa2f7cc95c0d1eab0ed985fe0f"
 }

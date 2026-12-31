@@ -3,8 +3,8 @@
 Covers: R-GATE-009
 Kind: generated-test
 
-The failing comparison shown to the person (`D433`), with the faked
-dependencies of AC-GATE-009.
+The failing comparison shown to the person (`D433`), with the stand-ins
+`testing.md` gives.
 
 ```gherkin
 Given a provenance miss and a faked run_attempts whose last attempt is

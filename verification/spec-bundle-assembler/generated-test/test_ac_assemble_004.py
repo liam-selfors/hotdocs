@@ -1,9 +1,13 @@
-# hotdocs-criterion: sha256:b2c96c9d5f068d602eb35ee46ac7c2dd9574bce7f56f295d66c797b8c001d719
+# hotdocs-criterion: sha256:dcdff58785b2b2848a10f9d24eb976ec730d608a1d251abaf872fc99f7a11c1a
 import importlib.util
 import sys
 from pathlib import Path
 
 import spec_bundle_assembler
+
+
+GLOSSARY_TEXT = "\n# Glossary\n\n- **Foo** — a  test term.\n\n- **Bar** — another.\n\n"
+EXPECTED = "# Glossary\n\n- **Foo** — a  test term.\n\n- **Bar** — another."
 
 
 def component_files(slug, depends_on="[]", extra_frontmatter="", purpose="Foo doubles a number."):
@@ -63,7 +67,7 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _load_spec_linter():
+def _lint_clean(repo_root):
     gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
@@ -71,50 +75,20 @@ def _load_spec_linter():
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    return spec_linter
-
-
-def _assert_lint_clean(repo_root):
-    spec_linter = _load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-def test_ac_assemble_004_glossary_is_current_glossary_content(tmp_path):
-    repo_root = tmp_path / "repo"
+def test_glossary_field_is_stripped_but_inner_whitespace_kept(tmp_path):
+    repo_root = tmp_path
     files = component_files("foo")
-    files.update(component_files("baz", depends_on="[comp-foo]"))
+    files["specs/glossary.md"] = GLOSSARY_TEXT
     write_fixture(repo_root, files)
+    assert (repo_root / "specs" / "glossary.md").read_text(encoding="utf-8") == GLOSSARY_TEXT
 
-    glossary_path = repo_root / "specs" / "glossary.md"
+    _lint_clean(repo_root)
 
-    # Content with no leading or trailing whitespace, so it is the same
-    # whether or not the assembler strips the document's body.
-    first = (
-        "# Glossary\n"
-        "\n"
-        "- **Foo** — a test term.\n"
-        "- **Widget** — a second term, first version."
-    )
-    glossary_path.write_text(first, encoding="utf-8")
-    _assert_lint_clean(repo_root)
+    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    crit = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
 
-    for component_id in ("comp-foo", "comp-baz"):
-        bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
-        assert field(bundle, "glossary") == first
-
-    # The bundle reflects the glossary's *current* content, not a cached one.
-    second = (
-        "# Glossary\n"
-        "\n"
-        "- **Foo** — a test term.\n"
-        "- **Widget** — a second term, revised.\n"
-        "- **Gadget** — a third term."
-    )
-    glossary_path.write_text(second, encoding="utf-8")
-    _assert_lint_clean(repo_root)
-
-    for component_id in ("comp-foo", "comp-baz"):
-        bundle = spec_bundle_assembler.assemble(component_id, repo_root)
-        assert field(bundle, "glossary") == glossary_path.read_text(encoding="utf-8")
-        assert field(bundle, "glossary") == second
+    assert field(bundle, "glossary") == EXPECTED
+    assert field(crit, "glossary") == EXPECTED

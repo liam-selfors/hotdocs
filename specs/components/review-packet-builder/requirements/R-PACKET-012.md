@@ -27,9 +27,16 @@
 
   **"## Verification Results" and "## Capability Scenarios" MUST
   render each entry as a plain, flat line directly under that one
-  section heading — `- <component-id>: <json or summary>` — never a
+  section heading — `- <id>: <its whole report as JSON>` — never a
   nested per-entry sub-heading** (e.g. never `### comp-foo`,
   `### P-ZERO-EDIT`). A per-entry sub-heading is indistinguishable
   from the section's own boundary to a heading-boundary parse.
   "## Provenance Hit Status" renders one line per component,
   `- <component-id>: hit=<true|false>`.
+
+  Every section is rendered in every packet, "### License Scan" and
+  "### Secret Scan" included. In a section
+  that lists entries, each entry is a line starting `- `; with nothing
+  to list, it holds at least one line, none of them starting `- `.
+  On the `**Sealed:**` and `**Pinned Overrides:**` lines the component
+  ids follow the label, joined by `, `, or no id when there is none.

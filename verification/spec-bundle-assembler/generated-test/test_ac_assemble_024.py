@@ -1,5 +1,9 @@
-# hotdocs-criterion: sha256:c0fdd4aa56dacc1a22101b85943adf68f49f19ff7e8a9dea3e1b6c08060e222e
+# hotdocs-criterion: sha256:e49fe03eebedb1ba5845bf4558d2866c45fc9d6c9ca4afe046b8e5023150e946
+# AC-ASSEMBLE-024: test drivers' test author guidance reaches CriterionBundle.testing
+# only, and a declared driver with no adapter is refused.
+import dataclasses
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -65,81 +69,65 @@ def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def _gen_dir():
-    return next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _assert_lint_clean(repo_root):
-    gen = _gen_dir()
+def assert_lints_clean(repo_root):
+    gen = next(p for p in Path(spec_bundle_assembler.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
     path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
     spec = importlib.util.spec_from_file_location("spec_linter", path)
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
     spec.loader.exec_module(spec_linter)
-    report = spec_linter.lint(None, repo_root)
-    assert spec_linter.lint(None, repo_root).hard_failures == 0, report
+    assert spec_linter.lint(None, repo_root).hard_failures == 0
 
 
-SPEC_BUNDLE_FIELDS = (
-    "component_id",
-    "spec_bundle_hash",
-    "spec",
-    "interface",
-    "constraints",
-    "dependency_interfaces",
-    "dependency_context",
-    "dependency_usage",
-    "vars",
-    "glossary",
-    "hint_code",
-    "spec_bundle_parts",
-)
+def bundle_text(bundle):
+    if dataclasses.is_dataclass(bundle):
+        values = {f.name: getattr(bundle, f.name) for f in dataclasses.fields(bundle)}
+    else:
+        values = dict(bundle)
+    return json.dumps(values, default=str, ensure_ascii=False) + "\n" + repr(bundle)
 
 
 def test_driver_guidance_appended_to_testing_only(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     write_fixture(repo_root, component_files("foo", extra_frontmatter="drivers: [fake]\n"))
     adapter = repo_root / "gen" / "driver-fake" / "driver_fake.py"
     adapter.parent.mkdir(parents=True, exist_ok=True)
     adapter.write_text(
         "def guidance():\n"
-        "    return {" + repr("test_author") + ": " + repr("  Fake driver text.  ") + "}\n",
+        "    return {\"test_author\": " + repr("  Fake driver text.  ") + "}\n",
         encoding="utf-8",
     )
+    assert_lints_clean(repo_root)
 
-    _assert_lint_clean(repo_root)
-
-    bundle = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
-    testing = field(bundle, "testing")
+    criterion = spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)
+    testing = field(criterion, "testing")
     assert testing.endswith("\n## Test driver: fake\n\nFake driver text."), repr(testing)
 
-    spec_bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
-    for name in SPEC_BUNDLE_FIELDS:
-        value = field(spec_bundle, name)
-        assert "Fake driver text." not in repr(value), name
+    bundle = spec_bundle_assembler.assemble("comp-foo", repo_root)
+    assert "Fake driver text." not in bundle_text(bundle)
 
 
-def test_driver_without_adapter_is_precondition_failure(tmp_path):
-    tool_root = _gen_dir().parent
-    if (tool_root / "gen" / "driver-nodrv").exists():
-        pytest.skip("the tool root unexpectedly has a gen/driver-nodrv/ adapter")
-
+def test_driver_without_adapter_raises(tmp_path):
     repo_root = tmp_path / "repo"
-    repo_root.mkdir()
     files = {}
     files.update(component_files("driver-nodrv"))
-    files.update(
-        component_files(
-            "foo",
-            depends_on="[comp-driver-nodrv]",
-            extra_frontmatter="drivers: [nodrv]\n",
-        )
-    )
+    files.update(component_files(
+        "foo",
+        depends_on="[comp-driver-nodrv]",
+        extra_frontmatter="drivers: [nodrv]\n",
+    ))
     files["specs/architecture/test-driver-nodrv.md"] = (
         "---\n"
-        "id: arch-test-driver-nodrv\n"
+        "id: test-driver-nodrv\n"
         "title: Test driver nodrv\n"
         "status: draft\n"
         "owners: [team-a]\n"
@@ -148,14 +136,11 @@ def test_driver_without_adapter_is_precondition_failure(tmp_path):
         "\n"
         "# Test driver nodrv\n"
         "\n"
-        "## Purpose\n"
-        "\n"
         "Any text.\n"
     )
     write_fixture(repo_root, files)
     assert not (repo_root / "gen" / "driver-nodrv").exists()
-
-    _assert_lint_clean(repo_root)
+    assert_lints_clean(repo_root)
 
     with pytest.raises(spec_bundle_assembler.PreconditionFailure) as excinfo:
         spec_bundle_assembler.assemble_criterion("comp-foo", "AC-FOO-001", repo_root)

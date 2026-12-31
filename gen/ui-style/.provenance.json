@@ -27,7 +27,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-23T00:31:14Z",
+  "generated_at": "2026-12-30T20:38:40Z",
   "verification_run_id": "ui-style-attempt-1",
   "verification_report": {
     "component_id": "comp-ui-style",
@@ -506,5 +506,11 @@
     "verification/ui-style/generated-test/test_ac_style_003.py": "sha256:c2fc8fe18c12828c6dd98b8598e6f9209c9eeaec5b13b79b8e8277f0ee179ff8",
     "verification/ui-style/generated-test/test_ac_style_004.py": "sha256:434f1b1282aa9e91f27eac062d64eeb1eba5ff0973a2538bb5b0dbc5aa58e3f0",
     "verification/ui-style/generated-test/test_ac_style_005.py": "sha256:352cb004aec33d3d40b4a459b1cdd0733b69b23232662ee370ff41911f723b7f"
-  }
+  },
+  "depends_on": [
+    "comp-driver-browser",
+    "comp-kind-css"
+  ],
+  "indirect_code": {},
+  "testing_hash": "sha256:122015ca14ac7835b4c3acd3db659e02e67a007a0568fd1767cf0a2cdf973175"
 }
