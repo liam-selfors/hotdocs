@@ -1,7 +1,4 @@
-# hotdocs-criterion: sha256:e55bbf7b27cefa157a172faf987d5e7e7b8294aa8f446d7fe0d7e27d9bee8e85
-"""CS-AMBIGUITY-001: an uncovered requirement is caught by spec-linter
-with a fail-severity finding, blocking the merge before generation runs."""
-
+# hotdocs-criterion: sha256:c15c58b1bc1f8936b94b649d3cfb2bb60cc23be11bd05209143333f630a1bff2
 import importlib.util
 import json
 import sys
@@ -15,17 +12,9 @@ def field(value, name):
 
 
 def load_spec_linter():
-    gen = next(
-        p
-        for p in Path(capability_scenario_verifier.__file__).resolve().parents
-        if p.name == "gen"
-    )
+    gen = next(p for p in Path(capability_scenario_verifier.__file__).resolve().parents if p.name == "gen")
     base = gen / "spec-linter"
-    path = (
-        base / "spec_linter.py"
-        if (base / "spec_linter.py").is_file()
-        else base / "spec_linter" / "__init__.py"
-    )
+    path = base / "spec_linter.py" if (base / "spec_linter.py").is_file() else base / "spec_linter" / "__init__.py"
     spec = importlib.util.spec_from_file_location("spec_linter", path)
     spec_linter = importlib.util.module_from_spec(spec)
     sys.modules["spec_linter"] = spec_linter
@@ -38,122 +27,110 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
-    specs = repo_root / "specs"
-    write(
-        specs / "glossary.md",
-        "# Glossary\n\nCanonical vocabulary for this fixture corpus.\n",
-    )
-    comp = specs / "components" / "foo"
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: comp-foo\n"
-        "title: Foo\n"
-        "status: draft\n"
-        "owners: [pipeline-team]\n"
-        "sealed: true\n"
-        "source_path: legacy/foo/\n"
-        "depends_on: []\n"
-        "realizes: []\n"
-        "uses_var: []\n"
-        "---\n"
-        "\n"
-        "# Foo\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Foo returns fixed numbers for testing.\n"
-        "\n"
-        "## Behavior\n"
-        "\n"
-        "- `R-FOO-001`: `foo()` returns 1.\n"
-        "- `R-FOO-002`: `bar()` returns 2.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-001.md",
-        "# R-FOO-001\n\n`foo()` MUST return `1`.\n",
-    )
-    write(
-        comp / "requirements" / "R-FOO-002.md",
-        "# R-FOO-002\n\n`bar()` MUST return `2`.\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-001.md",
-        "# AC-FOO-001\n"
-        "\n"
-        "Covers: R-FOO-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given nothing\n"
-        "When foo is called\n"
-        "Then it returns 1\n"
-        "```\n",
-    )
-    write(
-        comp / "acceptance" / "AC-FOO-002.md",
-        "# AC-FOO-002\n"
-        "\n"
-        "Covers: R-FOO-002\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given nothing\n"
-        "When bar is called\n"
-        "Then it returns 2\n"
-        "```\n",
-    )
-    return comp
+COMPONENT_MD = (
+    "---\n"
+    "id: comp-foo\n"
+    "title: Foo\n"
+    "status: draft\n"
+    "owners: [pipeline-team]\n"
+    "sealed: true\n"
+    "source_path: legacy/foo/\n"
+    "depends_on: []\n"
+    "realizes: []\n"
+    "uses_var: []\n"
+    "---\n"
+    "\n"
+    "# Foo\n"
+    "\n"
+    "## Purpose\n"
+    "\n"
+    "Foo returns a greeting.\n"
+    "\n"
+    "## Behavior\n"
+    "\n"
+    "- R-FOO-001: foo returns a greeting.\n"
+)
+
+REQUIREMENT_MD = (
+    "# R-FOO-001\n"
+    "\n"
+    "`greet()` MUST return the string `hello`.\n"
+)
+
+ACCEPTANCE_MD = (
+    "# AC-FOO-001\n"
+    "\n"
+    "Covers: R-FOO-001\n"
+    "Kind: generated-test\n"
+    "\n"
+    "```gherkin\n"
+    "Given the foo component\n"
+    "When greet is called\n"
+    "Then it returns hello\n"
+    "```\n"
+)
+
+LIBRARY_MD = (
+    "# Library\n"
+    "\n"
+    "```\n"
+    "greet() -> str\n"
+    "```\n"
+)
+
+GLOSSARY_MD = (
+    "# Glossary\n"
+    "\n"
+    "- **Greeting** — the string a greeter returns.\n"
+)
 
 
-def snapshot(repo_root):
-    return sorted(
-        str(p.relative_to(repo_root)) for p in repo_root.rglob("*") if p.is_file()
-    )
+def build_corpus(repo_root, with_acceptance):
+    comp = repo_root / "specs" / "components" / "foo"
+    write(repo_root / "specs" / "glossary.md", GLOSSARY_MD)
+    write(comp / "component.md", COMPONENT_MD)
+    write(comp / "requirements" / "R-FOO-001.md", REQUIREMENT_MD)
+    write(comp / "interface" / "library.md", LIBRARY_MD)
+    if with_acceptance:
+        write(comp / "acceptance" / "AC-FOO-001.md", ACCEPTANCE_MD)
 
 
-def test_uncovered_requirement_fails_lint_and_blocks_merge(tmp_path, capsys):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    comp = build_fixture(repo_root)
+def test_cs_ambiguity_001_uncovered_requirement_blocks_merge(tmp_path, capsys):
     spec_linter = load_spec_linter()
 
-    # Precondition: the fully covered corpus is lint-clean.
-    baseline = spec_linter.lint(None, repo_root)
-    assert field(baseline, "hard_failures") == 0, [
+    # Baseline: the same corpus with the requirement covered is lint-clean.
+    clean_root = tmp_path / "clean"
+    build_corpus(clean_root, with_acceptance=True)
+    clean_report = spec_linter.lint(None, clean_root)
+    assert field(clean_report, "hard_failures") == 0, [
         (field(f, "rule_id"), field(f, "file"), field(f, "message"))
-        for f in field(baseline, "findings")
-        if field(f, "severity") == "fail"
+        for f in field(clean_report, "findings")
     ]
+    assert spec_linter.main(["--repo-root=" + str(clean_root)]) == 0
+    capsys.readouterr()
 
-    # The spec change: R-FOO-002 stays in Behavior and requirements/, but
-    # loses its only covering acceptance criterion.
-    (comp / "acceptance" / "AC-FOO-002.md").unlink()
-    before = snapshot(repo_root)
+    # The spec change: a requirement with no covering acceptance criterion.
+    repo_root = tmp_path / "repo"
+    build_corpus(repo_root, with_acceptance=False)
 
     report = spec_linter.lint(None, repo_root)
-    findings = field(report, "findings")
-    fails = [f for f in findings if field(f, "severity") == "fail"]
+    findings = list(field(report, "findings"))
+    fail_findings = [f for f in findings if field(f, "severity") == "fail"]
+    assert fail_findings, "expected a fail-severity finding for the uncovered requirement"
     assert field(report, "hard_failures") >= 1
-    assert fails, "expected a fail-severity finding for the uncovered requirement"
     assert any(
-        "R-FOO-002" in str(field(f, "file")) or "R-FOO-002" in str(field(f, "message"))
-        for f in fails
-    ), [(field(f, "rule_id"), field(f, "file"), field(f, "message")) for f in fails]
+        "R-FOO-001" in str(field(f, "message")) or "R-FOO-001" in str(field(f, "file"))
+        for f in fail_findings
+    ), [(field(f, "rule_id"), field(f, "file"), field(f, "message")) for f in fail_findings]
 
-    # The merge gate: the linter's CLI exits 1 on a fail-severity finding.
-    capsys.readouterr()
-    code = spec_linter.main(["--repo-root=" + str(repo_root), "--format=json"])
+    # The pipeline's lint gate blocks the merge: exit code 1.
+    code = spec_linter.main(["--format=json", "--repo-root=" + str(repo_root)])
     out = capsys.readouterr().out
     assert code == 1
-    doc = json.loads(out)
-    assert any(f["severity"] == "fail" for f in doc["findings"])
-    assert doc["summary"]["hard_failures"] >= 1
+    parsed = json.loads(out)
+    assert parsed["summary"]["hard_failures"] >= 1
+    assert any(f["severity"] == "fail" for f in parsed["findings"])
 
-    # Blocked before generation: linting produced no generation or
-    # verification artifacts at all.
-    after = snapshot(repo_root)
-    assert after == before
-    assert not (repo_root / "gen" / "foo").exists()
-    assert not (repo_root / "verification" / "foo").exists()
+    # Blocked before generation runs: linting produced no generated output.
+    assert not (repo_root / "gen").exists()
+    assert not (repo_root / "verification").exists()

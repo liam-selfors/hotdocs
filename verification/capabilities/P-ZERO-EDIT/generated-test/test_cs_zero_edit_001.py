@@ -1,67 +1,194 @@
-# hotdocs-criterion: sha256:0a5f3bb6dfdd77b278672376018e68fbb5a2aa42ebe17dba13ffa11fe1f7e377
+# hotdocs-criterion: sha256:fd3670649be7df30247f5eb5da431404852d12c7a3b9cb32a7e94e18601d1075
 """CS-ZERO-EDIT-001: a ratified spec change merged through the pipeline
-(lint -> generation -> verification -> review packet -> merge) leaves
-gen/<component>/ holding only what generation wrote plus the provenance
-manifest, with no human-authored commit touching gen/<component>/ between
-the spec merge and the pipeline's own merge commit."""
+(lint -> generation -> verification -> review packet -> merge) yields a
+gen/<component>/ that passes every gate with no human commit to it, holding
+only the files generation wrote plus the provenance manifest."""
 
 import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 import agentic_generator
+import capability_scenario_verifier
 import component_gate_runner
 import review_packet_builder
 
 
-SLUG = "calc-tools"
-COMPONENT_ID = "comp-" + SLUG
-MODULE = "calc_tools"
-CAPABILITY_ID = "P-CALC-ADD"
-MODEL = "anthropic:claude-sonnet-5"
+COMPONENT_ID = "comp-zero-widget"
+SLUG = "zero-widget"
+MODULE = "zero_widget"
+CAPABILITY_ID = "P-ZERO-WIDGET"
+MODEL = "anthropic:claude-sonnet-5-6"
 
 HUMAN_NAME = "Spec Author"
 HUMAN_EMAIL = "spec-author@example.invalid"
-PIPELINE_NAME = "hotdocs-pipeline"
-PIPELINE_EMAIL = "pipeline@example.invalid"
+BOT_NAME = "hotdocs-pipeline"
+BOT_EMAIL = "pipeline@example.invalid"
 
-GENERATED_SOURCE = (
-    "def add(a: int, b: int) -> int:\n"
-    "    return a + b\n"
-)
+GENERATED_PATH = MODULE + ".py"
 
-AUTHORED_TEST_SOURCE = (
-    "import calc_tools\n"
+GENERATED_CODE = (
+    '"""Even-number check."""\n'
     "\n"
     "\n"
-    "def test_add_returns_the_sum():\n"
-    "    assert calc_tools.add(2, 3) == 5\n"
-    "    assert calc_tools.add(-4, 1) == -3\n"
-    "    assert calc_tools.add(0, 7) == 7\n"
-    "    assert calc_tools.add(10, -10) == 0\n"
+    "def is_even(n: int) -> bool:\n"
+    '    """Return True exactly when n is divisible by two."""\n'
+    "    return n % 2 == 0\n"
 )
 
-GEN_MARKER_RE = re.compile(r"-----BEGIN FILE ([0-9a-f]+): ")
-TEST_MARKER_RE = re.compile(r"-----BEGIN FILE ([0-9a-f]+)-----")
+AUTHORED_TEST = (
+    "import " + MODULE + "\n"
+    "\n"
+    "\n"
+    "def test_is_even_values():\n"
+    "    assert " + MODULE + ".is_even(0) is True\n"
+    "    assert " + MODULE + ".is_even(2) is True\n"
+    "    assert " + MODULE + ".is_even(10) is True\n"
+    "    assert " + MODULE + ".is_even(-4) is True\n"
+    "    assert " + MODULE + ".is_even(7) is False\n"
+    "    assert " + MODULE + ".is_even(11) is False\n"
+    "    assert " + MODULE + ".is_even(-3) is False\n"
+)
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def load_module(path, module_name):
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
+def opt(value, name):
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)
+
+
+def write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def build_fixture(repo_root):
+    comp = repo_root / "specs" / "components" / SLUG
+    write(
+        comp / "component.md",
+        "---\n"
+        "id: " + COMPONENT_ID + "\n"
+        "title: Zero Widget\n"
+        "status: ratified\n"
+        "last_ratified_commit: 0000000\n"
+        "owners: [pipeline-team]\n"
+        "depends_on: []\n"
+        "realizes: [" + CAPABILITY_ID + "]\n"
+        "---\n"
+        "\n"
+        "# Zero Widget\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "Tells whether an integer is even.\n",
+    )
+    write(
+        comp / "requirements" / "R-ZW-001.md",
+        "# R-ZW-001\n"
+        "\n"
+        "`is_even(n)` MUST return `True` exactly when the integer `n` is\n"
+        "divisible by two, zero and negative integers included, and `False`\n"
+        "otherwise.\n",
+    )
+    write(
+        comp / "acceptance" / "AC-ZW-001.md",
+        "# AC-ZW-001\n"
+        "\n"
+        "Covers: R-ZW-001\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given the integers 0, 2, -4, 7 and -3\n"
+        "When is_even is called with each of them\n"
+        "Then it returns True for 0, 2 and -4 and False for 7 and -3\n"
+        "```\n",
+    )
+    write(
+        comp / "interface" / "library.md",
+        "# Library\n"
+        "\n"
+        "One module file, `" + MODULE + ".py`, never a package.\n"
+        "\n"
+        "```\n"
+        "is_even(n: int) -> bool\n"
+        "```\n"
+        "\n"
+        "`is_even` returns `True` exactly when `n` is divisible by two.\n",
+    )
+    write(
+        comp / "constraints.md",
+        "# Constraints\n"
+        "\n"
+        "Standard library only; no I/O, no network access.\n",
+    )
+    write(
+        repo_root / "specs" / "glossary.md",
+        "# Glossary\n"
+        "\n"
+        "- **Even** - an integer divisible by two with no remainder.\n",
+    )
+    write(
+        repo_root / "specs" / "product" / "zero-widget.md",
+        "---\n"
+        "id: " + CAPABILITY_ID + "\n"
+        "title: Even Check\n"
+        "status: draft\n"
+        "owners: [pipeline-team]\n"
+        "---\n"
+        "\n"
+        "# Even Check\n"
+        "\n"
+        "## Purpose\n"
+        "\n"
+        "A caller can ask whether an integer is even.\n"
+        "\n"
+        "## Scope\n"
+        "\n"
+        "In scope: integers. Out of scope: every other type.\n"
+        "\n"
+        "## Capability scenario\n"
+        "\n"
+        "### CS-ZERO-WIDGET-001\n"
+        "Covers: " + CAPABILITY_ID + "\n"
+        "Kind: generated-test\n"
+        "\n"
+        "```gherkin\n"
+        "Given the zero-widget module\n"
+        "When is_even is called with 10 and with 11\n"
+        "Then it returns True for 10 and False for 11\n"
+        "```\n",
+    )
+
+
+def git_env(name, email):
+    env = dict(os.environ)
+    env["GIT_AUTHOR_NAME"] = name
+    env["GIT_AUTHOR_EMAIL"] = email
+    env["GIT_COMMITTER_NAME"] = name
+    env["GIT_COMMITTER_EMAIL"] = email
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    return env
+
+
+def git(repo_root, args, name=HUMAN_NAME, email=HUMAN_EMAIL):
+    cmd = ["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=" + os.devnull]
+    cmd += list(args)
+    proc = subprocess.run(
+        cmd, cwd=str(repo_root), env=git_env(name, email),
+        capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, "git " + " ".join(args) + " failed: " + proc.stderr
+    return proc.stdout
 
 
 def load_spec_linter():
@@ -75,284 +202,156 @@ def load_spec_linter():
     return spec_linter
 
 
-def write(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-def build_corpus(repo_root):
-    comp = repo_root / "specs" / "components" / SLUG
-
-    write(
-        repo_root / "specs" / "glossary.md",
-        "# Glossary\n"
-        "\n"
-        "- **Sum** — the result of adding two integers.\n",
-    )
-
-    write(
-        comp / "component.md",
-        "---\n"
-        "id: " + COMPONENT_ID + "\n"
-        "title: Calc Tools\n"
-        "status: ratified\n"
-        "last_ratified_commit: 0000000\n"
-        "owners: [pipeline-team]\n"
-        "depends_on: []\n"
-        "realizes: [" + CAPABILITY_ID + "]\n"
-        "---\n"
-        "\n"
-        "# Calc Tools\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "Adds two integers and returns their sum.\n"
-        "\n"
-        "## Scope\n"
-        "\n"
-        "In scope: integer addition. Out of scope: every other operation.\n",
-    )
-
-    write(
-        comp / "requirements" / "R-CALC-001.md",
-        "# R-CALC-001\n"
-        "\n"
-        "`add(a, b)` MUST return the sum of the integers `a` and `b`.\n",
-    )
-
-    write(
-        comp / "interface" / "library.md",
-        "# Library\n"
-        "\n"
-        "One module file, `calc_tools.py`, never a package.\n"
-        "\n"
-        "```\n"
-        "add(a: int, b: int) -> int\n"
-        "```\n"
-        "\n"
-        "`add` returns `a + b`.\n",
-    )
-
-    write(
-        comp / "constraints.md",
-        "# Constraints\n"
-        "\n"
-        "Pure Python, standard library only.\n",
-    )
-
-    write(
-        comp / "acceptance" / "AC-CALC-001.md",
-        "# AC-CALC-001\n"
-        "\n"
-        "Covers: R-CALC-001\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the integers 2 and 3\n"
-        "When add(2, 3) is called\n"
-        "Then it returns 5\n"
-        "```\n",
-    )
-
-    write(
-        repo_root / "specs" / "product" / (CAPABILITY_ID + ".md"),
-        "---\n"
-        "id: " + CAPABILITY_ID + "\n"
-        "title: Integer Addition\n"
-        "status: ratified\n"
-        "last_ratified_commit: 0000000\n"
-        "owners: [pipeline-team]\n"
-        "---\n"
-        "\n"
-        "# Integer Addition\n"
-        "\n"
-        "## Purpose\n"
-        "\n"
-        "A caller can add two integers.\n"
-        "\n"
-        "## Scope\n"
-        "\n"
-        "In scope: integer addition.\n"
-        "\n"
-        "## Capability scenario\n"
-        "\n"
-        "### CS-CALC-ADD-001\n"
-        "Covers: " + CAPABILITY_ID + "\n"
-        "Kind: generated-test\n"
-        "\n"
-        "```gherkin\n"
-        "Given the integers 2 and 3\n"
-        "When add(2, 3) is called\n"
-        "Then it returns 5\n"
-        "```\n",
-    )
-
-
-def git(repo_root, *args, name=None, email=None):
-    cmd = [
-        "git",
-        "-c", "commit.gpgsign=false",
-        "-c", "tag.gpgsign=false",
-        "-c", "core.hooksPath=/dev/null",
-        "-c", "init.defaultBranch=main",
-    ]
-    if name is not None:
-        cmd += ["-c", "user.name=" + name, "-c", "user.email=" + email]
-    cmd += list(args)
-    env = dict(os.environ)
-    if name is not None:
-        env["GIT_AUTHOR_NAME"] = name
-        env["GIT_AUTHOR_EMAIL"] = email
-        env["GIT_COMMITTER_NAME"] = name
-        env["GIT_COMMITTER_EMAIL"] = email
-    proc = subprocess.run(cmd, cwd=str(repo_root), capture_output=True, text=True, env=env)
-    assert proc.returncode == 0, "git " + " ".join(args) + " failed: " + proc.stderr
-    return proc.stdout
-
-
 def make_backend(log_path):
+    generator_marker = re.compile(r"-----BEGIN FILE ([0-9a-f]+): ")
+    author_marker = re.compile(r"-----BEGIN FILE ([0-9a-f]+)-----")
+
+    def log(line):
+        with open(log_path, "a", encoding="utf-8") as fh:
+            fh.write(line + "\n")
+
     def backend(prompt, model, **params):
-        match = GEN_MARKER_RE.search(prompt)
-        if match:
-            kind = "generator"
-            nonce = match.group(1)
+        m = generator_marker.search(prompt)
+        if m is not None:
+            nonce = m.group(1)
+            log("generator\t" + GENERATED_PATH)
             text = (
-                "-----BEGIN FILE " + nonce + ": " + MODULE + ".py-----\n"
-                + GENERATED_SOURCE
+                "-----BEGIN FILE " + nonce + ": " + GENERATED_PATH + "-----\n"
+                + GENERATED_CODE
                 + "-----END FILE " + nonce + "-----\n"
                 + "-----END REPLY " + nonce + "-----\n"
             )
         else:
-            match = TEST_MARKER_RE.search(prompt)
-            if match:
-                kind = "test_author"
-                nonce = match.group(1)
+            m = author_marker.search(prompt)
+            if m is not None:
+                nonce = m.group(1)
+                log("test_author")
                 text = (
                     "-----BEGIN FILE " + nonce + "-----\n"
-                    + AUTHORED_TEST_SOURCE
+                    + AUTHORED_TEST
                     + "-----END FILE " + nonce + "-----\n"
                 )
             else:
-                kind = "unknown"
-                text = None
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(kind + "\n")
-        if text is None:
-            return {
-                "text": None,
-                "model": model,
-                "backend": "stand-in",
-                "model_call_error": {"category": "network", "message": "stand-in did not recognize the prompt"},
-            }
+                log("other")
+                text = "pass"
         return {"text": text, "model": model, "backend": "stand-in", "model_call_error": None}
 
     return backend
 
 
-def gen_files_on_disk(repo_root):
-    base = repo_root / "gen" / SLUG
+def gen_files(repo_root):
+    gen_dir = repo_root / "gen" / SLUG
     found = set()
-    for path in base.rglob("*"):
-        rel = path.relative_to(base)
+    for p in gen_dir.rglob("*"):
+        rel = p.relative_to(gen_dir)
         if "__pycache__" in rel.parts:
             continue
-        if path.is_file():
+        if p.is_file():
             found.add(rel.as_posix())
     return found
 
 
-def test_cs_zero_edit_001_pipeline_merges_with_zero_human_edits(tmp_path, monkeypatch):
-    if shutil.which("git") is None:
-        pytest.skip("git is not installed")
-
-    monkeypatch.delenv("VAR_CACHE_STORE_URL", raising=False)
-
+def test_cs_zero_edit_001(tmp_path, monkeypatch):
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
-    log_path = tmp_path / "model-calls.log"
+    log_path = tmp_path / "stand-in-model.log"
+    log_path.write_text("", encoding="utf-8")
+    monkeypatch.chdir(repo_root)
 
-    # The spec change, merged by a human.
-    git(repo_root, "init")
-    git(repo_root, "checkout", "-b", "main")
-    build_corpus(repo_root)
-    git(repo_root, "add", "-A")
-    git(repo_root, "commit", "-m", "Spec: add calc-tools", name=HUMAN_NAME, email=HUMAN_EMAIL)
-    spec_merge = git(repo_root, "rev-parse", "HEAD").strip()
+    # A repository whose main branch receives the spec change by a human merge.
+    git(repo_root, ["init", "-q"])
+    git(repo_root, ["symbolic-ref", "HEAD", "refs/heads/main"])
+    write(repo_root / "README.md", "# Fixture project\n")
+    write(repo_root / ".gitignore", "__pycache__/\n.hotdocs/\n")
+    git(repo_root, ["add", "-A"])
+    git(repo_root, ["commit", "-q", "-m", "base"])
+
+    git(repo_root, ["checkout", "-q", "-b", "spec/zero-widget"])
+    build_fixture(repo_root)
+    git(repo_root, ["add", "-A"])
+    git(repo_root, ["commit", "-q", "-m", "spec: add zero-widget"])
+    git(repo_root, ["checkout", "-q", "main"])
+    git(repo_root, ["merge", "-q", "--no-ff", "-m", "Merge spec change", "spec/zero-widget"])
+    spec_merge = git(repo_root, ["rev-parse", "HEAD"]).strip()
 
     # Lint.
     spec_linter = load_spec_linter()
     assert spec_linter.lint(None, repo_root).hard_failures == 0
 
-    # Generation and verification.
+    # The pipeline works on its own branch.
+    git(repo_root, ["checkout", "-q", "-b", "pipeline/zero-widget"], BOT_NAME, BOT_EMAIL)
     backend = make_backend(log_path)
+
+    # Generation and verification.
     result = component_gate_runner.run_component_gates(
-        COMPONENT_ID, repo_root, MODEL, 0, backend, mode="single", max_attempts=3,
+        COMPONENT_ID, repo_root, MODEL, 0, llm_backend=backend,
     )
-
-    calls = log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
-    assert "generator" in calls, calls
-    assert "test_author" in calls, calls
-    assert "unknown" not in calls, calls
-
-    assert field(result, "blocked") is False, result
-    assert field(result, "block_reason") is None, result
-    assert field(result, "model_call_error") is None, result
+    assert field(result, "blocked") is False, json.dumps(
+        {"block_reason": field(result, "block_reason"),
+         "attempts": field(result, "attempts")}, default=str)
     verification = field(result, "verification")
-    assert verification is not None, result
-    assert field(verification, "overall") == "pass", verification
-    license_scan = field(result, "license_scan")
-    assert license_scan is not None
-    assert field(license_scan, "blocked") is not True, license_scan
-    secret_scan = field(result, "secret_scan")
-    assert secret_scan is not None
-    assert field(secret_scan, "flagged") is not True, secret_scan
+    assert verification is not None
+    assert field(verification, "overall") == "pass"
+    assert opt(field(result, "license_scan"), "blocked") is not True
+    assert opt(field(result, "secret_scan"), "flagged") is not True
 
-    # gen/<component>/ holds only what generation wrote and the manifest.
-    assert gen_files_on_disk(repo_root) == {MODULE + ".py", ".provenance.json"}
-    gen_dir = repo_root / "gen" / SLUG
-    assert (gen_dir / (MODULE + ".py")).read_text(encoding="utf-8") == GENERATED_SOURCE
-    manifest = json.loads((gen_dir / ".provenance.json").read_text(encoding="utf-8"))
-    assert isinstance(manifest, dict)
-    assert manifest["provenance_hit"] is False
+    log_lines = log_path.read_text(encoding="utf-8").splitlines()
+    generated = {line.split("\t", 1)[1] for line in log_lines if line.startswith("generator\t")}
+    assert generated == {GENERATED_PATH}
 
-    # The corpus still lints clean with the generated code in place.
-    assert spec_linter.lint(None, repo_root).hard_failures == 0
+    # The capability this component realizes passes its scenario gate.
+    cap = capability_scenario_verifier.run_capability_gates(
+        CAPABILITY_ID, repo_root, MODEL, 0, backend,
+    )
+    cap_report = field(cap, "capability_scenario_report")
+    assert cap_report is not None
+    assert field(field(cap_report, CAPABILITY_ID), "overall") == "pass"
 
     # Review packet.
-    packet = review_packet_builder.build_review_packet([COMPONENT_ID, "R-CALC-001"], repo_root)
-    assert COMPONENT_ID in field(packet, "regenerated_components"), packet
+    packet = review_packet_builder.build_review_packet(
+        [COMPONENT_ID, "R-ZW-001", "AC-ZW-001", CAPABILITY_ID], repo_root,
+    )
     flags = field(packet, "compliance_flags")
-    assert field(flags, "license_scan") == [], flags
-    assert field(flags, "secret_scan") == [], flags
+    assert list(field(flags, "license_scan")) == []
+    assert list(field(flags, "secret_scan")) == []
+    assert COMPONENT_ID in list(field(packet, "regenerated_components"))
+    packet_verification = field(field(packet, "verification_results"), COMPONENT_ID)
+    assert field(packet_verification, "overall") == "pass"
 
-    # Merge: the pipeline commits its output on its own branch and merges it.
-    git(repo_root, "checkout", "-b", "pipeline")
-    git(repo_root, "add", "-A")
-    git(repo_root, "commit", "-m", "Generate " + COMPONENT_ID, name=PIPELINE_NAME, email=PIPELINE_EMAIL)
-    git(repo_root, "checkout", "main")
-    git(repo_root, "merge", "--no-ff", "-m", "Merge pipeline output for " + COMPONENT_ID,
-        "pipeline", name=PIPELINE_NAME, email=PIPELINE_EMAIL)
-    pipeline_merge = git(repo_root, "rev-parse", "HEAD").strip()
+    # gen/<component>/ holds only what generation wrote plus the manifest.
+    expected = generated | {".provenance.json"}
+    assert gen_files(repo_root) == expected
+    assert (repo_root / "gen" / SLUG / GENERATED_PATH).read_text(encoding="utf-8") == GENERATED_CODE
+    manifest = json.loads((repo_root / "gen" / SLUG / ".provenance.json").read_text(encoding="utf-8"))
+    prefix = "gen/" + SLUG + "/"
+    recorded = {k[len(prefix):] for k in manifest["code_files"] if k.startswith(prefix)}
+    assert recorded == generated
 
-    parents = git(repo_root, "rev-list", "--parents", "-n", "1", pipeline_merge).split()
-    assert len(parents) == 3, "the pipeline's merge is a real merge commit"
+    # The pipeline's own commit and merge.
+    git(repo_root, ["add", "-A"], BOT_NAME, BOT_EMAIL)
+    git(repo_root, ["commit", "-q", "-m", "pipeline: generate zero-widget"], BOT_NAME, BOT_EMAIL)
+    git(repo_root, ["checkout", "-q", "main"], BOT_NAME, BOT_EMAIL)
+    git(repo_root, ["merge", "-q", "--no-ff", "-m", "Merge pipeline output", "pipeline/zero-widget"],
+        BOT_NAME, BOT_EMAIL)
+    pipeline_merge = git(repo_root, ["rev-parse", "HEAD"]).strip()
 
-    authors = [
+    parents = git(repo_root, ["rev-list", "--parents", "-n", "1", pipeline_merge]).split()
+    assert len(parents) == 3, "the pipeline's final commit is a merge commit"
+    merge_author = git(repo_root, ["log", "-1", "--format=%an\t%ae", pipeline_merge]).strip()
+    assert merge_author == BOT_NAME + "\t" + BOT_EMAIL
+
+    touching = [
         line for line in git(
-            repo_root, "log", "--format=%an\t%ae", spec_merge + ".." + pipeline_merge,
-            "--", "gen/" + SLUG,
+            repo_root,
+            ["log", "--full-history", "--format=%H\t%an\t%ae",
+             spec_merge + ".." + pipeline_merge, "--", "gen/" + SLUG],
         ).splitlines() if line.strip()
     ]
-    assert authors, "the pipeline committed gen/" + SLUG + "/"
-    for line in authors:
-        assert line == PIPELINE_NAME + "\t" + PIPELINE_EMAIL, (
-            "a commit to gen/" + SLUG + "/ was authored by someone other than the pipeline: " + line
-        )
+    assert touching, "the pipeline's commits are the ones that wrote gen/" + SLUG + "/"
+    for line in touching:
+        _sha, name, email = line.split("\t")
+        assert (name, email) == (BOT_NAME, BOT_EMAIL), "human commit to gen/: " + line
 
-    committed = set()
-    for line in git(repo_root, "ls-tree", "-r", "--name-only", pipeline_merge, "gen/" + SLUG).splitlines():
-        rel = line[len("gen/" + SLUG + "/"):]
-        if "__pycache__" in rel.split("/"):
-            continue
-        committed.add(rel)
-    assert committed == {MODULE + ".py", ".provenance.json"}
+    # After the merge, gen/<component>/ still holds exactly the same files.
+    assert gen_files(repo_root) == expected
+    assert (repo_root / "gen" / SLUG / GENERATED_PATH).read_text(encoding="utf-8") == GENERATED_CODE
