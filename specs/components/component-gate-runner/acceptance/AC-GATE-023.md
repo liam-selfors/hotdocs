@@ -31,22 +31,9 @@ When main(["generate", "--reverify-only", "comp-bar", "--model=m",
   "--repo-root=<repo_root>"]) runs
 Then it returns 0
 
-Given check_provenance gives comp-bar and comp-baz each a miss with
-  reason "hash formula differs", and
-  specs/components/baz/acceptance/AC-BAZ-001.md holds "# AC-BAZ-001", a
-  blank line, "Covers: R-BAZ-001" and "Kind: llm-judge", so comp-baz
-  can't be re-verified without a model (`R-GATE-021`)
-When main(["generate", "--reverify-only", "comp-baz", "comp-bar",
-  "--repo-root=<repo_root>"]) runs
-Then it returns 1, its stdout holds the lines "comp-baz: model_needed",
-  "note: comp-baz needs a model to re-verify AC-BAZ-001: pass --model=<provider>:<model>"
-  (the angle brackets are literal) and
-  "comp-bar: reverified", in that order, stderr is empty, and
-  make_closures was never called
-
 When main(["generate", "--reverify-only", "comp-bar",
   "--repo-root=<repo_root>"]) runs
-Then it returns 0 and stderr is empty
+Then it returns 0
 
 When main is called with ["generate", "comp-bar"], ["generate",
   "comp-bar", "comp-baz",

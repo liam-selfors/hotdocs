@@ -134,8 +134,8 @@ dependency are read with dual dict-or-attribute access.
 With `reverify_only` true (`R-GATE-017`, `D451`), steps 2, 3 and 5 of
 the non-sealed list are never made: a miss is re-verified as in 1a when
 its `reason` is `environment differs`, `dependency code differs`, `hash
-formula differs`, `gates differ`, `tests differ` or `records differ`
-(`R-GATE-011` adds `spec_bundle_hash differs`), else refused, and a run that does not end `reverified` or a hit is
+formula differs`, `gates differ`, `tests differ` or `records differ`,
+else refused (`spec_bundle_hash differs` too), and a run that does not end `reverified` or a hit is
 `blocked`. `R-GATE-013`'s copy is then taken before `R-GATE-015`'s
 removals, so a blocked run puts those back too.
 

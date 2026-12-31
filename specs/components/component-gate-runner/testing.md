@@ -38,7 +38,7 @@ test.
 A criterion that names it (`AC-GATE-011`, `AC-GATE-013`,
 `AC-GATE-021`, `AC-GATE-022`, `AC-GATE-026`, `AC-GATE-027`,
 `AC-GATE-028`, `AC-GATE-029`)
-writes `<repo_root>/gen/foo/.provenance.json` (`AC-GATE-023`: at
+writes `<repo_root>/gen/foo/.provenance.json` (`AC-GATE-023`, `AC-GATE-030`: at
 `gen/bar/`), and nothing else, holding
 model_pin "m0", prompt_version "v9", retry_feedback null, attempts 2,
 attempt_history [{"number": 1, "outcome": "passed"}] and generation
