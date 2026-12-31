@@ -111,12 +111,15 @@ record misses once after upgrading (the changelog says when). Re-verify
 the committed code without generating anything:
 
 ```
-hotdocs generate --reverify-only --all-stale --model=<model-id>
+hotdocs generate --reverify-only --all-stale
 hotdocs verify --model=<model-id>
 ```
 
 The first command re-verifies each stale component and writes its
-records when its tests pass. A component that fails, or whose spec or
+records when its tests pass. It needs no model: a component that does
+need one, because a model judges one of its criteria or a test has to be
+written again, is left as it was and named, and `--model=<model-id>`
+re-verifies that one too (D471). A component that fails, or whose spec or
 code changed since it was verified, is left exactly as it was and
 reported, so you can run `hotdocs generate <component-id>` for it once
 you have looked. The second records the capability scenarios. Then

@@ -1,13 +1,15 @@
-"""The `hotdocs generate` commands `hotdocs verify` prints are ones the CLI
-accepts. provenance-tracker prints them and component-gate-runner parses them;
-the first can't depend on the second, so no criterion of either checks this.
+"""The `hotdocs generate` commands `hotdocs verify` prints work exactly as
+printed. provenance-tracker prints them, hotdocs-cli and component-gate-runner
+run them; the first can't depend on the others, so no criterion checks this.
 
     python -m unittest tools/test_printed_commands.py
 """
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import re
 import shlex
 import tempfile
@@ -30,6 +32,7 @@ def check_provenance(*args, **kwargs):
             "license_scan": {"blocked": False}}
 """
 ASSEMBLER = "def criterion_headers(component_id, repo_root):\n    return {}\n"
+WRITER = "def write_provenance(component_id, inputs, repo_root):\n    pass\n"
 SCANNER = "def scan(repo_root):\n    return {'flagged': False, 'matches': []}\n"
 VERIFIER = """
 def verify(component_id, repo_root, mutate=True):
@@ -56,6 +59,9 @@ class PrintedCommandsTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
+    def verifier(self, result):
+        self.write("gen/verifier-orchestrator/verifier_orchestrator.py", VERIFIER % (result, result))
+
     def report(self, result):
         """check_readiness on one component whose record has neither hash."""
         self.write("specs/components/foo/component.md", "---\nid: comp-foo\n---\n")
@@ -64,32 +70,31 @@ class PrintedCommandsTest(unittest.TestCase):
         self.write("gen/provenance-checker/provenance_checker.py", CHECKER)
         self.write("gen/spec-bundle-assembler/spec_bundle_assembler.py", ASSEMBLER)
         self.write("gen/secret-scanner/secret_scanner.py", SCANNER)
-        self.write("gen/verifier-orchestrator/verifier_orchestrator.py", VERIFIER % (result, result))
+        self.write("gen/provenance-writer/provenance_writer.py", WRITER)
+        self.verifier(result)
         return load("provenance-tracker").check_readiness(str(self.root))
 
-    def assert_accepted(self, text):
-        found = COMMAND.findall(text)
-        self.assertTrue(found, f"no command in: {text}")
-        runner = load("component-gate-runner")
-        for command in found:
-            # hotdocs adds --model from hotdocs.toml when the command has none.
-            argv = [*shlex.split(command), "--model=m", f"--repo-root={self.root}"]
-            try:
-                runner._parse(argv)
-            except runner._Usage as exc:
-                self.fail(f"`hotdocs {command}` is a usage error: {exc}")
+    def assert_works(self, text, expected):
+        """Run the command in `text` as printed, in a project with no model."""
+        self.assertEqual(COMMAND.findall(text), [expected], text)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = load("hotdocs-cli").run(shlex.split(expected), tool_root=REPO, cwd=str(self.root))
+        self.assertEqual(code, 0, f"`hotdocs {expected}`: {out.getvalue()}{err.getvalue()}")
+        self.assertNotIn("--model", err.getvalue())
 
     def test_notes_on_old_records(self):
         notes = self.report("pass")["notes"]
         self.assertEqual(len(notes), 2, notes)
         for note in notes:
             with self.subTest(note=note):
-                self.assert_accepted(note)
+                self.assert_works(note, "generate --reverify-only --all-stale")
 
     def test_reason_after_a_failed_rerun(self):
         reasons = self.report("fail")["not_ready_reasons"]
         self.assertEqual(len(reasons), 1, reasons)
-        self.assert_accepted(reasons[0])
+        self.verifier("pass")  # it "settles it once they pass"
+        self.assert_works(reasons[0], "generate --reverify-only comp-foo")
 
 
 if __name__ == "__main__":

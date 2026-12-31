@@ -35,6 +35,11 @@ checkout never reports the same version as a published release (#78).
   #124).
 
 ### Changed
+- `hotdocs generate --reverify-only` no longer needs a model, so the
+  command `hotdocs verify` prints works in a project that sets none. A
+  component with a model-judged criterion, or with a test that would have
+  to be written again, is reported as `model_needed` with a note to pass
+  `--model`, and the others still run (D471).
 - When a generated test fails the same way in two attempts, `hotdocs
   generate` now has it written again once, from the spec, before it
   stops, so a build that keeps failing takes three attempts instead of
