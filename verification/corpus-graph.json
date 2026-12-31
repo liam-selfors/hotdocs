@@ -1005,7 +1005,8 @@
           {
             "error_category": null,
             "failed_requirements": [
-              "R-AGENT-004"
+              "R-AGENT-004",
+              "R-AGENT-013"
             ],
             "number": 1,
             "outcome": "verification_failed",
@@ -1015,12 +1016,14 @@
           {
             "error_category": null,
             "failed_requirements": [
-              "R-AGENT-004"
+              "R-AGENT-004",
+              "R-AGENT-013"
             ],
             "number": 2,
             "outcome": "verification_failed",
             "retry_feedback": [
-              "R-AGENT-004"
+              "R-AGENT-004",
+              "R-AGENT-013"
             ],
             "transcript_sha256": null
           },
@@ -1030,31 +1033,32 @@
             "number": 3,
             "outcome": "passed",
             "retry_feedback": [
-              "R-AGENT-004"
+              "R-AGENT-004",
+              "R-AGENT-013"
             ],
             "transcript_sha256": null
           }
         ],
         "attempts": 3,
         "code_files": {
-          "gen/agentic-generator/agentic_generator.py": "sha256:868b2c5eccd0b978fa840d759f7b4d83314cb096d9330685918176f429d29d1d",
+          "gen/agentic-generator/agentic_generator.py": "sha256:8bfd34869aed1a00be4251f57547aebaff039b70143719bba1e24db35f3c9c98",
           "gen/agentic-generator/sandbox/policy.txt": "sha256:2f07dd5022ebeccdcc17bc8358e198bd77e6d34d4e86d8a83eb1bb702c9749a5",
-          "verification/agentic-generator/generated-test/test_ac_agent_001.py": "sha256:581005d12fec2faf44ea44052a4404b5e9716741c3ce9ad600933ac35244e42d",
-          "verification/agentic-generator/generated-test/test_ac_agent_002.py": "sha256:ede921feed2f89aaea2a438c28a086b20c66683864e699dd3a1f808557b82a10",
-          "verification/agentic-generator/generated-test/test_ac_agent_003.py": "sha256:ebcc8315393bd8e3ab2d043860c074ddbee0b2d4b72e44028c40baff4cafa5e7",
-          "verification/agentic-generator/generated-test/test_ac_agent_004.py": "sha256:0c5be4726bf41dcae4d4d60926fd65a1295a2cc3e8e898801fa8f55489be85b6",
-          "verification/agentic-generator/generated-test/test_ac_agent_005.py": "sha256:5965d50b10b635ba33e11c9e0ff478f1f8dfdca739ac7fa8e974f20013df005a",
-          "verification/agentic-generator/generated-test/test_ac_agent_006.py": "sha256:1637f4dbc8bc78f4e159075acdcb4deca853ee0b545bb5595f781ba32f7779be",
-          "verification/agentic-generator/generated-test/test_ac_agent_007.py": "sha256:7e12e52627a46082fe2cfff1677ce8d4be53fafade22c8622253db24a7fc1e57",
-          "verification/agentic-generator/generated-test/test_ac_agent_008.py": "sha256:da39a0d5020cd66f9742365c39fc4c3fbd1a14c41c3a810a054ac549ac927779",
-          "verification/agentic-generator/generated-test/test_ac_agent_009.py": "sha256:86eae694887459efb2cbb2e18058a0fa86fd72bf84561ea818b0ec906b8b02b4",
-          "verification/agentic-generator/generated-test/test_ac_agent_010.py": "sha256:a866a189df0066d378c572d8657cc0f7e01dab28d4a7b88e8d2cc9462ed6a024",
-          "verification/agentic-generator/generated-test/test_ac_agent_011.py": "sha256:414d5a687de0f98d8ae98fff9e972f3d378f354813c668ee7baa2e1f57fb5625",
-          "verification/agentic-generator/generated-test/test_ac_agent_012.py": "sha256:e154d9e24787b42c5316ad1c93c6921c8bffe1f1f757102c4a23498b2ff2b794",
-          "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:cde8b5a0e5d1b578fc669a9a2f18a0a9181c748dd3ad2181b91bb4ed48966479",
-          "verification/agentic-generator/generated-test/test_ac_agent_014.py": "sha256:c82cd4eba0d19a8d25b124b871312d90a04a289c209a6acf0fd0acd9f4d05f14",
-          "verification/agentic-generator/generated-test/test_ac_agent_015.py": "sha256:2dba717f932737a6d0d6d3ccb2b84e4ce67bdd01c55858d96cc1add0b2ab34bf",
-          "verification/agentic-generator/generated-test/test_ac_agent_016.py": "sha256:42c52b5ea103795e30a83d566bafd884c9b6cd7fd3afaefc42c51b5646137398"
+          "verification/agentic-generator/generated-test/test_ac_agent_001.py": "sha256:999337fc79b104c9e482d2852c040634c17a414cc30827efdcabf1147866238a",
+          "verification/agentic-generator/generated-test/test_ac_agent_002.py": "sha256:ca959ad1d91e4074133def5f17e407d663e678bf26efd95b4936db5f97c83130",
+          "verification/agentic-generator/generated-test/test_ac_agent_003.py": "sha256:e064f1ca969fd5abd95dad47bbe5aff8d533e7473f52955070b6ad07bedf4f2f",
+          "verification/agentic-generator/generated-test/test_ac_agent_004.py": "sha256:b9dfcfff4d02880e5e2c22322cb8a91b385cdb31fbcbf9645ffedd6f416f28bd",
+          "verification/agentic-generator/generated-test/test_ac_agent_005.py": "sha256:37fc4b5e0e117a2d42bfd36ca58ef513b826a96dfe8b591c71982599ee32161a",
+          "verification/agentic-generator/generated-test/test_ac_agent_006.py": "sha256:0266f45467454c045423d25f0aa120ff97113324abeaf1fbe20b2f18d89b21c4",
+          "verification/agentic-generator/generated-test/test_ac_agent_007.py": "sha256:c555c639ac95d8a1072e4219f9bd3bc48c82d4df718d64c6f49e5c9a3388c1f9",
+          "verification/agentic-generator/generated-test/test_ac_agent_008.py": "sha256:9f75ad4de94ece4dab4e3393c05d3305ae1177859eccd23c092475328bb888bc",
+          "verification/agentic-generator/generated-test/test_ac_agent_009.py": "sha256:7ab17a19fe6025cf45eab23ae2f86d002bf6246e96f77636743a3ea3fe7fe7da",
+          "verification/agentic-generator/generated-test/test_ac_agent_010.py": "sha256:1871f845b2a7788ebbabfd5705d94991bd5bc4c482eb0e285dcaaaebfc43e4e8",
+          "verification/agentic-generator/generated-test/test_ac_agent_011.py": "sha256:9fec63195e9b79fe505d346004c594bbf8a5f234694ca79401437e7b1c5ef6b7",
+          "verification/agentic-generator/generated-test/test_ac_agent_012.py": "sha256:97448a56f1b92d203ba1b56df7486b5cb62d4457455d31eed19be0799a0b7092",
+          "verification/agentic-generator/generated-test/test_ac_agent_013.py": "sha256:a7961a9cd0e15376af5ff033537ff9e29c1f54c6030b01dcd5d57a46ec622785",
+          "verification/agentic-generator/generated-test/test_ac_agent_014.py": "sha256:55336452d5829bbb576c6dd0217f64196d211b03a71a04dd1a4f4130c0cf8d32",
+          "verification/agentic-generator/generated-test/test_ac_agent_015.py": "sha256:798be0dabf9a300108a33cde361b04d2a91595f59f6925a995c56411658e1d82",
+          "verification/agentic-generator/generated-test/test_ac_agent_016.py": "sha256:72c63c35a988054485cde966a49eafff9cef57e3b74b5bacc7c7adc39074dc7a"
         },
         "depends_on": [
           "comp-generator",
@@ -1071,7 +1075,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-28T00:40:19Z",
+        "generated_at": "2026-12-31T00:07:08Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -1079,6 +1083,19 @@
           "tool_calls": 0,
           "transcript_sha256": null,
           "turns": 1
+        },
+        "indirect_code": {
+          "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
+          "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
+          "corpus-loader": "sha256:291feebe8431ad00df436bbc59722cce62bacf00ff4f699d06afb1a41aaec220",
+          "graph-query-engine": "sha256:10f38a7fb72091ae47c7b990525b47fcec9a815402ae2653a893dbbd42c9149a",
+          "kind-python": "sha256:912df676bddf42cfdd0f280240bc36f898970d075d2d13281b4d620887104f86",
+          "kind-sql": "sha256:fafcdfb1691a577035245068bca2c25b7302d7c2be853f898eacca1ea9abd368",
+          "llm-endpoint": "sha256:afd4a0c0b8e980655368238e464545a242c942b6165abdfe2fe68b1522ed21e8",
+          "size-checker": "sha256:802663d3403380985419589bbb27bb590357e6dde93a25882f6b219f5914cbf5",
+          "spec-bundle-assembler": "sha256:d020dfb4c67aa8f13590c1ad3f21e7f991cceb8dc76c88a53a776b112d521ae1",
+          "spec-linter": "sha256:a0398596ab67514fb86468842d45e61faf054eb0fb0a2efe6f041f48e05db071",
+          "upstream-linker": "sha256:820630b866cdf9f84765270b689163e7c042a5177ac8b9d50716644b082559c8"
         },
         "license_scan": {
           "block_threshold": null,
@@ -1098,7 +1115,8 @@
         "prompt_version": "v12",
         "provenance_hit": false,
         "retry_feedback": [
-          "R-AGENT-004"
+          "R-AGENT-004",
+          "R-AGENT-013"
         ],
         "secret_scan": {
           "allowed": [
@@ -1219,23 +1237,18 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
-            },
-            {
-              "file": "verification/generator/generated-test/test_ac_gen_018.py",
-              "line": 90,
-              "rule_id": "Hex High Entropy String"
             },
             {
               "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
@@ -1281,22 +1294,19 @@
               "rule_id": "Hex High Entropy String"
             }
           ],
-          "flagged": true,
+          "flagged": false,
           "gate_version": "secret_scanner@4.0.0+detect-secrets.1.5.0",
-          "matches": [
-            {
-              "file": "verification/run-environment/generated-test/test_ac_runenv_002.py",
-              "line": 115,
-              "risk_tier": "low",
-              "rule_id": "Hex High Entropy String"
-            }
-          ],
+          "matches": [],
           "notification_delivery_error": null,
           "notified": false,
           "scope": "full",
           "unused_allowlist_entries": [
             {
               "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+              "type": "Hex High Entropy String"
+            },
+            {
+              "file": "verification/generator/generated-test/test_ac_gen_018.py",
               "type": "Hex High Entropy String"
             },
             {
@@ -1417,11 +1427,12 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:e25d3aa0d5cdc4077a84717d76648b838636917d4e5fc23ab76b2c19e491e29b",
+        "spec_bundle_hash": "sha256:ff9c7b55ee6b8fc4b2a5f9e12f02b646444652f0285d5bd3fef4a6842cb5bb9c",
         "spec_bundle_parts": {
-          "dependency_code": "sha256:cc2c2c67eb45fa3f06fdaadf67e98274322b6c1e591a2ad9fc1a0f5bc31b7dfb",
-          "spec": "sha256:7ebb21a2b12b3013c0cbce1d36b5dba48d924fc08dfec7a329fc5511aaec736d"
+          "dependency_code": "sha256:a3c4e5e70a727293a0685c52d4365b4fd4ef69d57a58844421cedeb5b8564c8c",
+          "spec": "sha256:f95ffe84bc8864c42b838144830f0f710add48eb06ad3517d0229160dbcaf067"
         },
+        "testing_hash": "sha256:a6cba30744c7b55269b141b7199c13a1702ad80e23c575f17e57dd55f860c259",
         "verification_run_id": "agentic-generator-attempt-3"
       },
       "sealed": false,
@@ -1569,41 +1580,49 @@
             "covers": "R-AGENT-013",
             "id": "AC-AGENT-016",
             "kind": "generated-test",
-            "result": "pass"
+            "result": "pass",
+            "test_authoring": {
+              "cache_hit": false,
+              "model": "claude-opus-5-5",
+              "prompt_version": "v12",
+              "seed": 0
+            }
           }
         ],
         "drivers": [],
         "interface_drift": false,
         "interface_drift_findings": [],
         "mutation_error": null,
-        "mutation_killed": 102,
-        "mutation_mutants": 126,
-        "mutation_score": 0.8095238095238095,
+        "mutation_killed": 106,
+        "mutation_mutants": 132,
+        "mutation_score": 0.803030303030303,
         "mutation_survivors": [
-          "agentic_generator.py:97: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
-          "agentic_generator.py:510: True -> False",
-          "agentic_generator.py:114: stripped and (not stripped.startswith('#')) -> stripped or not stripped.startswith('#')",
-          "agentic_generator.py:134: kind not in _ENGINE_MINIMUMS or match is None -> kind not in _ENGINE_MINIMUMS and match is None",
-          "agentic_generator.py:237: path == '' or path.startswith('/') -> path == '' and path.startswith('/')",
-          "agentic_generator.py:177: False -> True",
-          "agentic_generator.py:211: 'timeout\\n' + (exc.output or b'').decode('utf-8', 'replace') -> 'timeout\\n' - (exc.output or b'').decode('utf-8', 'replace')",
-          "agentic_generator.py:246: len(clean) + 1 -> len(clean) - 1",
-          "agentic_generator.py:250: real == self.root -> real != self.root",
-          "agentic_generator.py:379: proc.poll() is None -> proc.poll() is not None",
-          "agentic_generator.py:481: os.path.isfile(full) and (not os.path.islink(full)) -> os.path.isfile(full) or not os.path.islink(full)",
-          "agentic_generator.py:173: True -> False",
-          "agentic_generator.py:187: True -> False",
-          "agentic_generator.py:189: True -> False",
-          "agentic_generator.py:245: p not in ('', '.') -> p in ('', '.')",
-          "agentic_generator.py:248: False -> True",
+          "agentic_generator.py:169: lines and lines[0].strip() == '---' -> lines or lines[0].strip() == '---'",
+          "agentic_generator.py:526: True -> False",
+          "agentic_generator.py:105: version is None or version.returncode != 0 -> version is None and version.returncode != 0",
+          "agentic_generator.py:110: kind not in _MINIMUM or match is None -> kind not in _MINIMUM and match is None",
+          "agentic_generator.py:115: info is None or info.returncode != 0 -> info is None and info.returncode != 0",
+          "agentic_generator.py:313: not path or path.startswith('/') or os.path.isabs(path) -> not path and path.startswith('/') and os.path.isabs(path)",
+          "agentic_generator.py:128: True -> False",
+          "agentic_generator.py:141: True -> False",
+          "agentic_generator.py:205: True -> False",
+          "agentic_generator.py:261: line and (not line.startswith('#')) -> line or not line.startswith('#')",
+          "agentic_generator.py:328: real != self.root -> real == self.root",
+          "agentic_generator.py:93: True -> False",
+          "agentic_generator.py:153: True -> False",
+          "agentic_generator.py:155: True -> False",
+          "agentic_generator.py:177: start + 1 -> start - 1",
+          "agentic_generator.py:334: True -> False",
+          "agentic_generator.py:361: True -> False",
+          "agentic_generator.py:417: process.poll() is None -> process.poll() is not None",
+          "agentic_generator.py:423: False -> True",
+          "agentic_generator.py:461: False -> True",
           "agentic_generator.py:288: True -> False",
-          "agentic_generator.py:321: True -> False",
-          "agentic_generator.py:373: True -> False",
-          "agentic_generator.py:103: line.index('[') + 1 -> line.index('[') - 1",
-          "agentic_generator.py:140: True -> False",
-          "agentic_generator.py:282: True -> False",
-          "agentic_generator.py:527: box_prefix or [] -> box_prefix and []",
-          "agentic_generator.py:211: exc.output or b'' -> exc.output and b''"
+          "agentic_generator.py:407: True -> False",
+          "agentic_generator.py:413: True -> False",
+          "agentic_generator.py:416: True -> False",
+          "agentic_generator.py:453: True -> False",
+          "agentic_generator.py:178: start + 1 -> start - 1"
         ],
         "mutation_threshold": 0.8,
         "overall": "pass",
@@ -3597,7 +3616,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-30T20:03:31Z",
+        "generated_at": "2026-12-31T00:23:12Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -3607,7 +3626,7 @@
           "turns": 1
         },
         "indirect_code": {
-          "agentic-generator": "sha256:30d1b0772c1aa9089f0437e409b15fd1ff00177571e7f696fbf42b14bbcecd96",
+          "agentic-generator": "sha256:210961a9532b530fe2dca5d52d1baf9742ed4763ca7a3a295c2dd052d380fbd4",
           "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
           "capability-scenario-verifier": "sha256:02f93861aaae7f8ea179be1210ca4dcf22f3d6df7db8bec4e8b1ffc1d87c1f31",
           "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
@@ -3776,17 +3795,17 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
             },
             {
@@ -3966,10 +3985,10 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:2ced13e34dda9b12e79037f5fff9adc4e741be4236b95607b325c154db508409",
+        "spec_bundle_hash": "sha256:315c1de6e173e93f5115591f25c0de42b070bc8c42e5c8670edf46fe74e1a7c2",
         "spec_bundle_parts": {
-          "dependency_code": "sha256:f3d01169666368a80459085c9d300307e741931abdb2a094efb3c5c762fbe478",
-          "spec": "sha256:3a6633568b605e9cadd531bbeca0ae684144d14462e1114a6190135a8981975d"
+          "dependency_code": "sha256:14795a50e2dc1e77da106ea4c2c0bbbf67e11c6d960b3de74a78d658127cd2d9",
+          "spec": "sha256:33def7f2a44f0300382e17bf8df5beb822f05506a5d252b11b7c13ddde450c6a"
         },
         "testing_hash": "sha256:e1082ff2cfa16eb9c780227a737f9610dc4e783c119a096ab12fc9cc9906d75b",
         "verification_run_id": "component-gate-runner-attempt-2"
@@ -7461,7 +7480,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-30T18:16:28Z",
+        "generated_at": "2026-12-31T00:19:17Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -7492,7 +7511,7 @@
         "license_scan": {
           "block_threshold": null,
           "blocked": false,
-          "cache_hit": false,
+          "cache_hit": true,
           "component_id": "comp-generation-loop",
           "evaluated": false,
           "gate_version": "license_scanner@4.0.0-no-reference-corpus",
@@ -7626,23 +7645,18 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
-            },
-            {
-              "file": "verification/generator/generated-test/test_ac_gen_018.py",
-              "line": 90,
-              "rule_id": "Hex High Entropy String"
             },
             {
               "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
@@ -7680,7 +7694,7 @@
               "rule_id": "Hex High Entropy String"
             }
           ],
-          "cache_hit": false,
+          "cache_hit": true,
           "digests": [
             {
               "file": "verification/secret-scanner/generated-test/test_ac_secret_022.py",
@@ -7697,6 +7711,10 @@
           "unused_allowlist_entries": [
             {
               "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+              "type": "Hex High Entropy String"
+            },
+            {
+              "file": "verification/generator/generated-test/test_ac_gen_018.py",
               "type": "Hex High Entropy String"
             },
             {
@@ -7817,9 +7835,9 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:072145b01e63a473ee41799e8b7c69515e346a84db613fb7b58224937c37b36f",
+        "spec_bundle_hash": "sha256:0959c34dab251360dddbb6c0443cd11a3bd18cacd162293186350c64fafa88ce",
         "spec_bundle_parts": {
-          "dependency_code": "sha256:325cd298c84f278bc9937ea53b24e6c1f97a4c76f1ddae60ed574c943d880b94",
+          "dependency_code": "sha256:0e4d0e2b0cf2f086efc7b47eb7b88a4b9a369a27ccd7ccc6dd56f85fd32c7fc6",
           "spec": "sha256:a3b4c3811892985c8bc6642ee2969ae8a7e02e2ba2558c93cf565a7fb372d4cc"
         },
         "testing_hash": "sha256:b3e56c47e9c5da7e80f62ddc2cda92f0e9d0ec7a60f48dc57c348b443307e521",
@@ -18804,14 +18822,14 @@
         "acceptance/AC-TRACK-023.md": "# AC-TRACK-023\n\nCovers: R-TRACK-021\nKind: generated-test\n\nThe module's `check_readiness` and `last_requirement_failures` are\nreplaced by recording fakes (`interface/cli.md`).\n\n```gherkin\nGiven check_readiness returning ready true\nWhen main runs with [\"verify\", \"--model\", \"--repo-root=<repo_root>\"],\n  [\"verify\", \"--changed\", \"--model=m\"], [\"verify\", \"--seed\", \"--format=json\"]\n  and [\"verify\", \"--repo-root\", \"--rerun-on-env-drift\"]\nThen each returns 2, its first stderr line starts with \"usage error: \"\n  and names the flag that has no value, and neither fake was called\n\nWhen main runs with [\"verify\", \"--model=--repo-root=x\"], [\"verify\",\n  \"--model=\"] and [\"verify\", \"--model\", \"-x\"]\nThen each returns 2, the first stderr lines are exactly\n  \"usage error: --model needs a model id, not '--repo-root=x'\",\n  \"usage error: --model needs a model id, not ''\" and\n  \"usage error: --model needs a model id, not '-x'\", and neither fake was\n  called\n```\n",
         "acceptance/AC-TRACK-024.md": "# AC-TRACK-024\n\nCovers: R-TRACK-024\nKind: generated-test\n\nAny faked provenance-checker provides current_sealed_key (returning None),\ncurrent_provenance_key, check_provenance and check_sealed_provenance\n(`interface/library.md`); the corpus has the one component comp-foo,\nwith no `testing.md`; a component's dependencies are its frontmatter\n`depends_on`, a list of full ids such as `[comp-mid]`. current_provenance_key\nreturns an `indirect_code` of `{}` and a `testing_hash` of `\"sha256:e\"`,\nand the committed manifest `gen/foo/.provenance.json` holds the same\ntwo values, which match, so `R-TRACK-023` finds nothing\nstale and calls no `criterion_headers`. `R-TRACK-022` would run a\ncomponent again exactly when a key of its key's `indirect_code` has a\nvalue that differs from, or is missing in, the manifest's; its cause\ntext is `<dep>, reached through <path>, changed its code since the\nrecord`, `<dep>` the bare slug and `<path>` the bare slugs between the\ncomponent and `<dep>` on its `depends_on` walk, joined by `, `. No secret-scanner finding is planted.\n\n```gherkin\nGiven check_provenance returning hit false, reason \"environment unavailable\",\n  environment_error \"container-policy environment: podman is not running\",\n  verification_report {\"overall\": \"pass\"} and license_scan\n  {\"blocked\": false}\nWhen check_readiness(repo_root) is called\nThen not_ready_reasons is [], ready is true, and notes is exactly\n  [\"comp-foo: ready, environment not rechecked here (container-policy environment: podman is not running)\"]\n\nGiven the same, with no environment_error field\nThen notes is exactly\n  [\"comp-foo: ready, environment not rechecked here (unknown error)\"]\n\nGiven the same, with verification_report {\"overall\": \"fail\"}\nThen ready is false, not_ready_reasons has one entry starting\n  \"comp-foo: \", and notes is []\n\nGiven the first result, the corpus also holding comp-mid (depends_on\n  [comp-bar]) and comp-bar, comp-foo's depends_on being [comp-mid],\n  check_provenance returning for comp-mid and comp-bar hit true,\n  verification_report {\"overall\": \"pass\"} and license_scan\n  {\"blocked\": false}, their keys' and manifests' indirect_code {} and\n  testing_hash \"sha256:e\", neither with a testing.md, and\n  comp-foo's key's indirect_code {\"bar\": \"sha256:1\"} while its\n  manifest's is {}\nWhen check_readiness(repo_root) is called\nThen verifier-orchestrator's verify is not called, ready is false, and\n  not_ready_reasons is exactly\n  [\"comp-foo: environment unavailable (container-policy environment: podman is not running) \u2014 bar, reached through mid, changed its code since the record, and its tests can't run again here; run hotdocs verify again once the environment works\"]\n```\n",
         "acceptance/AC-TRACK-025.md": "# AC-TRACK-025\n\nCovers: R-TRACK-009\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has the one component comp-foo, and\ncheck_provenance records its arguments.\n\n```gherkin\nGiven current_provenance_key returns spec_bundle_hash \"sha256:h\",\n  gate_versions {\"verifier\": \"v@1\"} and spec_bundle_parts\n  {\"spec\": \"sha256:s\", \"dependency_code\": \"sha256:d\"}, and\n  check_provenance returns hit false, reason \"dependency code differs\"\n  and environment_changes []\nWhen check_readiness(repo_root) is called\nThen check_provenance was called once, with \"comp-foo\", \"sha256:h\",\n  {\"verifier\": \"v@1\"}, a path that resolves to repo_root, and {\"spec\": \"sha256:s\",\n  \"dependency_code\": \"sha256:d\"}\nAnd ready is false\n```\n",
-        "acceptance/AC-TRACK-026.md": "# AC-TRACK-026\n\nCovers: R-TRACK-022\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has comp-build (`depends_on:\n[comp-conv, comp-other]`), comp-conv (`depends_on: [comp-ledger-pipe]`),\ncomp-ledger-pipe (`depends_on: [comp-ledger]`), comp-ledger and\ncomp-other, each with no `testing.md`. check_provenance is a passing hit\nfor every component. current_provenance_key gives comp-build\nindirect_code {\"ledger-pipe\": \"sha256:p\", \"ledger\": \"sha256:new\"} and\ntesting_hash \"sha256:t\", and every other component indirect_code {}.\n`gen/build/.provenance.json` holds testing_hash \"sha256:t\" and the\nindirect_code a scenario names; no other component has a manifest.\nA verifier-orchestrator stand-in's `verify` records its arguments and\nkeyword arguments and returns the report a scenario names.\n`R-TRACK-023` changes nothing here: no component has a `testing.md`,\nand comp-build's testing_hash equals the key's.\n\n```gherkin\nGiven comp-build's manifest has indirect_code {\"ledger-pipe\":\n  \"sha256:p\", \"ledger\": \"sha256:old\"}, and verify returns overall\n  \"fail\" with two criteria \"fail\" (failure_origin \"implementation\")\nWhen check_readiness(repo_root) is called\nThen verify was called exactly once, for \"comp-build\", with\n  mutate=False and no judge or test author, ready is false, and\n  not_ready_reasons holds exactly \"comp-build: 2 tests fail; ledger,\n  reached through conv, ledger-pipe, changed its code since the\n  record \u2014 hotdocs generate --reverify-only comp-build settles it once\n  they pass\", the dash U+2014, and components[\"comp-build\"][\"rerun\"]\n  is {\"verification_report\": <that report>}\n\nGiven the same manifest, and verify returns overall \"pass\" with one\n  criterion \"pass\" and one \"skipped\"\nWhen check_readiness(repo_root) is called\nThen ready is true, not_ready_reasons is [], and notes is exactly\n  [\"comp-build: ready on a rerun of its committed tests; 1 criteria\n  that need a model were not run (D437)\"]\n\nGiven comp-build's manifest has no indirect_code key, and verify\n  returns overall \"pass\" with every criterion \"pass\"\nWhen check_readiness(repo_root) is called\nThen verify was called once, ready is true, and notes is exactly\n  [\"1 records predate indirect dependency hashes; hotdocs generate\n  --reverify-only refreshes them without a model\"]\n\nGiven comp-build's manifest has indirect_code equal to the key's\nWhen check_readiness(repo_root) is called\nThen verify was never called and ready is true\n```\n",
+        "acceptance/AC-TRACK-026.md": "# AC-TRACK-026\n\nCovers: R-TRACK-022\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has comp-build (`depends_on:\n[comp-conv, comp-other]`), comp-conv (`depends_on: [comp-ledger-pipe]`),\ncomp-ledger-pipe (`depends_on: [comp-ledger]`), comp-ledger and\ncomp-other, each with no `testing.md`. check_provenance is a passing hit\nfor every component. current_provenance_key gives comp-build\nindirect_code {\"ledger-pipe\": \"sha256:p\", \"ledger\": \"sha256:new\"} and\ntesting_hash \"sha256:t\", and every other component indirect_code {}.\n`gen/build/.provenance.json` holds testing_hash \"sha256:t\" and the\nindirect_code a scenario names; no other component has a manifest.\nA verifier-orchestrator stand-in's `verify` records its arguments and\nkeyword arguments and returns the report a scenario names.\n`R-TRACK-023` changes nothing here: no component has a `testing.md`,\nand comp-build's testing_hash equals the key's.\n\n```gherkin\nGiven comp-build's manifest has indirect_code {\"ledger-pipe\":\n  \"sha256:p\", \"ledger\": \"sha256:old\"}, and verify returns overall\n  \"fail\" with two criteria \"fail\" (failure_origin \"implementation\")\nWhen check_readiness(repo_root) is called\nThen verify was called exactly once, for \"comp-build\", with\n  mutate=False and no judge or test author, ready is false, and\n  not_ready_reasons holds exactly \"comp-build: 2 tests fail; ledger,\n  reached through conv, ledger-pipe, changed its code since the\n  record \u2014 hotdocs generate --reverify-only comp-build settles it once\n  they pass\", the dash U+2014, and components[\"comp-build\"][\"rerun\"]\n  is {\"verification_report\": <that report>}\n\nGiven the same manifest, and verify returns overall \"pass\" with one\n  criterion \"pass\" and one \"skipped\"\nWhen check_readiness(repo_root) is called\nThen ready is true, not_ready_reasons is [], and notes is exactly\n  [\"comp-build: ready on a rerun of its committed tests; 1 criteria\n  that need a model were not run (D437)\"]\n\nGiven comp-build's manifest has no indirect_code key, and verify\n  returns overall \"pass\" with every criterion \"pass\"\nWhen check_readiness(repo_root) is called\nThen verify was called once, ready is true, and notes is exactly\n  [\"1 records predate indirect dependency hashes; hotdocs generate\n  --reverify-only --all-stale refreshes them without a model\"]\n\nGiven comp-build's manifest has indirect_code equal to the key's\nWhen check_readiness(repo_root) is called\nThen verify was never called and ready is true\n```\n",
         "acceptance/AC-TRACK-027.md": "# AC-TRACK-027\n\nCovers: R-TRACK-022\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has comp-build (`depends_on:\n[comp-conv, comp-other]`), comp-conv (`depends_on: [comp-ledger-pipe]`),\ncomp-ledger-pipe (`depends_on: [comp-ledger]`), comp-ledger and\ncomp-other, each with no `testing.md`. check_provenance is a passing hit\nfor every component. current_provenance_key gives comp-build\nindirect_code {\"ledger-pipe\": \"sha256:p\", \"ledger\": \"sha256:new\"} and\ntesting_hash \"sha256:t\", and every other component indirect_code {}.\n`gen/build/.provenance.json` holds testing_hash \"sha256:t\" and the\nindirect_code a scenario names; no other component has a manifest.\nA verifier-orchestrator stand-in's `verify` records its arguments and\nkeyword arguments and returns the report a scenario names.\n`R-TRACK-023` changes nothing here: no component has a `testing.md`,\nand comp-build's testing_hash equals the key's.\nIn every scenario here comp-build's manifest has indirect_code\n{\"ledger-pipe\": \"sha256:p\", \"ledger\": \"sha256:old\"}.\n\n```gherkin\nGiven verify returns overall \"fail\" with one criterion \"fail\" whose\n  failure_origin is \"environment\" and failure_detail.message \"node not\n  found\", and every other criterion \"pass\"\nWhen check_readiness(repo_root) is called\nThen not_ready_reasons holds exactly \"comp-build: 1 tests fail in\n  this environment (node not found) \u2014 fix the environment and run\n  hotdocs verify again\"\n\nGiven verify returns overall \"fail\", every criterion \"pass\",\n  interface_drift true and interface_drift_findings [\"run(a) is\n  documented, but gen/build/build.py defines run()\"]\nWhen check_readiness(repo_root) is called\nThen not_ready_reasons holds exactly \"comp-build: interface drift\n  found; ledger, reached through conv, ledger-pipe, changed its code\n  since the record \u2014 hotdocs generate comp-build regenerates it\"\n\nGiven comp-build is sealed: current_sealed_key returns a key for it and\n  check_sealed_provenance returns hit true\nWhen check_readiness(repo_root) is called\nThen verify was never called\n```\n",
-        "acceptance/AC-TRACK-028.md": "# AC-TRACK-028\n\nCovers: R-TRACK-023\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has the one component comp-foo,\nwith `specs/components/foo/testing.md` holding any text and the\ngenerated-test criteria AC-FOO-001 and AC-FOO-002. check_provenance is a\npassing hit. current_provenance_key gives indirect_code {} and\ntesting_hash \"sha256:new\". A spec-bundle-assembler stand-in's\n`criterion_headers` records its calls and returns {\"AC-FOO-001\": \"#\nhotdocs-criterion: sha256:\" + 64 \"1\"s, \"AC-FOO-002\": \"#\nhotdocs-criterion: sha256:\" + 64 \"2\"s}. A verifier-orchestrator\nstand-in's `verify` records any call. `gen/foo/.provenance.json` holds\nindirect_code {} and the testing_hash a scenario names.\n\n```gherkin\nGiven the manifest's testing_hash is \"sha256:old\"\nWhen check_readiness(repo_root) is called\nThen ready is false, not_ready_reasons holds exactly \"comp-foo:\n  testing.md or a file on its Uses: line changed since the record \u2014\n  hotdocs generate comp-foo re-authors its stale tests\", and neither\n  criterion_headers nor verify was called\n\nGiven the manifest has no testing_hash key, and\n  verification/foo/generated-test/test_ac_foo_001.py and\n  test_ac_foo_002.py each start with the header criterion_headers\n  gives for it\nWhen check_readiness(repo_root) is called\nThen criterion_headers was called once, with \"comp-foo\", ready is\n  true, and notes is exactly [\"1 records predate testing hashes;\n  hotdocs generate --reverify-only refreshes them without a model, and\n  verify is faster after that\"]\n\nGiven the manifest has no testing_hash key, test_ac_foo_001.py starts\n  with its header, and test_ac_foo_002.py does not exist\nWhen check_readiness(repo_root) is called\nThen ready is false, not_ready_reasons holds exactly \"comp-foo: tests\n  stale (AC-FOO-002) \u2014 hotdocs generate comp-foo re-authors them\",\n  verify was never called, and notes is []\n\nGiven the manifest's testing_hash is \"sha256:new\"\nWhen check_readiness(repo_root) is called\nThen criterion_headers was never called and ready is true\n\nGiven the manifest has no testing_hash key and no testing.md exists\nWhen check_readiness(repo_root) is called\nThen criterion_headers was never called and ready is true\n```\n",
+        "acceptance/AC-TRACK-028.md": "# AC-TRACK-028\n\nCovers: R-TRACK-023\nKind: generated-test\n\nStand-ins: `testing.md`. The corpus has the one component comp-foo,\nwith `specs/components/foo/testing.md` holding any text and the\ngenerated-test criteria AC-FOO-001 and AC-FOO-002. check_provenance is a\npassing hit. current_provenance_key gives indirect_code {} and\ntesting_hash \"sha256:new\". A spec-bundle-assembler stand-in's\n`criterion_headers` records its calls and returns {\"AC-FOO-001\": \"#\nhotdocs-criterion: sha256:\" + 64 \"1\"s, \"AC-FOO-002\": \"#\nhotdocs-criterion: sha256:\" + 64 \"2\"s}. A verifier-orchestrator\nstand-in's `verify` records any call. `gen/foo/.provenance.json` holds\nindirect_code {} and the testing_hash a scenario names.\n\n```gherkin\nGiven the manifest's testing_hash is \"sha256:old\"\nWhen check_readiness(repo_root) is called\nThen ready is false, not_ready_reasons holds exactly \"comp-foo:\n  testing.md or a file on its Uses: line changed since the record \u2014\n  hotdocs generate comp-foo re-authors its stale tests\", and neither\n  criterion_headers nor verify was called\n\nGiven the manifest has no testing_hash key, and\n  verification/foo/generated-test/test_ac_foo_001.py and\n  test_ac_foo_002.py each start with the header criterion_headers\n  gives for it\nWhen check_readiness(repo_root) is called\nThen criterion_headers was called once, with \"comp-foo\", ready is\n  true, and notes is exactly [\"1 records predate testing hashes;\n  hotdocs generate --reverify-only --all-stale refreshes them without a\n  model, and verify is faster after that\"]\n\nGiven the manifest has no testing_hash key, test_ac_foo_001.py starts\n  with its header, and test_ac_foo_002.py does not exist\nWhen check_readiness(repo_root) is called\nThen ready is false, not_ready_reasons holds exactly \"comp-foo: tests\n  stale (AC-FOO-002) \u2014 hotdocs generate comp-foo re-authors them\",\n  verify was never called, and notes is []\n\nGiven the manifest's testing_hash is \"sha256:new\"\nWhen check_readiness(repo_root) is called\nThen criterion_headers was never called and ready is true\n\nGiven the manifest has no testing_hash key and no testing.md exists\nWhen check_readiness(repo_root) is called\nThen criterion_headers was never called and ready is true\n```\n",
         "component.md": "---\nid: comp-provenance-tracker\ntitle: Provenance Tracker\nstatus: draft\nowners: [pipeline-team]\ndepends_on: [comp-provenance-checker, comp-impact-analyzer, comp-capability-scenario-verifier, comp-secret-scanner, comp-verifier-orchestrator, comp-license-scanner]\nrealizes: [P-MERGE-VISIBILITY]\nmodel_pin: claude-opus-5-5\nsealed: false\n---\n\n# Provenance Tracker\n\n## Purpose\n\nAnswers \"would a merge pass right now\" (`hotdocs verify`) by checking\nevery component's current provenance and checking-then-running every\nintersecting capability's scenarios, across a scope \u2014 a blast radius or\nthe whole corpus \u2014 and reports one ready/not-ready verdict with\nper-item detail. Also keeps a durable, local-only history of `hotdocs\ngenerate` attempts (`AttemptRecord`) so a developer can see why a\ncomponent's provenance check is currently failing.\n\n## Rationale\n\nSee `D87`, `D88`, `D93`, `D350`.\n\n## Scope\n\n**In scope:** `check_readiness` over a blast radius or the whole\ncorpus; `AttemptRecord`s and `last_requirement_failures`.\n\n**Out of scope:** deciding whether a merge proceeds (`D87`); generating\non a miss (`D93`); re-deriving `provenance-checker`'s or\n`capability-scenario-verifier`'s hit/miss logic.\n\n## Definitions\n\nNo deltas from `specs/glossary.md`.\n\n## Behavior\n\nSee `requirements/`.\n\n## Interfaces\n\nSee `interface/`.\n\n## Data\n\nSee `interface/data/`.\n\n## Acceptance criteria\n\nSee `acceptance/`.\n\n## Non-functional constraints\n\nSee `constraints.md`.\n\n## Open questions\n\nNone.\n\n## Change log\n\n`D25`, `D292`, `D368`, `D371`, `D412`, `D437`, `D442`, `D443`, `D444`, `D448`, `D450`, `D462`, `D465`, `D468`.\n",
         "constraints.md": "# Provenance Tracker \u2014 Non-Functional Constraints\n\n- **No model calls, and no network access but `secret-scanner`'s own\n  webhook (`R-TRACK-016`), for the component half of\n  `check_readiness`.** The component check reuses `provenance-checker`'s\n  own deterministic logic and never calls `component-gate-runner`\n  (`D93`). A re-run (`R-TRACK-018`, `R-TRACK-019`) calls no model either. The capability half may make model calls through\n  `run_capability_gates`, on a capability miss.\n- **`AttemptRecord` is append-only, never mutated.** Once written, it\n  MUST NOT be edited or deleted by this component.\n- **Determinism of assembly, not of the capability half's side\n  effects.** Given the same mocked `ProvenanceCheckResult`/\n  `CapabilityProvenanceCheckResult` and `secret-scanner` results for a scope,\n  `check_readiness`'s own `VerifyReport` assembly MUST be\n  byte-identical.\n- **No retention or eviction policy.** Never prunes `.hotdocs/attempts/`.\n",
         "interface/cli.md": "# CLI\n\n```\nhotdocs verify [--changed=<spec-id>...] [--model=<model-id>] [--seed=<n>] \\\n  [--rerun=<P-id>...] [--rerun-on-env-drift] [--repo-root=<dir>] [--format=json|text]\nhotdocs track feedback <component-id> [--repo-root=<dir>]\n```\n\n`main(argv)` receives `argv` beginning `[\"verify\", ...]` or `[\"track\",\n\"feedback\", ...]`; every flag takes its value as `--flag=value` or as the\nnext argument, and `--changed` and `--rerun` may repeat. A next argument\nthat starts with `--` is never a flag's value: that flag has none, a\nusage error (`D442`). `main` calls `check_readiness`\nand `last_requirement_failures` through this module's own global names,\nso a test may replace them, with a `check_readiness` that returns a dict\nor an object.\n\n`hotdocs verify` (`R-TRACK-009`/`010`, `D88`/`D93`) answers \"will a merge\npass\": without `--changed` it checks the whole corpus, with it that blast\nradius. Intersecting capabilities are checked-then-run against `capability-scenario-verifier`\n(`D89`/`D92`). `--model` is needed only for a capability that needs a fresh run;\nwithout it, that capability is reported not ready (`R-TRACK-010`).\n`--rerun` names a capability whose scenarios are run and recorded again\neven when its record is current; it needs `--model` (`R-TRACK-020`).\n`--rerun-on-env-drift` takes no value: a component or capability whose\nonly miss is its environment is run again where `verify` runs, with no\nmodel, and nothing is recorded (`R-TRACK-018`, `R-TRACK-019`); it is for CI, whose interpreter and tools are\nrarely the generating machine's. `--format=text` (default) prints `ready` or `not ready`, then each\n`not_ready_reasons` entry on its own line, then `note: <text>` for each\n`notes` entry; `--format=json` prints the\nresult as JSON, converted as `R-TRACK-007` converts its inputs.\n\n`track feedback` (`R-TRACK-008`, `D3`) prints the named component's most\nrecent failing `R-id`s, comma-separated, ready for `hotdocs generate\n<component-id> --retry-feedback=...` (`D86`/`D93`), or nothing if no\nfailed attempt exists.\n\nThere is no `hotdocs track write`: `component-gate-runner` calls\n`write_attempt_record` directly.\n\n**Exit codes (`hotdocs verify`):**\n\n| Code | Meaning |\n| --- | --- |\n| `0` | Ready \u2014 every item in scope has current, passing provenance. |\n| `1` | Not ready \u2014 see `not_ready_reasons`. |\n| `2` | Usage error: an unknown argument, a non-integer `--seed`, an invalid `--format`, a flag given no value, a value given to `--rerun-on-env-drift`, a blank `--model` or one starting with `-`, or a `--rerun` `R-TRACK-020` rejects. |\n\n**Exit codes (`hotdocs track feedback`):**\n\n| Code | Meaning |\n| --- | --- |\n| `0` | Ran (output may be empty if no failed attempt exists). |\n| `2` | Usage error: no `<component-id>`, an unknown argument, or a first word other than `verify` or `track feedback`. |\n\nEvery usage error prints `usage error: <cause>`, then the usage line, to\nstderr before exiting `2`, never a traceback.\n",
         "interface/data/AttemptRecord.md": "# `AttemptRecord`\n\n```json\n{\n  \"attempt_id\": \"2026-10-25T14:32:01Z-a1b2c3\",\n  \"component_id\": \"comp-foo\",\n  \"timestamp\": \"2026-10-25T14:32:01Z\",\n  \"spec_bundle_hash\": \"sha256:...\",\n  \"generation\": { \"...\": \"a GenerationResult\" },\n  \"verification\": { \"...\": \"a VerificationReport, null if generation itself failed\" }\n}\n```\n\nOne UTF-8 file per attempt,\n`.hotdocs/attempts/<component_id>/<attempt_id>.json`, the directory named\nby the full id (`comp-foo`), file names sorting chronologically. `verification`\nis `null` exactly when `generation.model_call_error` is populated (no\ncandidate was ever produced to verify).\n\n**What `last_requirement_failures` reads of `verification`** (`D95`,\n`R-TRACK-008`), stated here since this component never depends on\n`verifier-orchestrator`: `requirement_results`, a flat JSON object\nmapping each `R-id` string to `\"pass\"` or `\"fail\"`, such as\n`{\"R-FOO-001\": \"pass\", \"R-FOO-002\": \"fail\"}`; and `criteria`, a list of\nobjects each with `covers` (one `R-id`), `result` (`\"pass\"`, `\"fail\"` or\n`\"skipped\"`) and, on a failed one, `failure_origin` (`\"test\"`,\n`\"environment\"` or `\"implementation\"`; absent means `\"implementation\"`).\n\nNever mutated once written, append-only \u2014 a later, separate\n`hotdocs generate` attempt on the same component writes its own new\nfile, never edits this one.\n\n**`write_attempt_record` returns the `AttemptRecord` in this same\nJSON-equivalent plain form** (`D100`), a dict of exactly this shape,\nnever the caller's own objects.\n",
-        "interface/data/VerifyReport.md": "# `VerifyReport`\n\n```json\n{\n  \"scope\": \"blast-radius\",\n  \"ready\": false,\n  \"components\": {\n    \"comp-foo\": { \"...\": \"a ProvenanceCheckResult\" }\n  },\n  \"capabilities\": {\n    \"P-ZERO-EDIT\": { \"...\": \"a CapabilityProvenanceCheckResult\" }\n  },\n  \"secret_scan\": { \"...\": \"a SecretScanResult, or null\" },\n  \"not_ready_reasons\": [\"comp-foo: no provenance for current spec state (no manifest) \u2014 run hotdocs generate comp-foo\"],\n  \"notes\": [\"3 records predate indirect dependency hashes; hotdocs generate --reverify-only refreshes them without a model\"]\n}\n```\n\n`scope` is `\"blast-radius\"` when `check_readiness` was called with\n`changed_ids`, `\"whole-corpus\"` otherwise (`R-TRACK-009`). `components`\nand `capabilities` are keyed by id, each value copied verbatim from\n`provenance-checker`'s `ProvenanceCheckResult` or\n`capability-scenario-verifier`'s `run_capability_gates` result\n(`CapabilityProvenanceCheckResult`) respectively \u2014 never recomputed or\nsummarized by this component, except that a component run again under\n`R-TRACK-018` or `R-TRACK-022`, or a capability under `R-TRACK-019`,\nhas that requirement's entry. `secret_scan` is the one fresh\nrepository scan (`R-TRACK-016`), never a component's stored one. `ready` (`R-TRACK-010`) is `true` only if\nevery component is a hit with a passing result, every capability's report\nhas `overall` `\"pass\"`, whether it was a hit or run afresh, or a\ncomponent or capability `R-TRACK-018`, `R-TRACK-019` or `R-TRACK-022`\nran again and found ready, no component is stale under `R-TRACK-023`, and the\nsecret scan, when one was due, ran and is not flagged. `not_ready_reasons`\nnames every failing or missing entry, human-readable.\n`notes` (`D462`, `D465`, `D468`) never changes `ready`: it holds\n`R-TRACK-022`'s, `R-TRACK-023`'s and `R-TRACK-024`'s notes, in that\norder, `[]` when none. A component `R-TRACK-024` finds ready counts as\na hit with a passing result for `ready`.\n",
+        "interface/data/VerifyReport.md": "# `VerifyReport`\n\n```json\n{\n  \"scope\": \"blast-radius\",\n  \"ready\": false,\n  \"components\": {\n    \"comp-foo\": { \"...\": \"a ProvenanceCheckResult\" }\n  },\n  \"capabilities\": {\n    \"P-ZERO-EDIT\": { \"...\": \"a CapabilityProvenanceCheckResult\" }\n  },\n  \"secret_scan\": { \"...\": \"a SecretScanResult, or null\" },\n  \"not_ready_reasons\": [\"comp-foo: no provenance for current spec state (no manifest) \u2014 run hotdocs generate comp-foo\"],\n  \"notes\": [\"3 records predate indirect dependency hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model\"]\n}\n```\n\n`scope` is `\"blast-radius\"` when `check_readiness` was called with\n`changed_ids`, `\"whole-corpus\"` otherwise (`R-TRACK-009`). `components`\nand `capabilities` are keyed by id, each value copied verbatim from\n`provenance-checker`'s `ProvenanceCheckResult` or\n`capability-scenario-verifier`'s `run_capability_gates` result\n(`CapabilityProvenanceCheckResult`) respectively \u2014 never recomputed or\nsummarized by this component, except that a component run again under\n`R-TRACK-018` or `R-TRACK-022`, or a capability under `R-TRACK-019`,\nhas that requirement's entry. `secret_scan` is the one fresh\nrepository scan (`R-TRACK-016`), never a component's stored one. `ready` (`R-TRACK-010`) is `true` only if\nevery component is a hit with a passing result, every capability's report\nhas `overall` `\"pass\"`, whether it was a hit or run afresh, or a\ncomponent or capability `R-TRACK-018`, `R-TRACK-019` or `R-TRACK-022`\nran again and found ready, no component is stale under `R-TRACK-023`, and the\nsecret scan, when one was due, ran and is not flagged. `not_ready_reasons`\nnames every failing or missing entry, human-readable.\n`notes` (`D462`, `D465`, `D468`) never changes `ready`: it holds\n`R-TRACK-022`'s, `R-TRACK-023`'s and `R-TRACK-024`'s notes, in that\norder, `[]` when none. A component `R-TRACK-024` finds ready counts as\na hit with a passing result for `ready`.\n",
         "interface/library.md": "# Library\n\nOne module file, `provenance_tracker.py`, never a package: `hotdocs-cli`\nloads it by that path.\n\n```\ncheck_readiness(\n    repo_root: Path, changed_ids: list[str] | None = None,\n    model: str | None = None, seed: int = 0, llm_backend=None,\n    *, rerun_on_env_drift: bool = False, rerun: list[str] | None = None,\n) -> VerifyReport\n```\n\n\"Would a merge pass right now\" (`R-TRACK-009`/`010`/`016`); omitting\n`changed_ids` checks the whole corpus. Any stand-in for\n`provenance-checker` must provide `current_sealed_key` (returning `None`\nfor a component that is not sealed), `current_provenance_key`,\n`check_provenance` and `check_sealed_provenance` (`D170`). `model` is\nconsulted only for a capability miss (`R-TRACK-010`).\n`rerun_on_env_drift` is `R-TRACK-018`'s and `R-TRACK-019`'s; `main`\npasses it by keyword, `True` exactly when `--rerun-on-env-drift` is\ngiven. For a capability `rerun` does not name, a hit is used as it\nis and `run_capability_gates` is not called. `rerun` is `R-TRACK-020`'s; `main` passes it by keyword, the list\nof `--rerun` values, only when one is given.\n\nA hit is also checked against the committed manifest\n`<repo_root>/gen/<slug>/.provenance.json` (`R-TRACK-022`, `R-TRACK-023`,\n`D462`, `D465`): its `indirect_code` and `testing_hash` against the\n`ProvenanceKey`'s, a missing key or `null`, or a missing file, counting as absent. Two more\ndependencies are then loaded lazily, each from `<repo_root>/gen/<slug>/`,\nelse the tool root's copy (`D199`), and only when a rule calls them:\n`verifier-orchestrator`'s `verify(component_id, repo_root, mutate=False)`,\ncalled with exactly those arguments, `mutate` by keyword; and\n`spec-bundle-assembler`'s `criterion_headers(component_id, repo_root)`,\na `dict` from each generated-test criterion id to the exact first line\nits committed test must have. A report `verify` returns is read with\ndual dict-or-attribute access, and stored as its `to_dict()` when it has\none, else as it is.\n\n```\nwrite_attempt_record(\n    component_id: str,\n    generation_result: GenerationResult,\n    verification_report: VerificationReport | None,\n    spec_bundle_hash: str,\n    repo_root: Path,\n) -> AttemptRecord\n```\n\nWrites to `.hotdocs/attempts/<component_id>/` (R-TRACK-007) and returns\nthe record.\n\n```\nlast_requirement_failures(component_id: str, repo_root: Path) -> list[str]\n```\n\nReads the most recent `AttemptRecord` for `component_id` with a\nnon-null `verification` and returns its `requirement_results`' failing\n`R-id`s, or `[]` if none exists (R-TRACK-008).\n\nImplements: `specs/architecture/cli-conventions.md`, `specs/architecture/json-values.md`, `specs/architecture/repository-secret-scan.md`\n",
         "requirements/R-TRACK-004.md": "# R-TRACK-004\n\n**R-TRACK-004** \u2014 This component MUST NOT read or depend on\n  `component-gate-runner`'s own result type. `write_attempt_record`\n  MUST receive `generation_result`/`verification_report` as plain-value\n  parameters, handed over directly by the caller, never as a reference\n  to a `component-gate-runner`-owned type.\n\n  That type is `ComponentPipelineResult`. The source of\n  `provenance_tracker.py` MUST NOT contain the text\n  `component_gate_runner` or `ComponentPipelineResult` anywhere, comments\n  and docstrings included; text about the caller says\n  `component-gate-runner`.\n\n  This keeps the dependency graph acyclic: `component-gate-runner`\n  depends on this component.\n",
         "requirements/R-TRACK-007.md": "# R-TRACK-007\n\n**R-TRACK-007** \u2014 MUST expose `write_attempt_record`, writing one\n  `AttemptRecord` per component per `hotdocs generate` attempt to\n  `.hotdocs/attempts/<component_id>/` \u2014 the full `GenerationResult` and,\n  if generation reached it, the full `VerificationReport`, taken as\n  direct parameters from `component-gate-runner`.\n\n  Written for both outcomes, success and failure (`D19`).\n\n  **The returned `AttemptRecord`'s own `generation`/`verification`\n  fields MUST be the same JSON-equivalent plain form written to disk**\n  (`D100`, `AttemptRecord.md`) \u2014 never the original\n  `GenerationResult`/`VerificationReport` object echoed back by\n  reference. Each input may be a dict, a dataclass, or any object\n  with attributes, and is converted to plain JSON values before writing\n  exactly as `specs/architecture/json-values.md` gives, so a `set` or\n  any other value inside a failing criterion's `failure_detail` never\n  stops the write (`D318`).\n",
@@ -18826,8 +18844,8 @@
         "requirements/R-TRACK-019.md": "# R-TRACK-019\n\n**R-TRACK-019** \u2014 A capability whose `check_capability_provenance` misses\n  with `reason` exactly `environment differs` MUST be handled as follows\n  (`D443`). `<changes>` is built from the result's `environment_changes`\n  as `R-TRACK-017` builds it for a component.\n\n  With `rerun_on_env_drift` true, it is run again in the environment\n  `check_readiness` runs in, by one call of\n  `capability-scenario-verifier`'s `rerun_capability_scenarios(capability_id,\n  repo_root)`, both positional; `run_capability_gates` is never called for it, even with a\n  `model`, so no model is called and nothing is recorded. The capability\n  is ready exactly when the returned report's entry for it has `overall`\n  `\"pass\"`, and then adds no `not_ready_reasons` entry. Otherwise it adds\n  exactly one: `R-TRACK-010`'s `has no capability scenarios` entry when\n  its `scenarios` list is empty, else\n  `<id>: environment differs (<changes>) \u2014 scenarios failed when run again here: <ids>`,\n  `<ids>` the `id` of each scenario whose `result` is `\"fail\"`, in list\n  order, joined by `, `. Either way its `capabilities` entry is a dict of\n  the check result's fields plus `rerun`,\n  `{\"capability_scenario_report\": <the report>}`.\n\n  With `rerun_on_env_drift` false and `model` `None`, its one\n  `not_ready_reasons` entry is\n  `<id>: environment differs (<changes>) \u2014 pass --model for a fresh run, or --rerun-on-env-drift to run its committed tests here`.\n\n  The dash is U+2014 with one space on each side. For any other `reason`\n  `rerun_capability_scenarios` is never called: the capability's code,\n  scenarios or gate changed, or its record cannot be trusted, and that\n  needs a fresh run, `R-TRACK-010`'s\n  `<id>: needs a fresh run; pass --model` when `model` is `None`.\n",
         "requirements/R-TRACK-020.md": "# R-TRACK-020\n\n**R-TRACK-020** \u2014 `check_readiness` MUST take the keyword argument\n  `rerun`, a list of capability ids or `None` (`D444`). Each capability it\n  names is checked even when no component in scope realizes it, once\n  however often it is named, unless the scope is unknown\n  (`R-TRACK-009`'s `precondition_error`). For it, in place of\n  `R-TRACK-010`'s steps, `run_capability_gates(capability_id, repo_root,\n  model, seed, llm_backend, rerun=True)` is called and\n  `check_capability_provenance` is not, whether or not\n  `rerun_on_env_drift` is true; the result is judged and reported as a\n  result of `R-TRACK-010`'s last step: a report whose `overall` is not\n  `\"pass\"` adds `<id>: capability scenarios failed: <ids>`, the ids of its\n  `\"fail\"` scenarios joined by `, `. `run_capability_gates` is never\n  passed `rerun` for any other capability.\n\n  `main` MUST accept `--rerun=<P-id>`, repeatable, and pass its values as\n  that list. After every other usage check, these are usage errors, exit\n  `2`, with `check_readiness` not called:\n\n  - no `--model`: `--rerun needs --model`;\n  - an id that no `specs/components/*/component.md` under the repo root\n    names in its `realizes`: `no component realizes <id>`.\n",
         "requirements/R-TRACK-021.md": "# R-TRACK-021\n\n**R-TRACK-021** \u2014 `main` MUST never take an option for a flag's value\n  (`D442`). For every flag that takes a value, given without `=`, a next\n  argument that starts with `--` is not its value; the flag then has no\n  value, a usage error naming the flag, as when it is the last argument.\n  A `--model` value that is blank or starts with `-`, in either form, is\n  a usage error: `--model needs a model id, not <repr(value)>`. No\n  usage error calls `check_readiness` or `last_requirement_failures`.\n",
-        "requirements/R-TRACK-022.md": "# R-TRACK-022\n\n**R-TRACK-022** \u2014 A non-sealed component whose `check_provenance` hits,\n  that `R-TRACK-023` leaves ready, and whose committed manifest\n  `gen/<slug>/.provenance.json` has an `indirect_code` that differs from\n  its `ProvenanceKey`'s MUST be run again by `verifier-orchestrator`'s\n  `verify(component_id, repo_root, mutate=False)`, with no judge and no\n  test author, so no model is called (`D462`). A manifest whose\n  `indirect_code` is absent or `null` differs exactly when the key's is\n  not empty. When they are equal (both `{}` included), this rule loads\n  and calls nothing and adds nothing. Its `components` entry is the `ProvenanceCheckResult`'s\n  fields plus `rerun`, `{\"verification_report\": <the report>}`.\n\n  It is ready exactly when the report's `overall` is `\"pass\"`. When\n  any criterion's `result` there is `\"skipped\"`, it then adds the\n  `notes` entry\n  `<id>: ready on a rerun of its committed tests; <k> criteria that need a model were not run (D437)`,\n  `<k>` that count. Otherwise it adds exactly one `not_ready_reasons`\n  entry:\n\n  - when at least one criterion is `\"fail\"` and every failing one has\n    `failure_origin` `\"environment\"`:\n    `<id>: <n> tests fail in this environment (<message>) \u2014 fix the environment and run hotdocs verify again`,\n    `<message>` the first failing criterion's `failure_detail.message`\n    (`unknown` when it has none);\n  - when at least one criterion is `\"fail\"`:\n    `<id>: <n> tests fail; <cause> \u2014 hotdocs generate --reverify-only <id> settles it once they pass`;\n  - when none is `\"fail\"` (only the interface drift check failed):\n    `<id>: interface drift found; <cause> \u2014 hotdocs generate <id> regenerates it`.\n\n  `<n>` is the number of criteria whose `result` is `\"fail\"`. `<cause>`\n  is `<dep>, reached through <path>, changed its code since the record`,\n  or `the record predates indirect dependency hashes` when the manifest's\n  `indirect_code` is absent or `null`. `<dep>` is the first slug met by\n  a depth-first walk of `depends_on` from the target, each component's\n  list of `comp-<slug>` ids in its `component.md` frontmatter order, that\n  is a key of the `ProvenanceKey`'s `indirect_code` whose value differs\n  from the manifest's or is absent there; a slug that is a key of\n  neither map, such as a direct dependency, is walked through but is\n  never `<dep>`; `<path>` is the slugs between\n  the target and `<dep>` on that walk, joined by `, `. When only the\n  manifest has the differing slug, `<dep>` is the first such slug in\n  sorted order and `reached through <path>` reads `no longer reached`.\n\n  Nothing is recorded (`D437`). A sealed component is never run again\n  under this rule. When at least one component this rule ran again was\n  found ready and its manifest's `indirect_code` is absent or `null`,\n  `notes` ends with\n  `<m> records predate indirect dependency hashes; hotdocs generate --reverify-only refreshes them without a model`,\n  `<m>` that count; a component not run again is never in it.\n  `verifier-orchestrator` is loaded lazily (`D98`).\n",
-        "requirements/R-TRACK-023.md": "# R-TRACK-023\n\n**R-TRACK-023** \u2014 For a non-sealed component whose `check_provenance`\n  hits, `check_readiness` MUST compare the committed manifest's\n  (`gen/<slug>/.provenance.json`) `testing_hash` with its `ProvenanceKey`'s before `R-TRACK-022`\n  (`D465`):\n\n  - a string that differs: the component is not ready, with the one\n    `not_ready_reasons` entry\n    `<id>: testing.md or a file on its Uses: line changed since the record \u2014 hotdocs generate <id> re-authors its stale tests`;\n  - absent or `null`, when `specs/components/<slug>/testing.md` exists:\n    it calls `spec-bundle-assembler`'s `criterion_headers(component_id,\n    repo_root)` once. The criteria checked are exactly that dict's keys. A criterion is\n    stale when its committed test\n    `verification/<slug>/generated-test/test_<id>.py` (`<id>` lowercased,\n    `-` as `_`) is missing or its first line, without its line ending,\n    differs from the header given. With any stale, the component is not\n    ready, with the one entry\n    `<id>: tests stale (<ids>) \u2014 hotdocs generate <id> re-authors them`,\n    `<ids>` the stale ids sorted and joined by `, `. With none stale it\n    stays as the hit makes it;\n  - equal, or absent or `null` without a `testing.md`: nothing changes.\n\n  `spec-bundle-assembler` is loaded lazily (`D98`). A component this\n  rule makes not ready is not run again under\n  `R-TRACK-022`, which changes nothing when the manifest's\n  `indirect_code` equals the key's (both `{}` included). Nothing is\n  recorded. When at least one component was\n  checked by its headers and found with none stale, `notes` ends with\n  `<m> records predate testing hashes; hotdocs generate --reverify-only refreshes them without a model, and verify is faster after that`,\n  `<m>` that count, after `R-TRACK-022`'s line.\n",
+        "requirements/R-TRACK-022.md": "# R-TRACK-022\n\n**R-TRACK-022** \u2014 A non-sealed component whose `check_provenance` hits,\n  that `R-TRACK-023` leaves ready, and whose committed manifest\n  `gen/<slug>/.provenance.json` has an `indirect_code` that differs from\n  its `ProvenanceKey`'s MUST be run again by `verifier-orchestrator`'s\n  `verify(component_id, repo_root, mutate=False)`, with no judge and no\n  test author, so no model is called (`D462`). A manifest whose\n  `indirect_code` is absent or `null` differs exactly when the key's is\n  not empty. When they are equal (both `{}` included), this rule loads\n  and calls nothing and adds nothing. Its `components` entry is the `ProvenanceCheckResult`'s\n  fields plus `rerun`, `{\"verification_report\": <the report>}`.\n\n  It is ready exactly when the report's `overall` is `\"pass\"`. When\n  any criterion's `result` there is `\"skipped\"`, it then adds the\n  `notes` entry\n  `<id>: ready on a rerun of its committed tests; <k> criteria that need a model were not run (D437)`,\n  `<k>` that count. Otherwise it adds exactly one `not_ready_reasons`\n  entry:\n\n  - when at least one criterion is `\"fail\"` and every failing one has\n    `failure_origin` `\"environment\"`:\n    `<id>: <n> tests fail in this environment (<message>) \u2014 fix the environment and run hotdocs verify again`,\n    `<message>` the first failing criterion's `failure_detail.message`\n    (`unknown` when it has none);\n  - when at least one criterion is `\"fail\"`:\n    `<id>: <n> tests fail; <cause> \u2014 hotdocs generate --reverify-only <id> settles it once they pass`;\n  - when none is `\"fail\"` (only the interface drift check failed):\n    `<id>: interface drift found; <cause> \u2014 hotdocs generate <id> regenerates it`.\n\n  `<n>` is the number of criteria whose `result` is `\"fail\"`. `<cause>`\n  is `<dep>, reached through <path>, changed its code since the record`,\n  or `the record predates indirect dependency hashes` when the manifest's\n  `indirect_code` is absent or `null`. `<dep>` is the first slug met by\n  a depth-first walk of `depends_on` from the target, each component's\n  list of `comp-<slug>` ids in its `component.md` frontmatter order, that\n  is a key of the `ProvenanceKey`'s `indirect_code` whose value differs\n  from the manifest's or is absent there; a slug that is a key of\n  neither map, such as a direct dependency, is walked through but is\n  never `<dep>`; `<path>` is the slugs between\n  the target and `<dep>` on that walk, joined by `, `. When only the\n  manifest has the differing slug, `<dep>` is the first such slug in\n  sorted order and `reached through <path>` reads `no longer reached`.\n\n  Nothing is recorded (`D437`). A sealed component is never run again\n  under this rule. When at least one component this rule ran again was\n  found ready and its manifest's `indirect_code` is absent or `null`,\n  `notes` ends with\n  `<m> records predate indirect dependency hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model`,\n  `<m>` that count; a component not run again is never in it.\n  `verifier-orchestrator` is loaded lazily (`D98`).\n",
+        "requirements/R-TRACK-023.md": "# R-TRACK-023\n\n**R-TRACK-023** \u2014 For a non-sealed component whose `check_provenance`\n  hits, `check_readiness` MUST compare the committed manifest's\n  (`gen/<slug>/.provenance.json`) `testing_hash` with its `ProvenanceKey`'s before `R-TRACK-022`\n  (`D465`):\n\n  - a string that differs: the component is not ready, with the one\n    `not_ready_reasons` entry\n    `<id>: testing.md or a file on its Uses: line changed since the record \u2014 hotdocs generate <id> re-authors its stale tests`;\n  - absent or `null`, when `specs/components/<slug>/testing.md` exists:\n    it calls `spec-bundle-assembler`'s `criterion_headers(component_id,\n    repo_root)` once. The criteria checked are exactly that dict's keys. A criterion is\n    stale when its committed test\n    `verification/<slug>/generated-test/test_<id>.py` (`<id>` lowercased,\n    `-` as `_`) is missing or its first line, without its line ending,\n    differs from the header given. With any stale, the component is not\n    ready, with the one entry\n    `<id>: tests stale (<ids>) \u2014 hotdocs generate <id> re-authors them`,\n    `<ids>` the stale ids sorted and joined by `, `. With none stale it\n    stays as the hit makes it;\n  - equal, or absent or `null` without a `testing.md`: nothing changes.\n\n  `spec-bundle-assembler` is loaded lazily (`D98`). A component this\n  rule makes not ready is not run again under\n  `R-TRACK-022`, which changes nothing when the manifest's\n  `indirect_code` equals the key's (both `{}` included). Nothing is\n  recorded. When at least one component was\n  checked by its headers and found with none stale, `notes` ends with\n  `<m> records predate testing hashes; hotdocs generate --reverify-only --all-stale refreshes them without a model, and verify is faster after that`,\n  `<m>` that count, after `R-TRACK-022`'s line.\n",
         "requirements/R-TRACK-024.md": "# R-TRACK-024\n\n**R-TRACK-024** \u2014 A non-sealed component whose `check_provenance`\n  misses with reason `environment unavailable` MUST be judged as a hit\n  would be, its result's `verification_report` and `license_scan`\n  included, with `R-TRACK-023` applied to it (`D468`): that reason means\n  everything about the record matched but its environment, which\n  couldn't be read here. When it would then be run again under\n  `R-TRACK-022`, it is not run, and it is not ready, with the one\n  `not_ready_reasons` entry\n  `<id>: environment unavailable (<environment_error>) \u2014 <cause>, and its tests can't run again here; run hotdocs verify again once the environment works`,\n  `<cause>` as `R-TRACK-022` gives it. When it is ready, `notes` gets\n  the entry\n  `<id>: ready, environment not rechecked here (<environment_error>)`,\n  one for each such component in scope order, after `R-TRACK-022`'s and\n  `R-TRACK-023`'s notes. In both texts `unknown error` stands in for a\n  missing or `null` `environment_error`, and the dash is U+2014 with one\n  space on each side. This holds whether or not `rerun_on_env_drift` is\n  true.\n",
         "testing.md": "Uses: `specs/architecture/stand-in-shapes.md`\n\n# Testing provenance-tracker\n\n**A corpus.** A component is `specs/components/<slug>/component.md` with\nfrontmatter `id: comp-<slug>` and `realizes: [P-FOO]` (a YAML list,\nabsent for none). A capability needs no file of its own.\n\n**Stand-ins** are modules at `<repo_root>/gen/<slug>/<module>.py`,\n`<module>` the slug with `-` as `_`, such as\n`gen/provenance-checker/provenance_checker.py` and\n`gen/impact-analyzer/impact_analyzer.py`. They record calls outside\n`repo_root`.\n\n- A provenance-checker stand-in's `current_sealed_key` returns `None`\n  and its `current_provenance_key` a key, unless a criterion says\n  otherwise. A **passing hit** is `check_provenance` returning a hit,\n  both as `stand-in-shapes.md` gives them; so are a miss, and a\n  verifier-orchestrator, license-scanner or secret-scanner stand-in's\n  result (V, L and S). A component has a `gen/<slug>/.provenance.json`\n  only when a criterion plants one. Without one, and without a\n  `testing.md`, `R-TRACK-022` and `R-TRACK-023` change nothing for a\n  key whose `indirect_code` is `{}`.\n- `current_provenance_key` returns an object with the key's fields as\n  attributes, never a dict. `check_provenance`'s result may be a dict or\n  such an object; a field a criterion calls missing is left out of it.\n- Without `--changed`, `main` passes `changed_ids` as `None` or not at\n  all: a test accepts both. A `check_readiness` replacement returns a dict\n  with every `VerifyReport` field.\n- A criterion that needs an `AttemptRecord` writes the JSON file itself.\n- A component whose miss has any `reason` but `environment differs` or\n  `environment unavailable` is never run again, so a criterion about one\n  plants no verifier-orchestrator stand-in.\n- `AC-TRACK-007` imports `duckdb`, which is pinned in `requirements.txt`,\n  and never skips without it.\n- A `generation_result` a test passes to `write_attempt_record` is a dict\n  with the fields and values of the loop result's `generation_result`, its\n  `component_id` the criterion's, and a `verification_report` is V.\n- `impact-analyzer`'s report and its entries are read with dual\n  dict-or-attribute access, so a stand-in may return dicts.\n- An impact-analyzer stand-in's `compute_blast_radius` takes the\n  documented parameters and returns `{\"impacted\": [{\"component_id\":\n  \"comp-foo\", \"reason\": \"direct\", \"via\": None}],\n  \"precondition_error\": None}` with the ids a criterion names.\n- With no `changed_ids`, `impact-analyzer` is never loaded.\n- `component-gate-runner` is never loaded: a criterion that checks it\n  plants `gen/component-gate-runner/component_gate_runner.py`, whose\n  module body appends a line to a file outside `repo_root`, and asserts\n  that file is never written.\n"
       },
@@ -18876,30 +18894,30 @@
         ],
         "attempts": 1,
         "code_files": {
-          "gen/provenance-tracker/provenance_tracker.py": "sha256:527c54d655c2cdbc48fbf90dcc7b166b21f11d4ff26375910b1280c10211e691",
-          "verification/provenance-tracker/generated-test/test_ac_track_004.py": "sha256:4e3d1e15d48d34d2a9d136325609dfeadc4b43e8a1411c5b87ac58cae17e77f6",
-          "verification/provenance-tracker/generated-test/test_ac_track_007.py": "sha256:a7d0743bf7bd9a73c77674ccd8efb6e4cd8112f82efab4094b7fc42fa8c20cdc",
-          "verification/provenance-tracker/generated-test/test_ac_track_008.py": "sha256:02504e92bac950046342d76c0817db59c5021d9d90621d0da1df4dd844222f51",
-          "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:b9cff99393acc0e7fb033919334231671c077ba958d0a083d3e140eb0413885f",
-          "verification/provenance-tracker/generated-test/test_ac_track_010.py": "sha256:4071419bd3f87c5e0c61698445668352fd5e507be18793a070995e9f1584fb25",
-          "verification/provenance-tracker/generated-test/test_ac_track_011.py": "sha256:f2bbdfcb6bbcd84ed9b76c58ebcc29cea44f616b3d5055d64aa60cc344a81d20",
-          "verification/provenance-tracker/generated-test/test_ac_track_012.py": "sha256:31a3b947cc493e04fe44c55a3e83beb23cc2a081146360ffab5ea2d14d458341",
-          "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:1e3171444893a6bad2bd105b1ad7f40bcabbdab3d4c0bde4b0ca07e3165db73e",
-          "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:40016b985432e1f2531b3cae0e16948fc0963ee8d2c4c327e675498f08efaeca",
-          "verification/provenance-tracker/generated-test/test_ac_track_015.py": "sha256:c7ea226c7f5de0518effc309861e0e910881dc9d207a5d50961c4aabe4d4fb65",
-          "verification/provenance-tracker/generated-test/test_ac_track_016.py": "sha256:f56fc7c21956177fe428fd75f0f607bfea3e6d84301798012ec583079669908a",
-          "verification/provenance-tracker/generated-test/test_ac_track_017.py": "sha256:bcd290254dcc08149126e79fbc989d7efefdbb2df610f0cb81cef41300a7fe87",
-          "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:229247cdbe798e2500af55f24d38969682f28b9e94054ef461f2d0eb67e1ffb9",
-          "verification/provenance-tracker/generated-test/test_ac_track_019.py": "sha256:4dc1c110bd20fe8584758adde5ee4c19d38852416c66cef2c97b7dc3ffb844a0",
-          "verification/provenance-tracker/generated-test/test_ac_track_020.py": "sha256:bbf542a215668662fea27a026b56d498a32cfe8a2f55e65990f3b23121b68a76",
-          "verification/provenance-tracker/generated-test/test_ac_track_021.py": "sha256:0fb5b7cd1311c0f5adfa8ba746f9a8387472bfa0a1abed0389e53a2c0ee584d2",
-          "verification/provenance-tracker/generated-test/test_ac_track_022.py": "sha256:82ba8272520462bca590ec4b9330e908f1fb29e986e7ebc742f94148711ace56",
-          "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:6511853d39437a6f7e20fe792ff30c6276fff865f1463a6c95e2af9f756546a3",
-          "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:d2c4a8481c92e8dc5d4f571b6a0da91c8626b39ce231a8d6ae13cf5550086ece",
-          "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:c2509d76d58e9fd049929bb83a7b3ddbfd22a1fdd429e85b6212a22d6a1a0d33",
-          "verification/provenance-tracker/generated-test/test_ac_track_026.py": "sha256:a2127544e1d05fccb0ba576d5b32b1f576bd64437f56b2a86a26c353206da9b9",
-          "verification/provenance-tracker/generated-test/test_ac_track_027.py": "sha256:4d5ea0dc188cb8a9b0d014735e87b8486d7c80c77638b103671dbe4cb258c4ae",
-          "verification/provenance-tracker/generated-test/test_ac_track_028.py": "sha256:5442191800fe3781d827103707d971e31bb5d230760a2b2e0d5cf2ed6ca45286"
+          "gen/provenance-tracker/provenance_tracker.py": "sha256:8cc3a097a8a95896d46696f605489872a60aae2b96ef847f185e5a94b317b375",
+          "verification/provenance-tracker/generated-test/test_ac_track_004.py": "sha256:d9e137bdbf12c39ae028f2e07279a056d12e3b97a09bbbd655b503f2f7a08faf",
+          "verification/provenance-tracker/generated-test/test_ac_track_007.py": "sha256:f9b49c8346e965290934bf7c20a9bd0731507a0c301c2fca0e5220fa3c896469",
+          "verification/provenance-tracker/generated-test/test_ac_track_008.py": "sha256:40fcdb9dc009533e45030b0f38809942b40d72f0c6932361115306321c1cf1a3",
+          "verification/provenance-tracker/generated-test/test_ac_track_009.py": "sha256:2b09e631f09edcc468eabf8a037529ddb814c43e89e7b0fa39257e41acc86f4d",
+          "verification/provenance-tracker/generated-test/test_ac_track_010.py": "sha256:b75e1f5c4392a11673b609dc14eea79fc942836c586f150c2db930b3219c5b11",
+          "verification/provenance-tracker/generated-test/test_ac_track_011.py": "sha256:59ce2f61874da1b0d1eb377f5522558f0d884551de3b6b0c1664654dc01fcd1d",
+          "verification/provenance-tracker/generated-test/test_ac_track_012.py": "sha256:0aee08a70e3c0a0337aa18add0836d0a846a73c5b992d704633d4cf6f6ec6b3b",
+          "verification/provenance-tracker/generated-test/test_ac_track_013.py": "sha256:addbaa4b8a037ae233d170c716e019b3c1aee78c2bef830a6de1abc895eec25d",
+          "verification/provenance-tracker/generated-test/test_ac_track_014.py": "sha256:d53e9aaf87358011e2bbf23815d2840c8e4e0e60cd01b9a23e648ab206076514",
+          "verification/provenance-tracker/generated-test/test_ac_track_015.py": "sha256:79bf5486b158be3cd4ee2e3c6b3f27e393a3d4294928011b51137ff714aa03d5",
+          "verification/provenance-tracker/generated-test/test_ac_track_016.py": "sha256:ed59c8079be548e26a46f649be6f7b3fa4a56303dea85402911de51d304f61be",
+          "verification/provenance-tracker/generated-test/test_ac_track_017.py": "sha256:444dde3a85db1eee8839bd289947dd4bd475c21400364433379d538c81497947",
+          "verification/provenance-tracker/generated-test/test_ac_track_018.py": "sha256:496cd8735a498bb7de329e9f0b32b12a42fb9f892e9a1988b3096f4ada6d27f5",
+          "verification/provenance-tracker/generated-test/test_ac_track_019.py": "sha256:3432c130a3c5e8b8e0e80dac4cb8497b3f3aa4ba7ba6eaf87f9b7ac504bf0e4e",
+          "verification/provenance-tracker/generated-test/test_ac_track_020.py": "sha256:d6d23eaba973ccfdf574d7a8846a8b404cd372650d65d5b3eea185ef20335afe",
+          "verification/provenance-tracker/generated-test/test_ac_track_021.py": "sha256:1f39859b9811a6d4c2ba9df2362e6f87d98dcdb04ec6b5305c8e3358fb26b2a6",
+          "verification/provenance-tracker/generated-test/test_ac_track_022.py": "sha256:e5878beb9f6b681163e9dca028f70885c05d8f875a9a1f866da35c6af3e6c086",
+          "verification/provenance-tracker/generated-test/test_ac_track_023.py": "sha256:5fe2e6de50747ce6ef01db2177d79e915e0a866d2f96aa3b88cd465bb86586d4",
+          "verification/provenance-tracker/generated-test/test_ac_track_024.py": "sha256:9b981b97a8586231be7a44cb7469e17228c068c395172444c39f83b0c76fc4b3",
+          "verification/provenance-tracker/generated-test/test_ac_track_025.py": "sha256:d4eb9a232f07c6f2b0c27e8d063a7b1a61d6eb6235332ea5020e17a4e001f9d3",
+          "verification/provenance-tracker/generated-test/test_ac_track_026.py": "sha256:f2cbf4cbaf67f5c8bddfe105791e390d96c7c83872c4cef49322357e3d565c9f",
+          "verification/provenance-tracker/generated-test/test_ac_track_027.py": "sha256:900e8d94e47972a3c8e8bc5c9a12565e2a807975d8baa04febdfe7b1654143ef",
+          "verification/provenance-tracker/generated-test/test_ac_track_028.py": "sha256:50b7d1798eee15817ae722cc9b9f6c8c0a2771288701ee475e57c78fc2dda7d2"
         },
         "depends_on": [
           "comp-capability-scenario-verifier",
@@ -18918,7 +18936,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-30T20:29:15Z",
+        "generated_at": "2026-12-30T23:07:34Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -18952,7 +18970,7 @@
         "license_scan": {
           "block_threshold": null,
           "blocked": false,
-          "cache_hit": true,
+          "cache_hit": false,
           "component_id": "comp-provenance-tracker",
           "evaluated": false,
           "gate_version": "license_scanner@4.0.0-no-reference-corpus",
@@ -19086,17 +19104,17 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
             },
             {
@@ -19276,10 +19294,10 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:8d5b12fad63d80bcb4961c55dfd26438b1799615c0f75e5d15142af34cd7f076",
+        "spec_bundle_hash": "sha256:3219a09ef4c80c54ca244e51aa56edc25645b5483f789b290d1d2b02f266381a",
         "spec_bundle_parts": {
           "dependency_code": "sha256:31b39e62da39db9cccfe69b0d32783fa4c9b230b837b51d8fee444d5cc5fe763",
-          "spec": "sha256:d1e31587bcbe7460dca4dbdd89fa18a3471f22a24f311ff34c69b26dcfb2bbb8"
+          "spec": "sha256:0d359c4ae8c98a7ebd079168abfe025958cea4256dd3a6a06c371260731de7ed"
         },
         "testing_hash": "sha256:a2e41f63f4b948b3d5cfa4b1ec9bfb6c0840f84e5836ab1d362b7d5314162238",
         "verification_run_id": "provenance-tracker-attempt-1"
@@ -19462,29 +19480,27 @@
         "interface_drift": false,
         "interface_drift_findings": [],
         "mutation_error": null,
-        "mutation_killed": 129,
+        "mutation_killed": 131,
         "mutation_mutants": 148,
-        "mutation_score": 0.8716216216216216,
+        "mutation_score": 0.8851351351351351,
         "mutation_survivors": [
-          "provenance_tracker.py:270: True -> False",
-          "provenance_tracker.py:323: False -> True",
-          "provenance_tracker.py:153: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
-          "provenance_tracker.py:158: base / name / '__init__.py' -> base / name * '__init__.py'",
-          "provenance_tracker.py:254: False -> True",
-          "provenance_tracker.py:256: True -> False",
-          "provenance_tracker.py:268: False -> True",
-          "provenance_tracker.py:287: False -> True",
-          "provenance_tracker.py:303: True -> False",
-          "provenance_tracker.py:719: _get(report, 'notes') or [] -> _get(report, 'notes') and []",
-          "provenance_tracker.py:153: _tool_root() / 'gen' -> _tool_root() * 'gen'",
-          "provenance_tracker.py:158: base / name -> base * name",
-          "provenance_tracker.py:595: True -> False",
-          "provenance_tracker.py:621: True -> False",
-          "provenance_tracker.py:76: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
-          "provenance_tracker.py:146: p.name == 'gen' -> p.name != 'gen'",
-          "provenance_tracker.py:748: ' '.join(args[:2]) or '(none)' -> ' '.join(args[:2]) and '(none)'",
-          "provenance_tracker.py:239: current.get(s) != recorded.get(s) -> current.get(s) == recorded.get(s)",
-          "provenance_tracker.py:57: True -> False"
+          "provenance_tracker.py:70: dataclasses.is_dataclass(value) and (not isinstance(value, type)) -> dataclasses.is_dataclass(value) or not isinstance(value, type)",
+          "provenance_tracker.py:148: not lines or lines[0].strip() != '---' -> not lines and lines[0].strip() != '---'",
+          "provenance_tracker.py:127: _tool_root() / 'gen' / slug -> _tool_root() / 'gen' * slug",
+          "provenance_tracker.py:131: base / module_name / '__init__.py' -> base / module_name * '__init__.py'",
+          "provenance_tracker.py:199: sorted((s for s in differing if s not in key_ic)) or sorted(differing) -> sorted((s for s in differing if s not in key_ic)) and sorted(differing)",
+          "provenance_tracker.py:685: _get(result, 'notes') or [] -> _get(result, 'notes') and []",
+          "provenance_tracker.py:127: _tool_root() / 'gen' -> _tool_root() * 'gen'",
+          "provenance_tracker.py:131: base / module_name -> base * module_name",
+          "provenance_tracker.py:197: key_ic.get(s) != man_ic.get(s) -> key_ic.get(s) == man_ic.get(s)",
+          "provenance_tracker.py:568: True -> False",
+          "provenance_tracker.py:577: True -> False",
+          "provenance_tracker.py:78: not k.startswith('_') and (not callable(v)) -> not k.startswith('_') or not callable(v)",
+          "provenance_tracker.py:120: parent.name == 'gen' -> parent.name != 'gen'",
+          "provenance_tracker.py:622: True -> False",
+          "provenance_tracker.py:570: False -> True",
+          "provenance_tracker.py:199: s not in key_ic -> s in key_ic",
+          "provenance_tracker.py:60: True -> False"
         ],
         "mutation_threshold": 0.8,
         "overall": "pass",
@@ -19632,7 +19648,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-30T19:59:43Z",
+        "generated_at": "2026-12-30T23:15:50Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -19807,23 +19823,18 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
-            },
-            {
-              "file": "verification/generator/generated-test/test_ac_gen_018.py",
-              "line": 90,
-              "rule_id": "Hex High Entropy String"
             },
             {
               "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
@@ -19878,6 +19889,10 @@
           "unused_allowlist_entries": [
             {
               "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+              "type": "Hex High Entropy String"
+            },
+            {
+              "file": "verification/generator/generated-test/test_ac_gen_018.py",
               "type": "Hex High Entropy String"
             },
             {
@@ -19998,10 +20013,10 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:6dc97757a9c972e3b3885f03770b55d83fbfea6ea3e039ae145ba0b00f052765",
+        "spec_bundle_hash": "sha256:de9c419b9d87318ea73d056a48886e3c2ab9d3fcd050f7010e419fc0b5f41737",
         "spec_bundle_parts": {
-          "dependency_code": "sha256:6a19c5cc58e0ab614c33f6827e980d4351f0fe9b0cfec7a9af6ab593d64bafdd",
-          "spec": "sha256:c4be7bd0d263c5b9c2052aaa8d43b8c463dbea42e216019d3c4102cecfec3ae5"
+          "dependency_code": "sha256:bdc57a9ade4d9238935910ada747af0d65926ce8b6e7ff7895cda67272629d5c",
+          "spec": "sha256:86d658dd9bd747029e57b53402671eeff38951ccf9f7745f66dbe7acffe7b55d"
         },
         "testing_hash": "sha256:fcc25753c1dc2291baff5642b434ee4df6905c6a5be9d26f72388308ba121399",
         "verification_run_id": "provenance-tracker-ui-attempt-1"
@@ -20055,169 +20070,85 @@
             "covers": "R-UI-001",
             "id": "AC-UI-001",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-002",
             "id": "AC-UI-002",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-003",
             "id": "AC-UI-003",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-004",
             "id": "AC-UI-004",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-005",
             "id": "AC-UI-005",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-006",
             "id": "AC-UI-006",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-007",
             "id": "AC-UI-007",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-008",
             "id": "AC-UI-008",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-009",
             "id": "AC-UI-009",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-010",
             "id": "AC-UI-010",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-001",
             "id": "AC-UI-011",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-010",
             "id": "AC-UI-012",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-002",
             "id": "AC-UI-013",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-UI-001",
             "id": "AC-UI-014",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           }
         ],
         "drivers": [
@@ -21186,7 +21117,7 @@
           "secret_scanner": "secret_scanner@4.0.0+detect-secrets.1.5.0",
           "verifier": "verifier-orchestrator@5.0.0"
         },
-        "generated_at": "2026-12-30T20:00:18Z",
+        "generated_at": "2026-12-30T23:18:36Z",
         "generation": {
           "generator_version": "generator@3.2.0+v12",
           "isolation": null,
@@ -21360,23 +21291,18 @@
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10359,
+              "line": 22443,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10368,
+              "line": 22452,
               "rule_id": "AWS Access Key"
             },
             {
               "file": "verification/corpus-graph.json",
-              "line": 10370,
+              "line": 22454,
               "rule_id": "Base64 High Entropy String"
-            },
-            {
-              "file": "verification/generator/generated-test/test_ac_gen_018.py",
-              "line": 90,
-              "rule_id": "Hex High Entropy String"
             },
             {
               "file": "verification/secret-scanner/generated-test/test_ac_secret_001.py",
@@ -21431,6 +21357,10 @@
           "unused_allowlist_entries": [
             {
               "file": "verification/driver-browser/generated-test/test_ac_drv_010.py",
+              "type": "Hex High Entropy String"
+            },
+            {
+              "file": "verification/generator/generated-test/test_ac_gen_018.py",
               "type": "Hex High Entropy String"
             },
             {
@@ -21551,10 +21481,10 @@
             }
           ]
         },
-        "spec_bundle_hash": "sha256:130b8711fb30280956f3a8eea75d307ccc4ef61a593eb63c8c3ffad063ec09d6",
+        "spec_bundle_hash": "sha256:689fbf79a9270c208dd4893f9a5a4e5041b01f2a8ca10c4545642c76e971a29d",
         "spec_bundle_parts": {
-          "dependency_code": "sha256:7de4e73a99cf5a44160a6613e77b3e49cf02cd004b57909c2757ba1fdb908526",
-          "spec": "sha256:48a682296a0a7f75d36aa9da201630a85020bc8cb5f861f51ea670f9d573034e"
+          "dependency_code": "sha256:4e9fc8087955092a3cd277fdba171f7b40726a4ddd5ebedc4e067a2e14de863f",
+          "spec": "sha256:e5ce6c1c8f7fe847f6b0871a51dc48ae27e4a2a619626388f851c8b508a9cc08"
         },
         "testing_hash": "sha256:50810ecf7083fe0b6ed5cccce4071ab285d7ba450ba8c8281f93fb1af011b081",
         "verification_run_id": "review-packet-builder-attempt-1"
@@ -21598,181 +21528,91 @@
             "covers": "R-PACKET-001",
             "id": "AC-PACKET-001",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-002",
             "id": "AC-PACKET-002",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-003",
             "id": "AC-PACKET-003",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-004",
             "id": "AC-PACKET-004",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-005",
             "id": "AC-PACKET-005",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-006",
             "id": "AC-PACKET-006",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-007",
             "id": "AC-PACKET-007",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-008",
             "id": "AC-PACKET-008",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-009",
             "id": "AC-PACKET-009",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-010",
             "id": "AC-PACKET-010",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-011",
             "id": "AC-PACKET-011",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-012",
             "id": "AC-PACKET-012",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-013",
             "id": "AC-PACKET-013",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-012",
             "id": "AC-PACKET-014",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           },
           {
             "covers": "R-PACKET-014",
             "id": "AC-PACKET-015",
             "kind": "generated-test",
-            "result": "pass",
-            "test_authoring": {
-              "cache_hit": false,
-              "model": "claude-opus-5-5",
-              "prompt_version": "v12",
-              "seed": 0
-            }
+            "result": "pass"
           }
         ],
         "drivers": [],
