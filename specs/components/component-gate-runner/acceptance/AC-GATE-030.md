@@ -25,4 +25,8 @@ When main(["generate", "--reverify-only", "--all-stale",
   "--repo-root=<repo_root>"]) runs
 Then it returns 1 and its last stdout line is
   "reverify-only: 1 reverified, 1 blocked, 0 current"
+
+When main(["generate", "--reverify-only", "comp-bar",
+  "--repo-root=<repo_root>"]) runs
+Then it returns 0
 ```

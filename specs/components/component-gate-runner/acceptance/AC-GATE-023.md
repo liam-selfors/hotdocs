@@ -31,10 +31,6 @@ When main(["generate", "--reverify-only", "comp-bar", "--model=m",
   "--repo-root=<repo_root>"]) runs
 Then it returns 0
 
-When main(["generate", "--reverify-only", "comp-bar",
-  "--repo-root=<repo_root>"]) runs
-Then it returns 0
-
 When main is called with ["generate", "comp-bar"], ["generate",
   "comp-bar", "comp-baz",
   "--model=m"], ["generate", "--all-stale", "--model=m"],
