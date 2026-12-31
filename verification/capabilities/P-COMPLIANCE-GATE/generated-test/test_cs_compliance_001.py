@@ -1,19 +1,19 @@
-# hotdocs-criterion: sha256:edaa4932f6550335c5594445ad82e84b10c3a63cb4509327f528066fc8d1dfac
-"""CS-COMPLIANCE-001: licensed-code risk never reaches main silently.
+# hotdocs-criterion: sha256:382a270dc63bbf69c9812b73736485e77943351f0dd40c5f97a68262564b7a9e
+"""CS-COMPLIANCE-001: a licensed-code match is blocked, recorded in the
+provenance manifest's license_scan whatever the outcome, and surfaced in the
+review packet built after the run, also after a retried attempt; a later
+clean run replaces the recorded result and its packet shows the clean one."""
 
-A generated candidate that matches a known-licensed-code fingerprint above
-the block threshold is scanned by the pipeline's license scan. The scan's
-blocking result is recorded in the provenance manifest's ``license_scan``
-field and surfaced in the review packet built after that run, also when the
-generation loop retried an earlier attempt that failed verification. A later,
-separate run whose scan is clean replaces the manifest's ``license_scan``,
-and its packet shows that clean result.
-"""
-
+import dataclasses
 import hashlib
+import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 import component_gate_runner
 import license_scanner
@@ -24,50 +24,82 @@ import secret_scanner
 
 COMPONENT_ID = "comp-widget"
 SLUG = "widget"
-MODEL = "anthropic:claude-sonnet-5"
+SPEC_BUNDLE_HASH = "sha256:" + "0" * 64
 
 
-LICENSED_CODE = (
-    "def reticulate_splines(matrix_values, damping_factor):\n"
-    "    accumulated_tension = []\n"
-    "    for row_index, row_values in enumerate(matrix_values):\n"
-    "        smoothed_row = []\n"
-    "        for column_index, cell_value in enumerate(row_values):\n"
-    "            neighbour_weight = damping_factor * cell_value\n"
-    "            smoothed_row.append(neighbour_weight + row_index - column_index)\n"
-    "        accumulated_tension.append(smoothed_row)\n"
-    "    return accumulated_tension\n"
-)
-
-CLEAN_CODE = (
-    "def greet_visitor(visitor_name):\n"
-    "    salutation_prefix = visitor_name.strip()\n"
-    "    if not salutation_prefix:\n"
-    "        return None\n"
-    "    return salutation_prefix.title()\n"
-)
+def load_module(path, module_name):
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def field(value, name):
     return value[name] if isinstance(value, dict) else getattr(value, name)
 
 
-def plain(value):
+def as_dict(value):
     if value is None or isinstance(value, dict):
         return value
-    to_dict = getattr(value, "to_dict", None)
-    if callable(to_dict):
-        return to_dict()
+    if hasattr(value, "to_dict"):
+        return value.to_dict()
+    if dataclasses.is_dataclass(value):
+        return dataclasses.asdict(value)
     return dict(vars(value))
 
 
-def window_hashes(text):
-    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    text = re.sub(r'""".*?"""', " ", text, flags=re.S)
-    text = re.sub(r"'''.*?'''", " ", text, flags=re.S)
-    text = re.sub(r"//[^\n]*", " ", text)
-    text = re.sub(r"#[^\n]*", " ", text)
-    tokens = [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", text)]
+# Licensed code: no comments, no string literals, so window hashing is exact.
+LICENSED_CODE = (
+    "def compute_checksum_table(values, modulus):\n"
+    "    table = []\n"
+    "    accumulator = 0\n"
+    "    for index, value in enumerate(values):\n"
+    "        accumulator = (accumulator * 31 + value) % modulus\n"
+    "        table.append(accumulator ^ index)\n"
+    "    return table\n"
+    "\n"
+    "\n"
+    "def merge_sorted_runs(left, right):\n"
+    "    merged = []\n"
+    "    i = 0\n"
+    "    j = 0\n"
+    "    while i < len(left) and j < len(right):\n"
+    "        if left[i] <= right[j]:\n"
+    "            merged.append(left[i])\n"
+    "            i += 1\n"
+    "        else:\n"
+    "            merged.append(right[j])\n"
+    "            j += 1\n"
+    "    merged.extend(left[i:])\n"
+    "    merged.extend(right[j:])\n"
+    "    return merged\n"
+)
+
+FIRST_ATTEMPT_CODE = (
+    "def compute_checksum_table(values, modulus):\n"
+    "    return []\n"
+)
+
+CLEAN_CODE = (
+    "def add_numbers(first_number, second_number):\n"
+    "    total_value = first_number + second_number\n"
+    "    return total_value\n"
+    "\n"
+    "\n"
+    "def scale_number(base_number, factor_number):\n"
+    "    scaled_value = base_number * factor_number\n"
+    "    return scaled_value\n"
+)
+
+
+def _window_hashes(text):
+    s = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
+    s = re.sub(r'""".*?"""', " ", s, flags=re.S)
+    s = re.sub(r"'''.*?'''", " ", s, flags=re.S)
+    s = re.sub(r"//[^\n]*", " ", s)
+    s = re.sub(r"#[^\n]*", " ", s)
+    tokens = [t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+", s)]
     hashes = set()
     for i in range(len(tokens) - 8):
         window = "\x1f".join(tokens[i:i + 9])
@@ -75,18 +107,13 @@ def window_hashes(text):
     return sorted(hashes)
 
 
-# ---------------------------------------------------------------- fakes
+LOG_HELPER = r'''
+def _log(line):
+    with open(LOG_PATH, "a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+'''
 
-LOG_HELPER = (
-    "def _log(line):\n"
-    "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
-    "        fh.write(line + '\\n')\n"
-    "\n"
-)
-
-PROVENANCE_CHECKER_BODY = '''
-import json
-
+PROVENANCE_CHECKER_BODY = r'''
 
 def current_sealed_key(component_id, repo_root):
     _log("current_sealed_key " + component_id)
@@ -96,12 +123,14 @@ def current_sealed_key(component_id, repo_root):
 def current_provenance_key(component_id, repo_root):
     _log("current_provenance_key " + component_id)
     return {
-        "spec_bundle_hash": "sha256:" + "a" * 64,
-        "gate_versions": {"license_scanner": "license_scanner@stand-in",
-                          "secret_scanner": "secret_scanner@stand-in"},
-        "spec_bundle_parts": {"spec": "sha256:" + "b" * 64,
-                              "dependency_code": "sha256:" + "c" * 64},
-        "indirect_code": None,
+        "component_id": component_id,
+        "spec_bundle_hash": SPEC_BUNDLE_HASH,
+        "gate_versions": {"compiler": "1.0.0"},
+        "spec_bundle_parts": {
+            "spec": "sha256:" + "1" * 64,
+            "dependency_code": "sha256:" + "2" * 64,
+        },
+        "indirect_code": {},
         "testing_hash": None,
     }
 
@@ -121,24 +150,32 @@ def check_provenance(component_id, spec_bundle_hash, gate_versions, repo_root, s
 
 def check_sealed_provenance(component_id, repo_root):
     _log("check_sealed_provenance " + component_id)
-    return {"hit": False, "reason": "no manifest", "notes": []}
+    return {
+        "hit": False,
+        "reason": "no manifest",
+        "verification_report": None,
+        "license_scan": None,
+        "secret_scan": None,
+        "code_changes": [],
+        "notes": [],
+    }
 '''
 
-SPEC_REVIEWER_BODY = '''
+SPEC_REVIEWER_BODY = r'''
 
 def open_contradictions(component_id, repo_root):
     _log("open_contradictions " + component_id)
     return []
 '''
 
-SPEC_BUNDLE_ASSEMBLER_BODY = '''
+SPEC_BUNDLE_ASSEMBLER_BODY = r'''
 
 def assemble(component_id, repo_root=None, mode="cold"):
     _log("assemble " + component_id + " " + str(mode))
     return {
         "component_id": component_id,
         "mode": mode,
-        "spec_bundle_hash": "sha256:" + "a" * 64,
+        "spec_bundle_hash": SPEC_BUNDLE_HASH,
         "files": {},
     }
 
@@ -148,7 +185,7 @@ def criterion_headers(component_id, repo_root):
     return []
 '''
 
-GENERATION_LOOP_BODY = '''
+GENERATION_LOOP_BODY = r'''
 import json
 from pathlib import Path
 
@@ -165,19 +202,38 @@ def make_closures(model, seed, repo_root, llm_backend):
     return test_author, judge
 
 
-def _report(component_id, passed):
-    result = "pass" if passed else "fail"
+def _generation_result(component_id, rel, code, model, mode, feedback):
+    return {
+        "component_id": component_id,
+        "files": {rel: code},
+        "spec_bundle_hash": SPEC_BUNDLE_HASH,
+        "model": model,
+        "prompt_version": "v1",
+        "retry_feedback": list(feedback) if feedback else None,
+        "model_call_error": None,
+        "refused": False,
+        "mode": mode,
+        "generator_version": "generator@3.0.0+v11",
+        "transcript_sha256": None,
+        "turns": 1,
+        "tool_calls": 0,
+        "isolation": None,
+    }
+
+
+def _report(component_id, criterion_id, requirement_id, failed):
+    result = "fail" if failed else "pass"
     return {
         "component_id": component_id,
         "overall": result,
-        "criteria": [{
-            "criterion_id": "AC-WIDGET-001",
-            "covers": ["R-WIDGET-001"],
-            "kind": "generated-test",
-            "result": result,
-            "failure_origin": None if passed else "code",
-            "rationale": "stand-in",
-        }],
+        "criteria": [
+            {
+                "criterion_id": criterion_id,
+                "covers": [requirement_id],
+                "result": result,
+                "failure_origin": "code" if failed else None,
+            }
+        ],
         "mutation_score": 1.0,
         "assets": [],
         "drivers": [],
@@ -188,206 +244,110 @@ def _report(component_id, passed):
 def run_attempts(component_id, bundle, repo_root, model, mode="single", max_attempts=3,
                  retry_feedback=None, seed=0, llm_backend=None,
                  allow_unisolated_exec=False, on_attempt=None):
-    config = json.loads(Path(CONFIG).read_text(encoding="utf-8"))
+    _log("run_attempts " + component_id)
+    control = json.loads(Path(CONTROL_PATH).read_text(encoding="utf-8"))
     slug = component_id[len("comp-"):]
     rel = "gen/" + slug + "/" + slug.replace("-", "_") + ".py"
-    if isinstance(bundle, dict):
-        spec_bundle_hash = bundle.get("spec_bundle_hash")
-    else:
-        spec_bundle_hash = getattr(bundle, "spec_bundle_hash", None)
-    feedback = sorted(retry_feedback or [])
+    requirement_id = "R-" + slug.upper() + "-001"
+    criterion_id = "AC-" + slug.upper() + "-001"
+    target = Path(repo_root) / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    plan = []
+    if control["retry_first"]:
+        plan.append(("verification_failed", control["first_code"]))
+    plan.append(("passed", control["final_code"]))
     attempts = []
-    generation_result = None
-    verification_report = None
-    for number, outcome in enumerate(config["outcomes"], start=1):
-        target = Path(repo_root) / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(config["code"], encoding="utf-8")
-        passed = outcome == "passed"
-        generation_result = {
-            "component_id": component_id,
-            "files": {rel: config["code"]},
-            "spec_bundle_hash": spec_bundle_hash,
-            "model": model,
-            "prompt_version": "v1",
-            "retry_feedback": list(feedback),
-            "mode": mode,
-            "generator_version": "generator@3.0.0+stand-in",
-            "transcript_sha256": None,
-            "turns": 1,
-            "tool_calls": 0,
-            "isolation": None,
-            "model_call_error": None,
-            "refused": False,
-        }
-        verification_report = _report(component_id, passed)
+    feedback = sorted(retry_feedback or [])
+    gen = None
+    report = None
+    for number, (outcome, code) in enumerate(plan, start=1):
+        target.write_text(code, encoding="utf-8")
+        gen = _generation_result(component_id, rel, code, model, mode, feedback)
+        failed = [requirement_id] if outcome == "verification_failed" else []
+        report = _report(component_id, criterion_id, requirement_id, bool(failed))
         attempt = {
             "number": number,
             "outcome": outcome,
             "retry_feedback": list(feedback),
             "error_category": None,
-            "failed_requirements": [] if passed else ["R-WIDGET-001"],
+            "failed_requirements": failed,
             "transcript_sha256": None,
         }
         attempts.append(attempt)
-        _log("attempt " + json.dumps([number, outcome]))
-        on_attempt(attempt, generation_result, verification_report)
-        if passed:
-            break
-        feedback = sorted(set(feedback) | {"R-WIDGET-001"})
-    passed_all = attempts[-1]["outcome"] == "passed"
+        on_attempt(attempt, gen, report)
+        _log("on_attempt " + str(number) + " " + outcome)
+        feedback = sorted(set(feedback) | set(failed))
     return {
         "component_id": component_id,
-        "passed": passed_all,
-        "stop_reason": "passed" if passed_all else "max_attempts",
-        "generation_result": generation_result,
-        "verification_report": verification_report,
-        "surface_report": {"component_id": component_id, "passed": True,
-                           "missing": [], "unexpected": []},
+        "passed": True,
+        "stop_reason": "passed",
         "attempts": attempts,
+        "generation_result": gen,
+        "verification_report": report,
+        "surface_report": None,
     }
 '''
 
-PROVENANCE_TRACKER_BODY = '''
+PROVENANCE_TRACKER_BODY = r'''
 import json
 from pathlib import Path
 
 
-def write_attempt_record(component_id, generation_result, verification_report,
-                         spec_bundle_hash, repo_root):
-    overall = None
-    if verification_report is not None:
-        if isinstance(verification_report, dict):
-            overall = verification_report.get("overall")
-        else:
-            overall = getattr(verification_report, "overall", None)
-    _log("write_attempt_record " + json.dumps([component_id, overall]))
+def write_attempt_record(component_id, generation_result, verification_report, spec_bundle_hash, repo_root):
+    if verification_report is None:
+        overall = "none"
+    elif isinstance(verification_report, dict):
+        overall = str(verification_report.get("overall"))
+    else:
+        overall = str(getattr(verification_report, "overall", None))
+    _log("write_attempt_record " + component_id + " " + overall)
     return None
 
 
 def check_readiness(*args, **kwargs):
     _log("check_readiness")
+    root = Path(REPO_ROOT)
     components = {}
-    for cid in COMPONENTS:
-        slug = cid[len("comp-"):]
-        path = Path(REPO_ROOT) / "gen" / slug / ".provenance.json"
-        manifest = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
-        m = manifest or {}
-        components[cid] = {
-            "component_id": cid,
-            "ready": manifest is not None,
-            "status": "fresh" if manifest is not None else "missing",
+    all_ready = True
+    for component_id in COMPONENT_IDS:
+        slug = component_id[len("comp-"):]
+        manifest_path = root / "gen" / slug / ".provenance.json"
+        manifest = {}
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        report = manifest.get("verification_report")
+        license_scan = manifest.get("license_scan")
+        secret_scan = manifest.get("secret_scan")
+        ready = (
+            isinstance(report, dict) and report.get("overall") == "pass"
+            and not (isinstance(license_scan, dict) and license_scan.get("blocked"))
+            and not (isinstance(secret_scan, dict) and secret_scan.get("flagged"))
+        )
+        all_ready = all_ready and ready
+        components[component_id] = {
+            "component_id": component_id,
+            "ready": ready,
+            "provenance_hit": manifest.get("provenance_hit", False),
+            "verification_report": report,
+            "license_scan": license_scan,
+            "secret_scan": secret_scan,
             "reasons": [],
-            "provenance_hit": m.get("provenance_hit", False),
-            "verification_report": m.get("verification_report"),
-            "verification": m.get("verification_report"),
-            "license_scan": m.get("license_scan"),
-            "secret_scan": m.get("secret_scan"),
-            "screenshots": [],
         }
-    return {
-        "ready": True,
-        "overall": "pass",
-        "components": components,
-        "capabilities": {},
-    }
-'''
-
-SECRET_SCANNER_BODY = '''
-
-class AllowlistInvalidError(Exception):
-    pass
-
-
-class SecretScanResult:
-    def __init__(self, scope="full", gate_version="secret_scanner@stand-in", flagged=False,
-                 matches=None, allowed=None, digests=None, unused_allowlist_entries=None,
-                 notified=False, notification_delivery_error=None, cache_hit=False):
-        self.scope = scope
-        self.gate_version = gate_version
-        self.flagged = flagged
-        self.matches = list(matches or [])
-        self.allowed = list(allowed or [])
-        self.digests = list(digests or [])
-        self.unused_allowlist_entries = list(unused_allowlist_entries or [])
-        self.notified = notified
-        self.notification_delivery_error = notification_delivery_error
-        self.cache_hit = cache_hit
-
-    def to_dict(self):
-        return {
-            "scope": self.scope,
-            "gate_version": self.gate_version,
-            "flagged": self.flagged,
-            "matches": list(self.matches),
-            "allowed": list(self.allowed),
-            "digests": list(self.digests),
-            "unused_allowlist_entries": list(self.unused_allowlist_entries),
-            "notified": self.notified,
-            "notification_delivery_error": self.notification_delivery_error,
-            "cache_hit": self.cache_hit,
-        }
-
-
-def gate_version(repo_root):
-    return "secret_scanner@stand-in"
-
-
-def scan(repo_root):
-    _log("secret_scan")
-    return SecretScanResult()
-
-
-def scan_files(paths, repo_root=None):
-    return SecretScanResult(scope="precommit")
-
-
-def propose(repo_root):
-    return {"allowlist": {"version": 1, "entries": []}, "ineligible": []}
-'''
-
-CACHE_MANAGER_BODY = '''
-
-class CacheKey:
-    def __init__(self, spec_bundle_hash=None, gate_inputs_hash=None, gate_version=None, model_pin=None):
-        self.spec_bundle_hash = spec_bundle_hash
-        self.gate_inputs_hash = gate_inputs_hash
-        self.gate_version = gate_version
-        self.model_pin = model_pin
-
-
-class CachedResult:
-    def __init__(self, gate_type=None, payload=None, stored_at=None):
-        self.gate_type = gate_type
-        self.payload = payload
-        self.stored_at = stored_at
-
-
-def get(cache_key, repo_root=None):
-    return CachedResult(gate_type=None, payload=None, stored_at=None)
-
-
-def put(cache_key, cached_result, repo_root=None):
-    return None
+    return {"ready": all_ready, "components": components, "capabilities": {}}
 '''
 
 
-def write_fake(repo_root, slug, header, body):
-    module_name = slug.replace("-", "_")
-    path = repo_root / "gen" / slug / (module_name + ".py")
+def _write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(header + LOG_HELPER + body, encoding="utf-8")
-    return path
+    path.write_text(text, encoding="utf-8")
 
 
-def build_fixture(repo_root):
-    comp = repo_root / "specs" / "components" / SLUG
-    (comp / "requirements").mkdir(parents=True)
-    (comp / "acceptance").mkdir(parents=True)
-    (comp / "interface").mkdir(parents=True)
-    (comp / "component.md").write_text(
+def _write_spec_corpus(repo):
+    comp = repo / "specs" / "components" / SLUG
+    _write(
+        comp / "component.md",
         "---\n"
-        "id: comp-widget\n"
+        "id: " + COMPONENT_ID + "\n"
         "title: Widget\n"
         "status: draft\n"
         "owners: [pipeline-team]\n"
@@ -396,161 +356,193 @@ def build_fixture(repo_root):
         "\n"
         "# Widget\n"
         "\n"
-        "A generated fixture component.\n",
-        encoding="utf-8",
+        "Generated helper functions for the compliance gate fixture.\n",
     )
-    (comp / "requirements" / "R-WIDGET-001.md").write_text(
-        "# R-WIDGET-001\n\nThe widget MUST reticulate splines.\n", encoding="utf-8"
+    _write(
+        comp / "requirements" / "R-WIDGET-001.md",
+        "# R-WIDGET-001\n\nThe widget MUST provide a checksum table helper.\n",
     )
-    (comp / "acceptance" / "AC-WIDGET-001.md").write_text(
+    _write(
+        comp / "acceptance" / "AC-WIDGET-001.md",
         "# AC-WIDGET-001\n"
         "\n"
         "Covers: R-WIDGET-001\n"
         "Kind: generated-test\n"
         "\n"
         "```gherkin\n"
-        "Given a matrix\n"
-        "When the splines are reticulated\n"
-        "Then a matrix of the same shape is returned\n"
+        "Given a list of values\n"
+        "When the checksum table is computed\n"
+        "Then one entry is produced per value\n"
         "```\n",
-        encoding="utf-8",
     )
-    (comp / "interface" / "library.md").write_text(
-        "# Library\n\n`reticulate_splines(matrix_values, damping_factor) -> list`\n",
-        encoding="utf-8",
+    _write(
+        comp / "interface" / "library.md",
+        "# Library\n\n```\ncompute_checksum_table(values: list[int], modulus: int) -> list[int]\n```\n",
     )
+    _write(comp / "constraints.md", "# Constraints\n\nNone.\n")
+    _write(repo / "specs" / "glossary.md", "# Glossary\n\n- **Widget** - the fixture component.\n")
 
 
-def read_log(path):
-    if not path.is_file():
+def _write_fakes(repo, log_path, control_path):
+    header = "LOG_PATH = " + repr(str(log_path)) + "\n"
+    header += "SPEC_BUNDLE_HASH = " + repr(SPEC_BUNDLE_HASH) + "\n"
+    header += "CONTROL_PATH = " + repr(str(control_path)) + "\n"
+    header += "REPO_ROOT = " + repr(str(repo)) + "\n"
+    header += "COMPONENT_IDS = " + repr([COMPONENT_ID]) + "\n"
+    fakes = {
+        "provenance-checker": PROVENANCE_CHECKER_BODY,
+        "spec-reviewer": SPEC_REVIEWER_BODY,
+        "spec-bundle-assembler": SPEC_BUNDLE_ASSEMBLER_BODY,
+        "generation-loop": GENERATION_LOOP_BODY,
+        "provenance-tracker": PROVENANCE_TRACKER_BODY,
+    }
+    for slug, body in fakes.items():
+        module_name = slug.replace("-", "_")
+        _write(repo / "gen" / slug / (module_name + ".py"), header + LOG_HELPER + body)
+
+
+def _git_init(repo):
+    try:
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "add", "-A"], cwd=repo, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-q", "-m", "fixture"], cwd=repo, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (FileNotFoundError, OSError):
+        pass
+
+
+def _log_lines(log_path):
+    if not log_path.is_file():
         return []
-    return [line for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return log_path.read_text(encoding="utf-8").splitlines()
 
 
-def license_entries(packet, component_id):
+def _read_manifest(repo, top):
+    path = repo / top / SLUG / ".provenance.json"
+    assert path.is_file(), "no manifest at " + str(path)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _packet_license_entries(packet):
     flags = field(packet, "compliance_flags")
     entries = field(flags, "license_scan")
     assert isinstance(entries, list)
-    return [plain(field(e, "result")) for e in entries
-            if field(e, "component_id") == component_id]
+    return [e for e in entries if field(e, "component_id") == COMPONENT_ID]
 
 
-def test_cs_compliance_001(tmp_path, monkeypatch):
-    repo_root = tmp_path / "repo"
-    repo_root.mkdir()
-    build_fixture(repo_root)
+@pytest.mark.parametrize("retry_first", [True, False], ids=["after-retry", "first-attempt"])
+def test_cs_compliance_001_license_flag_blocked_recorded_and_in_packet(tmp_path, monkeypatch, retry_first):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    log_path = tmp_path / "calls.log"
+    control_path = tmp_path / "control.json"
+    corpus_path = tmp_path / "corpus.json"
 
-    log = tmp_path / "calls.log"
-    config = tmp_path / "loop-config.json"
-    header = "LOG = " + repr(str(log)) + "\n"
+    _write_spec_corpus(repo)
+    _write_fakes(repo, log_path, control_path)
 
-    write_fake(repo_root, "provenance-checker", header, PROVENANCE_CHECKER_BODY)
-    write_fake(repo_root, "spec-reviewer", header, SPEC_REVIEWER_BODY)
-    write_fake(repo_root, "spec-bundle-assembler", header, SPEC_BUNDLE_ASSEMBLER_BODY)
-    write_fake(repo_root, "generation-loop",
-               header + "CONFIG = " + repr(str(config)) + "\n", GENERATION_LOOP_BODY)
-    write_fake(repo_root, "provenance-tracker",
-               header + "REPO_ROOT = " + repr(str(repo_root)) + "\n"
-               + "COMPONENTS = " + repr([COMPONENT_ID]) + "\n",
-               PROVENANCE_TRACKER_BODY)
-    write_fake(repo_root, "secret-scanner", header, SECRET_SCANNER_BODY)
-    write_fake(repo_root, "cache-manager", header, CACHE_MANAGER_BODY)
-
-    corpus_dir = tmp_path / "corpus"
-    corpus_dir.mkdir()
-    corpus_path = corpus_dir / "licensed.json"
-    corpus_path.write_text(json.dumps({
-        "corpus_version": 1,
+    corpus = {
+        "corpus_version": 3,
         "block_threshold": 0.70,
-        "entries": [{
-            "reference_id": "ref-licensed-001",
-            "license_family": "GPL-3.0",
-            "risk_tier": "high",
-            "hashes": window_hashes(LICENSED_CODE),
-        }],
-    }), encoding="utf-8")
-    assert not set(window_hashes(CLEAN_CODE)) & set(window_hashes(LICENSED_CODE))
-
+        "entries": [
+            {
+                "reference_id": "ref-licensed-001",
+                "license_family": "gpl-3.0",
+                "risk_tier": "high",
+                "hashes": _window_hashes(LICENSED_CODE),
+            }
+        ],
+    }
+    assert corpus["entries"][0]["hashes"]
+    corpus_path.write_text(json.dumps(corpus), encoding="utf-8")
     monkeypatch.setenv("VAR_LICENSE_CORPUS_PATH", str(corpus_path))
     monkeypatch.delenv("VAR_COMPLIANCE_WEBHOOK_URL", raising=False)
+    monkeypatch.chdir(repo)
+    _git_init(repo)
 
-    gen_manifest = repo_root / "gen" / SLUG / ".provenance.json"
-    ver_manifest = repo_root / "verification" / SLUG / ".provenance.json"
-
-    # ---- run 1: a retried loop whose final candidate is licensed code
-    config.write_text(json.dumps({
-        "code": LICENSED_CODE,
-        "outcomes": ["verification_failed", "passed"],
+    # ---- Run 1: the candidate matches licensed code above the threshold.
+    control_path.write_text(json.dumps({
+        "retry_first": retry_first,
+        "first_code": FIRST_ATTEMPT_CODE,
+        "final_code": LICENSED_CODE,
     }), encoding="utf-8")
 
-    result1 = component_gate_runner.run_component_gates(
-        COMPONENT_ID, repo_root, MODEL, max_attempts=3
-    )
+    result = component_gate_runner.run_component_gates(COMPONENT_ID, repo, "stand-in-model")
 
-    lines = read_log(log)
-    assert "attempt " + json.dumps([1, "verification_failed"]) in lines
-    assert "attempt " + json.dumps([2, "passed"]) in lines
-    records = [l for l in lines if l.startswith("write_attempt_record ")]
-    assert records == [
-        "write_attempt_record " + json.dumps([COMPONENT_ID, "fail"]),
-        "write_attempt_record " + json.dumps([COMPONENT_ID, "pass"]),
-    ]
+    lines = _log_lines(log_path)
+    expected_attempts = 2 if retry_first else 1
+    assert any(l.startswith("run_attempts ") for l in lines), "gate runner did not generate"
+    assert len([l for l in lines if l.startswith("write_attempt_record ")]) == expected_attempts
+    if retry_first:
+        assert "write_attempt_record " + COMPONENT_ID + " fail" in lines
+    assert field(result, "provenance_hit") is False
+    assert field(result, "miss_reason") == "no manifest"
+    assert len(field(result, "attempts")) == expected_attempts
 
-    attempts1 = field(result1, "attempts")
-    assert [field(a, "outcome") for a in attempts1] == ["verification_failed", "passed"]
-    assert field(result1, "provenance_hit") is False
+    scan = field(result, "license_scan")
+    assert scan is not None
+    assert field(scan, "evaluated") is True
+    assert field(scan, "blocked") is True, "licensed-code match did not block the merge"
+    assert field(scan, "similarity_score") >= field(scan, "block_threshold")
 
-    scan1 = plain(field(result1, "license_scan"))
-    assert scan1["evaluated"] is True
-    assert scan1["blocked"] is True, "the merge must be blocked by the license scan"
-    assert scan1["similarity_score"] >= scan1["block_threshold"]
+    for top in ("gen", "verification"):
+        manifest = _read_manifest(repo, top)
+        recorded = manifest["license_scan"]
+        assert isinstance(recorded, dict)
+        assert recorded["blocked"] is True
+        assert recorded["evaluated"] is True
+        assert recorded["similarity_score"] == field(scan, "similarity_score")
+        assert recorded["gate_version"] == field(scan, "gate_version")
+        assert manifest["attempts"] == expected_attempts
+        history = manifest["attempt_history"]
+        assert [h["number"] for h in history] == list(range(1, expected_attempts + 1))
+        if retry_first:
+            assert history[0]["outcome"] == "verification_failed"
 
-    assert gen_manifest.is_file()
-    manifest1 = json.loads(gen_manifest.read_text(encoding="utf-8"))
-    assert manifest1["license_scan"]["blocked"] is True
-    assert manifest1["license_scan"]["evaluated"] is True
-    assert manifest1["license_scan"]["similarity_score"] == scan1["similarity_score"]
-    assert manifest1["license_scan"]["gate_version"] == license_scanner.gate_version(repo_root)
-    assert manifest1["attempts"] == 2
-    assert [h["outcome"] for h in manifest1["attempt_history"]] == ["verification_failed", "passed"]
-    assert ver_manifest.is_file()
-    assert json.loads(ver_manifest.read_text(encoding="utf-8"))["license_scan"]["blocked"] is True
+    readiness_before = len([l for l in _log_lines(log_path) if l == "check_readiness"])
+    packet = review_packet_builder.build_review_packet([COMPONENT_ID, "R-WIDGET-001"], repo)
+    readiness_after = len([l for l in _log_lines(log_path) if l == "check_readiness"])
+    assert readiness_after > readiness_before, "packet did not read the stand-in provenance-tracker"
 
-    readiness_before = len([l for l in read_log(log) if l == "check_readiness"])
-    packet1 = review_packet_builder.build_review_packet([COMPONENT_ID], repo_root)
-    readiness_after = len([l for l in read_log(log) if l == "check_readiness"])
-    assert readiness_after > readiness_before, "the packet must read the stand-in tracker"
+    manifest = _read_manifest(repo, "gen")
+    entries = _packet_license_entries(packet)
+    assert entries, "license finding missing from the review packet"
+    blocked_entries = [e for e in entries if field(field(e, "result"), "blocked") is True]
+    assert blocked_entries, "packet does not show the blocked license scan"
+    shown = field(blocked_entries[0], "result")
+    assert field(shown, "similarity_score") == manifest["license_scan"]["similarity_score"]
 
-    flagged1 = license_entries(packet1, COMPONENT_ID)
-    assert flagged1, "the blocking license finding must appear in the review packet"
-    assert any(r["blocked"] is True
-               and r["similarity_score"] == manifest1["license_scan"]["similarity_score"]
-               for r in flagged1)
-
-    # ---- run 2: a later, separate run whose scan is clean
-    config.write_text(json.dumps({
-        "code": CLEAN_CODE,
-        "outcomes": ["passed"],
+    # ---- Run 2: a later, separate run whose scan is clean.
+    control_path.write_text(json.dumps({
+        "retry_first": False,
+        "first_code": FIRST_ATTEMPT_CODE,
+        "final_code": CLEAN_CODE,
     }), encoding="utf-8")
 
-    result2 = component_gate_runner.run_component_gates(
-        COMPONENT_ID, repo_root, MODEL, max_attempts=3
-    )
-    scan2 = plain(field(result2, "license_scan"))
-    assert scan2["evaluated"] is True
-    assert scan2["blocked"] is False
+    result2 = component_gate_runner.run_component_gates(COMPONENT_ID, repo, "stand-in-model")
+    scan2 = field(result2, "license_scan")
+    assert field(scan2, "evaluated") is True
+    assert field(scan2, "blocked") is False
 
-    manifest2 = json.loads(gen_manifest.read_text(encoding="utf-8"))
-    assert manifest2["license_scan"]["blocked"] is False
-    assert manifest2["license_scan"]["evaluated"] is True
-    assert manifest2["license_scan"]["similarity_score"] == scan2["similarity_score"]
-    assert manifest2["license_scan"]["similarity_score"] < manifest2["license_scan"]["block_threshold"]
-    assert manifest2["attempts"] == 1
+    for top in ("gen", "verification"):
+        manifest2 = _read_manifest(repo, top)
+        recorded2 = manifest2["license_scan"]
+        assert recorded2["blocked"] is False
+        assert recorded2["evaluated"] is True
+        assert recorded2["similarity_score"] == field(scan2, "similarity_score")
+        assert recorded2["similarity_score"] < recorded2["block_threshold"]
 
-    packet2 = review_packet_builder.build_review_packet([COMPONENT_ID], repo_root)
-    entries2 = license_entries(packet2, COMPONENT_ID)
-    assert all(r["blocked"] is False for r in entries2), (
-        "the packet after a clean run must show the clean result, not the stale block"
-    )
-    for r in entries2:
-        assert r["similarity_score"] == manifest2["license_scan"]["similarity_score"]
+    readiness_before = len([l for l in _log_lines(log_path) if l == "check_readiness"])
+    packet2 = review_packet_builder.build_review_packet([COMPONENT_ID, "R-WIDGET-001"], repo)
+    readiness_after = len([l for l in _log_lines(log_path) if l == "check_readiness"])
+    assert readiness_after > readiness_before
+
+    manifest2 = _read_manifest(repo, "gen")
+    entries2 = _packet_license_entries(packet2)
+    for entry in entries2:
+        shown2 = field(entry, "result")
+        assert field(shown2, "blocked") is False, "packet still shows the earlier blocked scan"
+        assert field(shown2, "similarity_score") == manifest2["license_scan"]["similarity_score"]

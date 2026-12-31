@@ -10,6 +10,4 @@
   stripped, is `Kind: generated-test`, as in `R-GATE-012`. Other files
   in that directory are kept. The result's `removed_tests` MUST list the
   deleted files' repo-relative paths, sorted, `[]` when none; for a
-  sealed component nothing is deleted and it is `[]`. `R-GATE-012`
-  deletes only the tests of the criteria `reauthor` names, nothing when
-  it is `None` or `[]`.
+  sealed component nothing is deleted and it is `[]`.

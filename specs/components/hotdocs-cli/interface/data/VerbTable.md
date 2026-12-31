@@ -5,7 +5,8 @@ many leading `argv` tokens are removed before the component's `main` is
 called, because the components disagree about whether `main` wants its
 verb words. `model` is `required` when the component cannot run without
 `--model`, `optional` when it runs without one but does more with one,
-and `no` otherwise (`R-CLI-003`). Entries in `module` containing a `.` are
+and `no` otherwise (`R-CLI-003`). `generate` is `required` although it
+runs without one when given `--reverify-only` (`D471`). Entries in `module` containing a `.` are
 packages' submodules.
 
 | verb words | dir | module | strip | model | summary |

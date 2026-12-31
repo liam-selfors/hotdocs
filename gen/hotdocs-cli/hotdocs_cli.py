@@ -1,7 +1,6 @@
-"""hotdocs-cli: the single `hotdocs` command, routing `hotdocs <verb> ...`
-to the component that implements the verb."""
+"""The single ``hotdocs`` command: routes ``hotdocs <verb> ...`` to the
+component that implements the verb."""
 
-import contextlib
 import hashlib
 import importlib
 import importlib.util
@@ -13,72 +12,88 @@ import threading
 import tomllib
 from pathlib import Path
 
-# (verb words, dir, module, strip, model, summary) -- interface/data/VerbTable.md
-_TABLE = [
-    ("lint", "gen/spec-linter", "spec_linter", 1, "no", "validate the spec corpus"),
-    ("impact", "gen/impact-analyzer", "impact_analyzer", 1, "no", "blast radius of a change"),
-    ("assemble", "gen/spec-bundle-assembler", "spec_bundle_assembler", 1, "no",
+# (verb words, dir, module, strip, model, summary)
+VERB_TABLE = [
+    (("lint",), "gen/spec-linter", "spec_linter", 1, "no", "validate the spec corpus"),
+    (("impact",), "gen/impact-analyzer", "impact_analyzer", 1, "no", "blast radius of a change"),
+    (("assemble",), "gen/spec-bundle-assembler", "spec_bundle_assembler", 1, "no",
      "build a component's spec bundle"),
-    ("compile-criteria", "pipeline/criterion-compiler", "criterion_compiler", 1, "no",
+    (("compile-criteria",), "pipeline/criterion-compiler", "criterion_compiler", 1, "no",
      "compile the compiled criteria"),
-    ("author-test", "gen/test-author", "test_author", 1, "required", "write one criterion's test"),
-    ("verify-component", "gen/verifier-orchestrator", "verifier_orchestrator", 1, "no",
+    (("author-test",), "gen/test-author", "test_author", 1, "required",
+     "write one criterion's test"),
+    (("verify-component",), "gen/verifier-orchestrator", "verifier_orchestrator", 1, "no",
      "verify one component"),
-    ("generate", "gen/component-gate-runner", "component_gate_runner", 0, "required",
+    (("generate",), "gen/component-gate-runner", "component_gate_runner", 0, "required",
      "generate and verify a component"),
-    ("verify", "gen/provenance-tracker", "provenance_tracker", 0, "optional", "is everything ready"),
-    ("track feedback", "gen/provenance-tracker", "provenance_tracker", 0, "no",
+    (("verify",), "gen/provenance-tracker", "provenance_tracker", 0, "optional",
+     "is everything ready"),
+    (("track", "feedback"), "gen/provenance-tracker", "provenance_tracker", 0, "no",
      "last failing requirements"),
-    ("track ui build", "gen/provenance-tracker-ui", "provenance_tracker_ui", 0, "optional",
-     "build the readiness page"),
-    ("provenance check", "gen/provenance-checker", "provenance_checker", 1, "no",
+    (("track", "ui", "build"), "gen/provenance-tracker-ui", "provenance_tracker_ui", 0,
+     "optional", "build the readiness page"),
+    (("provenance", "check"), "gen/provenance-checker", "provenance_checker", 1, "no",
      "is provenance a hit"),
-    ("provenance write", "gen/provenance-writer", "provenance_writer", 0, "no",
+    (("provenance", "write"), "gen/provenance-writer", "provenance_writer", 0, "no",
      "write a provenance manifest"),
-    ("license-scan", "gen/license-scanner", "license_scanner", 1, "no", "license scan one component"),
-    ("secret-scan", "gen/secret-scanner", "secret_scanner", 1, "no", "scan for secrets"),
-    ("review-packet build", "gen/review-packet-builder", "review_packet_builder", 0, "no",
+    (("license-scan",), "gen/license-scanner", "license_scanner", 1, "no",
+     "license scan one component"),
+    (("secret-scan",), "gen/secret-scanner", "secret_scanner", 1, "no", "scan for secrets"),
+    (("review-packet", "build"), "gen/review-packet-builder", "review_packet_builder", 0, "no",
      "build a review packet"),
-    ("decision-drift", "gen/decision-drift-detector", "decision_drift_detector", 0, "no",
+    (("decision-drift",), "gen/decision-drift-detector", "decision_drift_detector", 0, "no",
      "decisions out of step with specs"),
-    ("decision-impact", "gen/decision-drift-detector", "decision_drift_detector", 0, "no",
+    (("decision-impact",), "gen/decision-drift-detector", "decision_drift_detector", 0, "no",
      "what a decision touches"),
-    ("docs-site build", "gen/docs-site-renderer", "docs_site_renderer.cli", 2, "no",
+    (("docs-site", "build"), "gen/docs-site-renderer", "docs_site_renderer.cli", 2, "no",
      "render the docs site"),
-    ("corpus-graph build", "gen/corpus-graph-builder", "corpus_graph_builder.cli", 1, "no",
+    (("corpus-graph", "build"), "gen/corpus-graph-builder", "corpus_graph_builder.cli", 1, "no",
      "build the corpus graph"),
-    ("assist", "gen/spec-completeness-assistant", "spec_completeness_assistant", 1, "optional",
-     "review a spec change"),
-    ("spec check", "gen/spec-reviewer", "spec_reviewer", 2, "optional",
+    (("assist",), "gen/spec-completeness-assistant", "spec_completeness_assistant", 1,
+     "optional", "review a spec change"),
+    (("spec", "check"), "gen/spec-reviewer", "spec_reviewer", 2, "optional",
      "check criteria from their test authors' view"),
-    ("decision new", "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+    (("decision", "new"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
      "draft the next decision record"),
-    ("decision ratify", "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+    (("decision", "ratify"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
      "ratify a decision record"),
-    ("decision record-commit", "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+    (("decision", "record-commit"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
      "record the commit that landed a decision"),
-    ("component new", "gen/spec-scaffolder", "spec_scaffolder", 0, "no", "lay out a new component"),
-    ("kind new", "gen/spec-scaffolder", "spec_scaffolder", 0, "no", "scaffold a new asset kind"),
-    ("capability new", "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+    (("component", "new"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+     "lay out a new component"),
+    (("kind", "new"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
+     "scaffold a new asset kind"),
+    (("capability", "new"), "gen/spec-scaffolder", "spec_scaffolder", 0, "no",
      "lay out a new capability"),
-    ("upstream sync", "gen/upstream-linker", "upstream_linker", 0, "no",
+    (("upstream", "sync"), "gen/upstream-linker", "upstream_linker", 0, "no",
      "write upstream shims and build the environment"),
-    ("init", "gen/hotdocs-init", "hotdocs_init", 1, "no", "set up a new project"),
+    (("init",), "gen/hotdocs-init", "hotdocs_init", 1, "no", "set up a new project"),
 ]
 
-VERBS = [
-    {"words": tuple(w.split()), "dir": d, "module": m, "strip": s, "model": mo, "summary": su}
-    for (w, d, m, s, mo, su) in _TABLE
-]
-
-_USAGE = "usage: hotdocs <verb words> [args...] | hotdocs --help | hotdocs --version"
-_LLM_DIR = "gen/llm-endpoint"
-_LLM_MODULE = "llm_endpoint"
+USAGE = "usage: hotdocs <verb words> [args...]"
 _CONFIG_VAR = "VAR_HOTDOCS_CONFIG"
 
 
-class _SignalExit(SystemExit):
-    """The SystemExit raised for SIGTERM/SIGHUP (R-CLI-008)."""
+class _UsageError(Exception):
+    pass
+
+
+def _default_tool_root():
+    here = os.path.dirname(os.path.abspath(__file__))
+    while os.path.basename(here) != "gen":
+        here = os.path.dirname(here)
+    return os.path.dirname(here)
+
+
+def _tool_version(tool_root):
+    try:
+        with open(os.path.join(tool_root, "pyproject.toml"), "rb") as f:
+            version = tomllib.load(f)["project"]["version"]
+    except Exception:
+        return "unknown"
+    if isinstance(version, str) and version:
+        return version
+    return "unknown"
 
 
 def _get(obj, key):
@@ -87,127 +102,57 @@ def _get(obj, key):
     return getattr(obj, key, None)
 
 
-def _default_tool_root():
-    for parent in Path(os.path.abspath(__file__)).parents:
-        if parent.name == "gen":
-            return parent.parent
-
-
-def _tool_version(tool_root):
-    try:
-        with open(Path(tool_root) / "pyproject.toml", "rb") as handle:
-            data = tomllib.load(handle)
-    except (OSError, ValueError):
-        return "unknown"
-    project = data.get("project")
-    version = project.get("version") if isinstance(project, dict) else None
-    if isinstance(version, str) and version:
-        return version
-    return "unknown"
-
-
 def _verb_lines():
-    return ["  %-24s  %s" % (" ".join(row["words"]), row["summary"]) for row in VERBS]
+    width = max(len(" ".join(row[0])) for row in VERB_TABLE)
+    return ["  %s  %s" % (" ".join(row[0]).ljust(width), row[5]) for row in VERB_TABLE]
 
 
 def _match(argv):
     best = None
-    for row in VERBS:
-        n = len(row["words"])
-        if tuple(argv[:n]) == row["words"] and (best is None or n > len(best["words"])):
+    for row in VERB_TABLE:
+        words = row[0]
+        if tuple(argv[:len(words)]) == words and (best is None or len(words) > len(best[0])):
             best = row
     return best
 
 
-def _base(repo_root, tool_root, directory):
-    if (Path(repo_root) / directory).is_dir():
-        return Path(repo_root)
-    return Path(tool_root)
+def _base(root, tool_root, directory):
+    under_repo = os.path.join(root, directory)
+    if os.path.isdir(under_repo):
+        return under_repo
+    return os.path.join(tool_root, directory)
 
 
-def _find(base, directory, module):
-    rel = module.replace(".", "/")
-    single = base / directory / (rel + ".py")
-    if single.is_file():
-        return single
-    package = base / directory / rel / "__init__.py"
-    if package.is_file():
-        return package
+def _resolve_file(base, module):
+    stem = os.path.join(base, *module.split("."))
+    if os.path.isfile(stem + ".py"):
+        return stem + ".py"
+    if os.path.isfile(os.path.join(stem, "__init__.py")):
+        return os.path.join(stem, "__init__.py")
     return None
 
 
-def _purge(name):
-    for key in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
-        del sys.modules[key]
+def _unique_name(root, module):
+    digest = hashlib.sha256(os.fspath(root).encode("utf-8")).hexdigest()[:16]
+    return "_hotdocs_cli_%s_%s" % (digest, module.replace(".", "_"))
 
 
-@contextlib.contextmanager
-def _loaded(base, directory, module, path):
-    if "." in module:
-        package = module.split(".")[0]
-        entry = str(base / directory)
-        _purge(package)
-        sys.path.insert(0, entry)
-        try:
-            importlib.invalidate_caches()
-            yield importlib.import_module(module)
-        finally:
-            _purge(package)
-            sys.path.remove(entry)
-        return
-    digest = hashlib.sha256(str(base).encode("utf-8")).hexdigest()[:16]
-    name = "_hotdocs_cli_%s_%s" % (digest, module)
-    if path.name == "__init__.py":
+def _purge(prefix):
+    for key in list(sys.modules):
+        if key == prefix or key.startswith(prefix + "."):
+            del sys.modules[key]
+
+
+def _load_file(name, path):
+    if os.path.basename(path) == "__init__.py":
         spec = importlib.util.spec_from_file_location(
-            name, str(path), submodule_search_locations=[str(path.parent)])
+            name, path, submodule_search_locations=[os.path.dirname(path)])
     else:
-        spec = importlib.util.spec_from_file_location(name, str(path))
-    loaded = importlib.util.module_from_spec(spec)
-    _purge(name)
-    sys.modules[name] = loaded
-    try:
-        spec.loader.exec_module(loaded)
-        yield loaded
-    finally:
-        _purge(name)
-
-
-@contextlib.contextmanager
-def _config_env(repo_root):
-    config = Path(repo_root) / "hotdocs.toml"
-    if _CONFIG_VAR in os.environ or not config.is_file():
-        yield
-        return
-    os.environ[_CONFIG_VAR] = str(config)
-    try:
-        yield
-    finally:
-        os.environ.pop(_CONFIG_VAR, None)
-
-
-@contextlib.contextmanager
-def _signals():
-    signums = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
-    previous = {s: signal.getsignal(s) for s in signums}
-
-    def handler(signum, frame):
-        for s in signums:
-            signal.signal(s, signal.SIG_IGN)
-        raise _SignalExit(128 + signum)
-
-    for s in signums:
-        signal.signal(s, handler)
-    try:
-        yield
-    finally:
-        for s in signums:
-            signal.signal(s, previous[s])
-
-
-def _usage_error(verb, cause):
-    print("usage error: %s" % cause, file=sys.stderr)
-    print("usage: hotdocs %s [args...]" % verb, file=sys.stderr)
-    return 2
+        spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _repo_root_arg(rest):
@@ -219,140 +164,201 @@ def _repo_root_arg(rest):
     return None
 
 
-def _load_config(repo_root, tool_root):
-    base = _base(repo_root, tool_root, _LLM_DIR)
-    path = _find(base, _LLM_DIR, _LLM_MODULE)
-    with _loaded(base, _LLM_DIR, _LLM_MODULE, path) as endpoint:
-        return endpoint.load_config(Path(repo_root) / "hotdocs.toml")
-
-
-def _settle_model(row, verb, rest, repo_root, tool_root):
-    """R-CLI-003: return (remaining tokens, injected tokens) or an exit code."""
-    rest = list(rest)
+def _settle_model(kind, rest, root, tool_root):
+    out = []
     given = False
     bare = False
-    value = None
-    for i, tok in enumerate(rest):
-        if tok.startswith("--model="):
-            value = tok[len("--model="):]
-            given = True
-            break
+    n = len(rest)
+    i = 0
+    while i < n:
+        tok = rest[i]
+        if tok == "--model" and (i + 1 >= n or rest[i + 1].startswith("--")):
+            bare = True
+            i += 1
+            continue
         if tok == "--model":
-            if i + 1 < len(rest) and not rest[i + 1].startswith("--"):
-                value = rest[i + 1]
-                given = True
-            else:
-                del rest[i]
-                bare = True
-            break
-    if given and (not value.strip() or value.startswith("-")):
-        return _usage_error(verb, "--model needs a model id, not %r" % (value,))
-    if "--no-model" in rest:
-        rest.remove("--no-model")
-        return rest, []
+            value = rest[i + 1]
+            out.extend([tok, value])
+            i += 2
+        elif tok.startswith("--model="):
+            value = tok[len("--model="):]
+            out.append(tok)
+            i += 1
+        else:
+            out.append(tok)
+            i += 1
+            continue
+        if not value.strip() or value.startswith("-"):
+            raise _UsageError("--model needs a model id, not %r" % (value,))
+        given = True
+
+    if "--no-model" in out:
+        return [tok for tok in out if tok != "--no-model"], []
     if given:
-        return rest, []
-    failed = False
+        return out, []
+
+    llm_base = _base(root, tool_root, "gen/llm-endpoint")
+    llm_path = _resolve_file(llm_base, "llm_endpoint")
+    name = _unique_name(root, "llm_endpoint")
+    error = None
+    config = None
     try:
-        config = _load_config(repo_root, tool_root)
-    except ValueError as error:
-        print(str(error), file=sys.stderr)
-        config = None
-        failed = True
-    model = None if config is None else _get(config, "model")
-    if model is not None:
-        model_string = "%s:%s" % (_get(config, "provider"), model)
-        if row["model"] == "optional":
+        llm = _load_file(name, llm_path)
+        try:
+            config = llm.load_config(Path(root) / "hotdocs.toml")
+        except ValueError as exc:
+            error = exc
+    finally:
+        _purge(name)
+
+    if config is not None and _get(config, "model") is not None:
+        model_string = "%s:%s" % (_get(config, "provider"), _get(config, "model"))
+        if kind == "optional":
             print("hotdocs: using model %s from hotdocs.toml (pass --no-model to skip)"
                   % model_string, file=sys.stderr)
-        return rest, ["--model=%s" % model_string]
+        return out, ["--model=" + model_string]
+
+    if error is not None:
+        print(str(error), file=sys.stderr)
     if bare:
-        return _usage_error(verb, "--model has no value, and hotdocs.toml sets no model")
-    if row["model"] == "required" and not failed:
+        raise _UsageError("--model has no value, and hotdocs.toml sets no model")
+    if kind == "required" and error is None and "--reverify-only" not in rest:
         print("hotdocs: no model: pass --model=<provider>:<model>, or set model in the "
               "[llm] table of hotdocs.toml", file=sys.stderr)
-    return rest, []
+    return out, []
 
 
-def _call(call):
+def _invoke(fn, tokens, kwargs):
     try:
-        code = call()
-    except _SignalExit:
-        raise
-    except SystemExit as exit_:
-        if exit_.code is None:
+        rc = fn(tokens, **kwargs)
+    except SystemExit as exc:
+        code = exc.code
+        if code is None:
             return 0
-        if isinstance(exit_.code, int):
-            return exit_.code
-        return 1
-    except Exception as error:
-        if type(error).__name__ != "ModelResolutionError":
+        return code if isinstance(code, int) else 1
+    except Exception as exc:
+        if type(exc).__name__ != "ModelResolutionError":
             raise
-        print("usage error: %s" % " ".join(str(error).splitlines()), file=sys.stderr)
+        print("usage error: %s" % (exc,), file=sys.stderr)
         return 2
-    if code is None:
-        return 0
-    return code
+    return 0 if rc is None else rc
+
+
+def _run_component(row, base, path, load_root, tokens, kwargs, attr):
+    words, _directory, module, _strip, _model, _summary = row
+    dotted = "." in module
+    package = module.split(".")[0]
+    name = _unique_name(load_root, module)
+    if dotted:
+        _purge(package)
+        sys.path.insert(0, base)
+        importlib.invalidate_caches()
+    try:
+        if dotted:
+            mod = importlib.import_module(module)
+        else:
+            mod = _load_file(name, path)
+        fn = getattr(mod, attr, None)
+        if fn is None:
+            print("hotdocs: %s is not available: %s has no %s"
+                  % (" ".join(words), path, attr), file=sys.stderr)
+            return 2
+        return _invoke(fn, tokens, kwargs)
+    finally:
+        if dotted:
+            sys.path.remove(base)
+            _purge(package)
+        else:
+            _purge(name)
 
 
 def _dispatch(row, argv, tool_root, input_fn, output_fn, env, cwd):
-    words = row["words"]
-    verb = " ".join(words)
+    words, directory, module, strip, model_kind, summary = row
     rest = argv[len(words):]
-    head = argv[row["strip"]:len(words)]
-    help_mode = "--help" in rest or "-h" in rest
+    prefix = argv[strip:len(words)]
     is_init = words == ("init",)
-    extra = []
+    help_mode = "--help" in rest or "-h" in rest
+
     if is_init:
-        base = Path(tool_root)
-        repo_root = None
+        root = tool_root
+        base = os.path.join(tool_root, directory)
+        tokens = argv[strip:]
+        kwargs = {"tool_root": tool_root, "input_fn": input_fn, "output_fn": output_fn,
+                  "env": env, "cwd": cwd}
+        attr = "run"
     else:
         given_root = _repo_root_arg(rest)
-        repo_root = os.path.abspath(cwd if given_root is None else given_root)
-        base = _base(repo_root, tool_root, row["dir"])
-        if given_root is None:
-            extra.append("--repo-root=%s" % repo_root)
-    path = _find(base, row["dir"], row["module"])
+        root = os.path.abspath(given_root if given_root is not None else cwd)
+        base = _base(root, tool_root, directory)
+        appended = [] if given_root is not None else ["--repo-root=" + root]
+        injected = []
+        if model_kind != "no" and not help_mode:
+            try:
+                rest, injected = _settle_model(model_kind, rest, root, tool_root)
+            except _UsageError as exc:
+                print("usage error: %s" % (exc,), file=sys.stderr)
+                print("usage: hotdocs %s [args...]" % " ".join(words), file=sys.stderr)
+                return 2
+        tokens = prefix + rest + appended + injected
+        kwargs = {}
+        attr = "main"
+
+    path = _resolve_file(base, module)
     if path is None:
-        missing = Path(tool_root) / row["dir"] / (row["module"].replace(".", "/") + ".py")
-        print("hotdocs: %s: component not found: %s" % (verb, missing), file=sys.stderr)
+        expected = os.path.join(tool_root, directory, *module.split(".")) + ".py"
+        print("hotdocs: %s is not available: %s not found" % (" ".join(words), expected),
+              file=sys.stderr)
         return 2
-    if not help_mode and row["model"] != "no":
-        settled = _settle_model(row, verb, rest, repo_root, tool_root)
-        if isinstance(settled, int):
-            return settled
-        rest, injected = settled
-        extra.extend(injected)
-    forwarded = list(head) + list(rest) + extra
-    fname = "run" if is_init else "main"
-    env_ctx = contextlib.nullcontext() if is_init else _config_env(repo_root)
-    with env_ctx, _loaded(base, row["dir"], row["module"], path) as component:
-        fn = getattr(component, fname, None)
-        if fn is None:
-            print("hotdocs: %s: not available: %s has no %s()" % (verb, path, fname),
-                  file=sys.stderr)
-            return 2
-        if is_init:
-            def call():
-                return fn(forwarded, tool_root=tool_root, input_fn=input_fn,
-                          output_fn=output_fn, env=env, cwd=cwd)
-        else:
-            def call():
-                return fn(forwarded)
-        if not help_mode:
-            return _call(call)
-        captured = io.StringIO()
-        with contextlib.redirect_stderr(captured):
-            code = _call(call)
-    text = captured.getvalue()
-    if code == 2 and text.startswith("usage error:"):
-        output_fn("hotdocs %s: %s" % (verb, row["summary"]))
-        for line in text.splitlines()[1:]:
+
+    set_var = False
+    if not is_init:
+        config_path = os.path.join(root, "hotdocs.toml")
+        set_var = os.path.isfile(config_path) and _CONFIG_VAR not in os.environ
+        if set_var:
+            os.environ[_CONFIG_VAR] = config_path
+
+    saved_stderr = sys.stderr
+    if help_mode:
+        sys.stderr = io.StringIO()
+    try:
+        rc = _run_component(row, base, path, root, tokens, kwargs, attr)
+    finally:
+        captured = sys.stderr.getvalue() if help_mode else ""
+        sys.stderr = saved_stderr
+        if set_var:
+            os.environ.pop(_CONFIG_VAR, None)
+
+    if not help_mode:
+        return rc
+    lines = captured.splitlines()
+    if rc == 2 and lines and lines[0].startswith("usage error:"):
+        output_fn("hotdocs %s: %s" % (" ".join(words), summary))
+        for line in lines[1:]:
             if line:
                 output_fn(line)
         return 0
-    sys.stderr.write(text)
-    return code
+    sys.stderr.write(captured)
+    return rc
+
+
+def _with_signals(fn):
+    if threading.current_thread() is not threading.main_thread():
+        return fn()
+    signums = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    previous = {s: signal.getsignal(s) for s in signums}
+
+    def handler(signum, frame):
+        for s in signums:
+            signal.signal(s, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    for s in signums:
+        signal.signal(s, handler)
+    try:
+        return fn()
+    finally:
+        for s, h in previous.items():
+            signal.signal(s, h)
 
 
 def run(argv=None, *, tool_root=None, input_fn=None, output_fn=None, env=None, cwd=None):
@@ -362,25 +368,26 @@ def run(argv=None, *, tool_root=None, input_fn=None, output_fn=None, env=None, c
     output_fn = print if output_fn is None else output_fn
     env = os.environ if env is None else env
     cwd = os.getcwd() if cwd is None else cwd
+
     if not argv or argv[0] in ("help", "--help", "-h"):
         output_fn("hotdocs %s" % _tool_version(tool_root))
-        output_fn(_USAGE)
+        output_fn(USAGE)
         for line in _verb_lines():
             output_fn(line)
         return 0
     if argv[0] == "--version":
         output_fn("hotdocs %s" % _tool_version(tool_root))
         return 0
+
     row = _match(argv)
     if row is None:
         print("usage error: unknown verb: %s" % argv[0], file=sys.stderr)
         for line in _verb_lines():
             print(line, file=sys.stderr)
         return 2
-    if threading.current_thread() is not threading.main_thread():
-        return _dispatch(row, argv, tool_root, input_fn, output_fn, env, cwd)
-    with _signals():
-        return _dispatch(row, argv, tool_root, input_fn, output_fn, env, cwd)
+
+    return _with_signals(
+        lambda: _dispatch(row, argv, tool_root, input_fn, output_fn, env, cwd))
 
 
 def main(argv=None):

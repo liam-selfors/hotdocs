@@ -8,5 +8,4 @@
   valid for its flag: `max_attempts` an integer, never a boolean, of at
   least `1`; `mode` `single` or `agentic`. An invalid file value is a
   usage error, exit `2`, naming the file, even when its flag is also
-  given. `main` MUST validate every flag and file value before calling
-  `run_component_gates`, so a usage error calls no dependency.
+  given.

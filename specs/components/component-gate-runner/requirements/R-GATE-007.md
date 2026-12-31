@@ -11,7 +11,7 @@
 
   It MUST then call `provenance-writer`'s `write_sealed_provenance`
   exactly once, after verification and both scans, whatever the
-  verification outcome. The
+  verification outcome (`R-GATE-021` excepted). The
   key is read once, before verification, and its values are what is
   written. No attempt record and no `.provenance.json` is written for a
   sealed component. The result's `blocked` follows `R-GATE-004`'s

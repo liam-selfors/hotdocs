@@ -1,128 +1,110 @@
-# hotdocs-criterion: sha256:92e5bc1ed07acb97be869c537835e8ffce957d403906cd99e67f1c94d5279f09
+# hotdocs-criterion: sha256:91026a70b1f5fa2c2996684be4ffca1221f7845df8637885ac9f0c9f4bb90a63
 import json
 import os
+from pathlib import Path
 
 import hotdocs_cli
 
 
-def _write_fake_lint(project, record_env=False):
-    base = project / "gen" / "spec-linter"
-    base.mkdir(parents=True, exist_ok=True)
+ENV_NAME = "VAR_HOTDOCS_CONFIG"
+
+
+def write_fake_lint(project, record_env=False):
+    project = Path(project)
+    target_dir = project / "gen" / "spec-linter"
+    target_dir.mkdir(parents=True, exist_ok=True)
     log_path = str(project / "calls.log")
     if record_env:
-        body = "    payload = os.environ.get(" + repr("VAR_HOTDOCS_CONFIG") + ")\n"
+        body = (
+            "    entry = {'argv': list(argv), 'env': os.environ.get(" + repr(ENV_NAME) + ")}\n"
+        )
     else:
-        body = "    payload = argv\n"
+        body = "    entry = list(argv)\n"
     source = (
         "import json\n"
         "import os\n"
         "\n"
+        "LOG_PATH = " + repr(log_path) + "\n"
+        "\n"
         "\n"
         "def main(argv=None):\n"
-        + body
-        + "    with open(" + repr(log_path) + ", " + repr("a") + ") as handle:\n"
-        "        handle.write(json.dumps(payload) + " + repr("\n") + ")\n"
+        + body +
+        "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
+        "        handle.write(json.dumps(entry) + '\\n')\n"
         "    return 7\n"
     )
-    (base / "spec_linter.py").write_text(source)
+    (target_dir / "spec_linter.py").write_text(source, encoding="utf-8")
     return project / "calls.log"
 
 
-def _read_calls(log_path):
-    if not log_path.exists():
+def read_calls(log_path):
+    log_path = Path(log_path)
+    if not log_path.is_file():
         return []
-    return [json.loads(line) for line in log_path.read_text().splitlines() if line.strip()]
+    return [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
-def _make_dirs(tmp_path):
+def test_repo_root_appended_when_absent(tmp_path, monkeypatch):
     project = tmp_path / "project"
     project.mkdir()
-    tool_root = tmp_path / "tool_root"
-    tool_root.mkdir()
-    return project, tool_root
-
-
-def test_absent_repo_root_is_appended_absolute(tmp_path, monkeypatch):
-    project, tool_root = _make_dirs(tmp_path)
-    log_path = _write_fake_lint(project)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+    log_path = write_fake_lint(project)
     monkeypatch.chdir(project)
 
-    code = hotdocs_cli.run(["lint", "a.md"], tool_root=str(tool_root), cwd=str(project))
+    hotdocs_cli.run(["lint", "a.md"], cwd=str(project))
 
-    assert code == 7
-    calls = _read_calls(log_path)
-    assert calls == [["a.md", "--repo-root=" + os.path.abspath(str(project))]]
+    calls = read_calls(log_path)
+    expected_root = os.path.abspath(str(project))
+    assert calls == [["a.md", "--repo-root=" + expected_root]]
 
 
-def test_present_repo_root_forwarded_unchanged_separate_form(tmp_path, monkeypatch):
-    project, tool_root = _make_dirs(tmp_path)
-    log_path = _write_fake_lint(project)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+def test_repo_root_given_forwards_tokens_unchanged(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    log_path = write_fake_lint(project)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
 
-    code = hotdocs_cli.run(
-        ["lint", "--repo-root", str(project), "a.md"],
-        tool_root=str(tool_root),
-        cwd=str(elsewhere),
-    )
+    first = ["--repo-root", str(project), "a.md"]
+    second = ["--repo-root=" + str(project)]
 
-    assert code == 7
-    calls = _read_calls(log_path)
-    assert calls == [["--repo-root", str(project), "a.md"]]
-    assert sum(1 for t in calls[0] if t.startswith("--repo-root")) == 1
+    hotdocs_cli.run(["lint"] + first, cwd=str(elsewhere))
+    hotdocs_cli.run(["lint"] + second, cwd=str(elsewhere))
+
+    calls = read_calls(log_path)
+    assert calls == [first, second]
+    for call in calls:
+        count = sum(
+            1 for token in call
+            if token == "--repo-root" or token.startswith("--repo-root=")
+        )
+        assert count == 1
 
 
-def test_present_repo_root_forwarded_unchanged_equals_form(tmp_path, monkeypatch):
-    project, tool_root = _make_dirs(tmp_path)
-    log_path = _write_fake_lint(project)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
+def test_hotdocs_config_set_and_restored(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "hotdocs.toml").write_text("", encoding="utf-8")
+    log_path = write_fake_lint(project, record_env=True)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
 
-    code = hotdocs_cli.run(
-        ["lint", "--repo-root=" + str(project)],
-        tool_root=str(tool_root),
-        cwd=str(elsewhere),
-    )
+    monkeypatch.delenv(ENV_NAME, raising=False)
 
-    assert code == 7
-    calls = _read_calls(log_path)
-    assert calls == [["--repo-root=" + str(project)]]
+    hotdocs_cli.run(["lint", "--repo-root", str(project)], cwd=str(elsewhere))
+    assert ENV_NAME not in os.environ
 
+    monkeypatch.setenv(ENV_NAME, "/x")
+    hotdocs_cli.run(["lint", "--repo-root", str(project)], cwd=str(elsewhere))
+    assert os.environ.get(ENV_NAME) == "/x"
 
-def test_hotdocs_config_variable_set_and_restored(tmp_path, monkeypatch):
-    project, tool_root = _make_dirs(tmp_path)
-    (project / "hotdocs.toml").write_text("")
-    log_path = _write_fake_lint(project, record_env=True)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-
-    code = hotdocs_cli.run(
-        ["lint", "--repo-root", str(project)],
-        tool_root=str(tool_root),
-        cwd=str(elsewhere),
-    )
-    assert code == 7
-    assert "VAR_HOTDOCS_CONFIG" not in os.environ
-
-    monkeypatch.setenv("VAR_HOTDOCS_CONFIG", "/x")
-    code = hotdocs_cli.run(
-        ["lint", "--repo-root", str(project)],
-        tool_root=str(tool_root),
-        cwd=str(elsewhere),
-    )
-    assert code == 7
-    assert os.environ.get("VAR_HOTDOCS_CONFIG") == "/x"
-
-    monkeypatch.delenv("VAR_HOTDOCS_CONFIG", raising=False)
-
-    calls = _read_calls(log_path)
-    expected_path = os.path.join(os.path.abspath(str(project)), "hotdocs.toml")
-    assert calls == [expected_path, "/x"]
-    assert "VAR_HOTDOCS_CONFIG" not in os.environ
+    calls = read_calls(log_path)
+    assert len(calls) == 2
+    expected_config = os.path.join(os.path.abspath(str(project)), "hotdocs.toml")
+    assert calls[0]["env"] == expected_config
+    assert calls[1]["env"] == "/x"

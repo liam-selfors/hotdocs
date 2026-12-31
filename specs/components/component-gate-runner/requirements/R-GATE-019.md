@@ -2,12 +2,11 @@
 
 **R-GATE-019** — On a non-sealed short-circuiting hit that `R-GATE-012`
   and `R-GATE-020` let short-circuit, when the committed manifest's
-  `indirect_code` differs from the `ProvenanceKey`'s as `R-TRACK-022`
-  defines it, `run_component_gates` MUST NOT return the hit (`D462`).
+  `indirect_code` differs from the `ProvenanceKey`'s (absent or
+  `null` differs only from a non-empty one), `run_component_gates` MUST NOT return the hit (`D462`).
   It writes the line `<id>: <cause>; running its committed tests` to
   `sys.stderr`, then calls
-  `verify(component_id, repo_root, mutate=False)` with no judge and no
-  test author. Then:
+  `verify(component_id, repo_root, mutate=False)`. Then:
 
   - `overall` `"pass"`: it writes provenance once, from the committed
     manifest, its `verification_report` and scans unchanged, with the
@@ -33,7 +32,7 @@
     `miss_reason` `indirect dependency code differs`, without
     `R-GATE-011`'s re-verification.
 
-  `<cause>` is exactly `R-TRACK-022`'s:
+  `<cause>` is
   `<dep>, reached through <path>, changed its code since the record`, or
   `the record predates indirect dependency hashes` when the manifest's
   `indirect_code` is absent or `null`. `<dep>` is the first slug met by
@@ -45,6 +44,3 @@
   `<dep>` on that walk, joined by `, `. When only the manifest has the
   differing slug, `<dep>` is the first such slug in sorted order and
   `reached through <path>` reads `no longer reached`.
-
-  Nothing it writes or deletes on a blocked path changes `gen/<slug>/`
-  or `verification/<slug>/` (`R-GATE-013`).
