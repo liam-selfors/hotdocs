@@ -8,14 +8,13 @@ depends_on: []
 
 # The `hotdocs generate` Command Line
 
-`component-gate-runner`'s `main` (`D370` moved this text here from its
-`interface/cli.md`).
+`component-gate-runner`'s `main` (`D370`).
 
 ```
 hotdocs generate <component-id> --model=<model-id> [--seed=<n>] \
   [--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] [--mode=single|agentic] \
   [--allow-unisolated-exec] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
-hotdocs generate --reverify-only (<component-id>... | --all-stale) --model=<model-id> \
+hotdocs generate --reverify-only (<component-id>... | --all-stale) [--model=<model-id>] \
   [--seed=<n>] [--reauthor=<AC-id>,...] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]
 ```
 
@@ -28,7 +27,8 @@ next argument.
 
 - `<component-id>` — `comp-<slug>`; it must have a
   `specs/components/<slug>/component.md` under `--repo-root`.
-- `--model` — required, no default (`R-GATE-002`).
+- `--model` — required, no default (`R-GATE-002`); optional with
+  `--reverify-only`, `None` when omitted (`R-GATE-021`, `D471`).
 - `--seed` — integer, default `0`.
 - `--retry-feedback` — comma-separated `R-id`s, passed to
   `run_component_gates` as a list; omitted means `None`.
@@ -107,4 +107,4 @@ traceback, and returns `1` (`D425`).
 | --- | --- |
 | `0` | The component ended verified: a provenance hit, a passing re-verification, or a passing attempt. With `--reverify-only`, every component did. |
 | `1` | The result is `blocked`, whatever its `block_reason` (`D419`): the component is not verified, and its last verified files were kept (`R-GATE-013`). With `--reverify-only`, at least one component's result is. |
-| `2` | Usage error: a missing `<component-id>` or `--model`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. Also: more than one `<component-id>` or `--all-stale` without `--reverify-only`; `--reverify-only` with no `<component-id>` and no `--all-stale`, or with both; `--reverify-only` with `--retry-feedback`, `--max-attempts`, `--mode` or `--allow-unisolated-exec`. |
+| `2` | Usage error: a missing `<component-id>`, a missing `--model` without `--reverify-only`, an unknown component, a non-integer `--seed`, a `--max-attempts` that is not an integer of at least `1`, an invalid `--format` or `--mode`, an invalid `[generate]` value, a `--reauthor` value `R-GATE-012` rejects, an unknown argument, a wrong first word, or a flag given last with no value. Also: more than one `<component-id>` or `--all-stale` without `--reverify-only`; `--reverify-only` with no `<component-id>` and no `--all-stale`, or with both, or with a flag that configures generation. |

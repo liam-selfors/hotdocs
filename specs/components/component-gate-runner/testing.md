@@ -25,7 +25,7 @@ is a class of that name the stand-in defines. Unless a criterion
 says otherwise, the results of `current_provenance_key`,
 `check_provenance`, `verify` and both scans have every field
 `stand-in-shapes.md` gives them, `current_sealed_key` returns `None` and
-`open_contradictions` returns `[]`, and a miss's `check_provenance`
+`open_contradictions` returns `[]`, `criterion_headers` returns `{}`, and a miss's `check_provenance`
 result has `reason` `"no manifest"` and `code_changes` `[]`, so a miss
 is never re-verified (`R-GATE-011`) and goes on to `assemble`. A CLI test's
 `repo_root` also holds `specs/components/<slug>/component.md`
@@ -34,7 +34,7 @@ is never re-verified (`R-GATE-011`) and goes on to `assemble`. A CLI test's
 ## The committed manifest
 
 A criterion that names it (`AC-GATE-011`, `AC-GATE-013`,
-`AC-GATE-021`, `AC-GATE-022`)
+`AC-GATE-021`, `AC-GATE-022`, `AC-GATE-028`, `AC-GATE-029`)
 writes `<repo_root>/gen/foo/.provenance.json` (`AC-GATE-023`: at
 `gen/bar/`), and nothing else, holding
 model_pin "m0", prompt_version "v9", retry_feedback null, attempts 2,

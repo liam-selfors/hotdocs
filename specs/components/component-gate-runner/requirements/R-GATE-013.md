@@ -2,8 +2,7 @@
 
 **R-GATE-013** — A run that ends `blocked` MUST leave
   `<repo_root>/gen/<slug>/` and `<repo_root>/verification/<slug>/`
-  exactly as they were before it (`D421`), so a dependent never loads
-  code that failed. On a non-sealed miss, after `check_provenance` and
+  exactly as they were before it (`D421`). On a non-sealed miss, after `check_provenance` and
   before `R-GATE-012`'s deletions or any other call, it copies both
   directories, when they exist, to a temporary location. When the
   result is `blocked`, after every other call, it replaces

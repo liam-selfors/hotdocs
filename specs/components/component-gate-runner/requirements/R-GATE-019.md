@@ -45,6 +45,3 @@
   `<dep>` on that walk, joined by `, `. When only the manifest has the
   differing slug, `<dep>` is the first such slug in sorted order and
   `reached through <path>` reads `no longer reached`.
-
-  Nothing it writes or deletes on a blocked path changes `gen/<slug>/`
-  or `verification/<slug>/` (`R-GATE-013`).

@@ -5,7 +5,7 @@ One module file, `component_gate_runner.py`, never a package;
 
 ```
 run_component_gates(
-    component_id: str, repo_root: Path, model: str, seed: int = 0,
+    component_id: str, repo_root: Path, model: str | None, seed: int = 0,
     llm_backend=None, retry_feedback: list[str] | None = None, *,
     max_attempts: int = 3, mode: str = "single", allow_unisolated_exec: bool = False,
     reauthor: list[str] | None = None, allow_gaps: bool = False,
@@ -14,18 +14,19 @@ run_component_gates(
 ```
 
 `model`/`seed`/`llm_backend` are this component's own parameters
-(`D86`). `retry_feedback`, `max_attempts`, `mode` and
+(`D86`). `model` is `None` only with `reverify_only` true
+(`R-GATE-021`, `D471`). `retry_feedback`, `max_attempts`, `mode` and
 `allow_unisolated_exec` go to `generation-loop`'s `run_attempts`
 unchanged, and `repo_root` goes to every dependency exactly as
 received, never resolved or converted. `run_component_gates` validates
 nothing itself, reads no file but the committed manifest
 (`R-GATE-011`, `R-GATE-019`), the frontmatter `depends_on` of each
 `component.md` that `R-GATE-019` reaches, `testing.md`'s existence and the first
-line of each committed test (`R-GATE-020`) and, for `R-GATE-015`, the component's criteria and the
+line of each committed test (`R-GATE-020`, `R-GATE-021`) and, for `R-GATE-015` and
+`R-GATE-021`, the component's criteria and the
 file names in its `generated-test/` directory, and changes files only as
 `R-GATE-012`, `R-GATE-015` and `R-GATE-016` (test files) and `R-GATE-013` (keeping the
-last verified files) say: every other fact
-about the component comes from its dependencies.
+last verified files) say.
 
 Each dependency `<slug>` is loaded from
 `<repo_root>/gen/<slug>/<module>.py`, `<module>` being `<slug>` with
@@ -131,14 +132,15 @@ dict, never a class from `provenance-writer`. Results from every
 dependency are read with dual dict-or-attribute access.
 
 With `reverify_only` true (`R-GATE-017`, `D451`), steps 2, 3 and 5 of
-the non-sealed list are never made, on any path: a miss is either
-re-verified as in 1a, only when its `reason` is `environment differs`,
-`dependency code differs`, `hash formula differs`, `gates differ`,
-`tests differ` or `records differ`, or refused, as any other is, such
-as `spec_bundle_hash differs`, and a run that does not end
-`reverified` or a hit is `blocked`. Then the copy of `R-GATE-013` is
-taken before `R-GATE-015`'s removals, so a blocked run puts those back
-too.
+the non-sealed list are never made: a miss is re-verified as in 1a or
+refused, and a run that does not end `reverified` or a hit is
+`blocked`. `R-GATE-013`'s copy is then taken before `R-GATE-015`'s
+removals, so a blocked run puts those back too.
+
+With `reverify_only` true and `model` `None` (`R-GATE-021`, `D471`),
+`make_closures` is never called: 1a calls `criterion_headers` as in 1b
+in its place, a sealed component nothing, and `verify` gets
+`(component_id, repo_root)` only.
 
 CLI: see `specs/architecture/generate-cli.md`.
 

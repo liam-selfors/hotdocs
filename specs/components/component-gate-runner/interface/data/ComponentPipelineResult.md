@@ -80,7 +80,7 @@ sorted as strings, `[]` when none, on every path.
 
 `notes` is `check_provenance`'s `notes` on a non-sealed miss (`[]`
 when absent), followed by the line `R-GATE-019` or `R-GATE-020` writes
-before regenerating, as on `sys.stderr`, and `[]`
+before regenerating, as on `sys.stderr`, or `R-GATE-021`'s line, and `[]`
 otherwise (`D454`, `D462`, `D465`).
 
 `miss_reason` is `check_provenance`'s `reason` on a non-sealed miss,
@@ -89,6 +89,7 @@ and `null` on a short-circuiting hit or for a sealed component
 `"reverify_refused"` when the miss is not one it may re-verify, with
 `verification`, the scans and `surface_report` `null`, and
 `"reverify_failed"` when the re-verification ran and did not pass, with
-`verification` and the scans its own.
+`verification` and the scans its own. `"model_needed"` (`R-GATE-021`, `D471`), for a sealed
+component too, has them `null`.
 
 Returned as a dict with exactly these keys.

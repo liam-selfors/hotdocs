@@ -11,4 +11,3 @@
   `"test"` (`D319`), else `"verification_failed"`.
   A run that `R-GATE-014` stops is `blocked` with `"spec_contradiction"`
   instead.
-  Overall merge readiness stays `provenance-tracker`'s decision.
