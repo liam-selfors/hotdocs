@@ -5,8 +5,8 @@ Kind: generated-test
 
 A CLI test (`testing.md`): the repo_root holds
 specs/components/bar/component.md and baz/component.md with ids comp-bar
-and comp-baz, and gen/bar/.provenance.json holds the committed manifest
-(`testing.md`). specs/components/baz/acceptance/AC-BAZ-001.md holds
+and comp-baz, and gen/bar/, a folder no stand-in creates, so the test
+makes it, holds .provenance.json, the committed manifest (`testing.md`). specs/components/baz/acceptance/AC-BAZ-001.md holds
 "# AC-BAZ-001", a blank line, "Covers: R-BAZ-001" and "Kind: llm-judge".
 check_provenance gives each component a miss with reason "hash formula
 differs", code_changes [] and notes []. verify returns overall "pass"

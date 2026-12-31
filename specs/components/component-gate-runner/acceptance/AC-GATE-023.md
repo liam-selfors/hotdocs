@@ -5,8 +5,9 @@ Kind: generated-test
 
 A CLI test (`testing.md`): the repo_root holds
 specs/components/foo/component.md, bar/component.md and baz/component.md
-with ids comp-foo, comp-bar and comp-baz, and gen/bar/.provenance.json
-holds the committed manifest (`testing.md`). Each miss has
+with ids comp-foo, comp-bar and comp-baz, and gen/bar/, a folder no
+stand-in creates, so the test makes it, holds .provenance.json, the
+committed manifest (`testing.md`). Each miss has
 code_changes []. verify returns overall
 "pass" and the scans {"blocked": false} and {"flagged": false}.
 assemble and run_attempts raise AssertionError("generation called").
