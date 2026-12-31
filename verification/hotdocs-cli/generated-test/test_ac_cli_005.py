@@ -1,18 +1,19 @@
-# hotdocs-criterion: sha256:e6e2f52440420fb116b9e940aa6308fd383fab92eeaee0c82cd12761342f8625
+# hotdocs-criterion: sha256:ac600c502b741cb7bb960cef7609cd197a2b18cf601511227d6abd4f16a60ce5
+import builtins
 import json
 import os
-import sys
+from pathlib import Path
 
 import hotdocs_cli
 
 
-FAKE_EXIT = 7
+EXPECTED_KEYS = sorted(["tool_root", "input_fn", "output_fn", "env", "cwd"])
 
 
 def _write_fake_init(tool_root, log_path):
-    target = tool_root / "gen" / "hotdocs-init"
-    target.mkdir(parents=True, exist_ok=True)
-    source = (
+    d = Path(tool_root) / "gen" / "hotdocs-init"
+    d.mkdir(parents=True, exist_ok=True)
+    src = (
         "import builtins\n"
         "import json\n"
         "import os\n"
@@ -20,51 +21,44 @@ def _write_fake_init(tool_root, log_path):
         "LOG = " + repr(str(log_path)) + "\n"
         "\n"
         "def run(argv, **keywords):\n"
+        "    tr = keywords.get('tool_root')\n"
+        "    cw = keywords.get('cwd')\n"
         "    env = keywords.get('env')\n"
-        "    try:\n"
-        "        env_equal = env is not None and dict(env) == dict(os.environ)\n"
-        "    except Exception:\n"
-        "        env_equal = False\n"
         "    rec = {\n"
         "        'argv': list(argv) if argv is not None else None,\n"
         "        'keys': sorted(keywords),\n"
         "        'ids': {k: id(v) for k, v in keywords.items()},\n"
-        "        'tool_root': None if keywords.get('tool_root') is None else str(keywords.get('tool_root')),\n"
-        "        'cwd': None if keywords.get('cwd') is None else str(keywords.get('cwd')),\n"
-        "        'getcwd': os.getcwd(),\n"
+        "        'tool_root': os.fspath(tr) if tr is not None else None,\n"
+        "        'cwd': os.fspath(cw) if cw is not None else None,\n"
+        "        'env': dict(env) if env is not None else None,\n"
+        "        'env_is_environ': env is os.environ,\n"
         "        'input_is_builtin': keywords.get('input_fn') is builtins.input,\n"
         "        'output_is_print': keywords.get('output_fn') is builtins.print,\n"
-        "        'env_is_environ': env is os.environ,\n"
-        "        'env_equal': env_equal,\n"
         "    }\n"
         "    with open(LOG, 'a', encoding='utf-8') as fh:\n"
         "        fh.write(json.dumps(rec) + '\\n')\n"
-        "    return " + repr(FAKE_EXIT) + "\n"
+        "    return 7\n"
     )
-    (target / "hotdocs_init.py").write_text(source, encoding="utf-8")
+    (d / "hotdocs_init.py").write_text(src, encoding="utf-8")
 
 
 def _read_log(log_path):
-    assert log_path.is_file(), "fake init run was never called"
-    lines = [l for l in log_path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    assert len(lines) == 1, lines
-    return json.loads(lines[0])
+    lines = [l for l in Path(log_path).read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(l) for l in lines]
 
 
-def _setup(tmp_path):
-    sys.modules.pop("hotdocs_init", None)
-    tool_root = tmp_path / "toolroot"
-    tool_root.mkdir()
+def _same_path(a, b):
+    return os.path.realpath(os.fspath(a)) == os.path.realpath(os.fspath(b))
+
+
+def test_init_forwards_given_keywords_and_returns_exit_code(tmp_path):
+    tool_root = tmp_path / "tool"
     project = tmp_path / "project"
+    tool_root.mkdir()
     project.mkdir()
     log_path = tmp_path / "calls.log"
     _write_fake_init(tool_root, log_path)
     assert not (project / "gen").exists()
-    return tool_root, project, log_path
-
-
-def test_init_forwards_tokens_and_keywords(tmp_path):
-    tool_root, project, log_path = _setup(tmp_path)
 
     def f(prompt=""):
         return ""
@@ -72,44 +66,51 @@ def test_init_forwards_tokens_and_keywords(tmp_path):
     def g(*args, **kwargs):
         return None
 
-    e = {"HOTDOCS_TEST_MARKER": "1"}
+    e = {"HOTDOCS_TEST_MARK": "1"}
     c = str(project)
 
-    code = hotdocs_cli.run(
+    rc = hotdocs_cli.run(
         ["init", "dir", "--yes"],
-        tool_root=tool_root,
+        tool_root=str(tool_root),
         input_fn=f,
         output_fn=g,
         env=e,
         cwd=c,
     )
 
-    rec = _read_log(log_path)
+    records = _read_log(log_path)
+    assert len(records) == 1
+    rec = records[0]
     assert rec["argv"] == ["dir", "--yes"]
     assert not any(str(t).startswith("--repo-root") for t in rec["argv"])
-    assert rec["keys"] == sorted(["tool_root", "input_fn", "output_fn", "env", "cwd"])
+    assert rec["keys"] == EXPECTED_KEYS
     assert rec["ids"]["input_fn"] == id(f)
     assert rec["ids"]["output_fn"] == id(g)
-    assert rec["ids"]["env"] == id(e)
-    assert rec["tool_root"] == str(tool_root)
-    assert rec["cwd"] == c
-    assert code == FAKE_EXIT
-    assert not (project / "gen").exists()
+    assert rec["env"] == e
+    assert _same_path(rec["cwd"], c)
+    assert _same_path(rec["tool_root"], tool_root)
+    assert rc == 7
 
 
-def test_init_defaults_filled_in(tmp_path, monkeypatch):
-    tool_root, project, log_path = _setup(tmp_path)
+def test_init_fills_defaults_when_keywords_not_given(tmp_path, monkeypatch):
+    tool_root = tmp_path / "tool"
+    project = tmp_path / "project"
+    tool_root.mkdir()
+    project.mkdir()
+    log_path = tmp_path / "calls.log"
+    _write_fake_init(tool_root, log_path)
     monkeypatch.chdir(project)
 
-    code = hotdocs_cli.run(["init"], tool_root=tool_root)
+    rc = hotdocs_cli.run(["init"], tool_root=str(tool_root))
 
-    rec = _read_log(log_path)
+    records = _read_log(log_path)
+    assert len(records) == 1
+    rec = records[0]
     assert rec["argv"] == []
-    assert rec["keys"] == sorted(["tool_root", "input_fn", "output_fn", "env", "cwd"])
+    assert rec["keys"] == EXPECTED_KEYS
     assert rec["input_is_builtin"] is True
     assert rec["output_is_print"] is True
-    assert rec["env_is_environ"] or rec["env_equal"]
+    assert rec["env"] == dict(os.environ)
     assert rec["cwd"] is not None
-    assert os.path.realpath(os.path.abspath(rec["cwd"])) == os.path.realpath(rec["getcwd"])
-    assert os.path.realpath(rec["getcwd"]) == os.path.realpath(str(project))
-    assert code == FAKE_EXIT
+    assert _same_path(rec["cwd"], project)
+    assert rc == 7

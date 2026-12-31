@@ -1,10 +1,12 @@
-# hotdocs-criterion: sha256:cbc4ab2f7de4a2f849be51219f079132e17b40656bbb34c22b5c4317b631f2dd
+# hotdocs-criterion: sha256:cf8a54d8f1cda6760b80ab538daeb55386f1d2252f1d1c65cb739073c2802fb3
 import json
 import os
+from pathlib import Path
 
 import hotdocs_cli
 
 
+# (verb words, dir, module, strip) for every row of the verb table except "init"
 VERB_ROWS = [
     (["lint"], "gen/spec-linter", "spec_linter", 1),
     (["impact"], "gen/impact-analyzer", "impact_analyzer", 1),
@@ -37,169 +39,179 @@ VERB_ROWS = [
 ]
 
 
-def write_module(root, dir_, module, source):
-    base = root / dir_
-    if "." in module:
-        pkg, sub = module.split(".", 1)
-        pkgdir = base / pkg
-        pkgdir.mkdir(parents=True, exist_ok=True)
-        init = pkgdir / "__init__.py"
-        if not init.exists():
-            init.write_text("")
-        (pkgdir / (sub + ".py")).write_text(source)
-    else:
-        base.mkdir(parents=True, exist_ok=True)
-        (base / (module + ".py")).write_text(source)
+def _quiet(*args, **kwargs):
+    return None
 
 
-def fake_source(log_path, which_path, tag):
+def _write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _fake_source(log_path, tag):
     return (
         "import json\n"
+        "LOG = " + repr(str(log_path)) + "\n"
+        "TAG = " + repr(tag) + "\n"
         "\n"
         "def main(argv=None):\n"
-        "    with open(" + repr(str(log_path)) + ", 'a') as f:\n"
-        "        f.write(json.dumps(argv) + '\\n')\n"
-        "    with open(" + repr(str(which_path)) + ", 'a') as f:\n"
-        "        f.write(" + repr(tag) + " + '\\n')\n"
+        "    with open(LOG, 'a', encoding='utf-8') as handle:\n"
+        "        handle.write(json.dumps(dict(fake=TAG, argv=list(argv) if argv is not None else None)) + '\\n')\n"
         "    return 7\n"
     )
 
 
-def write_fake_llm_endpoint(project):
-    source = (
+def _write_fake(root, dir_, module, log_path, tag):
+    base = Path(root) / dir_
+    source = _fake_source(log_path, tag)
+    if "." in module:
+        parts = module.split(".")
+        pkg_dir = base.joinpath(*parts[:-1])
+        # make every package level a package
+        current = base
+        for part in parts[:-1]:
+            current = current / part
+            init = current / "__init__.py"
+            if not init.exists():
+                _write(init, "")
+        _write(pkg_dir / (parts[-1] + ".py"), source)
+        # also the literal "<dir>/<module>.py" spelling
+        _write(base / (module + ".py"), source)
+    else:
+        _write(base / (module + ".py"), source)
+
+
+def _write_fake_llm_endpoint(project):
+    _write(
+        Path(project) / "gen" / "llm-endpoint" / "llm_endpoint.py",
         "def load_config(config_path=None):\n"
-        "    return None\n"
+        "    return None\n",
     )
-    write_module(project, "gen/llm-endpoint", "llm_endpoint", source)
 
 
-def read_lines(path):
-    if not path.exists():
+def _read_log(log_path):
+    log_path = Path(log_path)
+    if not log_path.exists():
         return []
-    return [line for line in path.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
-def reset(*paths):
-    for p in paths:
-        if p.exists():
-            p.unlink()
-
-
-def test_every_row_routes_with_its_strip_and_longest_prefix(tmp_path):
+def test_each_row_routes_with_strip_and_longest_prefix(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
-    calls = project / "calls.log"
-    which = project / "which.log"
-    write_fake_llm_endpoint(project)
-    for words, dir_, module, strip in VERB_ROWS:
-        write_module(project, dir_, module, fake_source(calls, which, module))
+    tool_root = tmp_path / "tool"
+    tool_root.mkdir()
+    log_path = project / "calls.log"
+    _write_fake_llm_endpoint(project)
+
+    seen = set()
+    for _words, dir_, module, _strip in VERB_ROWS:
+        key = (dir_, module)
+        if key in seen:
+            continue
+        seen.add(key)
+        _write_fake(project, dir_, module, log_path, dir_ + ":" + module)
 
     repo_root_token = "--repo-root=" + os.path.abspath(str(project))
+
     for words, dir_, module, strip in VERB_ROWS:
-        reset(calls, which)
+        if log_path.exists():
+            log_path.unlink()
         argv = list(words) + ["x", "--flag"]
-        code = hotdocs_cli.run(list(argv), cwd=str(project))
-        assert code == 7, (words, code)
-        lines = read_lines(calls)
-        assert len(lines) == 1, (words, lines)
-        received = json.loads(lines[0])
+        rc = hotdocs_cli.run(argv, tool_root=str(tool_root), cwd=str(project), output_fn=_quiet)
+        calls = _read_log(log_path)
+        assert len(calls) == 1, (words, calls)
         expected = argv[strip:] + [repo_root_token]
-        assert received == expected, (words, received, expected)
-        tags = read_lines(which)
-        assert tags == [module], (words, tags)
+        assert calls[0]["argv"] == expected, (words, calls[0])
+        assert calls[0]["fake"] == dir_ + ":" + module, (words, calls[0])
+        assert rc == 7, (words, rc)
 
-    # Spot checks spelled out by the criterion.
-    reset(calls, which)
-    assert hotdocs_cli.run(["generate", "x", "--flag"], cwd=str(project)) == 7
-    assert json.loads(read_lines(calls)[0]) == ["generate", "x", "--flag", repo_root_token]
-
-    reset(calls, which)
-    assert hotdocs_cli.run(["docs-site", "build", "x", "--flag"], cwd=str(project)) == 7
-    assert json.loads(read_lines(calls)[0]) == ["x", "--flag", repo_root_token]
-
-    reset(calls, which)
-    assert hotdocs_cli.run(["track", "ui", "build", "x", "--flag"], cwd=str(project)) == 7
-    assert read_lines(which) == ["provenance_tracker_ui"]
-    assert "provenance_tracker" not in read_lines(which)
+    # longest prefix won: "track ui build" reached provenance-tracker-ui, not "track feedback"
+    if log_path.exists():
+        log_path.unlink()
+    rc = hotdocs_cli.run(["track", "ui", "build", "x", "--flag"], tool_root=str(tool_root), cwd=str(project), output_fn=_quiet)
+    calls = _read_log(log_path)
+    assert rc == 7
+    assert len(calls) == 1
+    assert calls[0]["fake"] == "gen/provenance-tracker-ui:provenance_tracker_ui"
+    assert calls[0]["argv"] == ["track", "ui", "build", "x", "--flag", repo_root_token]
 
 
 def test_system_exit_codes_are_returned(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
-    calls = project / "calls.log"
+    tool_root = tmp_path / "tool"
+    tool_root.mkdir()
     counter = project / "counter.txt"
-    source = (
-        "import json\n"
+    _write(
+        project / "gen" / "spec-linter" / "spec_linter.py",
         "import os\n"
+        "COUNTER = " + repr(str(counter)) + "\n"
         "\n"
         "def main(argv=None):\n"
-        "    counter = " + repr(str(counter)) + "\n"
         "    n = 0\n"
-        "    if os.path.exists(counter):\n"
-        "        with open(counter) as f:\n"
-        "            n = int(f.read().strip() or '0')\n"
-        "    with open(counter, 'w') as f:\n"
-        "        f.write(str(n + 1))\n"
-        "    with open(" + repr(str(calls)) + ", 'a') as f:\n"
-        "        f.write(json.dumps(argv) + '\\n')\n"
+        "    if os.path.exists(COUNTER):\n"
+        "        with open(COUNTER, encoding='utf-8') as handle:\n"
+        "            n = int(handle.read().strip() or '0')\n"
+        "    with open(COUNTER, 'w', encoding='utf-8') as handle:\n"
+        "        handle.write(str(n + 1))\n"
         "    if n == 0:\n"
         "        raise SystemExit(3)\n"
         "    if n == 1:\n"
         "        raise SystemExit(None)\n"
-        "    raise SystemExit('boom')\n"
+        "    raise SystemExit('boom')\n",
     )
-    write_module(project, "gen/spec-linter", "spec_linter", source)
 
-    results = [hotdocs_cli.run(["lint"], cwd=str(project)) for _ in range(3)]
+    results = []
+    for _ in range(3):
+        results.append(hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project), output_fn=_quiet))
     assert results == [3, 0, 1]
-    assert len(read_lines(calls)) == 3
+    assert counter.read_text(encoding="utf-8").strip() == "3"
 
 
 def test_two_projects_each_reach_their_own_fake(tmp_path):
+    shared_log = tmp_path / "shared.log"
+    tool_root = tmp_path / "tool"
+    tool_root.mkdir()
     project_a = tmp_path / "project_a"
     project_b = tmp_path / "project_b"
     project_a.mkdir()
     project_b.mkdir()
-    which = tmp_path / "which.log"
-    write_module(
-        project_a, "gen/spec-linter", "spec_linter",
-        fake_source(project_a / "calls.log", which, "A"),
-    )
-    write_module(
-        project_b, "gen/spec-linter", "spec_linter",
-        fake_source(project_b / "calls.log", which, "B"),
-    )
+    _write_fake(project_a, "gen/spec-linter", "spec_linter", shared_log, "fake-A")
+    _write_fake(project_b, "gen/spec-linter", "spec_linter", shared_log, "fake-B")
 
-    assert hotdocs_cli.run(["lint"], cwd=str(project_a)) == 7
-    assert read_lines(which) == ["A"]
+    rc_a = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project_a), output_fn=_quiet)
+    assert rc_a == 7
+    assert [c["fake"] for c in _read_log(shared_log)] == ["fake-A"]
 
-    reset(which)
-    assert hotdocs_cli.run(["lint"], cwd=str(project_b)) == 7
-    assert read_lines(which) == ["B"]
-
-    reset(which)
-    assert hotdocs_cli.run(["lint"], cwd=str(project_a)) == 7
-    assert read_lines(which) == ["A"]
+    rc_b = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project_b), output_fn=_quiet)
+    assert rc_b == 7
+    assert [c["fake"] for c in _read_log(shared_log)] == ["fake-A", "fake-B"]
 
 
-def test_tool_root_fallback_then_project_wins(tmp_path):
+def test_tool_root_fallback_then_project_fake_wins(tmp_path):
     project = tmp_path / "project"
-    tool_root = tmp_path / "tool_root"
     project.mkdir()
+    tool_root = tmp_path / "tool"
     tool_root.mkdir()
-    calls = project / "calls.log"
-    which = project / "which.log"
-    write_module(tool_root, "gen/spec-linter", "spec_linter", fake_source(calls, which, "tool"))
+    log_path = project / "calls.log"
+    _write_fake(tool_root, "gen/spec-linter", "spec_linter", log_path, "tool-fake")
     assert not (project / "gen" / "spec-linter").exists()
 
-    code = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project))
-    assert code == 7
-    assert read_lines(which) == ["tool"]
-    assert len(read_lines(calls)) == 1
+    repo_root_token = "--repo-root=" + os.path.abspath(str(project))
 
-    reset(calls, which)
-    write_module(project, "gen/spec-linter", "spec_linter", fake_source(calls, which, "project"))
-    code = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project))
-    assert code == 7
-    assert read_lines(which) == ["project"]
-    assert len(read_lines(calls)) == 1
+    rc = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project), output_fn=_quiet)
+    calls = _read_log(log_path)
+    assert rc == 7
+    assert len(calls) == 1
+    assert calls[0]["fake"] == "tool-fake"
+    assert calls[0]["argv"] == [repo_root_token]
+
+    log_path.unlink()
+    _write_fake(project, "gen/spec-linter", "spec_linter", log_path, "project-fake")
+    rc = hotdocs_cli.run(["lint"], tool_root=str(tool_root), cwd=str(project), output_fn=_quiet)
+    calls = _read_log(log_path)
+    assert rc == 7
+    assert len(calls) == 1
+    assert calls[0]["fake"] == "project-fake"

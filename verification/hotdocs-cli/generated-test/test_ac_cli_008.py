@@ -1,13 +1,13 @@
-# hotdocs-criterion: sha256:f631bed2a336c730aadc9b6f817f44b0d4d7184d8f251d0670e1e66e3926066f
+# hotdocs-criterion: sha256:e82014b05f45310fea0b9453c4bc6a8ba9f04f04794243521f3c8cc99ec8ba29
 import json
 import os
 
 import hotdocs_cli
 
 
-def _write_fake_upstream_linker(project, log_path, code):
-    module_dir = project / "gen" / "upstream-linker"
-    module_dir.mkdir(parents=True, exist_ok=True)
+def _write_fake_upstream_linker(project, log_path):
+    fake_dir = project / "gen" / "upstream-linker"
+    fake_dir.mkdir(parents=True, exist_ok=True)
     source = (
         "import json\n"
         "\n"
@@ -16,64 +16,51 @@ def _write_fake_upstream_linker(project, log_path, code):
         "def main(argv=None):\n"
         "    with open(LOG_PATH, 'a', encoding='utf-8') as handle:\n"
         "        handle.write(json.dumps(argv) + '\\n')\n"
-        "    return " + repr(code) + "\n"
+        "    return 3\n"
     )
-    (module_dir / "upstream_linker.py").write_text(source, encoding="utf-8")
+    (fake_dir / "upstream_linker.py").write_text(source, encoding="utf-8")
 
 
 def _read_calls(log_path):
-    if not log_path.is_file():
+    if not log_path.exists():
         return []
-    return [
-        json.loads(line)
-        for line in log_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    lines = log_path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
 def test_ac_cli_008_upstream_sync_row(tmp_path, capsys):
     project = tmp_path / "project"
     project.mkdir()
-    tool_root = tmp_path / "tool-root"
-    tool_root.mkdir()
     log_path = project / "calls.log"
-    _write_fake_upstream_linker(project, log_path, 3)
+    _write_fake_upstream_linker(project, log_path)
+
+    repo_root = os.path.abspath(str(project))
 
     outputs = []
 
     def output_fn(*args, **kwargs):
-        sep = kwargs.get("sep", " ")
-        outputs.append(sep.join(str(a) for a in args))
+        outputs.append(" ".join(str(a) for a in args))
 
     code = hotdocs_cli.run(
-        ["upstream", "sync"],
-        tool_root=str(tool_root),
-        output_fn=output_fn,
-        env=dict(os.environ),
-        cwd=str(project),
+        ["upstream", "sync"], cwd=str(project), output_fn=output_fn
     )
 
-    expected_root = os.path.abspath(str(project))
     calls = _read_calls(log_path)
-    assert calls == [["upstream", "sync", "--repo-root=" + expected_root]]
+    assert len(calls) == 1, calls
+    assert calls[0] == ["upstream", "sync", "--repo-root=" + repo_root]
     assert code == 3
 
     outputs.clear()
     capsys.readouterr()
-    help_code = hotdocs_cli.run(
-        ["help"],
-        tool_root=str(tool_root),
-        output_fn=output_fn,
-        env=dict(os.environ),
-        cwd=str(project),
-    )
+
+    hotdocs_cli.run(["help"], cwd=str(project), output_fn=output_fn)
+
     captured = capsys.readouterr()
     text = "\n".join(outputs) + "\n" + captured.out
     lines = text.splitlines()
     summary = "write upstream shims and build the environment"
-    assert any(
-        "upstream sync" in line and summary in line for line in lines
-    ), text
-    assert help_code in (0, None)
-    # help must not route to the component
+    matching = [line for line in lines if "upstream sync" in line and summary in line]
+    assert matching, text
+
+    # The fake must not have been called by help.
     assert len(_read_calls(log_path)) == 1

@@ -112,7 +112,7 @@ before upgrading, then re-verify every stale component at once, with no
 model call for code that still passes:
 
 ```
-hotdocs generate --reverify-only --all-stale --model=<model-id>
+hotdocs generate --reverify-only --all-stale
 ```
 
 It re-verifies the committed code and tests and re-records provenance for

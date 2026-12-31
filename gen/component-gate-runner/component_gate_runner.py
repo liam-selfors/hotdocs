@@ -1,35 +1,46 @@
-"""component-gate-runner: run one component through its gates (`hotdocs generate`)."""
-from __future__ import annotations
+"""Component gate runner: one component through its gauntlet (hotdocs generate)."""
 
 import dataclasses
 import enum
 import importlib.util
-import itertools
 import json
 import math
 import re
 import shutil
 import sys
 import tempfile
+import tomllib
 from collections.abc import Mapping
 from pathlib import Path, PurePath
 
-_LOAD_COUNTER = itertools.count()
+USAGE = (
+    "usage: hotdocs generate <component-id> --model=<model-id> [--seed=<n>] "
+    "[--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] "
+    "[--mode=single|agentic] [--allow-unisolated-exec] [--allow-gaps] "
+    "[--repo-root=<dir>] [--format=json|text] | hotdocs generate --reverify-only "
+    "(<component-id>... | --all-stale) [--model=<model-id>] [--seed=<n>] "
+    "[--reauthor=<AC-id>,...] [--allow-gaps] [--repo-root=<dir>] [--format=json|text]"
+)
 
-_REVERIFY_ONLY_REASONS = (
+_REVERIFY_REASONS = (
     "environment differs",
     "dependency code differs",
     "hash formula differs",
     "gates differ",
+    "spec_bundle_hash differs",
     "tests differ",
     "records differ",
 )
-_REVERIFY_REASONS = _REVERIFY_ONLY_REASONS + ("spec_bundle_hash differs",)
-_PREDATES = "the record predates indirect dependency hashes"
+_REVERIFY_ONLY_REASONS = tuple(r for r in _REVERIFY_REASONS if r != "spec_bundle_hash differs")
+_NO_AUTHOR = "test authoring failed: none: no test author"
+_OUTCOME_REASONS = {
+    "generation_failed": "model_call_error",
+    "surface_failed": "surface_check_failed",
+    "refused": "refused",
+}
 
 
-# ---------------------------------------------------------------------------
-# helpers
+# ---------------------------------------------------------------- helpers
 
 
 def _get(obj, name, default=None):
@@ -43,198 +54,237 @@ def _get(obj, name, default=None):
 def _has(obj, name):
     if isinstance(obj, Mapping):
         return name in obj
-    return hasattr(obj, name)
+    return obj is not None and hasattr(obj, name)
 
 
-def to_json(value):
-    """Convert a value to plain JSON values (specs/architecture/json-values.md)."""
-    if value is None or isinstance(value, (bool, int, str)):
-        return value
-    if isinstance(value, float):
-        return value if math.isfinite(value) else repr(value)
-    if isinstance(value, Mapping):
-        return {(k if isinstance(k, str) else str(k)): to_json(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [to_json(v) for v in value]
-    if isinstance(value, (set, frozenset)):
-        items = [to_json(v) for v in value]
-        return sorted(items, key=lambda i: json.dumps(i, sort_keys=True))
-    if isinstance(value, (bytes, bytearray)):
-        return bytes(value).decode("utf-8", errors="replace")
-    if isinstance(value, PurePath):
-        return str(value)
-    if isinstance(value, enum.Enum):
-        return to_json(value.value)
-    if callable(getattr(value, "to_dict", None)):
-        return to_json(value.to_dict())
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {f.name: to_json(getattr(value, f.name)) for f in dataclasses.fields(value)}
-    if hasattr(value, "__dict__"):
-        return {
-            k: to_json(v)
-            for k, v in vars(value).items()
-            if not k.startswith("_") and not callable(v)
-        }
-    return repr(value)
+def _slug(component_id):
+    return component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
 
 
-def _tool_root():
-    here = Path(__file__).resolve()
-    return next(p.parent for p in here.parents if p.name == "gen")
+def _test_name(criterion_id):
+    return "test_" + criterion_id.lower().replace("-", "_") + ".py"
 
 
-def _load(slug, repo_root):
-    module = slug.replace("-", "_")
-    base = Path(repo_root) / "gen" / slug
-    if not base.exists():
-        base = _tool_root() / "gen" / slug
-    name = f"_component_gate_runner_{module}_{next(_LOAD_COUNTER)}"
-    spec = importlib.util.spec_from_file_location(name, base / f"{module}.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+def _first_line(path):
+    return path.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0].rstrip("\r")
+
+
+def _criteria_of_kind(root, slug, kind):
+    want = "Kind: " + kind
+    out = []
+    for p in sorted((root / "specs" / "components" / slug / "acceptance").glob("*.md")):
+        if any(line.strip() == want for line in p.read_text(encoding="utf-8").splitlines()):
+            out.append(p.stem)
+    return out
 
 
 def _frontmatter(path):
     import yaml
 
-    if not path.is_file():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
         return {}
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
-    end = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), len(lines))
-    data = yaml.safe_load("\n".join(lines[1:end]))
+    for j in range(1, len(lines)):
+        if lines[j].strip() == "---":
+            data = yaml.safe_load("\n".join(lines[1:j]))
+            return data if isinstance(data, dict) else {}
+    return {}
+
+
+def _read_manifest(root, slug):
+    path = root / "gen" / slug / ".provenance.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
     return data if isinstance(data, dict) else {}
-
-
-def _is_generated_test(path):
-    if not path.is_file():
-        return False
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return any(line.strip() == "Kind: generated-test" for line in text.splitlines())
-
-
-def _test_name(criterion_id):
-    return f"test_{criterion_id.lower().replace('-', '_')}.py"
-
-
-def _first_line(path):
-    if not path.is_file():
-        return None
-    return path.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
 
 
 def _failing(report):
     return [c for c in (_get(report, "criteria") or []) if _get(c, "result") == "fail"]
 
 
-def _env_only(fails):
-    return bool(fails) and all(_get(c, "failure_origin") == "environment" for c in fails)
-
-
-def _env_message(fails):
-    msg = _get(_get(fails[0], "failure_detail"), "message")
-    return "unknown" if msg is None else msg
+def _all_env(report):
+    failing = _failing(report)
+    return bool(failing) and all(_get(c, "failure_origin") == "environment" for c in failing)
 
 
 def _passes(report, license_scan):
     return _get(report, "overall") == "pass" and _get(license_scan, "blocked") is not True
 
 
-def _block_reason(attempts, report):
-    outcome = _get(attempts[-1], "outcome") if attempts else None
-    if outcome == "verification_failed":
-        fails = _failing(report)
-        if fails and all(_get(c, "failure_origin") == "test" for c in fails):
-            return "test_authoring_failed"
-        return "verification_failed"
-    return {"generation_failed": "model_call_error", "surface_failed": "surface_check_failed"}.get(
-        outcome, outcome
+def _first_message(failing):
+    message = _get(_get(failing[0], "failure_detail"), "message")
+    return message if message else "unknown"
+
+
+def _model_line(component_id, ids):
+    return (
+        f"{component_id} needs a model to re-verify {', '.join(sorted(ids))}: "
+        "pass --model=<provider>:<model>"
     )
 
 
-def _depends_on(root, slug):
-    fm = _frontmatter(root / "specs" / "components" / slug / "component.md")
-    return list(fm.get("depends_on") or [])
+def _result(component_id, **fields):
+    result = {
+        "component_id": component_id,
+        "provenance_hit": False,
+        "reverified": False,
+        "blocked": False,
+        "block_reason": None,
+        "model_call_error": None,
+        "surface_report": None,
+        "verification": None,
+        "attempts": [],
+        "contradictions": [],
+        "license_scan": None,
+        "secret_scan": None,
+        "removed_tests": [],
+        "miss_reason": None,
+        "notes": [],
+    }
+    result.update(fields)
+    return result
 
 
-def _cause(root, slug, k_ind, m_ind):
-    """R-GATE-019's <dep> and <cause> (R-TRACK-022)."""
-    if m_ind is None:
-        return None, _PREDATES
-
-    def differs(s):
-        return s in k_ind and m_ind.get(s) != k_ind[s]
-
-    seen = {slug}
-
-    def walk(cur, path):
-        for dep_id in _depends_on(root, cur):
-            s = dep_id[len("comp-"):] if dep_id.startswith("comp-") else dep_id
-            if s in seen:
-                continue
-            seen.add(s)
-            if differs(s):
-                return s, path
-            found = walk(s, path + [s])
-            if found:
-                return found
-        return None
-
-    found = walk(slug, [])
-    if found:
-        dep, path = found
-        return dep, f"{dep}, reached through {', '.join(path)}, changed its code since the record"
-    dep = sorted(s for s in set(k_ind) | set(m_ind) if k_ind.get(s) != m_ind.get(s))[0]
-    return dep, f"{dep}, no longer reached, changed its code since the record"
+def _tool_root():
+    here = Path(__file__).resolve().parent
+    for d in [here, *here.parents]:
+        if d.name == "gen":
+            return d.parent
+    return here.parent
 
 
-class _Snapshot:
-    """R-GATE-013: keep the last verified gen/<slug>/ and verification/<slug>/."""
+class _Deps:
+    """Loads each dependency afresh per run, on its first call."""
 
-    def __init__(self, root, slug, component_id):
-        self.root = root
-        self.component_id = component_id
-        self.dirs = (("gen", root / "gen" / slug), ("verification", root / "verification" / slug))
-        self.tmp = None
+    def __init__(self, repo_root):
+        self.repo_root = repo_root
+        self.mods = {}
 
-    def take(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        for name, d in self.dirs:
-            if d.exists():
-                shutil.copytree(d, self.tmp / name, symlinks=True)
-
-    def fail_and_restore(self):
-        failed = self.root / ".hotdocs" / "failed" / self.component_id
-        shutil.rmtree(failed, ignore_errors=True)
-        failed.mkdir(parents=True)
-        for name, d in self.dirs:
-            if d.exists():
-                shutil.copytree(d, failed / name, symlinks=True)
-        for name, d in self.dirs:
-            if d.exists():
-                shutil.rmtree(d)
-            if (self.tmp / name).exists():
-                shutil.copytree(self.tmp / name, d, symlinks=True)
-
-    def cleanup(self):
-        if self.tmp is not None:
-            shutil.rmtree(self.tmp, ignore_errors=True)
+    def __call__(self, slug):
+        if slug not in self.mods:
+            module = slug.replace("-", "_")
+            directory = Path(self.repo_root) / "gen" / slug
+            if not directory.is_dir():
+                directory = _tool_root() / "gen" / slug
+            spec = importlib.util.spec_from_file_location(module, directory / f"{module}.py")
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[module] = mod
+            spec.loader.exec_module(mod)
+            self.mods[slug] = mod
+        return self.mods[slug]
 
 
-# ---------------------------------------------------------------------------
-# the run
+# ---------------------------------------------------------------- to_json
+
+
+def to_json(value):
+    try:
+        return _to_json(value)
+    except Exception:
+        try:
+            return repr(value)
+        except Exception:
+            return "<unrepresentable>"
+
+
+def _to_json(v):
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        return v if math.isfinite(v) else repr(v)
+    if isinstance(v, Mapping):
+        return {(k if isinstance(k, str) else str(k)): to_json(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [to_json(x) for x in v]
+    if isinstance(v, (set, frozenset)):
+        items = [to_json(x) for x in v]
+        return sorted(items, key=lambda x: json.dumps(x, sort_keys=True))
+    if isinstance(v, (bytes, bytearray)):
+        return bytes(v).decode("utf-8", errors="replace")
+    if isinstance(v, PurePath):
+        return str(v)
+    if isinstance(v, enum.Enum):
+        return to_json(v.value)
+    to_dict = getattr(v, "to_dict", None)
+    if callable(to_dict):
+        return to_json(to_dict())
+    if dataclasses.is_dataclass(v) and not isinstance(v, type):
+        return {f.name: to_json(getattr(v, f.name, None)) for f in dataclasses.fields(v)}
+    if hasattr(v, "__dict__"):
+        return {
+            k: to_json(x)
+            for k, x in vars(v).items()
+            if not k.startswith("_") and not callable(x)
+        }
+    return repr(v)
+
+
+# ---------------------------------------------------------------- sealed
+
+
+def _run_sealed(deps, component_id, repo_root, model, seed, llm_backend, sealed_key, reverify_only):
+    if reverify_only:
+        check = deps("provenance-checker").check_sealed_provenance(component_id, repo_root)
+        if _get(check, "hit"):
+            return _result(
+                component_id,
+                provenance_hit=True,
+                verification=_get(check, "verification_report"),
+                license_scan=_get(check, "license_scan"),
+                secret_scan=_get(check, "secret_scan"),
+            )
+    if reverify_only and model is None:
+        need = _criteria_of_kind(Path(repo_root), _slug(component_id), "llm-judge")
+        if need:
+            return _result(
+                component_id,
+                blocked=True,
+                block_reason="model_needed",
+                notes=[_model_line(component_id, need)],
+            )
+        report = deps("verifier-orchestrator").verify(component_id, repo_root)
+    else:
+        test_author, judge = deps("generation-loop").make_closures(model, seed, repo_root, llm_backend)
+        report = deps("verifier-orchestrator").verify(
+            component_id, repo_root, judge=judge, test_author=test_author
+        )
+    license_scan = deps("license-scanner").scan(component_id, repo_root)
+    secret_scan = deps("secret-scanner").scan(repo_root)
+    inputs = {
+        "component_id": component_id,
+        "owners": _get(sealed_key, "owners"),
+        "source_path": _get(sealed_key, "source_path"),
+        "source_hash": _get(sealed_key, "source_hash"),
+        "verifier_version": _get(sealed_key, "verifier_version"),
+        "verification_report": report,
+    }
+    deps("provenance-writer").write_sealed_provenance(component_id, inputs, repo_root)
+    failed = _get(report, "overall") == "fail"
+    return _result(
+        component_id,
+        blocked=failed,
+        block_reason="verification_failed" if failed else None,
+        verification=report,
+        license_scan=license_scan,
+        secret_scan=secret_scan,
+    )
+
+
+# ---------------------------------------------------------------- non-sealed
 
 
 class _Run:
-    def __init__(self, component_id, repo_root, model, seed, llm_backend, retry_feedback,
+    def __init__(self, deps, component_id, repo_root, model, seed, llm_backend, retry_feedback,
                  max_attempts, mode, allow_unisolated_exec, reauthor, allow_gaps, reverify_only):
+        self.deps = deps
         self.cid = component_id
-        self.rr = repo_root
-        self.root = Path(repo_root)
-        self.slug = component_id[len("comp-"):] if component_id.startswith("comp-") else component_id
+        self.repo_root = repo_root
         self.model = model
         self.seed = seed
         self.llm_backend = llm_backend
@@ -245,329 +295,202 @@ class _Run:
         self.reauthor = reauthor
         self.allow_gaps = allow_gaps
         self.reverify_only = reverify_only
-        self.mods = {}
+        self.slug = _slug(component_id)
+        self.root = Path(repo_root)
+        self.tmp = None
         self.removed = []
+        self.contradictions = []
         self.notes = []
+        self.miss_reason = None
         self.key = None
-        self.tests_dir = self.root / "verification" / self.slug / "generated-test"
-        self.snap = _Snapshot(self.root, self.slug, component_id)
 
-    def dep(self, slug):
-        if slug not in self.mods:
-            self.mods[slug] = _load(slug, self.rr)
-        return self.mods[slug]
-
-    def result(self, **kw):
-        r = {
-            "component_id": self.cid,
-            "provenance_hit": False,
-            "reverified": False,
-            "blocked": False,
-            "block_reason": None,
-            "model_call_error": None,
-            "surface_report": None,
-            "verification": None,
-            "attempts": [],
-            "contradictions": [],
-            "license_scan": None,
-            "secret_scan": None,
-            "removed_tests": list(self.removed),
-            "miss_reason": None,
-            "notes": [],
+    def result(self, **fields):
+        base = {
+            "removed_tests": sorted(self.removed),
+            "contradictions": self.contradictions,
+            "miss_reason": self.miss_reason,
+            "notes": list(self.notes),
         }
-        r.update(kw)
-        return r
+        base.update(fields)
+        return _result(self.cid, **base)
 
-    def run(self):
-        pc = self.dep("provenance-checker")
-        sealed_key = pc.current_sealed_key(self.cid, self.rr)
-        if sealed_key is not None:
-            return self.sealed(pc, sealed_key)
-        try:
-            result = self.nonsealed(pc)
-            if result["blocked"]:
-                self.snap.fail_and_restore()
-            return result
-        finally:
-            self.snap.cleanup()
+    # -- R-GATE-013
 
-    # -- sealed ------------------------------------------------------------
+    def _snapshot(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="hotdocs-gate-"))
+        for name in ("gen", "verification"):
+            src = self.root / name / self.slug
+            if src.is_dir():
+                shutil.copytree(src, self.tmp / name, symlinks=True)
 
-    def sealed(self, pc, sealed_key):
-        if self.reverify_only:
-            sc = pc.check_sealed_provenance(self.cid, self.rr)
-            if _get(sc, "hit"):
-                return self.result(
-                    provenance_hit=True,
-                    verification=_get(sc, "verification_report"),
-                    license_scan=_get(sc, "license_scan"),
-                    secret_scan=_get(sc, "secret_scan"),
-                )
-        rep, lic, sec = self.reverify()
-        inputs = {
-            "component_id": self.cid,
-            "owners": _get(sealed_key, "owners"),
-            "source_path": _get(sealed_key, "source_path"),
-            "source_hash": _get(sealed_key, "source_hash"),
-            "verifier_version": _get(sealed_key, "verifier_version"),
-            "verification_report": rep,
-        }
-        self.dep("provenance-writer").write_sealed_provenance(self.cid, inputs, self.rr)
-        blocked = _get(rep, "overall") == "fail"
-        return self.result(
-            blocked=blocked,
-            block_reason="verification_failed" if blocked else None,
-            verification=rep,
-            license_scan=lic,
-            secret_scan=sec,
-        )
+    def _keep_failed(self):
+        failed = self.root / ".hotdocs" / "failed" / self.cid
+        if failed.exists():
+            shutil.rmtree(failed)
+        failed.mkdir(parents=True)
+        for name in ("gen", "verification"):
+            src = self.root / name / self.slug
+            if src.is_dir():
+                shutil.copytree(src, failed / name, symlinks=True)
+        for name in ("gen", "verification"):
+            dst = self.root / name / self.slug
+            if dst.exists():
+                shutil.rmtree(dst)
+            saved = self.tmp / name
+            if saved.is_dir():
+                shutil.copytree(saved, dst, symlinks=True)
 
-    # -- non-sealed --------------------------------------------------------
+    # -- deletions
 
-    def remove_unasked(self):
-        acceptance = self.root / "specs" / "components" / self.slug / "acceptance"
-        keep = {_test_name(p.stem) for p in acceptance.glob("*.md") if _is_generated_test(p)}
-        removed = []
-        for p in sorted(self.tests_dir.glob("test_*.py")):
-            if p.name not in keep and p.is_file():
+    def _gt_dir(self):
+        return self.root / "verification" / self.slug / "generated-test"
+
+    def _remove_unasked(self):
+        gt = self._gt_dir()
+        if not gt.is_dir():
+            return
+        wanted = {_test_name(i) for i in _criteria_of_kind(self.root, self.slug, "generated-test")}
+        for p in sorted(gt.iterdir()):
+            name = p.name
+            if p.is_file() and name.startswith("test_") and name.endswith(".py") and name not in wanted:
                 p.unlink()
-                removed.append(f"verification/{self.slug}/generated-test/{p.name}")
-        return removed
+                self.removed.append(f"verification/{self.slug}/generated-test/{name}")
 
-    def remove_changed(self, code_changes):
+    def _remove_changed(self, code_changes):
         prefix = f"verification/{self.slug}/generated-test/"
-        removed = []
-        for p in code_changes:
-            path = self.root / p
-            if str(p).startswith(prefix) and path.exists():
-                path.unlink()
-                removed.append(str(p))
-        return removed
+        for rel in code_changes:
+            rel = str(rel)
+            if rel.startswith(prefix):
+                p = self.root / rel
+                if p.exists():
+                    p.unlink()
+                    self.removed.append(rel)
 
-    def nonsealed(self, pc):
-        key = pc.current_provenance_key(self.cid, self.rr)
-        self.key = key
+    def _delete_reauthor(self):
+        for criterion_id in self.reauthor or []:
+            p = self._gt_dir() / _test_name(criterion_id)
+            if p.exists():
+                p.unlink()
+
+    def _stale(self, headers):
+        stale = []
+        for criterion_id, header in headers.items():
+            p = self._gt_dir() / _test_name(criterion_id)
+            if not p.is_file() or _first_line(p) != header:
+                stale.append(criterion_id)
+        return sorted(stale)
+
+    # -- entry
+
+    def execute(self):
+        pc = self.deps("provenance-checker")
+        self.key = pc.current_provenance_key(self.cid, self.repo_root)
+        key = self.key
         check = pc.check_provenance(
             self.cid,
             _get(key, "spec_bundle_hash"),
             _get(key, "gate_versions"),
-            self.rr,
+            self.repo_root,
             _get(key, "spec_bundle_parts"),
         )
-        if self.reverify_only:
-            self.snap.take()
-        removed = self.remove_unasked()
-        short = (
-            bool(_get(check, "hit"))
-            and _get(_get(check, "verification_report"), "overall") == "pass"
-            and _get(_get(check, "license_scan"), "blocked") is not True
-        )
-        reason = _get(check, "reason")
-        code_changes = _get(check, "code_changes") or []
-        self.notes = list(_get(check, "notes") or [])
-        if not short:
-            removed += self.remove_changed(code_changes)
-        self.removed = sorted(removed)
-        if not self.reverify_only:
-            self.snap.take()
-
-        if short and not self.reauthor:
-            return self.hit_path(check)
-        if short:
-            reason = "environment differs"
-
-        for criterion_id in self.reauthor or []:
-            path = self.tests_dir / _test_name(criterion_id)
-            if path.exists():
-                path.unlink()
-
         try:
-            contradictions = self.dep("spec-reviewer").open_contradictions(self.cid, self.rr)
+            if self.reverify_only:
+                self._snapshot()
+            hit = bool(_get(check, "hit"))
+            code_changes = _get(check, "code_changes") or []
+            self._remove_unasked()
+            gen_changed = False
+            if not hit:
+                self._remove_changed(code_changes)
+                gen_changed = any(str(p).startswith(f"gen/{self.slug}/") for p in code_changes)
+            if not self.reverify_only:
+                self._snapshot()
+            result = self._decide(check, hit, gen_changed)
+            if result["blocked"]:
+                self._keep_failed()
+            return result
+        finally:
+            if self.tmp is not None:
+                shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _decide(self, check, hit, gen_changed):
+        reason = _get(check, "reason")
+        vr = _get(check, "verification_report")
+        ls = _get(check, "license_scan")
+        ss = _get(check, "secret_scan")
+        short = hit and _get(vr, "overall") == "pass" and _get(ls, "blocked") is not True
+        reauthoring = bool(self.reauthor)
+        check_notes = list(_get(check, "notes") or [])
+        if short and not reauthoring:
+            return self._hit(vr, ls, ss, check_notes)
+
+        self.miss_reason = reason
+        self.notes = check_notes
+        self._delete_reauthor()
+        try:
+            contradictions = self.deps("spec-reviewer").open_contradictions(self.cid, self.repo_root)
         except Exception:
             contradictions = []
+        self.contradictions = contradictions if contradictions is not None else []
         if contradictions and not self.allow_gaps:
-            return self.result(
-                blocked=True,
-                block_reason="spec_contradiction",
-                contradictions=contradictions,
-                miss_reason=reason,
-                notes=self.notes,
-            )
+            return self.result(blocked=True, block_reason="spec_contradiction")
 
-        gen_changed = any(str(p).startswith(f"gen/{self.slug}/") for p in code_changes)
-        allowed = _REVERIFY_ONLY_REASONS if self.reverify_only else _REVERIFY_REASONS
-        if reason in allowed and not gen_changed:
-            rep, lic, sec = self.reverify()
-            if _passes(rep, lic):
-                self.write_from_manifest(self.read_manifest(), rep, lic, sec)
+        reasons = _REVERIFY_ONLY_REASONS if self.reverify_only else _REVERIFY_REASONS
+        if (short and reauthoring) or (reason in reasons and not gen_changed):
+            out = self._reverify()
+            if out[0] == "model_needed":
+                self.notes.append(_model_line(self.cid, out[1]))
+                return self.result(blocked=True, block_reason="model_needed")
+            _, report, license_scan, secret_scan = out
+            if _passes(report, license_scan):
+                self._write_from_manifest(report, license_scan, secret_scan, _read_manifest(self.root, self.slug))
                 return self.result(
-                    reverified=True,
-                    verification=rep,
-                    license_scan=lic,
-                    secret_scan=sec,
-                    contradictions=contradictions,
-                    miss_reason=reason,
-                    notes=self.notes,
+                    reverified=True, verification=report,
+                    license_scan=license_scan, secret_scan=secret_scan,
                 )
             if self.reverify_only:
                 return self.result(
-                    blocked=True,
-                    block_reason="reverify_failed",
-                    verification=rep,
-                    license_scan=lic,
-                    secret_scan=sec,
-                    contradictions=contradictions,
-                    miss_reason=reason,
-                    notes=self.notes,
+                    blocked=True, block_reason="reverify_failed", verification=report,
+                    license_scan=license_scan, secret_scan=secret_scan,
                 )
         elif self.reverify_only:
-            return self.result(
-                blocked=True,
-                block_reason="reverify_refused",
-                contradictions=contradictions,
-                miss_reason=reason,
-                notes=self.notes,
-            )
-        return self.generate(reason, self.notes, contradictions)
+            return self.result(blocked=True, block_reason="reverify_refused")
+        return self._generate()
 
-    def read_manifest(self):
-        path = self.root / "gen" / self.slug / ".provenance.json"
-        if not path.is_file():
-            return {}
-        return json.loads(path.read_text(encoding="utf-8"))
+    # -- 1a
 
-    def hit_path(self, check):
-        key = self.key
-        manifest = self.read_manifest()
-        m_test = manifest.get("testing_hash")
-        testing_md = self.root / "specs" / "components" / self.slug / "testing.md"
-        testing_applies = (isinstance(m_test, str) and m_test != _get(key, "testing_hash")) or (
-            m_test is None and testing_md.exists()
-        )
-        m_ind = manifest.get("indirect_code")
-        k_ind = dict(_get(key, "indirect_code") or {})
-        ind_differs = k_ind != (m_ind or {})
+    def _reverify(self):
+        vo = self.deps("verifier-orchestrator")
+        if self.reverify_only and self.model is None:
+            headers = self.deps("spec-bundle-assembler").criterion_headers(self.cid, self.repo_root)
+            need = set(_criteria_of_kind(self.root, self.slug, "llm-judge")) | set(self._stale(headers))
+            if need:
+                return ("model_needed", sorted(need))
+            report = vo.verify(self.cid, self.repo_root)
+            failing = _failing(report)
+            if (
+                _get(report, "overall") != "pass"
+                and failing
+                and all(_get(_get(c, "failure_detail"), "message") == _NO_AUTHOR for c in failing)
+            ):
+                return ("model_needed", sorted(_get(c, "id") for c in failing))
+        else:
+            test_author, judge = self.deps("generation-loop").make_closures(
+                self.model, self.seed, self.repo_root, self.llm_backend
+            )
+            report = vo.verify(self.cid, self.repo_root, judge=judge, test_author=test_author)
+        license_scan = self.deps("license-scanner").scan(self.cid, self.repo_root)
+        secret_scan = self.deps("secret-scanner").scan(self.repo_root)
+        return ("ran", report, license_scan, secret_scan)
 
-        if testing_applies:
-            headers = self.dep("spec-bundle-assembler").criterion_headers(self.cid, self.rr)
-            stale = sorted(
-                i for i, header in headers.items()
-                if _first_line(self.tests_dir / _test_name(i)) != header
-            )
-            if stale:
-                return self.stale_path(stale, manifest)
-        if ind_differs:
-            return self.indirect_path(manifest, m_ind, k_ind)
-        if testing_applies:
-            self.refresh(manifest)
-            return self.result(
-                reverified=True,
-                verification=manifest.get("verification_report"),
-                license_scan=manifest.get("license_scan"),
-                secret_scan=manifest.get("secret_scan"),
-                miss_reason="testing hash differs",
-            )
-        return self.result(
-            provenance_hit=True,
-            verification=_get(check, "verification_report"),
-            license_scan=_get(check, "license_scan"),
-            secret_scan=_get(check, "secret_scan"),
-        )
-
-    def stale_path(self, stale, manifest):
-        ids = ", ".join(stale)
-        reason = f"tests stale: {ids}"
-        if self.reverify_only:
-            return self.result(blocked=True, block_reason="reverify_refused", miss_reason=reason)
-        print(
-            f"{self.cid}: tests stale ({ids}): testing.md or a file on its Uses: line changed "
-            f"since the record; authoring them again",
-            file=sys.stderr,
-        )
-        rep, lic, sec = self.reverify()
-        if _passes(rep, lic):
-            self.write_from_manifest(manifest, rep, lic, sec)
-            return self.result(
-                reverified=True,
-                verification=rep,
-                license_scan=lic,
-                secret_scan=sec,
-                miss_reason=reason,
-            )
-        fails = _failing(rep)
-        if _env_only(fails):
-            return self.result(
-                blocked=True,
-                block_reason="environment_failed",
-                verification=rep,
-                license_scan=lic,
-                secret_scan=sec,
-                miss_reason=f"{reason}: tests fail in this environment ({_env_message(fails)})",
-            )
-        failed_ids = [_get(c, "id") for c in fails]
-        fresh = sorted(i for i in failed_ids if i in stale)
-        others = sorted(i for i in failed_ids if i not in stale)
-        line = f"{self.cid}: freshly authored tests fail against the committed code: {', '.join(fresh)}"
-        if others:
-            line += f"; committed tests failing too: {', '.join(others)}"
-        line += "; regenerating"
-        print(line, file=sys.stderr)
-        return self.generate(reason, self.notes + [line], [])
-
-    def indirect_path(self, manifest, m_ind, k_ind):
-        dep, cause = _cause(self.root, self.slug, k_ind, m_ind)
-        print(f"{self.cid}: {cause}; running its committed tests", file=sys.stderr)
-        rep = self.dep("verifier-orchestrator").verify(self.cid, self.rr, mutate=False)
-        if _get(rep, "overall") == "pass":
-            self.refresh(manifest)
-            return self.result(
-                reverified=True,
-                verification=manifest.get("verification_report"),
-                license_scan=manifest.get("license_scan"),
-                secret_scan=manifest.get("secret_scan"),
-                miss_reason="indirect dependency code differs",
-            )
-        fails = _failing(rep)
-        if _env_only(fails):
-            return self.result(
-                blocked=True,
-                block_reason="environment_failed",
-                verification=rep,
-                miss_reason=(
-                    "indirect dependency code differs: tests fail in this environment "
-                    f"({_env_message(fails)})"
-                ),
-            )
-        what = f"{len(fails)} tests fail" if fails else "interface drift found"
-        if self.reverify_only:
-            return self.result(
-                blocked=True,
-                block_reason="reverify_refused",
-                miss_reason=f"indirect dependency code differs: {what}",
-            )
-        line = f"{self.cid}: {what} after {_PREDATES if dep is None else dep} changed; regenerating"
-        print(line, file=sys.stderr)
-        return self.generate("indirect dependency code differs", self.notes + [line], [])
-
-    def reverify(self):
-        test_author, judge = self.dep("generation-loop").make_closures(
-            self.model, self.seed, self.rr, self.llm_backend
-        )
-        rep = self.dep("verifier-orchestrator").verify(
-            self.cid, self.rr, judge=judge, test_author=test_author
-        )
-        lic = self.dep("license-scanner").scan(self.cid, self.rr)
-        sec = self.dep("secret-scanner").scan(self.rr)
-        return rep, lic, sec
-
-    def inputs(self, generation_result, report, lic, sec, attempts, history):
+    def _inputs(self, generation_result, report, license_scan, secret_scan, attempts, history):
         key = self.key
         return {
             "component_id": self.cid,
             "generation_result": generation_result,
             "verification_report": report,
-            "license_scan_result": lic,
-            "secret_scan_result": sec,
+            "license_scan_result": license_scan,
+            "secret_scan_result": secret_scan,
             "provenance_hit": False,
             "attempts": attempts,
             "attempt_history": history,
@@ -577,7 +500,7 @@ class _Run:
             "testing_hash": _get(key, "testing_hash"),
         }
 
-    def write_from_manifest(self, manifest, report, lic, sec):
+    def _write_from_manifest(self, report, license_scan, secret_scan, manifest):
         generation_result = {
             "files": {},
             "spec_bundle_hash": _get(self.key, "spec_bundle_hash"),
@@ -588,68 +511,200 @@ class _Run:
         for k, v in (manifest.get("generation") or {}).items():
             if k != "generator_version":
                 generation_result[k] = v
-        inputs = self.inputs(
-            generation_result, report, lic, sec,
+        inputs = self._inputs(
+            generation_result, report, license_scan, secret_scan,
             manifest.get("attempts"), manifest.get("attempt_history"),
         )
-        self.dep("provenance-writer").write_provenance(self.cid, inputs, self.rr)
+        self.deps("provenance-writer").write_provenance(self.cid, inputs, self.repo_root)
 
-    def refresh(self, manifest):
-        self.write_from_manifest(
-            manifest,
-            manifest.get("verification_report"),
-            manifest.get("license_scan"),
-            manifest.get("secret_scan"),
+    # -- 1b
+
+    def _refresh(self, manifest, miss_reason):
+        report = manifest.get("verification_report")
+        license_scan = manifest.get("license_scan")
+        secret_scan = manifest.get("secret_scan")
+        self._write_from_manifest(report, license_scan, secret_scan, manifest)
+        self.miss_reason = miss_reason
+        return self.result(
+            reverified=True, verification=report,
+            license_scan=license_scan, secret_scan=secret_scan,
         )
 
-    def generate(self, miss_reason, notes, contradictions):
-        bundle = self.dep("spec-bundle-assembler").assemble(self.cid, repo_root=self.rr, mode="cold")
+    def _hit(self, vr, ls, ss, check_notes):
+        manifest = _read_manifest(self.root, self.slug)
+        m_ic = manifest.get("indirect_code")
+        m_th = manifest.get("testing_hash")
+        k_ic = _get(self.key, "indirect_code")
+        k_th = _get(self.key, "testing_hash")
+        testing_exists = (self.root / "specs" / "components" / self.slug / "testing.md").exists()
+        ic_differs = bool(k_ic) if m_ic is None else m_ic != k_ic
+        th_differs = (isinstance(m_th, str) and m_th != k_th) or (m_th is None and testing_exists)
+
+        if th_differs:
+            headers = self.deps("spec-bundle-assembler").criterion_headers(self.cid, self.repo_root)
+            stale = self._stale(headers)
+            if stale:
+                return self._stale_path(stale, check_notes)
+            if not ic_differs:
+                return self._refresh(manifest, "testing hash differs")
+        if ic_differs:
+            return self._indirect(manifest, m_ic, k_ic, check_notes)
+        return self.result(provenance_hit=True, verification=vr, license_scan=ls, secret_scan=ss)
+
+    def _stale_path(self, stale, check_notes):
+        ids = ", ".join(stale)
+        self.miss_reason = f"tests stale: {ids}"
+        if self.reverify_only:
+            return self.result(blocked=True, block_reason="reverify_refused")
+        print(
+            f"{self.cid}: tests stale ({ids}): testing.md or a file on its Uses: line "
+            "changed since the record; authoring them again",
+            file=sys.stderr,
+        )
+        _, report, license_scan, secret_scan = self._reverify()
+        if _passes(report, license_scan):
+            self._write_from_manifest(report, license_scan, secret_scan, _read_manifest(self.root, self.slug))
+            return self.result(
+                reverified=True, verification=report,
+                license_scan=license_scan, secret_scan=secret_scan,
+            )
+        failing = _failing(report)
+        if _all_env(report):
+            self.miss_reason = f"tests stale: {ids}: tests fail in this environment ({_first_message(failing)})"
+            return self.result(
+                blocked=True, block_reason="environment_failed", verification=report,
+                license_scan=license_scan, secret_scan=secret_scan,
+            )
+        failed_ids = [_get(c, "id") for c in failing]
+        fresh = sorted(i for i in failed_ids if i in stale)
+        others = sorted(i for i in failed_ids if i not in stale)
+        line = f"{self.cid}: freshly authored tests fail against the committed code: {', '.join(fresh)}"
+        if others:
+            line += f"; committed tests failing too: {', '.join(others)}"
+        line += "; regenerating"
+        print(line, file=sys.stderr)
+        self.notes = check_notes + [line]
+        return self._generate()
+
+    def _depends_on(self, slug):
+        fm = _frontmatter(self.root / "specs" / "components" / slug / "component.md")
+        return list(fm.get("depends_on") or [])
+
+    def _indirect_dep(self, m_ic, k_ic):
+        k = k_ic or {}
+
+        def differs(s):
+            return s in k and (s not in m_ic or m_ic[s] != k[s])
+
+        visited = {self.slug}
+
+        def walk(slug, trail):
+            for dep_id in self._depends_on(slug):
+                s = _slug(str(dep_id))
+                if s in visited:
+                    continue
+                visited.add(s)
+                if differs(s):
+                    return s, trail
+                found = walk(s, trail + [s])
+                if found:
+                    return found
+            return None
+
+        found = walk(self.slug, [])
+        if found:
+            return found[0], ", ".join(found[1])
+        candidates = sorted(s for s in m_ic if s not in k) or sorted(s for s in k if differs(s))
+        return (candidates[0] if candidates else None), None
+
+    def _indirect(self, manifest, m_ic, k_ic, check_notes):
+        if m_ic is None:
+            dep = None
+            cause = "the record predates indirect dependency hashes"
+        else:
+            dep, path = self._indirect_dep(m_ic, k_ic)
+            if path is None:
+                cause = f"{dep}, no longer reached, changed its code since the record"
+            else:
+                cause = f"{dep}, reached through {path}, changed its code since the record"
+        print(f"{self.cid}: {cause}; running its committed tests", file=sys.stderr)
+        report = self.deps("verifier-orchestrator").verify(self.cid, self.repo_root, mutate=False)
+        if _get(report, "overall") == "pass":
+            return self._refresh(manifest, "indirect dependency code differs")
+        failing = _failing(report)
+        if _all_env(report):
+            self.miss_reason = (
+                "indirect dependency code differs: tests fail in this environment "
+                f"({_first_message(failing)})"
+            )
+            return self.result(blocked=True, block_reason="environment_failed", verification=report)
+        what = f"{len(failing)} tests fail" if failing else "interface drift found"
+        if self.reverify_only:
+            self.miss_reason = f"indirect dependency code differs: {what}"
+            return self.result(blocked=True, block_reason="reverify_refused")
+        dep_name = dep if m_ic is not None else "the record predates indirect dependency hashes"
+        line = f"{self.cid}: {what} after {dep_name} changed; regenerating"
+        print(line, file=sys.stderr)
+        self.notes = check_notes + [line]
+        self.miss_reason = "indirect dependency code differs"
+        return self._generate()
+
+    # -- 2..5
+
+    def _generate(self):
+        bundle = self.deps("spec-bundle-assembler").assemble(self.cid, repo_root=self.repo_root, mode="cold")
         spec_bundle_hash = _get(self.key, "spec_bundle_hash")
 
         def on_attempt(attempt, generation_result, verification_report):
             try:
-                self.dep("provenance-tracker").write_attempt_record(
-                    self.cid, generation_result, verification_report, spec_bundle_hash, self.rr
+                self.deps("provenance-tracker").write_attempt_record(
+                    self.cid, generation_result, verification_report, spec_bundle_hash, self.repo_root
                 )
             except Exception:
                 pass
 
-        loop = self.dep("generation-loop").run_attempts(
-            self.cid, bundle, self.rr, self.model,
-            mode=self.mode,
-            max_attempts=self.max_attempts,
-            retry_feedback=self.retry_feedback,
-            seed=self.seed,
+        loop = self.deps("generation-loop").run_attempts(
+            self.cid, bundle, self.repo_root, self.model,
+            mode=self.mode, max_attempts=self.max_attempts,
+            retry_feedback=self.retry_feedback, seed=self.seed,
             llm_backend=self.llm_backend,
             allow_unisolated_exec=self.allow_unisolated_exec,
             on_attempt=on_attempt,
         )
-        attempts = _get(loop, "attempts")
-        if attempts is None:
-            attempts = []
-        gr = _get(loop, "generation_result")
-        vr = _get(loop, "verification_report")
-        sr = _get(loop, "surface_report")
-        lic = self.dep("license-scanner").scan(self.cid, self.rr)
-        sec = self.dep("secret-scanner").scan(self.rr)
-        if _get(gr, "files") and vr is not None:
-            self.dep("provenance-writer").write_provenance(
-                self.cid, self.inputs(gr, vr, lic, sec, len(attempts), attempts), self.rr
+        license_scan = self.deps("license-scanner").scan(self.cid, self.repo_root)
+        secret_scan = self.deps("secret-scanner").scan(self.repo_root)
+        attempts = _get(loop, "attempts") or []
+        generation_result = _get(loop, "generation_result")
+        report = _get(loop, "verification_report")
+        surface_report = _get(loop, "surface_report")
+        if _get(generation_result, "files") and report is not None:
+            inputs = self._inputs(
+                generation_result, report, license_scan, secret_scan, len(attempts), attempts
             )
-        blocked = not _get(loop, "passed")
-        block_reason = _block_reason(attempts, vr) if blocked else None
+            self.deps("provenance-writer").write_provenance(self.cid, inputs, self.repo_root)
+        fields = {
+            "verification": report,
+            "surface_report": surface_report,
+            "attempts": attempts,
+            "license_scan": license_scan,
+            "secret_scan": secret_scan,
+        }
+        if _get(loop, "passed"):
+            return self.result(**fields)
+        outcome = _get(attempts[-1], "outcome") if attempts else None
+        if outcome == "verification_failed":
+            failing = _failing(report)
+            if failing and all(_get(c, "failure_origin") == "test" for c in failing):
+                block_reason = "test_authoring_failed"
+            else:
+                block_reason = "verification_failed"
+        else:
+            block_reason = _OUTCOME_REASONS.get(outcome, outcome)
+        model_call_error = (
+            _get(generation_result, "model_call_error") if block_reason == "model_call_error" else None
+        )
         return self.result(
-            blocked=blocked,
-            block_reason=block_reason,
-            model_call_error=_get(gr, "model_call_error") if block_reason == "model_call_error" else None,
-            surface_report=sr,
-            verification=vr,
-            attempts=attempts,
-            contradictions=contradictions,
-            license_scan=lic,
-            secret_scan=sec,
-            miss_reason=miss_reason,
-            notes=notes,
+            blocked=True, block_reason=block_reason, model_call_error=model_call_error, **fields
         )
 
 
@@ -658,264 +713,285 @@ def run_component_gates(
     max_attempts=3, mode="single", allow_unisolated_exec=False,
     reauthor=None, allow_gaps=False, reverify_only=False,
 ):
-    """Run one component through its gates, giving a ComponentPipelineResult dict."""
-    return _Run(
-        component_id, repo_root, model, seed, llm_backend, retry_feedback,
+    deps = _Deps(repo_root)
+    sealed_key = deps("provenance-checker").current_sealed_key(component_id, repo_root)
+    if sealed_key is not None:
+        return _run_sealed(deps, component_id, repo_root, model, seed, llm_backend, sealed_key, reverify_only)
+    run = _Run(
+        deps, component_id, repo_root, model, seed, llm_backend, retry_feedback,
         max_attempts, mode, allow_unisolated_exec, reauthor, allow_gaps, reverify_only,
-    ).run()
+    )
+    return run.execute()
 
 
-# ---------------------------------------------------------------------------
-# CLI
-
-_USAGE = (
-    "usage: hotdocs generate <component-id> --model=<model-id> [--seed=<n>] "
-    "[--retry-feedback=<R-id>,...] [--reauthor=<AC-id>,...] [--max-attempts=<n>] "
-    "[--mode=single|agentic] [--allow-unisolated-exec] [--allow-gaps] [--repo-root=<dir>] "
-    "[--format=json|text] | hotdocs generate --reverify-only (<component-id>... | --all-stale) "
-    "--model=<model-id> [--seed=<n>] [--reauthor=<AC-id>,...] [--allow-gaps] "
-    "[--repo-root=<dir>] [--format=json|text]"
-)
+# ---------------------------------------------------------------- CLI
 
 _VALUE_FLAGS = (
-    "--model", "--seed", "--retry-feedback", "--reauthor", "--max-attempts",
-    "--mode", "--repo-root", "--format",
+    "--model", "--seed", "--retry-feedback", "--reauthor",
+    "--max-attempts", "--mode", "--repo-root", "--format",
 )
 _BOOL_FLAGS = ("--allow-unisolated-exec", "--allow-gaps", "--reverify-only", "--all-stale")
-_GENERATION_FLAGS = ("--retry-feedback", "--max-attempts", "--mode", "--allow-unisolated-exec")
 
 
-class _Usage(Exception):
+class _UsageError(Exception):
     pass
-
-
-def _all_components(root):
-    ids = []
-    for path in (root / "specs" / "components").glob("*/component.md"):
-        cid = _frontmatter(path).get("id")
-        if isinstance(cid, str):
-            ids.append(cid)
-    return sorted(ids)
 
 
 def _parse(argv):
     if not argv or argv[0] != "generate":
-        raise _Usage("the first word must be generate")
-    values, bools, positionals = {}, set(), []
+        raise _UsageError("expected 'generate' as the first word")
+    values = {}
+    flags = set()
+    ids = []
     i = 1
     while i < len(argv):
         tok = argv[i]
-        name, eq, val = tok.partition("=")
-        if name in _VALUE_FLAGS:
-            if not eq:
-                if i + 1 >= len(argv):
-                    raise _Usage(f"{name} needs a value")
-                i += 1
-                val = argv[i]
-            values[name] = val
-        elif tok in _BOOL_FLAGS:
-            bools.add(tok)
-        elif tok.startswith("-"):
-            raise _Usage(f"unknown argument {tok}")
+        if tok.startswith("-"):
+            name, eq, val = tok.partition("=")
+            if name in _VALUE_FLAGS:
+                if not eq:
+                    if i + 1 >= len(argv):
+                        raise _UsageError(f"{name} needs a value")
+                    i += 1
+                    val = argv[i]
+                values[name] = val
+            elif name in _BOOL_FLAGS and not eq:
+                flags.add(name)
+            else:
+                raise _UsageError(f"unknown argument {tok}")
         else:
-            positionals.append(tok)
+            ids.append(tok)
         i += 1
+    return values, flags, ids
 
-    reverify = "--reverify-only" in bools
-    all_stale = "--all-stale" in bools
-    if not reverify:
-        if all_stale:
-            raise _Usage("--all-stale needs --reverify-only")
-        if len(positionals) > 1:
-            raise _Usage("only one <component-id> is allowed without --reverify-only")
-    else:
-        if all_stale and positionals:
-            raise _Usage("--reverify-only takes <component-id>s or --all-stale, not both")
-        for flag in _GENERATION_FLAGS:
-            if flag in values or flag in bools:
-                raise _Usage(f"{flag} does not apply with --reverify-only")
-    if not positionals and not all_stale:
-        raise _Usage("missing <component-id>")
-    if "--model" not in values:
-        raise _Usage("missing --model")
-    seed = values.get("--seed", "0")
-    if not re.fullmatch(r"-?[0-9]+", seed):
-        raise _Usage(f"--seed must be an integer, not {seed}")
-    max_flag = values.get("--max-attempts")
-    if max_flag is not None and (not re.fullmatch(r"[0-9]+", max_flag) or int(max_flag) < 1):
-        raise _Usage(f"--max-attempts must be an integer of at least 1, not {max_flag}")
-    mode_flag = values.get("--mode")
-    if mode_flag is not None and mode_flag not in ("single", "agentic"):
-        raise _Usage(f"--mode must be single or agentic, not {mode_flag}")
+
+def _all_components(root):
+    ids = []
+    for md in sorted((root / "specs" / "components").glob("*/component.md")):
+        cid = _frontmatter(md).get("id")
+        if cid:
+            ids.append(cid)
+    return sorted(ids)
+
+
+def _validate(argv):
+    values, flags, ids = _parse(argv)
     fmt = values.get("--format", "text")
     if fmt not in ("json", "text"):
-        raise _Usage(f"--format must be json or text, not {fmt}")
-    repo_root = Path(values["--repo-root"]) if "--repo-root" in values else Path.cwd()
+        raise _UsageError(f"--format must be json or text, not {fmt}")
+    reverify = "--reverify-only" in flags
+    all_stale = "--all-stale" in flags
+    if reverify:
+        for name in ("--retry-feedback", "--max-attempts", "--mode"):
+            if name in values:
+                raise _UsageError(f"{name} configures generation and does not apply with --reverify-only")
+        if "--allow-unisolated-exec" in flags:
+            raise _UsageError("--allow-unisolated-exec configures generation and does not apply with --reverify-only")
+        if ids and all_stale:
+            raise _UsageError("--reverify-only takes <component-id>s or --all-stale, not both")
+        if not ids and not all_stale:
+            raise _UsageError("--reverify-only needs a <component-id> or --all-stale")
+    else:
+        if all_stale:
+            raise _UsageError("--all-stale needs --reverify-only")
+        if not ids:
+            raise _UsageError("missing <component-id>")
+        if len(ids) > 1:
+            raise _UsageError("more than one <component-id> needs --reverify-only")
+        if "--model" not in values:
+            raise _UsageError("--model is required")
+    try:
+        seed = int(values.get("--seed", "0"))
+    except ValueError:
+        raise _UsageError("--seed must be an integer")
+    max_attempts = None
+    if "--max-attempts" in values:
+        try:
+            max_attempts = int(values["--max-attempts"])
+        except ValueError:
+            raise _UsageError("--max-attempts must be an integer of at least 1")
+        if max_attempts < 1:
+            raise _UsageError("--max-attempts must be an integer of at least 1")
+    mode = values.get("--mode")
+    if mode is not None and mode not in ("single", "agentic"):
+        raise _UsageError(f"--mode must be single or agentic, not {mode}")
+    root = Path(values["--repo-root"]) if "--repo-root" in values else Path.cwd()
 
-    for cid in positionals:
-        slug = cid[len("comp-"):]
-        if not (cid.startswith("comp-") and (repo_root / "specs" / "components" / slug / "component.md").is_file()):
-            raise _Usage(f"unknown component {cid}")
-    components = _all_components(repo_root) if all_stale else positionals
+    if all_stale:
+        ids = _all_components(root)
+    else:
+        for cid in ids:
+            if not cid.startswith("comp-") or not (
+                root / "specs" / "components" / _slug(cid) / "component.md"
+            ).is_file():
+                raise _UsageError(f"unknown component {cid}")
 
-    import tomllib
-
-    cfg_path = repo_root / "hotdocs.toml"
-    table = {}
-    if cfg_path.is_file():
-        with open(cfg_path, "rb") as fh:
+    toml_path = root / "hotdocs.toml"
+    file_max = file_mode = None
+    if toml_path.is_file():
+        with open(toml_path, "rb") as fh:
             table = tomllib.load(fh).get("generate", {})
-    if "max_attempts" in table:
-        v = table["max_attempts"]
-        if type(v) is not int or v < 1:
-            raise _Usage(f"{cfg_path}: [generate] max_attempts must be an integer of at least 1")
-    if "mode" in table and table["mode"] not in ("single", "agentic"):
-        raise _Usage(f"{cfg_path}: [generate] mode must be single or agentic")
-    max_attempts = int(max_flag) if max_flag is not None else table.get("max_attempts", 3)
-    mode = mode_flag if mode_flag is not None else table.get("mode", "single")
+        if "max_attempts" in table:
+            file_max = table["max_attempts"]
+            if not isinstance(file_max, int) or isinstance(file_max, bool) or file_max < 1:
+                raise _UsageError(f"{toml_path}: [generate] max_attempts must be an integer of at least 1")
+        if "mode" in table:
+            file_mode = table["mode"]
+            if file_mode not in ("single", "agentic"):
+                raise _UsageError(f"{toml_path}: [generate] mode must be single or agentic")
+    if max_attempts is None:
+        max_attempts = file_max if file_max is not None else 3
+    if mode is None:
+        mode = file_mode if file_mode is not None else "single"
+
+    retry_feedback = values["--retry-feedback"].split(",") if "--retry-feedback" in values else None
 
     reauthor = None
     if "--reauthor" in values:
-        reauthor = values["--reauthor"].split(",")
-        if "" in reauthor:
-            raise _Usage("--reauthor needs criterion ids")
-        for cid in components:
-            slug = cid[len("comp-"):]
-            comp_dir = repo_root / "specs" / "components" / slug
-            if _frontmatter(comp_dir / "component.md").get("sealed") is True:
-                raise _Usage(f"--reauthor does not apply to sealed {cid}")
-            for rid in reauthor:
-                if not re.fullmatch(r"AC-[A-Za-z0-9-]+", rid) or not _is_generated_test(
-                    comp_dir / "acceptance" / f"{rid}.md"
-                ):
-                    raise _Usage(f"{rid} is not a generated-test criterion of {cid}")
+        reauthor = [part.strip() for part in values["--reauthor"].split(",")]
+        if any(part == "" for part in reauthor):
+            raise _UsageError("--reauthor needs criterion ids")
+        for cid in ids:
+            slug = _slug(cid)
+            if _frontmatter(root / "specs" / "components" / slug / "component.md").get("sealed") is True:
+                raise _UsageError(f"--reauthor does not apply to sealed {cid}")
+            known = _criteria_of_kind(root, slug, "generated-test")
+            for criterion_id in reauthor:
+                if not re.fullmatch(r"AC-[A-Za-z0-9-]+", criterion_id) or criterion_id not in known:
+                    raise _UsageError(f"{criterion_id} is not a generated-test criterion of {cid}")
 
     return {
+        "format": fmt,
         "reverify": reverify,
         "all_stale": all_stale,
-        "components": components,
-        "model": values["--model"],
-        "seed": int(seed),
-        "retry_feedback": values["--retry-feedback"].split(",") if "--retry-feedback" in values else None,
-        "reauthor": reauthor,
+        "ids": ids,
+        "model": values.get("--model"),
+        "seed": seed,
         "max_attempts": max_attempts,
         "mode": mode,
-        "allow_unisolated_exec": "--allow-unisolated-exec" in bools,
-        "allow_gaps": "--allow-gaps" in bools,
-        "repo_root": repo_root,
-        "format": fmt,
+        "retry_feedback": retry_feedback,
+        "reauthor": reauthor,
+        "allow_unisolated_exec": "--allow-unisolated-exec" in flags,
+        "allow_gaps": "--allow-gaps" in flags,
+        "root": root,
     }
 
 
-def _text_lines(r, cid, reverify):
-    br = _get(r, "block_reason")
+def _text_lines(r, reverify_only):
+    cid = _get(r, "component_id")
+    block_reason = _get(r, "block_reason")
     if _get(r, "provenance_hit"):
         status = "provenance hit"
     elif _get(r, "reverified"):
         status = "reverified"
     elif _get(r, "blocked"):
-        status = br
+        status = block_reason
     else:
         status = "passed"
     lines = [f"{cid}: {status}"]
-    if reverify and br == "reverify_refused":
+    if reverify_only and block_reason == "reverify_refused":
         lines.append(f"miss: {_get(r, 'miss_reason')}")
         lines.append(f"run hotdocs generate {cid} to regenerate it")
-    for a in _get(r, "attempts") or []:
-        lines.append(f"attempt {_get(a, 'number')}: {_get(a, 'outcome')}")
-    lic = _get(r, "license_scan")
-    sec = _get(r, "secret_scan")
-    lines.append(f"license_scan blocked: {json.dumps(to_json(_get(lic, 'blocked')))}")
-    lines.append(f"secret_scan flagged: {json.dumps(to_json(_get(sec, 'flagged')))}")
+    for attempt in _get(r, "attempts") or []:
+        lines.append(f"attempt {_get(attempt, 'number')}: {_get(attempt, 'outcome')}")
+    license_scan = _get(r, "license_scan")
+    secret_scan = _get(r, "secret_scan")
+    lines.append(f"license_scan blocked: {json.dumps(to_json(_get(license_scan, 'blocked')))}")
+    lines.append(f"secret_scan flagged: {json.dumps(to_json(_get(secret_scan, 'flagged')))}")
     mce = _get(r, "model_call_error")
     if mce:
         lines.append(f"model_call_error: {_get(mce, 'category')}: {_get(mce, 'message')}")
-    if br == "surface_check_failed":
-        for f in _get(_get(r, "surface_report"), "findings") or []:
-            lines.append(f"surface: {_get(f, 'message')}")
-    vr = _get(r, "verification")
-    if br in ("test_authoring_failed", "verification_failed", "reverify_failed"):
-        for c in _failing(vr):
-            fd = _get(c, "failure_detail")
-            lines.append(f"{_get(c, 'id')}: {_get(fd, 'message')}")
-            for k in ("expected", "actual"):
-                if _has(fd, k):
-                    lines.append(f"  {k}: {repr(_get(fd, k))[:300]}")
-        for finding in _get(vr, "interface_drift_findings") or []:
+    if block_reason == "surface_check_failed":
+        for finding in _get(_get(r, "surface_report"), "findings") or []:
+            lines.append(f"surface: {_get(finding, 'message')}")
+    report = _get(r, "verification")
+    if block_reason in ("test_authoring_failed", "verification_failed", "reverify_failed"):
+        for c in _failing(report):
+            detail = _get(c, "failure_detail")
+            lines.append(f"{_get(c, 'id')}: {_get(detail, 'message')}")
+            for name in ("expected", "actual"):
+                if _has(detail, name):
+                    lines.append(f"  {name}: {repr(_get(detail, name))[:300]}")
+        for finding in _get(report, "interface_drift_findings") or []:
             lines.append(f"interface drift: {finding}")
-    if br == "spec_contradiction":
+    if block_reason == "spec_contradiction":
         for c in _get(r, "contradictions") or []:
             lines.append(f"{_get(c, 'criterion_id')}: contradiction: {_get(c, 'missing')}")
-    mutation_error = _get(vr, "mutation_error")
+    mutation_error = _get(report, "mutation_error")
     if mutation_error:
         lines.append(f"mutation_error: {mutation_error}")
-    score = _get(vr, "mutation_score")
-    threshold = _get(vr, "mutation_threshold")
+    score = _get(report, "mutation_score")
+    threshold = _get(report, "mutation_threshold")
     if score is not None and threshold is not None and score < threshold:
         lines.append(
-            f"mutation: {score:.3f} ({_get(vr, 'mutation_killed')}/{_get(vr, 'mutation_mutants')})"
-            f" < {threshold:.2f}"
+            f"mutation: {score:.3f} ({_get(report, 'mutation_killed')}/"
+            f"{_get(report, 'mutation_mutants')}) < {threshold:.2f}"
         )
-        for s in _get(vr, "mutation_survivors") or []:
-            lines.append(f"  survived: {s}")
-    if _get(lic, "evaluated") is False:
-        lines.append(f"license_scan not evaluated: {_get(lic, 'reason')}")
-    for p in _get(r, "removed_tests") or []:
-        lines.append(f"removed {p}")
-    for n in _get(r, "notes") or []:
-        lines.append(f"note: {n}")
+        for survivor in _get(report, "mutation_survivors") or []:
+            lines.append(f"  survived: {survivor}")
+    if license_scan is not None and _get(license_scan, "evaluated") is False:
+        lines.append(f"license_scan not evaluated: {_get(license_scan, 'reason')}")
+    for path in _get(r, "removed_tests") or []:
+        lines.append(f"removed {path}")
+    for note in _get(r, "notes") or []:
+        lines.append(f"note: {note}")
     return lines
 
 
-def _print_result(result, cid, fmt, reverify):
+def _print(result, fmt, reverify_only):
     if fmt == "json":
         print(json.dumps(to_json(result)))
     else:
-        print("\n".join(_text_lines(result, cid, reverify)))
+        print("\n".join(_text_lines(result, reverify_only)))
 
 
-def _call(opts, cid):
-    if opts["reverify"]:
-        return run_component_gates(
-            cid, opts["repo_root"], opts["model"],
-            seed=opts["seed"],
-            reauthor=opts["reauthor"],
-            allow_gaps=opts["allow_gaps"],
-            reverify_only=True,
-        )
-    return run_component_gates(
-        cid, opts["repo_root"], opts["model"],
-        seed=opts["seed"],
-        retry_feedback=opts["retry_feedback"],
-        max_attempts=opts["max_attempts"],
-        mode=opts["mode"],
-        allow_unisolated_exec=opts["allow_unisolated_exec"],
-        reauthor=opts["reauthor"],
-        allow_gaps=opts["allow_gaps"],
-    )
+def _is_precondition(exc):
+    return type(exc).__name__ == "PreconditionFailure"
 
 
 def main(argv=None):
-    """Run `hotdocs generate`."""
     if argv is None:
         argv = sys.argv[1:]
     try:
-        opts = _parse(list(argv))
-    except _Usage as exc:
+        opts = _validate(list(argv))
+    except _UsageError as exc:
         print(f"usage error: {exc}", file=sys.stderr)
-        print(_USAGE, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
 
-    reverified = blocked = current = 0
-    for cid in opts["components"]:
+    root = opts["root"]
+    if not opts["reverify"]:
+        cid = opts["ids"][0]
         try:
-            result = _call(opts, cid)
+            result = run_component_gates(
+                cid, root, opts["model"], seed=opts["seed"],
+                retry_feedback=opts["retry_feedback"],
+                max_attempts=opts["max_attempts"], mode=opts["mode"],
+                allow_unisolated_exec=opts["allow_unisolated_exec"],
+                reauthor=opts["reauthor"], allow_gaps=opts["allow_gaps"],
+            )
         except Exception as exc:
-            if type(exc).__name__ != "PreconditionFailure":
-                raise
-            print(f"generate: {cid}: {exc}", file=sys.stderr)
-            blocked += 1
-            continue
+            if _is_precondition(exc):
+                print(f"generate: {cid}: {exc}", file=sys.stderr)
+                return 1
+            raise
+        _print(result, opts["format"], False)
+        return 1 if _get(result, "blocked") else 0
+
+    reverified = blocked = current = 0
+    for cid in opts["ids"]:
+        try:
+            result = run_component_gates(
+                cid, root, opts["model"], seed=opts["seed"],
+                reauthor=opts["reauthor"], allow_gaps=opts["allow_gaps"],
+                reverify_only=True,
+            )
+        except Exception as exc:
+            if _is_precondition(exc):
+                print(f"generate: {cid}: {exc}", file=sys.stderr)
+                blocked += 1
+                continue
+            raise
         if _get(result, "blocked"):
             blocked += 1
         elif _get(result, "provenance_hit"):
@@ -924,7 +1000,7 @@ def main(argv=None):
                 continue
         else:
             reverified += 1
-        _print_result(result, cid, opts["format"], opts["reverify"])
+        _print(result, opts["format"], True)
     if opts["all_stale"]:
         print(f"reverify-only: {reverified} reverified, {blocked} blocked, {current} current")
     return 1 if blocked else 0
