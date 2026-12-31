@@ -39,8 +39,8 @@ loop's last `surface_report` (`null` when none was made: `D359`) and
 its `generation_result` holds. Otherwise `blocked` is `true` and
 `block_reason` follows the last attempt's `outcome` (`R-GATE-004`):
 `"model_call_error"` for `generation_failed`, `"surface_check_failed"`
-for `surface_failed`, `"test_authoring_failed"` when only tests are at
-fault, else the outcome; `stop_reason` is never consulted.
+for `surface_failed`, `"test_authoring_failed"` when a criterion is
+`"fail"` and each such one's `failure_origin` is `"test"`, else the outcome; `stop_reason` is never consulted.
 `model_call_error` is the loop's last `generation_result.model_call_error`
 (a `{category, message}` value) when `block_reason` is
 `"model_call_error"`, else `null`.

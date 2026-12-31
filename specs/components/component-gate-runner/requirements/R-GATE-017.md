@@ -11,8 +11,7 @@
   `write_sealed_provenance` never called. Any other sealed component runs as `R-GATE-007`
   says.
   A hit `R-GATE-012` sends on, or a non-sealed miss whose `reason` is
-  `environment differs`, `dependency code differs`, `hash formula
-  differs`, `gates differ`, `tests differ` or `records differ` and none
+  one `interface/library.md` lists for `reverify_only` and none
   of whose `code_changes` starts with `gen/<slug>/` (`R-GATE-016`), is
   re-verified as `R-GATE-011` says. When that re-verification passes,
   the result is `R-GATE-011`'s. Otherwise the result is `blocked`:
