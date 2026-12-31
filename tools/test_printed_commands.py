@@ -12,9 +12,11 @@ import importlib.util
 import io
 import re
 import shlex
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 COMMAND = re.compile(r"hotdocs (generate(?: --[a-z-]+| comp-[a-z0-9-]+)*)")
@@ -53,6 +55,11 @@ class PrintedCommandsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
+        # The verifier stand-in is rewritten with the same size, perhaps within the
+        # same second, and Python would take the first one's bytecode for current.
+        patch = mock.patch.object(sys, "dont_write_bytecode", True)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def write(self, rel, text):
         path = self.root / rel
