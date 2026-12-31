@@ -62,7 +62,7 @@
     "generator": "generator@3.2.0+v12"
   },
   "provenance_hit": false,
-  "generated_at": "2026-12-30T23:14:04Z",
+  "generated_at": "2026-12-31T00:23:12Z",
   "verification_run_id": "component-gate-runner-attempt-2",
   "verification_report": {
     "component_id": "comp-component-gate-runner",
@@ -726,7 +726,7 @@
     "comp-verifier-orchestrator"
   ],
   "indirect_code": {
-    "agentic-generator": "sha256:30d1b0772c1aa9089f0437e409b15fd1ff00177571e7f696fbf42b14bbcecd96",
+    "agentic-generator": "sha256:210961a9532b530fe2dca5d52d1baf9742ed4763ca7a3a295c2dd052d380fbd4",
     "cache-manager": "sha256:006da388024e5f29f64d7fe91c92167030e3fb3b6795f876bd5950b680060d62",
     "capability-scenario-verifier": "sha256:02f93861aaae7f8ea179be1210ca4dcf22f3d6df7db8bec4e8b1ffc1d87c1f31",
     "citation-checker": "sha256:94968f7be44c1322e15fa3c5becbafa07485c14ce983ba2fed4de5c0b02bcf71",
